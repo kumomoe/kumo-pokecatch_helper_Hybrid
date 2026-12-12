@@ -7,6 +7,8 @@
   var LAST_MIRROR_KEY = 'spiderUpdateLastMirrorV1';
 
   var MIRRORS = [
+    { id: 'raw-github', label: 'raw.githubusercontent.com', type: 'raw', base: 'https://raw.githubusercontent.com/' },
+    { id: 'github-raw', label: 'github.com (原生)', type: 'github-raw', base: 'https://github.com/' },
     { id: 'fastly-jsdelivr', label: 'fastly.jsdelivr.net', type: 'jsdelivr', base: 'https://fastly.jsdelivr.net/' },
     { id: 'testingcf-jsdelivr', label: 'testingcf.jsdelivr.net', type: 'jsdelivr', base: 'https://testingcf.jsdelivr.net/' },
     { id: 'cdn-jsdelivr', label: 'cdn.jsdelivr.net', type: 'jsdelivr', base: 'https://cdn.jsdelivr.net/' },
@@ -20,8 +22,7 @@
     { id: 'yylx', label: 'git.yylx.win', type: 'ghproxy', base: 'https://git.yylx.win/' },
     { id: 'acmsz', label: 'gh.acmsz.top', type: 'ghproxy', base: 'https://gh.acmsz.top/' },
     { id: 'jjj', label: 'gh.jjj.gv.uy', type: 'ghproxy', base: 'https://gh.jjj.gv.uy/' },
-    { id: 'blfrp', label: 'g.blfrp.cn', type: 'ghproxy', base: 'https://g.blfrp.cn/' },
-    { id: 'raw-github', label: 'raw.githubusercontent.com', type: 'raw', base: 'https://raw.githubusercontent.com/' }
+    { id: 'blfrp', label: 'g.blfrp.cn', type: 'ghproxy', base: 'https://g.blfrp.cn/' }
   ];
 
   function encodePath(relPath) {
@@ -39,6 +40,8 @@
     var url = '';
     if (mirror.type === 'jsdelivr') {
       url = mirror.base + 'gh/' + REPO_OWNER + '/' + REPO_NAME + '@' + safeRef + '/' + safePath;
+    } else if (mirror.type === 'github-raw') {
+      url = mirror.base + REPO_OWNER + '/' + REPO_NAME + '/raw/' + safeRef + '/' + safePath;
     } else if (mirror.type === 'ghproxy') {
       url = mirror.base + rawUrl;
     } else {
