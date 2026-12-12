@@ -4,8 +4,8 @@
   "tag": "v8.00",
   "zipPath": "releases/kumo-pokecatch-v8.00.zip",
   "zipName": "蛛-v8.00-缝合版.zip",
-  "sha256": "22e55d6146ab5ad60421fe155a055b352d3c9d0ebfa9f5638e2285b642216303",
-  "releasedAt": "2026-12-12T18:40:21.247Z",
+  "sha256": "04ac527a70bbea886dbfeb9affbc8e20b8d18ae6bab103e623630af0d85c48d6",
+  "releasedAt": "2026-12-12T18:41:04.522Z",
   "changelog": [
     "升级为 8.00 版本。",
     "操作行为更加保守。",
