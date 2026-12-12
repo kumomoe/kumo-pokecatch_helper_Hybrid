@@ -3,11 +3,11 @@
   const byId = id => document.getElementById(id);
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarning809Confirmed';
+  const riskWarningKey='megaRiskWarning810Confirmed';
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes809Confirmed';
+  const releaseNotesKey='megaReleaseNotes810Confirmed';
   let releaseConfirmed=false;
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
@@ -483,7 +483,7 @@
       button.setAttribute('aria-pressed',String(mode==='asc'?mode===queueSort.direction:queueSort[mode]));
     }
     const cardsStamp=JSON.stringify([filter,variantFilter,targets,activeKey,running,busy,state?.connected,
-      renderedEntries.map(({stone,item})=>[stone.k,item])]);
+      overview?overviewSort:null,renderedEntries.map(({stone,item})=>[stone.k,item])]);
     if(cardsStamp===cardsFingerprint)return;
     cardsFingerprint=cardsStamp;
     const previous=floating?readPosition():null;
