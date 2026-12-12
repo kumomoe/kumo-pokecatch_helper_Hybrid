@@ -3,7 +3,7 @@
   const byId = id => document.getElementById(id);
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes780Confirmed';
+  const releaseNotesKey='megaReleaseNotes781Confirmed';
   let releaseConfirmed=false;
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
   releaseConfirm.addEventListener('click',async()=>{
@@ -66,8 +66,10 @@
   const mineModule=byId('mine-module');
   const blockModule=byId('pokeblock-module');
   const helpModule=byId('help-module');
+  const updateModule=byId('update-module');
   const eliteModule=byId('elite-module');
   const spikyModule=byId('spiky-module');
+  const updatePanel=window.SpiderUpdatePanel.setup();
   const spikyOutput=byId('spiky-result');
   let spikyBusy=false, spikyStamp='';
   async function refreshSpiky(){
@@ -108,7 +110,7 @@
       modulePosition=readPosition();
       saveView();
     }
-    for(const [key,module] of [['mega',megaModule],['casino',casinoModule],['mine',mineModule],['pokeblock',blockModule],['elite',eliteModule],['spiky',spikyModule],['help',helpModule]]){
+    for(const [key,module] of [['mega',megaModule],['casino',casinoModule],['mine',mineModule],['pokeblock',blockModule],['elite',eliteModule],['spiky',spikyModule],['update',updateModule],['help',helpModule]]){
       module.hidden=key!==name;
       byId('toggle-'+key).setAttribute('aria-expanded',String(!module.hidden));
     }
@@ -121,6 +123,7 @@
     if(name==='mine')void mine.refresh();
     if(name==='pokeblock')void block.refresh();
     if(name==='spiky')void refreshSpiky();
+    if(name==='update')updatePanel.refresh();
   }
   function chooseModule(name){
     moduleChanged=true;
@@ -133,6 +136,7 @@
   byId('toggle-pokeblock').onclick=()=>chooseModule(blockModule.hidden?'pokeblock':'');
   byId('toggle-elite').onclick=()=>chooseModule(eliteModule.hidden?'elite':'');
   byId('toggle-spiky').onclick=()=>chooseModule(spikyModule.hidden?'spiky':'');
+  byId('toggle-update').onclick=()=>chooseModule(updateModule.hidden?'update':'');
   byId('toggle-help').onclick=()=>chooseModule(helpModule.hidden?'help':'');
   if(floating){
     document.body.classList.add('embedded');
@@ -140,7 +144,7 @@
       if(event.origin!==hostOrigin||event.source!==window.parent)return;
       if(event.data?.type==='mega-frame-response')replies.get(event.data.id)?.(event.data.state);
       if(event.data?.type==='mega-frame-collapsed'){saveView();panelExposed=false;}
-      if(event.data?.type==='mega-frame-opened'){panelExposed=true;void poll();}
+      if(event.data?.type==='mega-frame-opened'){panelExposed=true;void poll();updatePanel.onOpen();}
     });
   }
 
@@ -653,7 +657,8 @@
       const tabs=await chrome.tabs.query({currentWindow:true});
       tab=tabs.find(item=>item.active&&domain.test(item.url||''))||tabs.find(item=>domain.test(item.url||''));
     }
-    if(!moduleChanged&&['mega','casino','mine','pokeblock','elite','spiky','help'].includes(data.megaOpenModule))openModule(data.megaOpenModule);
+    if(!moduleChanged&&['mega','casino','mine','pokeblock','elite','spiky','update','help'].includes(data.megaOpenModule))openModule(data.megaOpenModule);
+    void updatePanel.init();
     void poll();
     setInterval(poll,2500);
   }

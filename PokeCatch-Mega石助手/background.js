@@ -1,0 +1,249 @@
+'use strict';
+
+importScripts('update-mirrors.js');
+
+var UPD_ALARM = 'spider-update-check-2h';
+var UPD_PERIOD_MIN = 120;
+var UPD_STATE_KEY = 'spiderUpdateStateV1';
+var UPD_RELOAD_KEY = 'spiderReloadAfterUpdateV1';
+var GAME_PATTERNS = [
+  'https://pokecatch-online.app/*',
+  'https://pokecatch-online.pages.dev/*',
+  'https://pokecatch-online.netlify.app/*'
+];
+
+var inFlightCheck = null;
+
+function getCurrentVersion() {
+  try {
+    var m = chrome.runtime.getManifest();
+    return String(m.version_name || m.version || '');
+  } catch (e) {
+    return '';
+  }
+}
+
+function readUpdateState() {
+  return new Promise(function (resolve) {
+    try {
+      chrome.storage.local.get([UPD_STATE_KEY], function (o) {
+        void chrome.runtime.lastError;
+        var st = (o && o[UPD_STATE_KEY]) || {};
+        st.current = getCurrentVersion();
+        if (st.latest && st.current && self.SpiderUpdateMirrors.cmpVersion(st.latest, st.current) <= 0 && st.status === 'new') {
+          st.status = 'latest';
+        }
+        resolve(st);
+      });
+    } catch (e) {
+      resolve({ current: getCurrentVersion() });
+    }
+  });
+}
+
+function writeUpdateState(st) {
+  return new Promise(function (resolve) {
+    try {
+      var o = {};
+      o[UPD_STATE_KEY] = st;
+      chrome.storage.local.set(o, function () {
+        void chrome.runtime.lastError;
+        resolve(st);
+      });
+    } catch (e) {
+      resolve(st);
+    }
+  });
+}
+
+function ensureAlarm() {
+  try {
+    chrome.alarms.get(UPD_ALARM, function (existing) {
+      void chrome.runtime.lastError;
+      if (!existing) {
+        chrome.alarms.create(UPD_ALARM, { periodInMinutes: UPD_PERIOD_MIN });
+      }
+    });
+  } catch (e) {
+    try { chrome.alarms.create(UPD_ALARM, { periodInMinutes: UPD_PERIOD_MIN }); } catch (e2) { /* ignore */ }
+  }
+}
+
+async function checkForUpdates(force) {
+  if (inFlightCheck) return inFlightCheck;
+  var prev = await readUpdateState();
+  var now = Date.now();
+  if (!force && prev.checkedAt && now - prev.checkedAt < 10000 && prev.status && prev.status !== 'error') {
+    return prev;
+  }
+
+  inFlightCheck = (async function () {
+    var cur = getCurrentVersion();
+    var checkingState = Object.assign({}, prev, {
+      status: 'checking',
+      current: cur,
+      error: ''
+    });
+    await writeUpdateState(checkingState);
+
+    try {
+      var res = await self.SpiderUpdateMirrors.fetchUpdateManifest();
+      var info = res.manifest;
+      var latest = String(info.version || '').trim();
+      var cmp = self.SpiderUpdateMirrors.cmpVersion(latest, cur);
+      var tag = String(info.tag || res.ref || ('v' + latest));
+      var nextState = {
+        status: cmp > 0 ? 'new' : 'latest',
+        current: cur,
+        latest: latest,
+        tag: tag,
+        zipPath: String(info.zipPath || ''),
+        zipName: String(info.zipName || ('蛛-v' + latest + '-pokecatch助手缝合版.zip')),
+        sha256: String(info.sha256 || ''),
+        releasedAt: String(info.releasedAt || ''),
+        changelog: Array.isArray(info.changelog) ? info.changelog : (info.changelog ? [String(info.changelog)] : []),
+        mirrorId: res.mirror.id,
+        mirrorLabel: res.mirror.label,
+        downloadUrl: self.SpiderUpdateMirrors.buildUrl(res.mirror, tag, info.zipPath, ''),
+        checkedAt: Date.now(),
+        error: ''
+      };
+      return await writeUpdateState(nextState);
+    } catch (err) {
+      var errState = Object.assign({}, prev, {
+        status: prev.status === 'new' ? 'new' : 'error',
+        current: cur,
+        checkedAt: Date.now(),
+        error: err && err.message ? err.message : '所有镜像节点均暂不可用'
+      });
+      return await writeUpdateState(errState);
+    } finally {
+      inFlightCheck = null;
+    }
+  })();
+
+  return inFlightCheck;
+}
+
+function queryGameTabs() {
+  return new Promise(function (resolve) {
+    try {
+      chrome.tabs.query({ url: GAME_PATTERNS }, function (tabs) {
+        void chrome.runtime.lastError;
+        resolve(tabs || []);
+      });
+    } catch (e) {
+      resolve([]);
+    }
+  });
+}
+
+function setReloadFlag(tabIds) {
+  return new Promise(function (resolve) {
+    try {
+      var o = {};
+      o[UPD_RELOAD_KEY] = { tabs: tabIds || [], at: Date.now() };
+      chrome.storage.local.set(o, function () {
+        void chrome.runtime.lastError;
+        resolve();
+      });
+    } catch (e) {
+      resolve();
+    }
+  });
+}
+
+function flushReloadFlag() {
+  try {
+    chrome.storage.local.get([UPD_RELOAD_KEY], function (o) {
+      void chrome.runtime.lastError;
+      var flag = o && o[UPD_RELOAD_KEY];
+      if (!flag) return;
+      try { chrome.storage.local.remove([UPD_RELOAD_KEY], function () { void chrome.runtime.lastError; }); } catch (e0) { /* ignore */ }
+      if (!flag.at || Date.now() - flag.at > 180000) return;
+      var ids = Array.isArray(flag.tabs) ? flag.tabs : [];
+      var reloadList = function (list) {
+        for (var i = 0; i < list.length; i++) {
+          var id = typeof list[i] === 'number' ? list[i] : (list[i] && list[i].id);
+          if (typeof id !== 'number') continue;
+          try { chrome.tabs.reload(id, function () { void chrome.runtime.lastError; }); } catch (e1) { /* ignore */ }
+        }
+      };
+      if (ids.length) reloadList(ids);
+      else queryGameTabs().then(reloadList);
+    });
+  } catch (e) { /* ignore */ }
+}
+
+function openUpdaterTab() {
+  var targetUrl = chrome.runtime.getURL('updater.html');
+  return new Promise(function (resolve) {
+    try {
+      chrome.tabs.query({ url: targetUrl }, function (tabs) {
+        void chrome.runtime.lastError;
+        if (tabs && tabs.length && typeof tabs[0].id === 'number') {
+          chrome.tabs.update(tabs[0].id, { active: true }, function () {
+            void chrome.runtime.lastError;
+            resolve({ ok: true, reused: true });
+          });
+          return;
+        }
+        chrome.tabs.create({ url: targetUrl }, function () {
+          void chrome.runtime.lastError;
+          resolve({ ok: true, reused: false });
+        });
+      });
+    } catch (e) {
+      resolve({ ok: false, error: e && e.message ? e.message : String(e) });
+    }
+  });
+}
+
+chrome.runtime.onInstalled.addListener(function () {
+  ensureAlarm();
+  void checkForUpdates(false);
+});
+
+chrome.runtime.onStartup.addListener(function () {
+  ensureAlarm();
+  void checkForUpdates(false);
+});
+
+chrome.alarms.onAlarm.addListener(function (alarm) {
+  if (alarm && alarm.name === UPD_ALARM) {
+    void checkForUpdates(false);
+  }
+});
+
+chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+  if (!msg || !msg.type) return;
+
+  if (msg.type === 'spider-update-state') {
+    readUpdateState().then(function (st) { sendResponse({ ok: true, state: st }); });
+    return true;
+  }
+
+  if (msg.type === 'spider-update-check') {
+    checkForUpdates(!!msg.force).then(function (st) { sendResponse({ ok: true, state: st }); });
+    return true;
+  }
+
+  if (msg.type === 'spider-update-open-page') {
+    openUpdaterTab().then(function (r) { sendResponse(r); });
+    return true;
+  }
+
+  if (msg.type === 'spider-update-reload') {
+    var tabs = Array.isArray(msg.tabs) ? msg.tabs.filter(function (n) { return typeof n === 'number'; }) : [];
+    setReloadFlag(tabs).then(function () {
+      sendResponse({ ok: true });
+      setTimeout(function () {
+        try { chrome.runtime.reload(); } catch (e) { /* mobile fallback */ }
+      }, 850);
+    });
+    return true;
+  }
+});
+
+ensureAlarm();
+flushReloadFlag();

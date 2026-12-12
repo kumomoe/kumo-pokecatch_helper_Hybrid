@@ -218,7 +218,49 @@ body.embedded .casino-scroll{flex:1;max-height:none}
 .block-table{font-size:12px;margin:4px 0}
 .block-forecast{margin-top:7px;font-size:13px}
 
-.help-shortcut{margin-top:auto;flex-shrink:0}
+.update-shortcut{margin-top:auto;flex-shrink:0;position:relative}
+.help-shortcut{flex-shrink:0}
+.update-icon{display:block;width:23px;height:23px}
+.module-rail .update-shortcut.has-update{
+  color:#fff;
+  background:linear-gradient(145deg,#ff8c24,#e33e1b);
+  border-color:#c93314;
+  box-shadow:inset 0 1px #ffffff66,0 0 0 2px #ff8c2455,0 3px 10px #e33e1b66;
+  animation:spider-update-pulse 2s ease-in-out infinite
+}
+.module-rail .update-shortcut.has-update:hover{
+  background:linear-gradient(145deg,#ff9a3c,#ec4b26)
+}
+.module-rail .update-shortcut.has-update[aria-expanded=true]{
+  color:#fff;
+  background:linear-gradient(145deg,#f26f13,#c92c10);
+  border-color:#9e210b;
+  box-shadow:inset 0 1px #ffffff55,0 0 0 2px #ff8c2466,0 3px 10px #c92c1066
+}
+@keyframes spider-update-pulse{
+  0%,100%{box-shadow:inset 0 1px #ffffff66,0 0 0 1px #ff8c2444,0 2px 8px #e33e1b55}
+  50%{box-shadow:inset 0 1px #ffffff88,0 0 0 4px #ff8c2466,0 4px 14px #e33e1b88}
+}
+.update-card{display:grid;gap:8px}
+.update-ver-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.update-ver-row small{margin:0;font-size:11.5px;color:var(--muted)}
+.update-ver-row strong{display:block;font-size:16px;line-height:1.25}
+.update-ver-row strong[data-state=new]{color:#c83a14}
+.update-ver-row strong[data-state=latest]{color:#1e6645}
+.update-arrow{color:var(--muted);font-weight:700}
+.update-status{font-size:13px;font-weight:600;color:var(--ink)}
+.update-status[data-tone=new]{color:#c83a14}
+.update-status[data-tone=latest]{color:#1e6645}
+.update-status[data-tone=error]{color:#9e1e1e}
+.update-meta{font-size:12px;color:var(--muted)}
+.update-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
+.update-actions button{padding:6px 12px;font-size:13px}
+.update-actions button.has-update-btn{
+  background:linear-gradient(145deg,#ff8c24,#e33e1b);color:#fff;border-color:#c93314;
+  box-shadow:inset 0 1px #ffffff55,0 2px 6px #e33e1b44
+}
+.update-tips ul{margin:4px 0 0;padding-left:18px}
+.update-tips li+li{margin-top:5px}
 .compass-icon{position:relative;box-sizing:border-box;width:23px;height:23px;border:2px solid currentColor;border-radius:50%}
 .pikachu-silhouette{display:block;width:28px;height:27px;background:currentColor;clip-path:polygon(1% 0,24% 10%,35% 45%,63% 45%,76% 10%,99% 0,87% 38%,74% 53%,86% 68%,84% 83%,70% 96%,51% 100%,29% 96%,15% 84%,14% 68%,26% 53%,13% 38%)}
 .compass-icon::before{content:"";position:absolute;inset:2px 5px;transform:rotate(33deg);

@@ -1,17 +1,37 @@
 {
   "manifest_version": 3,
-  "name": "蛛-v7.80-pokecatch助手缝合版",
-  "version": "7.80",
-  "version_name": "7.80",
+  "name": "蛛-v7.81-pokecatch助手缝合版",
+  "version": "7.81",
+  "version_name": "7.81",
   "description": "查看超级石收集进度、章节活动天气与时间，并一键挑战开放的章节 Mega 战。",
   "host_permissions": [
     "https://pokecatch-online.app/*",
     "https://pokecatch-online.pages.dev/*",
-    "https://pokecatch-online.netlify.app/*"
+    "https://pokecatch-online.netlify.app/*",
+    "https://data.jsdelivr.com/*",
+    "https://fastly.jsdelivr.net/*",
+    "https://testingcf.jsdelivr.net/*",
+    "https://cdn.jsdelivr.net/*",
+    "https://raw.githubusercontent.com/*",
+    "https://github.chenc.dev/*",
+    "https://g.z321.cc.cd/*",
+    "https://ghp.keleyaa.com/*",
+    "https://xsadwsd.kdns.fr/*",
+    "https://777.z321.cc.cd/*",
+    "https://gh-proxy.com/*",
+    "https://git.yylx.win/*",
+    "https://gh.acmsz.top/*",
+    "https://gh.jjj.gv.uy/*",
+    "https://g.blfrp.cn/*",
+    "https://ghfast.top/*"
   ],
   "permissions": [
-    "storage"
+    "storage",
+    "alarms"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "icons": {
     "16": "icons/spider-16.png",
     "32": "icons/spider-32.png",
@@ -19,7 +39,7 @@
     "128": "icons/spider-128.png"
   },
   "action": {
-    "default_title": "蛛-v7.80-pokecatch助手缝合版",
+    "default_title": "蛛-v7.81-pokecatch助手缝合版",
     "default_popup": "panel.html",
     "default_icon": {
       "16": "icons/spider-16.png",
@@ -38,6 +58,7 @@
     {
       "resources": [
         "panel.html",
+        "updater.html",
         "ug-sandbox.html",
         "ug-sandbox.js"
       ],
