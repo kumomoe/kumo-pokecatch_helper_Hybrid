@@ -64,9 +64,29 @@
   const ADV=()=>NS?.Game?.S?.adv;
   const trainerKey=()=>{const trainer=NS?.Game?.S?.trainer;return trainer?trainer.since+':'+trainer.id:'';};
   const shinyBase=region=>Math.max(0,Math.min(1,Number(NS.Game.shinyRate(region))||0));
+  const pbSym=Symbol.for('pc.pb.m');
+  const pokeblockModel=window[pbSym];
+  try{delete window[pbSym];}catch{}
   const store={
-    get(key,fallback){try{return JSON.parse(localStorage.getItem('spider-mine-'+key))??fallback;}catch{return fallback;}},
-    set(key,value){try{localStorage.setItem('spider-mine-'+key,JSON.stringify(value));}catch{}}
+    get(key,fallback){
+      try{
+        const cur=localStorage.getItem('pc_c_'+key);
+        if(cur!==null)return JSON.parse(cur);
+        const legacy=localStorage.getItem('spider-mine-'+key);
+        if(legacy!==null){
+          localStorage.setItem('pc_c_'+key,legacy);
+          localStorage.removeItem('spider-mine-'+key);
+          return JSON.parse(legacy);
+        }
+        return fallback;
+      }catch{return fallback;}
+    },
+    set(key,value){
+      try{
+        localStorage.setItem('pc_c_'+key,JSON.stringify(value));
+        localStorage.removeItem('spider-mine-'+key);
+      }catch{}
+    }
   };
   // ---------- Underground (game v0.6.1) ----------
   // An expedition is settled when it leaves: Underground.send asks the server for a seed (Cloud.underSeed: the number
@@ -301,7 +321,7 @@
     window.addEventListener('message', (event) => {
       if (event.source !== window || event.origin !== location.origin || !event.data) return;
       const msg = event.data;
-      if (msg.type === 'spider-mine:ug-sync-res' || msg.type === 'spider-mine:ug-sim-res') {
+      if (msg.type === 'pc-ch:sr' || msg.type === 'pc-ch:mr') {
         const cb = ugSbPending.get(msg.id);
         if (cb) {
           ugSbPending.delete(msg.id);
@@ -328,7 +348,7 @@
   async function ugPrepareSandbox(job) {
     try {
       const saveJson = JSON.stringify(NS.Game.S);
-      const res = await ugSbCall('spider-mine:ug-sync', { saveJson }, 20000);
+      const res = await ugSbCall('pc-ch:s', { saveJson }, 20000);
       job.useSandbox = !!res?.ok;
     } catch {
       job.useSandbox = false;
@@ -379,7 +399,7 @@
       const at = Date.now();
       let floors = null;
       if (job.useSandbox) {
-        const res = await ugSbCall('spider-mine:ug-sim', { uids: team.map((m) => m.uid), themeKey, start, seed: n }, 15000);
+        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: n }, 15000);
         if (res?.ok && Number.isFinite(res.floors)) floors = Math.max(0, Math.floor(res.floors));
         else job.useSandbox = false;
       }
@@ -972,7 +992,7 @@
     return {day,mons};
   }
   function pokeblockRead(options){
-    const model=window.SpiderPokeblock,game=NS.Game,save=game.S;
+    const model=pokeblockModel,game=NS.Game,save=game.S;
     const owned=[...(save.mons||[]),...(save.pension?.mons||[]).map(entry=>entry.mon),
       ...(save.under?.slots||[]).flatMap(entry=>entry?.mons||[])].filter(mon=>typeof mon?.uid==='string');
     const monName=mon=>({...monInfo(mon),uid:mon.uid,id:mon.id});
@@ -1105,7 +1125,7 @@
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,day,options}=event.data||{};
-    if(type!=='spider-mine:read' || typeof id!=='string'||!operations.has(op))return;
+    if(type!=='pc-ch:r' || typeof id!=='string'||!operations.has(op))return;
     let data;
     try{
       if(op==='elite-box')data=eliteBox();
@@ -1130,7 +1150,7 @@
         op==='raid-shinies'?'团体战名单暂不可用':op==='pokeblock'?'宝可方块数据暂不可用。':'地下通道数据暂时不可用，请打开游戏内地下通道后重试。';
       data={error};
     }
-    window.postMessage({type:'spider-mine:result',id,data},location.origin);
+    window.postMessage({type:'pc-ch:d',id,data},location.origin);
   });
 })();
 

@@ -107,6 +107,12 @@
   const acknowledgedRewards=new WeakSet();
   const captureContinueLabels=new Set(['continuer','continue','continuar','fortfahren','weiter','继续','繼續','계속','続ける','続行']);
   let autoConfirmReward=false;
+  function jitter(ms,minRatio=0.85,maxRatio=1.4){
+    const base=Math.max(0,Number(ms)||0);
+    if(!base)return 0;
+    const r=(Math.random()+Math.random())/2;
+    return Math.round(base*(minRatio+(maxRatio-minRatio)*r));
+  }
   function shinyCaptureConfirm(){
     if(!on('adventure'))return null;
     const button=visible('#modal-root.open .dexcard-modal:has(.dc-head h2 .shiny-mk):has(.dc-hero.caught) .modal-actions > button.gold:only-child');
@@ -116,7 +122,9 @@
     const button=visible('#modal-root.open .gf-modal .modal-actions > button')||shinyCaptureConfirm();
     if(button&&autoConfirmReward&&!document.hidden&&!acknowledgedRewards.has(button)&&gameLoaded()){
       acknowledgedRewards.add(button);
-      button.click();
+      setTimeout(()=>{
+        if(autoConfirmReward&&!document.hidden&&button.isConnected&&gameLoaded())button.click();
+      },jitter(850,0.75,1.55));
       return true;
     }
     return !!button||!!visible('#modal-root.open .gf-modal');
@@ -222,7 +230,7 @@
     if(job)restorePcSearch(job);
     if(job?.startedPusher)visible('#screen-casino.active .cs-uauto[aria-pressed="true"]')?.click();
     if(job?.teamEditor)visible('#evt-pick.open [data-evt-close]')?.click();
-    clearInterval(timer);
+    clearTimeout(timer);
     clearTimeout(teamStepTimer);
     teamStepTimer=null;
     timer=null;
@@ -231,16 +239,16 @@
   function stop(reason='已停止',acquired=false){
     if(job?.queued){
       const now=Date.now();
-      nextScan=acquired?now:now+3000;
+      nextScan=acquired?now:now+jitter(3000);
       if(acquired)groupReleased=groupSeen;
-      if(!acquired)queueRetry.set(targetId(job),now+60000);
+      if(!acquired)queueRetry.set(targetId(job),now+jitter(60000,0.9,1.25));
     }
     if(isInterleaveGuest(job))interleave.guest=null;
     clearJob();
     message=reason;
   }
   function stopQueue(reason){
-    clearInterval(queueTimer);
+    clearTimeout(queueTimer);
     queueTimer=null;
     queueAccount=null;
     interleave=null;
@@ -251,9 +259,26 @@
     groupSeen=groupReleased=null;
     stop(reason);
   }
+  function scheduleTick(){
+    clearTimeout(timer);
+    if(!job){timer=null;return;}
+    timer=setTimeout(()=>{
+      if(!job)return;
+      tick();
+      if(job)scheduleTick();
+    },jitter(460,0.8,1.4));
+  }
+  function scheduleQueue(){
+    clearTimeout(queueTimer);
+    queueTimer=setTimeout(()=>{
+      if(queueTimer===null)return;
+      scanQueue();
+      if(queueTimer!==null)scheduleQueue();
+    },jitter(780,0.8,1.4));
+  }
   function wait(reason,ms=1800){
     message=reason;
-    cooldown=Date.now()+ms;
+    cooldown=Date.now()+jitter(ms);
   }
   function click(element,stage,delay=550){
     if(!element)return false;
@@ -357,7 +382,7 @@
     wait('定点自动配队 · 确认第 '+(slot+1)+' 位已换上',650);
   }
   function clickTeamStep(button,stage){
-    const delay=250;
+    const delay=jitter(340,0.8,1.45);
     if(!click(button,stage,delay))return false;
     clearTimeout(teamStepTimer);
     teamStepTimer=setTimeout(()=>{
@@ -409,7 +434,7 @@
     if(!lower)return false;
     interleave={home:{key:job.key,variant:job.variant},guest:lower.target};
     clearJob();
-    nextReview=now+3000;
+    nextReview=now+jitter(3500,0.8,1.45);
     startJob(save,lower.target.key,lower.target.variant,lower.decision,true,null,true);
     return true;
   }
@@ -721,7 +746,7 @@
     try{
       const priority=effectivePriority(job.priority);
       if(job.queued&&!job.cycle&&now>=nextReview&&priority>0&&!save.adv.zone){
-        nextReview=now+3000;
+        nextReview=now+jitter(3500,0.8,1.45);
         const higher=chooseTarget(save,now,(isInterleaveGuest(job)||(giantEnabled&&giantCooldown))?{limit:1}:{limit:priority,current:job});
         if(higher){
           clearJob();
@@ -813,8 +838,8 @@
     lastStage='';
     cooldown=turns=consecutive=0;
     message='开始刷取 '+(variant?variantName(variant)+' ':'')+names.get(key);
-    timer=setInterval(tick,350);
     tick();
+    if(job)scheduleTick();
   }
   function parseTargets(targets){
     const unique=new Map();
@@ -884,7 +909,7 @@
   }
   function giantFillStep(save,now,cool,label){
     const adv=save.adv;
-    nextScan=Math.max(now+700,cooldown);
+    nextScan=Math.max(now+jitter(750),cooldown);
     if(now<cooldown)return;
     if(adv.battle||adv.pending||visible('.dexcard-modal,dialog[open]'))return;
     const index=Number(adv.node||0);
@@ -954,7 +979,7 @@
     const adv=save.adv;
     const current=spots.find(spot=>spot.decision.target.i===adv.chapter);
     const chapter=D.chapters[(current||spots[0]).decision.target.i];
-    nextScan=Math.max(now+700,cooldown);
+    nextScan=Math.max(now+jitter(750),cooldown);
     if(now<cooldown)return;
     const index=Number(adv.node||0);
     const hasRoad=current&&index<(adv.nodes?.length||0);
@@ -975,7 +1000,7 @@
   function scanSpotCycle(save,now,group){
     if(group&&group!==groupReleased||save.adv.battle||save.adv.pending){
       message='当前战斗结算后继续地点循环';
-      nextScan=now+1500;
+      nextScan=now+jitter(1500);
       return;
     }
     if(spotCycle.giant&&giantUnlocked(save)){
@@ -1057,10 +1082,10 @@
     if(queueTimer===null||job||Date.now()<nextScan)return;
     if(document.hidden){message='队列等待游戏标签页可见';return;}
     const now=Date.now(),save=read();
-    nextScan=now+12000;
+    nextScan=now+jitter(12000,0.8,1.4);
     if(!save?.adv||accountOf(save)!==queueAccount)return stopQueue('存档已切换，队列停止');
     if(!gameLoaded()){message='等待游戏载入';return;}
-    if(rewardPending()){message='等待获得确认';nextScan=now+1500;return;}
+    if(rewardPending()){message='等待获得确认';nextScan=now+jitter(1500);return;}
     const group=activeGroupBattle(save.adv);
     if(groupReleased!==group)groupReleased=null;
     const zone=save.adv.zone;
@@ -1074,13 +1099,13 @@
       }
     }
     if(queueExit){
-      if(!exitCompletedZone(save,now,queueExit)){nextScan=now+700;return;}
+      if(!exitCompletedZone(save,now,queueExit)){nextScan=now+jitter(750);return;}
       queueExit=null;
     }
     const remaining=queueTargets.filter(target=>missing(save,target));
     if(!remaining.length)return stopQueue('队列已完成');
     if(save.adv.zone||save.adv.event||save.adv.league||save.adv.tower||visible('.dexcard-modal,dialog[open]')){
-      message='队列等待游戏结算';nextScan=now+1500;return;
+      message='队列等待游戏结算';nextScan=now+jitter(1500);return;
     }
     if(spotCycle)return scanSpotCycle(save,now,group);
     const waitForGroup=group&&group!==groupReleased;
@@ -1090,7 +1115,7 @@
       if(readyToRoll.length||coolingSpots.length){
         const fixedChoice=chooseTarget(save,now,{limit:1});
         if(fixedChoice){
-          nextReview=now+3000;
+          nextReview=now+jitter(3500,0.8,1.45);
           groupReleased=null;
           startJob(save,fixedChoice.target.key,fixedChoice.target.variant,fixedChoice.decision,true,group,false);
           return;
@@ -1099,7 +1124,7 @@
         const pickup=readyToRoll.find(x=>x.prediction?.left===0);
         if(pickup){
           giantNode=null;
-          nextReview=now+3000;
+          nextReview=now+jitter(3500,0.8,1.45);
           groupReleased=null;
           startJob(save,pickup.target.key,pickup.target.variant,pickup.decision,true,group,false);
           return;
@@ -1117,7 +1142,7 @@
         if(unrolled.length){
           const nextSpot=unrolled[0];
           giantNode=null;
-          nextReview=now+3000;
+          nextReview=now+jitter(3500,0.8,1.45);
           groupReleased=null;
           startJob(save,nextSpot.target.key,nextSpot.target.variant,nextSpot.decision,true,group,true);
           return;
@@ -1132,7 +1157,7 @@
           giantCooldown.rolled.clear();
           const nextSpot=readyToRoll[0];
           giantNode=null;
-          nextReview=now+3000;
+          nextReview=now+jitter(3500,0.8,1.45);
           groupReleased=null;
           startJob(save,nextSpot.target.key,nextSpot.target.variant,nextSpot.decision,true,group,true);
           return;
@@ -1148,24 +1173,33 @@
       if(!choice)choice=chooseTarget(save,now);
     }
     if(choice){
-      nextReview=now+3000;
+      nextReview=now+jitter(3500,0.8,1.45);
       groupReleased=null;
       startJob(save,choice.target.key,choice.target.variant,choice.decision,true,group,freshRoute);
       return;
     }
     if(waitForGroup){
       message='群战进行中 · 整场结算后继续';
-      nextScan=now+1500;
+      nextScan=now+jitter(1500);
       return;
     }
-    message='等待可刷条件或下一颗版本匹配 · 每 12 秒复查';
+    message='等待可刷条件或下一颗版本匹配 · 随机间隔复查';
   }
   function stopSlotRun(msg){
     slotRun=null;
-    clearInterval(slotTimer);
+    clearTimeout(slotTimer);
     slotTimer=null;
     slotExecution={...slotExecution,running:false,message:msg||''};
     return slotExecution;
+  }
+  function scheduleSlotStep(){
+    clearTimeout(slotTimer);
+    if(!slotRun){slotTimer=null;return;}
+    slotTimer=setTimeout(()=>{
+      if(!slotRun)return;
+      runSlotStep();
+      if(slotRun)scheduleSlotStep();
+    },jitter(340,0.8,1.5));
   }
   function slotControls(){
     const screen=q('#screen-casino.active[data-tab="slots"]');
@@ -1248,8 +1282,8 @@
     }
     slotRun={mult,count,unit,account:accountOf(save),bundle,pending:null,multClicks:0,idleDeadline:Date.now()+15000};
     slotExecution={running:true,mult,done:0,count,message:'锁定执行 ×'+mult+'（0/'+count+' 转）'};
-    slotTimer=setInterval(runSlotStep,220);
     runSlotStep();
+    if(slotRun)scheduleSlotStep();
     return slotExecution;
   }
   function handle(request){
@@ -1283,7 +1317,7 @@
           queueRetry.clear();
           queueAccount=accountOf(save);
           nextScan=0;
-          queueTimer=setInterval(scanQueue,600);
+          scheduleQueue();
           scanQueue();
         }else message='六个地点的普通与异色进化石均已取得';
       }
@@ -1304,7 +1338,7 @@
         queueRetry.clear();
         queueAccount=accountOf(save);
         nextScan=0;
-        queueTimer=setInterval(scanQueue,600);
+        scheduleQueue();
         scanQueue();
       }
     }

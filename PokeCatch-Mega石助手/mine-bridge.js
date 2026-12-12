@@ -99,30 +99,30 @@
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin||!event.data)return;
     const msg=event.data;
-    if(msg.type==='spider-mine:result'){
+    if(msg.type==='pc-ch:d'){
       pending.get(msg.id)?.(msg.data);
       return;
     }
-    if(msg.type==='spider-mine:ug-sync'){
+    if(msg.type==='pc-ch:s'){
       (async()=>{
         try{
           await ensureSandbox();
           await sbCall({type:'sync',saveJson:msg.saveJson},15000);
-          window.postMessage({type:'spider-mine:ug-sync-res',id:msg.id,ok:true},location.origin);
+          window.postMessage({type:'pc-ch:sr',id:msg.id,ok:true},location.origin);
         }catch(err){
-          window.postMessage({type:'spider-mine:ug-sync-res',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
+          window.postMessage({type:'pc-ch:sr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
         }
       })();
       return;
     }
-    if(msg.type==='spider-mine:ug-sim'){
+    if(msg.type==='pc-ch:m'){
       (async()=>{
         try{
           if(!sbPort)throw new Error('sandbox not ready');
           const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed},20000);
-          window.postMessage({type:'spider-mine:ug-sim-res',id:msg.id,ok:true,floors:res.floors},location.origin);
+          window.postMessage({type:'pc-ch:mr',id:msg.id,ok:true,floors:res.floors},location.origin);
         }catch(err){
-          window.postMessage({type:'spider-mine:ug-sim-res',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
+          window.postMessage({type:'pc-ch:mr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
         }
       })();
     }
@@ -139,7 +139,7 @@
       function settle(data){clearTimeout(timeout);pending.delete(id);resolve(data);}
       const timeout=setTimeout(()=>settle({error:localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),1400);
       pending.set(id,settle);
-      window.postMessage({type:'spider-mine:read',id,op,bay:request.bay,day:request.day,excludeDeep:request.excludeDeep===true,
+      window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,day:request.day,excludeDeep:request.excludeDeep===true,
         start150:request.start150!==false,options:localRead?request.options:undefined},location.origin);
     });
   };
