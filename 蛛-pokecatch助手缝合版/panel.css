@@ -266,7 +266,9 @@ body.embedded .raid-strip{padding-right:70px}
 .update-tips ul{margin:4px 0 0;padding-left:18px}
 .update-tips li+li{margin-top:5px}
 .compass-icon{position:relative;box-sizing:border-box;width:23px;height:23px;border:2px solid currentColor;border-radius:50%}
-.spiky-pichu-icon{display:block;width:29px;height:29px}
+.spiky-pichu-icon{display:block;width:31px;height:31px;background:currentColor;
+  -webkit-mask:url("icons/spiky-pichu.png") center/contain no-repeat;
+  mask:url("icons/spiky-pichu.png") center/contain no-repeat}
 .compass-icon::before{content:"";position:absolute;inset:2px 5px;transform:rotate(33deg);
   background:currentColor;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
 .compass-icon::after{content:"";position:absolute;inset:2px 5px;transform:rotate(33deg);
