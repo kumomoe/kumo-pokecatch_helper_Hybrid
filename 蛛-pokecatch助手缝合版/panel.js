@@ -3,11 +3,11 @@
   const byId = id => document.getElementById(id);
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarning808Confirmed';
+  const riskWarningKey='megaRiskWarning809Confirmed';
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes808Confirmed';
+  const releaseNotesKey='megaReleaseNotes809Confirmed';
   let releaseConfirmed=false;
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
@@ -71,6 +71,7 @@
   let busy=false;
   let targets=[];
   let queueSort={interleave:false,giant:false,weather:false,shiny:false,direction:''};
+  let overviewSort={col:'default',dir:'asc'};
   let dragTarget='';
   let renderedEntries=[];
   let visibleTargets=[];
@@ -337,19 +338,72 @@
     }
     return group;
   }
+  function overviewLeft(item,variant){
+    const rem=item.remaining?.[variant];
+    return rem&&!rem.owned&&Number.isFinite(rem.left)&&rem.left>0?rem.left:null;
+  }
+  function sortOverviewEntries(entries){
+    const indexed=entries.map((entry,index)=>({
+      entry,index,
+      normal:overviewLeft(entry.item,'normal'),
+      shiny:overviewLeft(entry.item,'shiny')
+    }));
+    const col=overviewSort.col;
+    const dir=overviewSort.dir==='desc'?-1:1;
+    indexed.sort((a,b)=>{
+      const aAny=a.normal!==null||a.shiny!==null;
+      const bAny=b.normal!==null||b.shiny!==null;
+      if(col==='default'){
+        if(aAny!==bAny)return aAny?-1:1;
+        return a.index-b.index;
+      }
+      const av=a[col], bv=b[col];
+      const aBucket=av!==null?0:(aAny?1:2);
+      const bBucket=bv!==null?0:(bAny?1:2);
+      if(aBucket!==bBucket)return aBucket-bBucket;
+      if(aBucket===0&&av!==bv)return (av-bv)*dir;
+      return a.index-b.index;
+    });
+    return indexed;
+  }
   function progressTable(entries){
     const table=node('table','','completed-table');
     table.classList.add('overview-table');
     table.setAttribute('aria-label','进化石剩余次数');
     const heading=table.createTHead().insertRow();
-    for(const label of ['进化石','普通剩余','异色剩余']){
-      const cell=node('th',label);
+    const cols=[
+      {key:'default',label:'进化石',title:'点击恢复默认排序（已完成与不可完成沉底）'},
+      {key:'normal',label:'普通剩余',title:'点击按普通剩余次数排序（再次点击切换升序/降序）'},
+      {key:'shiny',label:'异色剩余',title:'点击按异色剩余次数排序（再次点击切换升序/降序）'}
+    ];
+    for(const col of cols){
+      const cell=node('th');
       cell.scope='col';
+      const active=overviewSort.col===col.key;
+      const btn=node('button','','overview-sort-btn');
+      btn.type='button';
+      btn.title=col.title;
+      if(active)btn.classList.add('active');
+      const arrow=col.key==='default'?'':(active?(overviewSort.dir==='desc'?' ↓':' ↑'):' ↕');
+      btn.textContent=col.label+arrow;
+      if(active&&col.key!=='default')cell.setAttribute('aria-sort',overviewSort.dir==='desc'?'descending':'ascending');
+      btn.onclick=()=>{
+        if(col.key==='default'){
+          overviewSort={col:'default',dir:'asc'};
+        }else if(overviewSort.col===col.key){
+          overviewSort={col:col.key,dir:overviewSort.dir==='asc'?'desc':'asc'};
+        }else{
+          overviewSort={col:col.key,dir:'asc'};
+        }
+        render();
+      };
+      cell.append(btn);
       heading.append(cell);
     }
     const body=table.createTBody();
-    for(const {stone,item} of entries){
+    for(const {entry:{stone,item},normal,shiny} of sortOverviewEntries(entries)){
       const row=body.insertRow();
+      if(normal===null&&shiny===null)row.classList.add('overview-done');
       const name=node('th',stone.z);
       name.scope='row';
       row.append(name);
@@ -371,7 +425,7 @@
   }
   function render(){
     const query=search.value.trim().toLowerCase();
-    const stamp=JSON.stringify([state,filter,variantFilter,query,busy,targets,queueSort]);
+    const stamp=JSON.stringify([state,filter,variantFilter,query,busy,targets,queueSort,overviewSort]);
     if(stamp===fingerprint)return;
     fingerprint=stamp;
     const statuses=new Map((state?.stones||[]).map(item=>[item.key,item]));

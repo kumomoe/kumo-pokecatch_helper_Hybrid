@@ -58,6 +58,11 @@ main>p{flex-basis:100%}
 .overview-table :is(th,td):nth-child(n+2){width:24%;white-space:nowrap}
 .overview-table td small{display:inline;margin-left:3px;font-size:.8em}
 .overview-table .via-gift{display:block;margin-left:0}
+.overview-sort-btn{all:unset;display:inline-flex;align-items:center;gap:2px;cursor:pointer;font:inherit;font-weight:700;
+  color:inherit;padding:2px 5px;margin:-2px -5px;border-radius:6px}
+.overview-sort-btn:hover{background:#0001}
+.overview-sort-btn.active{color:#164957}
+.overview-table tbody tr.overview-done{opacity:.58}
 article{display:flex;flex-direction:column;box-sizing:border-box;aspect-ratio:1;flex:0 0 calc((100% - 10px)/2);min-width:0;min-height:0;padding:11px;overflow:hidden;
   position:relative;isolation:isolate;border-radius:22px;box-shadow:inset 1px 2px 2px var(--glass-inset),inset -1px -2px 3px #ededed45,0 4px 8px #0002}
 .card-portrait{position:absolute;z-index:-1;right:4%;bottom:5%;width:60%;height:70%;
