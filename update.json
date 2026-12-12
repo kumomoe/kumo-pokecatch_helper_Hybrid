@@ -1,14 +1,14 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "8.01",
-  "tag": "v8.01",
-  "zipPath": "releases/kumo-pokecatch-v8.01.zip",
-  "zipName": "蛛-v8.01-缝合版.zip",
-  "sha256": "e21916e1db8d80bd4dac19920a0ae87e09dbce93b2934adfda79c71521f997a2",
-  "releasedAt": "2026-12-12T18:44:39.711Z",
+  "version": "8.02",
+  "tag": "v8.02",
+  "zipPath": "releases/kumo-pokecatch-v8.02.zip",
+  "zipName": "蛛-v8.02-缝合版.zip",
+  "sha256": "b6f4d036f6c91b34b5658ea10741734207b9a4bb3e191f958f737572a5b5db03",
+  "releasedAt": "2026-12-12T18:47:13.015Z",
   "changelog": [
-    "升级为 8.01 版本。",
+    "升级为 8.02 版本。",
     "操作行为更加保守。",
-    "优化自动更新线路（优先并发测速 GitHub 原生与加速节点）。"
+    "优化自动更新检测与多线路下载。"
   ]
 }

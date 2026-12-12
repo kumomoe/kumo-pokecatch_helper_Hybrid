@@ -151,16 +151,16 @@
     });
   }
 
-  async function fetchAcrossMirrors(runner, opts) {
-    var list = await orderedMirrors();
+  async function fetchAcrossList(list, runner, opts) {
     var batchSize = (opts && opts.batchSize) || 4;
     var timeoutMs = (opts && opts.timeoutMs) || 6500;
+    var saveWinner = !(opts && opts.saveWinner === false);
     var lastErr = null;
     for (var i = 0; i < list.length; i += batchSize) {
       var batch = list.slice(i, i + batchSize);
       try {
         var hit = await raceBatch(batch, runner, timeoutMs);
-        saveLastMirrorId(hit.mirror.id);
+        if (saveWinner) saveLastMirrorId(hit.mirror.id);
         return hit;
       } catch (err) {
         lastErr = err;
@@ -169,55 +169,35 @@
     throw lastErr || new Error('所有更新节点均无法连通');
   }
 
-  async function discoverLatestTag() {
-    var url = 'https://data.jsdelivr.com/v1/packages/gh/' + REPO_OWNER + '/' + REPO_NAME;
-    try {
-      var resp = await fetchWithTimeout(url, 3800);
-      if (!resp.ok) return '';
-      var data = await resp.json();
-      var versions = Array.isArray(data && data.versions) ? data.versions : [];
-      var best = '';
-      for (var i = 0; i < versions.length; i++) {
-        var v = String((versions[i] && versions[i].version) || '').trim();
-        if (!v) continue;
-        if (!best || cmpVersion(v, best) > 0) best = v;
-      }
-      return best ? ('v' + best.replace(/^v/i, '')) : '';
-    } catch (e) {
-      return '';
-    }
+  async function fetchAcrossMirrors(runner, opts) {
+    var list = await orderedMirrors();
+    return fetchAcrossList(list, runner, opts);
   }
 
   async function fetchUpdateManifest() {
-    var tag = await discoverLatestTag();
     var bust = Date.now();
-    var refs = tag ? [tag, DEFAULT_BRANCH] : [DEFAULT_BRANCH];
-    var lastErr = null;
-    for (var r = 0; r < refs.length; r++) {
-      var ref = refs[r];
-      try {
-        var hit = await fetchAcrossMirrors(async function (mirror, timeoutMs, signal) {
-          var url = buildUrl(mirror, ref, 'update.json', ref === DEFAULT_BRANCH ? bust : '');
-          var resp = await fetchWithTimeout(url, timeoutMs, signal);
-          if (!resp.ok) throw new Error('HTTP ' + resp.status);
-          var text = await resp.text();
-          var json = JSON.parse(text);
-          if (!json || !json.version || !json.zipPath) {
-            throw new Error('清单字段不完整');
-          }
-          return { data: json, url: url, ref: ref };
-        }, { batchSize: 4, timeoutMs: 6500 });
-        return {
-          manifest: hit.result.data,
-          mirror: hit.mirror,
-          url: hit.result.url,
-          ref: hit.result.ref
-        };
-      } catch (err) {
-        lastErr = err;
+    // For update.json on main, prioritize live non-CDN-cached origins (native GitHub + ghproxy)
+    // so new releases appear immediately without waiting for jsDelivr @main CDN cache expiry.
+    var liveMirrors = MIRRORS.filter(function (m) { return m.type !== 'jsdelivr'; });
+    var cdnMirrors = MIRRORS.filter(function (m) { return m.type === 'jsdelivr'; });
+    var ordered = liveMirrors.concat(cdnMirrors);
+    var hit = await fetchAcrossList(ordered, async function (mirror, timeoutMs, signal) {
+      var url = buildUrl(mirror, DEFAULT_BRANCH, 'update.json', bust);
+      var resp = await fetchWithTimeout(url, timeoutMs, signal);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      var text = await resp.text();
+      var json = JSON.parse(text);
+      if (!json || !json.version || !json.zipPath) {
+        throw new Error('清单字段不完整');
       }
-    }
-    throw lastErr || new Error('无法读取云端更新清单');
+      return { data: json, url: url, ref: String(json.tag || DEFAULT_BRANCH) };
+    }, { batchSize: 4, timeoutMs: 6500, saveWinner: true });
+    return {
+      manifest: hit.result.data,
+      mirror: hit.mirror,
+      url: hit.result.url,
+      ref: hit.result.ref
+    };
   }
 
   async function sha256Hex(buf) {
