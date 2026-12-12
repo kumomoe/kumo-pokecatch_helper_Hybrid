@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v7.81-pokecatch助手缝合版</title><link rel="stylesheet" href="panel.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v7.82-pokecatch助手缝合版</title><link rel="stylesheet" href="panel.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -152,7 +152,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v7.81</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v7.82</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -265,12 +265,25 @@
 </section>
   </div>
 </div>
+<dialog id="risk-warning" aria-labelledby="risk-warning-title">
+  <h2 id="risk-warning-title">⚠️ 重要风险警告与免责声明</h2>
+  <div class="risk-warning-body">
+    <p><strong>【封号与异常风险提示】</strong></p>
+    <ul>
+      <li>本插件包含自动化点击、页面读取与脚本辅助等功能。即便插件不直接向游戏服务器发送自定义请求，<strong>长时间挂机、机械固定节奏刷取，或游戏方后续加强前端/云存档检测，均存在账号封禁、存档异常或排行榜资格被取消的风险</strong>。</li>
+      <li>强烈建议：切勿 24 小时连续挂机、切勿同 IP 多号批量刷取，并养成定期自行备份游戏存档的习惯。</li>
+    </ul>
+    <p><strong>【免责声明】</strong></p>
+    <p>本插件仅供个人学习与技术交流使用。继续使用即表示您已充分知晓并接受上述全部风险；因使用本插件导致的任何账号封禁、数据丢失、进度异常或其他直接/间接损失，<strong>均由使用者本人自行承担，作者与维护者不承担任何责任</strong>。</p>
+  </div>
+  <p id="risk-warning-error" role="alert" hidden>未能保存确认状态，请重试。</p>
+  <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
+</dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">7.81 更新公告</h2>
+  <h2 id="release-notes-title">7.82 更新公告</h2>
   <ol>
-    <li>新增「插件更新」模块（指南上方环形更新图标）：每次打开插件及每 2 小时自动静默检测云端版本，有更新时整个模块图标高亮变色提醒。</li>
-    <li>内置 15 个 jsDelivr 与 GitHub 加速镜像，免 VPN 自动并发择优切换并记住最快节点。</li>
-    <li>新增「检查更新」与双端「一键安装」页：电脑端首次指定插件目录后可一键下载校验、覆盖写入、重载插件并刷新游戏页；手机端提供加速直链下载 ZIP 与快捷打开扩展管理。</li>
+    <li>每次版本更新后改为双弹窗机制：先弹出红色「重要风险警告与免责声明」，确认后再弹出当期更新公告。</li>
+    <li>延续 v7.81「插件更新」模块（指南上方环形图标），内置 15 个 jsDelivr 与 GitHub 加速镜像，支持免 VPN 自动择优检测与双端一键覆盖安装。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

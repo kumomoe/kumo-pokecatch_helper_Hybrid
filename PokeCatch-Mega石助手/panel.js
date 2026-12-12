@@ -1,11 +1,29 @@
 (() => {
   'use strict';
   const byId = id => document.getElementById(id);
+  const riskWarning=byId('risk-warning');
+  const riskConfirm=byId('risk-warning-confirm');
+  const riskWarningKey='megaRiskWarning782Confirmed';
+  let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes781Confirmed';
+  const releaseNotesKey='megaReleaseNotes782Confirmed';
   let releaseConfirmed=false;
+  riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
+  riskConfirm.addEventListener('click',async()=>{
+    riskConfirm.disabled=true;
+    try{
+      await chrome.storage.local.set({[riskWarningKey]:true});
+      riskConfirmed=true;
+      riskWarning.close();
+      if(!releaseConfirmed&&!releaseNotes.open)releaseNotes.showModal();
+    }catch{
+      byId('risk-warning-error').hidden=false;
+    }finally{
+      riskConfirm.disabled=false;
+    }
+  });
   releaseConfirm.addEventListener('click',async()=>{
     releaseConfirm.disabled=true;
     try{
@@ -614,6 +632,11 @@
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area!=='local')return;
+    if(changes[riskWarningKey]?.newValue===true){
+      riskConfirmed=true;
+      if(riskWarning.open)riskWarning.close();
+      if(!releaseConfirmed&&!releaseNotes.open)releaseNotes.showModal();
+    }
     if(changes[releaseNotesKey]?.newValue===true){
       releaseConfirmed=true;
       if(releaseNotes.open)releaseNotes.close();
@@ -629,8 +652,11 @@
     render();
   });
   async function init(){
-    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward',verifiedBuildKey,releaseNotesKey]);
-    if(!releaseConfirmed&&data[releaseNotesKey]!==true)releaseNotes.showModal();
+    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward',verifiedBuildKey,riskWarningKey,releaseNotesKey]);
+    riskConfirmed=data[riskWarningKey]===true;
+    releaseConfirmed=data[releaseNotesKey]===true;
+    if(!riskConfirmed)riskWarning.showModal();
+    else if(!releaseConfirmed)releaseNotes.showModal();
     verifiedBuild=data[verifiedBuildKey]||null;
     rewardSwitch.checked=data.megaAutoConfirmReward!==false;
     rewardSwitch.disabled=false;
