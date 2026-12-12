@@ -3,11 +3,11 @@
   const byId = id => document.getElementById(id);
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarning806Confirmed';
+  const riskWarningKey='megaRiskWarning807Confirmed';
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes806Confirmed';
+  const releaseNotesKey='megaReleaseNotes807Confirmed';
   let releaseConfirmed=false;
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
@@ -113,7 +113,7 @@
     if(performance.now()-raidRequestedAt<15000)return;
     raidRequestedAt=performance.now();
     const response=await send('mega-raid-shinies');
-    const message=response?.mons?.length?response.mons.map(mon=>mon.name).join('、'):
+    const message=response?.mons?.length?response.mons.map(mon=>mon.name).join(' '):
       response?.error|| (response?'今日暂无名单':'等待游戏载入');
     const strip=byId('today-raid-shinies');
     if(strip.textContent!==message)strip.textContent=message;

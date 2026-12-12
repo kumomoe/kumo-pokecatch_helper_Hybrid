@@ -125,11 +125,12 @@ body.embedded .module-workspace{flex:1}
   color:#fff;background:linear-gradient(150deg,#666,#464646);border-color:#484848;
   box-shadow:inset 0 1px #fff4,0 2px 4px #0003}
 .module-pane,.module-content{min-width:0;min-height:0}
-.module-header{box-sizing:border-box;display:grid;align-items:center;width:100%;gap:8px;margin:0 0 7px;padding:8px 10px;
+.module-header{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%;gap:6px 8px;margin:0 0 7px;padding:8px 10px;
   min-height:43px;background:linear-gradient(145deg,var(--glass-top),var(--glass-bottom));border:1px solid var(--glass-rim);
   box-shadow:inset 0 1px 1px var(--glass-inset),0 2px 6px #0001;border-radius:15px}
 .module-header h2{margin:0;font-size:18px;line-height:1.2}
-.mega-header{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.mega-header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.mega-header .title-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px}
 .mega-header>.task{box-sizing:border-box;max-height:54px;overflow:auto;scrollbar-width:thin}
 body.embedded .module-pane,body.embedded .module-content{display:flex;flex-direction:column}
 body.embedded .module-content{flex:1}
@@ -198,12 +199,12 @@ body.embedded .casino-scroll{flex:1;max-height:none}
 
 
 
-.raid-strip{display:flex;align-items:center;gap:6px;min-width:0;width:100%;box-sizing:border-box;flex:none;
+.raid-strip{display:flex;align-items:center;gap:4px;min-width:0;width:100%;box-sizing:border-box;flex:none;
   min-height:27px;margin:0 0 7px;padding:4px 9px;border:1px solid var(--glass-rim);
-  background:linear-gradient(145deg,var(--glass-top),var(--glass-bottom));border-radius:11px;font-size:12px;line-height:1.3}
+  background:linear-gradient(145deg,var(--glass-top),var(--glass-bottom));border-radius:11px;font-size:12px;line-height:1.45}
 body.embedded .raid-strip{padding-right:70px}
 .raid-strip strong{flex:none}
-.raid-strip #today-raid-shinies{color:var(--muted);flex:1;min-width:0;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
+.raid-strip #today-raid-shinies{color:var(--muted);flex:1;min-width:0;white-space:normal;word-break:keep-all;overflow:visible}
 .free-notice{flex:none;white-space:nowrap;font-size:11px;font-weight:650;line-height:1.25;
   color:#9c2b1f;padding:1px 6px;border-radius:6px;background:#fff0ee99;border:1px solid #d9827655}
 @media(max-width:440px){.free-notice{font-size:10px;padding:1px 4px}}

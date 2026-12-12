@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.06-缝合版</title><link rel="stylesheet" href="panel.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.07-缝合版</title><link rel="stylesheet" href="panel.css"></head>
 <body>
-<div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></div>
+<div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
 <div class="module-workspace">
   <nav class="module-rail" aria-label="插件模块">
@@ -18,7 +18,7 @@
   <div class="module-pane">
 <section id="mega-module" class="module-content" hidden aria-labelledby="mega-title">
 <header class="module-header mega-header">
-  <div class="title"><h1 id="mega-title">蛛 · Mega 石自动刷</h1><p id="summary" role="status">正在读取游戏页…</p></div>
+  <div class="title"><div class="title-row"><h1 id="mega-title">蛛 · Mega 石自动刷</h1><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></div><p id="summary" role="status">正在读取游戏页…</p></div>
   <section class="task"><div><strong id="task" role="status">待机</strong><small id="task-step"></small><small id="task-note"></small></div><button id="stop" hidden>停止刷取</button></section>
 </header>
 <section class="batch" aria-label="刷取队列">
@@ -48,7 +48,7 @@
 <main id="list"></main>
 </section>
 <section id="casino-module" class="module-content casino-module" hidden aria-labelledby="casino-title">
-<header class="module-header"><h2 id="casino-title">游戏城预测</h2></header>
+<header class="module-header"><h2 id="casino-title">游戏城预测</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <nav class="casino-tabs" aria-label="游戏类型">
     <button id="casino-slots-tab" type="button" aria-controls="casino-slots" aria-pressed="true">老虎机</button>
     <button id="casino-pusher-tab" type="button" aria-controls="casino-pusher" aria-pressed="false">推币机</button>
@@ -68,7 +68,7 @@
   </div>
 </section>
 <section id="mine-module" class="module-content casino-module" hidden aria-labelledby="mine-title">
-<header class="module-header"><h2 id="mine-title">地下通道</h2></header>
+<header class="module-header"><h2 id="mine-title">地下通道</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
     <div class="mine-tools">
       <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
@@ -88,7 +88,7 @@
   </div>
 </section>
 <section id="pokeblock-module" class="module-content casino-module" hidden aria-labelledby="pokeblock-title">
-<header class="module-header"><h2 id="pokeblock-title">宝可方块预测</h2></header>
+<header class="module-header"><h2 id="pokeblock-title">宝可方块预测</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
     <p id="pokeblock-status" role="status"></p>
     <form id="pokeblock-form" class="block-form" hidden>
@@ -107,7 +107,7 @@
   </div>
 </section>
 <section id="elite-module" class="module-content" hidden aria-labelledby="elite-title">
-  <header class="module-header"><h2 id="elite-title">传说精英模拟（随时失效）</h2></header>
+  <header class="module-header"><h2 id="elite-title">传说精英模拟（随时失效）</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
     <p class="elite-explanation">使用 Ranni 配队站原版引擎。在站点的浏览器页面内计算，只传入配队所需的宝可梦资料。</p>
     <p class="elite-explanation">此模拟模块原生网页为 <a href="https://ranni0225.github.io/some-random-bugs/" target="_blank" rel="noopener noreferrer">https://ranni0225.github.io/some-random-bugs/</a>，作者：<strong>Shiao Quranni0225</strong></p>
@@ -139,7 +139,7 @@
   </div>
 </section>
 <section id="spiky-module" class="module-content" hidden aria-labelledby="spiky-title">
-  <header class="module-header"><h2 id="spiky-title">刺刺耳预测</h2></header>
+  <header class="module-header"><h2 id="spiky-title">刺刺耳预测</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
     <section class="casino-block">
       <h3>预测结果</h3>
@@ -148,11 +148,11 @@
   </div>
 </section>
 <section id="update-module" class="module-content" hidden aria-labelledby="update-title">
-  <header class="module-header"><h2 id="update-title">插件更新</h2></header>
+  <header class="module-header"><h2 id="update-title">插件更新</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v8.06</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v8.07</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -178,7 +178,7 @@
   </div>
 </section>
 <section id="help-module" class="module-content" hidden aria-labelledby="help-title">
-  <header class="module-header"><h2 id="help-title">使用指南</h2></header>
+  <header class="module-header"><h2 id="help-title">使用指南</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll help-scroll" tabindex="0" role="region" aria-label="模块说明">
     <details class="help-section" name="help-guides">
       <summary>Mega 石自动刷 <span class="help-arrow" aria-hidden="true"></span></summary>
@@ -280,7 +280,7 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">8.06 更新公告</h2>
+  <h2 id="release-notes-title">8.07 更新公告</h2>
   <ol>
     <li>悬浮面板支持右上角自由拖动移动与右下角自由缩放大小（双击移动把手恢复默认）。</li>
     <li>新增云端自动更新模块，支持自动检测新版本与一键安装升级。</li>

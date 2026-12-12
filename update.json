@@ -1,11 +1,11 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "8.06",
-  "tag": "v8.06",
-  "zipPath": "releases/kumo-pokecatch-v8.06.zip",
-  "zipName": "蛛-v8.06-缝合版.zip",
-  "sha256": "22e508be56363a92db339195e2795db7bc2ea42ef966a29232fc822cc586ef7e",
-  "releasedAt": "2026-12-12T19:24:14.683Z",
+  "version": "8.07",
+  "tag": "v8.07",
+  "zipPath": "releases/kumo-pokecatch-v8.07.zip",
+  "zipName": "蛛-v8.07-缝合版.zip",
+  "sha256": "9091a6d63b79c1b0b07408380fd4d27069a3e591532f5bf5a689b81d18b11e6f",
+  "releasedAt": "2026-12-12T19:40:12.220Z",
   "changelog": [
     "悬浮面板支持右上角自由拖动移动与右下角自由缩放大小（双击移动把手恢复默认）。",
     "新增云端自动更新模块，支持自动检测新版本与一键安装升级。",
