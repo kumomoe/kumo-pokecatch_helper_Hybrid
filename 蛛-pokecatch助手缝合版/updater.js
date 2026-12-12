@@ -293,7 +293,7 @@
       setMsg('插件文件夹已记住，以后每次更新直接点「一键覆盖安装」即可。', 'ok');
     } catch (e) {
       if (e && e.name === 'AbortError') return;
-      showPickedDir('所选目录缺少 manifest.json，请选 PokeCatch-Mega石助手 文件夹本身', true);
+      showPickedDir('所选目录缺少 manifest.json，请选 蛛-pokecatch助手缝合版 文件夹本身', true);
       setMsg('选择失败：' + (e && e.message ? e.message : String(e)), 'err');
     }
     paint();

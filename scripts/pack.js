@@ -136,10 +136,10 @@ function extractReleaseNotes(srcDir) {
 }
 
 const repoRoot = path.resolve(__dirname, '..');
-const srcDir = process.argv[2] || path.join(repoRoot, 'PokeCatch-Mega石助手');
+const srcDir = process.argv[2] || path.join(repoRoot, '蛛-pokecatch助手缝合版');
 const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
 const version = manifest.version_name || manifest.version;
-const topName = process.argv[3] || 'PokeCatch-Mega石助手';
+const topName = process.argv[3] || '蛛-pokecatch助手缝合版';
 const zipName = `蛛-v${version}-pokecatch助手缝合版.zip`;
 const destZip = process.argv[4] || path.join(repoRoot, 'outputs', 'Mega石发布', zipName);
 

@@ -4,8 +4,8 @@
   "tag": "v8.00",
   "zipPath": "releases/kumo-pokecatch-v8.00.zip",
   "zipName": "蛛-v8.00-pokecatch助手缝合版.zip",
-  "sha256": "838c574c5ec03cd89cc635820f3b8880b97b672876dc6b3b693da788e67dfe05",
-  "releasedAt": "2026-12-12T18:34:01.437Z",
+  "sha256": "d9a627fafa8d4c98cf622ffd738e74b2cf01617b016c4137b0473396ed85fcb6",
+  "releasedAt": "2026-12-12T18:35:24.481Z",
   "changelog": [
     "正式升级为 8.00 版本，扩展名称统一精简为「蛛-pokecatch助手缝合版」。",
     "自动操作全面采用保守类人类随机抖动节奏，并收敛游戏主页面内的全局变量与消息/缓存命名痕迹。",

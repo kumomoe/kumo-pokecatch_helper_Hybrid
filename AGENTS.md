@@ -9,7 +9,7 @@
 - **仓库根目录**：本目录为本地 Git 仓库，**仅服务于 AI 代理自身进行版本追踪、安全试错与快速回滚**。
 - **用户不直接操作 Git**：用户不会下达具体的 Git 命令（如建分支、合并、打标签、回滚等），代理必须自行判断并主动执行恰当的 Git 操作，无需反复向用户请示 Git 细节。
 - **核心目录**：
-  - `PokeCatch-Mega石助手/`：唯一正式源码目录。**所有新开发、修复和版本升级都直接在此目录进行**，不再复制出 `work/mega-package-vXXX` 副本。
+  - `蛛-pokecatch助手缝合版/`：唯一正式源码目录。**所有新开发、修复和版本升级都直接在此目录进行**，不再复制出 `work/mega-package-vXXX` 副本。
   - `scripts/pack.js`：跨平台标准 ZIP 打包脚本（使用 POSIX `/` 正斜杠与 UTF-8 标志位，确保电脑与手机浏览器均可直接导入）。
   - `outputs/Mega石发布/`：打包产物目录（已被 `.gitignore` 忽略，不入库）。
   - `work/`：历史临时目录与旧版快照（已被 `.gitignore` 忽略，**严禁删除**）。
@@ -62,7 +62,7 @@
 1. **命名与发布**：
    - 项目正式名称与 `manifest.json` 的 `name` / `action.default_title` 统一固定为：**`蛛-pokecatch助手缝合版`**（扩展名本身不再夹带版本号，由 `version` 字段显示）。
    - 发布压缩包名统一格式：`蛛-v<版本号>-pokecatch助手缝合版.zip`，**不加额外后缀**。
-   - 打包命令固定执行 `node scripts/pack.js`（自动读取 `PokeCatch-Mega石助手/manifest.json` 的版本号并输出到 `outputs/Mega石发布/蛛-v<版本号>-pokecatch助手缝合版.zip`）。
+   - 打包命令固定执行 `node scripts/pack.js`（自动读取 `蛛-pokecatch助手缝合版/manifest.json` 的版本号并输出到 `outputs/Mega石发布/蛛-v<版本号>-pokecatch助手缝合版.zip`）。
    - **禁止使用 Windows PowerShell `Compress-Archive` 打包**（它会写入 Windows 反斜杠 `\` 路径，导致手机浏览器导入扩展静默失败）。
 2. **游戏防检测与安全红线**：
    - **禁止改写游戏主页面的 `window.setTimeout` / `setInterval` / `requestAnimationFrame`**（游戏会检测 `[native code]` 完整性并记录到 `S.patched`）。
