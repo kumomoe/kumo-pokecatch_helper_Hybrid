@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.03-缝合版</title><link rel="stylesheet" href="panel.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.04-缝合版</title><link rel="stylesheet" href="panel.css"></head>
 <body>
-<div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
+<div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
 <div class="module-workspace">
   <nav class="module-rail" aria-label="插件模块">
@@ -152,7 +152,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v8.03</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v8.04</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -280,11 +280,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">8.03 更新公告</h2>
+  <h2 id="release-notes-title">8.04 更新公告</h2>
   <ol>
-    <li>「地下通道」标题精简，移除括号提示。</li>
-    <li>「刺刺耳预测」图标更换为刺刺耳皮丘剪影。</li>
-    <li>悬浮面板支持右上角自由拖动移动与右下角自由缩放大小（双击移动把手可恢复默认位置与尺寸）。</li>
+    <li>顶部右上角新增「本插件完全免费 · 请勿花钱购买」防骗提示。</li>
+    <li>保留 v8.03 地下通道标题精简、刺刺耳皮丘剪影图标及悬浮面板自由移动与缩放功能。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

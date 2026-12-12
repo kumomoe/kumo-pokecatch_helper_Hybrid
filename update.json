@@ -1,14 +1,13 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "8.03",
-  "tag": "v8.03",
-  "zipPath": "releases/kumo-pokecatch-v8.03.zip",
-  "zipName": "蛛-v8.03-缝合版.zip",
-  "sha256": "39650d3188393f5771dc0acefddcd8b3379e0e921d745ae04782867aa4267c30",
-  "releasedAt": "2026-12-12T19:01:20.308Z",
+  "version": "8.04",
+  "tag": "v8.04",
+  "zipPath": "releases/kumo-pokecatch-v8.04.zip",
+  "zipName": "蛛-v8.04-缝合版.zip",
+  "sha256": "680e80333e7ff627049ebceaf05756e4b07f74f2eaacf424e6b15128ce667674",
+  "releasedAt": "2026-12-12T19:09:03.200Z",
   "changelog": [
-    "「地下通道」标题精简，移除括号提示。",
-    "「刺刺耳预测」图标更换为刺刺耳皮丘剪影。",
-    "悬浮面板支持右上角自由拖动移动与右下角自由缩放大小（双击移动把手可恢复默认位置与尺寸）。"
+    "顶部右上角新增「本插件完全免费 · 请勿花钱购买」防骗提示。",
+    "保留 v8.03 地下通道标题精简、刺刺耳皮丘剪影图标及悬浮面板自由移动与缩放功能。"
   ]
 }
