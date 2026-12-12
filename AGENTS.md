@@ -1,4 +1,4 @@
-# AGENTS.md — PokeCatch「蛛-缝合版」项目开发与版本控制规范
+# AGENTS.md — 蛛-pokecatch助手缝合版 项目开发与版本控制规范
 
 本文件定义了本项目的代码目录、自主 Git 版本控制流程、打包标准与工程约束。所有接手本项目的 AI 代理必须严格遵守以下规则。
 
@@ -41,7 +41,7 @@
   - `release:` 版本号与更新公告发布
 - **版本标签**：每个向用户交付的正式打包版本，必须在对应 `main` 提交上创建附注标签：
   ```bash
-  git tag -a v<版本号> -m "蛛-v<版本号>-缝合版：<核心改动概述>"
+  git tag -a v<版本号> -m "蛛-v<版本号>-pokecatch助手缝合版：<核心改动概述>"
   ```
 
 ### 4. 安全回滚规范（严禁静默丢失历史）
@@ -60,8 +60,9 @@
 ## 三、项目打包与工程红线
 
 1. **命名与发布**：
-   - 扩展名与压缩包名统一格式：`蛛-v<版本号>-缝合版.zip`，**不加额外后缀**。
-   - 打包命令固定执行 `node scripts/pack.js`（自动读取 `PokeCatch-Mega石助手/manifest.json` 的版本号并输出到 `outputs/Mega石发布/蛛-v<版本号>-缝合版.zip`）。
+   - 项目正式名称：**`蛛-pokecatch助手缝合版`**。
+   - 扩展名与压缩包名统一格式：`蛛-v<版本号>-pokecatch助手缝合版.zip`，**不加额外后缀**。
+   - 打包命令固定执行 `node scripts/pack.js`（自动读取 `PokeCatch-Mega石助手/manifest.json` 的版本号并输出到 `outputs/Mega石发布/蛛-v<版本号>-pokecatch助手缝合版.zip`）。
    - **禁止使用 Windows PowerShell `Compress-Archive` 打包**（它会写入 Windows 反斜杠 `\` 路径，导致手机浏览器导入扩展静默失败）。
 2. **游戏防检测与安全红线**：
    - **禁止改写游戏主页面的 `window.setTimeout` / `setInterval` / `requestAnimationFrame`**（游戏会检测 `[native code]` 完整性并记录到 `S.patched`）。

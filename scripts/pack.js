@@ -120,6 +120,6 @@ const srcDir = process.argv[2] || path.join(repoRoot, 'PokeCatch-Mega石助手')
 const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
 const version = manifest.version_name || manifest.version;
 const topName = process.argv[3] || 'PokeCatch-Mega石助手';
-const destZip = process.argv[4] || path.join(repoRoot, 'outputs', 'Mega石发布', `蛛-v${version}-缝合版.zip`);
+const destZip = process.argv[4] || path.join(repoRoot, 'outputs', 'Mega石发布', `蛛-v${version}-pokecatch助手缝合版.zip`);
 
 packZip(srcDir, topName, destZip);
