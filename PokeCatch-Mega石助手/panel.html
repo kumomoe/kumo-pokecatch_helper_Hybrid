@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v7.80-pokecatch助手缝合版</title><link rel="stylesheet" href="panel.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v7.81-pokecatch助手缝合版</title><link rel="stylesheet" href="panel.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -12,6 +12,7 @@
     <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
     <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英模拟（随时失效）" title="传说精英模拟（随时失效）"><span aria-hidden="true">模</span></button>
     <button id="toggle-spiky" class="module-shortcut" type="button" aria-expanded="false" aria-controls="spiky-module" aria-label="刺刺耳预测" title="刺刺耳预测"><span class="pikachu-silhouette" aria-hidden="true"></span></button>
+    <button id="toggle-update" class="module-shortcut update-shortcut" type="button" aria-expanded="false" aria-controls="update-module" aria-label="检查更新" title="检查更新"><svg class="update-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.36-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.36 6.36L21 16"/><path d="M21 21v-5h-5"/></svg></button>
     <button id="toggle-help" class="module-shortcut help-shortcut" type="button" aria-expanded="false" aria-controls="help-module" aria-label="使用指南" title="使用指南"><span class="compass-icon" aria-hidden="true"></span></button>
   </nav>
   <div class="module-pane">
@@ -146,6 +147,36 @@
     </section>
   </div>
 </section>
+<section id="update-module" class="module-content" hidden aria-labelledby="update-title">
+  <header class="module-header"><h2 id="update-title">插件更新</h2></header>
+  <div class="casino-scroll">
+    <section class="casino-block update-card">
+      <div class="update-ver-row">
+        <div><small>当前版本</small><strong id="update-cur-ver">v7.81</strong></div>
+        <span class="update-arrow" aria-hidden="true">→</span>
+        <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
+      </div>
+      <p id="update-status-text" class="update-status" role="status" data-tone="idle">每 2 小时及每次打开插件时自动检测云端更新。</p>
+      <p id="update-meta-text" class="update-meta">上次检测：尚未检测</p>
+      <div class="update-actions">
+        <button id="update-check-btn" type="button">检查更新</button>
+        <button id="update-install-btn" class="primary" type="button">一键安装</button>
+      </div>
+    </section>
+    <section id="update-changelog" class="casino-block" hidden>
+      <h3>新版更新内容</h3>
+      <ol id="update-changelog-list"></ol>
+    </section>
+    <section class="casino-block update-tips">
+      <h3>更新说明</h3>
+      <ul>
+        <li><strong>自动多线路加速</strong>：内置 15 个 jsDelivr 与 GitHub 加速镜像（含 fastly / testingcf / cdn.jsdelivr 等），无需 VPN 自动择优连接并记住最快节点。</li>
+        <li><strong>电脑端一键覆盖安装</strong>：点「一键安装」打开安装页，首次选择一次当前加载的插件文件夹后，后续升级自动下载、校验、覆盖并重载刷新游戏页。</li>
+        <li><strong>手机端两步安装</strong>：不支持写文件夹的手机浏览器会自动提供加速直链下载 ZIP 与「打开扩展管理」按钮。</li>
+      </ul>
+    </section>
+  </div>
+</section>
 <section id="help-module" class="module-content" hidden aria-labelledby="help-title">
   <header class="module-header"><h2 id="help-title">使用指南</h2></header>
   <div class="casino-scroll help-scroll" tabindex="0" role="region" aria-label="模块说明">
@@ -226,6 +257,7 @@
           <li><strong>今日团闪</strong> 显示当天各地区的异色团体战首领。如果一直等待名单，可先打开一次游戏内的团体战页面。</li>
           <li><strong>悬浮面板</strong> 网页上的「蛛」按钮可以拖到四边吸附。点击左侧方块切换模块，再点同一个方块可收起。面板会记住上次打开的模块，指南可通过左下角的指南针查看。</li>
           <li><strong>自动适配检测</strong> 游戏更新脚本后，插件会在后台静默自动核对 Mega 石与游戏城的静态规则（兼容浏览器缓存、PWA 缓存及镜像站）。规则未变时不会弹出红字提醒；仅在规则真正变动时才会在顶部红字提示具体变动项。</li>
+          <li><strong>云端自动更新</strong> 指南上方的环形刷新图标为更新模块。每次打开插件及每隔 2 小时自动通过多线路加速镜像静默检测云端版本；有新版本时整个更新图标会高亮变色。进入后可点「检查更新」或「一键安装」（电脑端选一次目录后永久一键覆盖重载，手机端自动加速下载 ZIP 并引导导入）。</li>
         </ul>
       </div>
     </details>
@@ -234,17 +266,16 @@
   </div>
 </div>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">7.80 更新公告</h2>
+  <h2 id="release-notes-title">7.81 更新公告</h2>
   <ol>
-    <li>「巨人 ⓘ」升级为整圈循环逻辑：多个判定点先完整踩完一圈（如 A→B→C→D），再进入合众「巨人洞窟」一直刷到所有判定点全部冷却完毕，才切回开启下一圈。</li>
-    <li>限时事件新增满编队伍识别：已有 6/6 满人队伍时跳过「一键优化」直接挑战，人数不全时才自动优化组队。</li>
-    <li>全面优化自动操作节奏（类人类熟练手速）与游戏城老虎机「最赚方案」右侧锁定连转按钮。</li>
-    <li>后台静默自动规则校验、独立沙盒矿洞提速与跨平台标准 ZIP 打包。</li>
+    <li>新增「插件更新」模块（指南上方环形更新图标）：每次打开插件及每 2 小时自动静默检测云端版本，有更新时整个模块图标高亮变色提醒。</li>
+    <li>内置 15 个 jsDelivr 与 GitHub 加速镜像，免 VPN 自动并发择优切换并记住最快节点。</li>
+    <li>新增「检查更新」与双端「一键安装」页：电脑端首次指定插件目录后可一键下载校验、覆盖写入、重载插件并刷新游戏页；手机端提供加速直链下载 ZIP 与快捷打开扩展管理。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="panel.js"></script>
+<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
 </body></html>
 
 

@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -113,6 +114,25 @@ function packZip(srcDir, topFolderName, destZip) {
   const zipBuf = Buffer.concat([...localParts, centralBuf, eocd]);
   fs.writeFileSync(destZip, zipBuf);
   console.log(`Packed ${files.length} files -> ${destZip} (${zipBuf.length.toLocaleString()} bytes)`);
+  return zipBuf;
+}
+
+function extractReleaseNotes(srcDir) {
+  try {
+    const html = fs.readFileSync(path.join(srcDir, 'panel.html'), 'utf8');
+    const dialogMatch = html.match(/<dialog[^>]*id="release-notes"[^>]*>([\s\S]*?)<\/dialog>/i);
+    if (!dialogMatch) return [];
+    const items = [];
+    const liRe = /<li>([\s\S]*?)<\/li>/gi;
+    let m;
+    while ((m = liRe.exec(dialogMatch[1])) !== null) {
+      const text = m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+      if (text) items.push(text);
+    }
+    return items;
+  } catch {
+    return [];
+  }
 }
 
 const repoRoot = path.resolve(__dirname, '..');
@@ -120,6 +140,35 @@ const srcDir = process.argv[2] || path.join(repoRoot, 'PokeCatch-Mega石助手')
 const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
 const version = manifest.version_name || manifest.version;
 const topName = process.argv[3] || 'PokeCatch-Mega石助手';
-const destZip = process.argv[4] || path.join(repoRoot, 'outputs', 'Mega石发布', `蛛-v${version}-pokecatch助手缝合版.zip`);
+const zipName = `蛛-v${version}-pokecatch助手缝合版.zip`;
+const destZip = process.argv[4] || path.join(repoRoot, 'outputs', 'Mega石发布', zipName);
 
-packZip(srcDir, topName, destZip);
+const zipBuf = packZip(srcDir, topName, destZip);
+
+if (!process.argv[4]) {
+  const relDir = path.join(repoRoot, 'releases');
+  fs.mkdirSync(relDir, { recursive: true });
+  for (const name of fs.readdirSync(relDir)) {
+    if (/^kumo-pokecatch-v.*\.zip$/i.test(name)) {
+      fs.unlinkSync(path.join(relDir, name));
+    }
+  }
+  const relZipName = `kumo-pokecatch-v${version}.zip`;
+  const relZipFull = path.join(relDir, relZipName);
+  fs.writeFileSync(relZipFull, zipBuf);
+
+  const sha256 = crypto.createHash('sha256').update(zipBuf).digest('hex');
+  const updateManifest = {
+    name: '蛛-pokecatch助手缝合版',
+    version: String(version),
+    tag: `v${version}`,
+    zipPath: `releases/${relZipName}`,
+    zipName,
+    sha256,
+    releasedAt: new Date().toISOString(),
+    changelog: extractReleaseNotes(srcDir),
+  };
+  const updateJsonPath = path.join(repoRoot, 'update.json');
+  fs.writeFileSync(updateJsonPath, JSON.stringify(updateManifest, null, 2) + '\n', 'utf8');
+  console.log(`Updated ${updateJsonPath} & ${relZipFull} (sha256: ${sha256.slice(0, 16)}...)`);
+}

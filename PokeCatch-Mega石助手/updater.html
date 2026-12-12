@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>蛛-pokecatch助手缝合版 · 一键安装更新</title>
+<style>
+  :root {
+    color-scheme: light;
+    --glass-line: #0002;
+    --glass-rim: #f3f3f3a3;
+    --glass-inset: #f0f0f087;
+    --glass-top: #f3f3f3b8;
+    --glass-bottom: #dcdcdc66;
+    --muted: #4b4b4b;
+    --ink: #202020;
+    --ok: #1d6b46;
+    --warn: #8a5112;
+    --err: #a61e1e;
+    --hot1: #ff8c24;
+    --hot2: #e33e1b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px 56px;
+    min-height: 100dvh;
+    background: linear-gradient(145deg, #eaeaea, #d4d4d4);
+    color: var(--ink);
+    font: 14px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  }
+  .wrap { max-width: 740px; margin: 0 auto; }
+  .head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand img { width: 34px; height: 34px; border-radius: 9px; }
+  h1 { margin: 0; font-size: 20px; line-height: 1.25; }
+  .sub { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .card {
+    background: linear-gradient(145deg, var(--glass-top), var(--glass-bottom));
+    border: 1px solid var(--glass-rim);
+    border-radius: 16px;
+    box-shadow: inset 0 1px 1px var(--glass-inset), 0 3px 10px #0001;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+  }
+  .ver-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .ver-main { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 15px; }
+  .ver-from { color: var(--muted); }
+  .ver-to { font-weight: 750; color: var(--ok); }
+  .ver-to.is-new { color: #c83a14; }
+  .meta { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+  .notes {
+    margin: 10px 0 0; padding: 10px 14px 10px 28px;
+    background: #ffffff66; border: 1px solid var(--glass-line); border-radius: 10px;
+    font-size: 13px;
+  }
+  .notes:empty { display: none; }
+  .notes li + li { margin-top: 4px; }
+  .step { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; }
+  .step + .step { border-top: 1px dashed var(--glass-line); }
+  .num {
+    flex: none; width: 24px; height: 24px; border-radius: 50%;
+    background: #0001; color: var(--muted); font-size: 12.5px; font-weight: 700;
+    display: grid; place-items: center; margin-top: 2px;
+  }
+  .step.done .num { background: #1d6b4622; color: var(--ok); }
+  .step-body { flex: 1; min-width: 0; }
+  .step-title { font-weight: 700; font-size: 14.5px; margin-bottom: 4px; }
+  .step-desc { font-size: 12.5px; color: var(--muted); }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; align-items: center; }
+  button {
+    font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 11px; cursor: pointer;
+    border: 1px solid var(--glass-rim);
+    background: linear-gradient(152deg, #f3f3f3e6, #dcdcdc99);
+    box-shadow: inset 0 1px var(--glass-inset), 0 1px 2px #0002;
+    color: var(--ink);
+  }
+  button:hover:not(:disabled) { background: linear-gradient(152deg, #fbfbfb, #e2e2e2); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary {
+    background: linear-gradient(145deg, var(--hot1), var(--hot2));
+    border-color: #c93314; color: #fff; font-weight: 700;
+    box-shadow: inset 0 1px #ffffff55, 0 2px 6px #e33e1b44;
+  }
+  button.primary:hover:not(:disabled) {
+    background: linear-gradient(145deg, #ff993b, #ec4a26);
+  }
+  .picked { margin-left: 8px; font-size: 12.5px; color: var(--ok); font-weight: 600; }
+  .picked.bad { color: var(--err); }
+  .bar { height: 9px; background: #0001; border-radius: 99px; overflow: hidden; margin: 11px 0 5px; }
+  .bar i {
+    display: block; height: 100%; width: 0;
+    background: linear-gradient(90deg, var(--hot1), #26a868);
+    transition: width .16s ease;
+  }
+  .bar-t { font-size: 12.5px; color: var(--muted); }
+  .msg {
+    margin: 10px 0 0; padding: 9px 12px; border-radius: 10px;
+    background: #ffffff77; border-left: 3px solid #666; font-size: 13px;
+  }
+  .msg:empty { display: none; }
+  .msg.ok { color: var(--ok); border-left-color: var(--ok); background: #edf9f2; }
+  .msg.warn { color: var(--warn); border-left-color: var(--warn); background: #fff8eb; }
+  .msg.err { color: var(--err); border-left-color: var(--err); background: #fff0f0; }
+  #log {
+    margin: 10px 0 0; padding: 10px 12px; list-style: none; max-height: 210px; overflow: auto;
+    background: #ffffff77; border: 1px solid var(--glass-line); border-radius: 10px;
+    font: 12px/1.6 ui-monospace, Consolas, "Courier New", monospace; color: var(--muted);
+  }
+  #log:empty { display: none; }
+  #log li { white-space: pre-wrap; word-break: break-all; }
+  #log li.ok { color: var(--ok); }
+  #log li.warn { color: var(--warn); }
+  #log li.err { color: var(--err); }
+  ol.guide { margin: 10px 0 0; padding-left: 20px; font-size: 13px; }
+  ol.guide li + li { margin-top: 4px; }
+  code { background: #0001; padding: 1px 5px; border-radius: 5px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  a { color: #164f78; word-break: break-all; }
+  .foot { text-align: center; font-size: 12px; color: var(--muted); margin-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div class="brand">
+      <img src="icons/spider-128.png" alt="">
+      <div>
+        <h1>蛛-pokecatch助手缝合版 · 一键安装更新</h1>
+        <p class="sub">自动从 15 个 jsDelivr 与 GitHub 加速镜像中择优下载；电脑端支持直接覆盖插件文件夹并自动重载，手机端支持加速下载 ZIP 导入。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="ver-row">
+      <div class="ver-main">
+        <span class="ver-from">当前安装 <strong id="cur-ver">—</strong></span>
+        <span>→</span>
+        <span class="ver-to" id="new-ver">检测中…</span>
+      </div>
+      <button id="btn-recheck" type="button">重新检查更新</button>
+    </div>
+    <p class="meta" id="meta-line">正在读取云端状态…</p>
+    <ol class="notes" id="notes"></ol>
+  </div>
+
+  <div class="card" id="card-desktop">
+    <div class="step" id="step1">
+      <span class="num">1</span>
+      <div class="step-body">
+        <div class="step-title">选一次插件文件夹<span class="picked" id="dir-name"></span></div>
+        <div class="step-desc">选择当前在 <code>chrome://extensions</code> 加载的 <code>PokeCatch-Mega石助手</code> 文件夹（里面包含 <code>manifest.json</code>）。选过一次就会记住，以后升级直接一键覆盖。</div>
+        <div class="btn-row"><button id="btn-pick" type="button">选择插件文件夹…</button></div>
+      </div>
+    </div>
+    <div class="step" id="step2">
+      <span class="num">2</span>
+      <div class="step-body">
+        <div class="step-title">一键覆盖安装</div>
+        <div class="step-desc">多节点自动择优下载 ZIP → SHA-256 校验 → 逐文件覆盖写入（<code>manifest.json</code> 最后写入防损坏）→ 自动重载插件并刷新游戏页。</div>
+        <div class="btn-row">
+          <button id="btn-apply" class="primary" type="button" disabled>一键覆盖安装</button>
+        </div>
+        <div class="bar"><i id="bar"></i></div>
+        <div class="bar-t" id="bar-t">待开始</div>
+      </div>
+    </div>
+    <p class="msg" id="msg"></p>
+    <ul id="log"></ul>
+  </div>
+
+  <div class="card" id="card-mobile">
+    <div class="step-title">手机端 / 无写目录权限：加速下载 ZIP → 打开扩展管理导入</div>
+    <div class="step-desc">手机浏览器（狐猴 / Kiwi / Mises / Edge 等）通常直接加载 ZIP 压缩包，不开放网页写目录权限。用下面两步即可完成升级：</div>
+    <div class="btn-row">
+      <button id="btn-download-zip" class="primary" type="button">一键下载新版 ZIP</button>
+      <button id="btn-open-ext" type="button">打开扩展管理</button>
+    </div>
+    <p class="meta" id="dl-link-row" style="margin-top:8px">加速直链：<a id="zip-link" href="#" target="_blank" rel="noreferrer">等待检测…</a></p>
+    <ol class="guide">
+      <li>点「一键下载新版 ZIP」，会自动从 15 个节点中挑最快可用线路下载并保存为 <code>蛛-vX.XX-pokecatch助手缝合版.zip</code>。</li>
+      <li>点「打开扩展管理」（或手动进 <code>chrome://extensions</code>），直接导入这个 ZIP 文件即可升级（手机端请直接选 ZIP，不要先解压）。</li>
+      <li>回到游戏页面刷新一次即可生效。</li>
+    </ol>
+    <p class="msg warn" id="unsupported-note" style="display:none"></p>
+  </div>
+
+  <p class="foot">内置 15 个 jsDelivr 与 GitHub 加速镜像，免 VPN 自动容错切换。</p>
+</div>
+<script src="update-mirrors.js"></script>
+<script src="updater.js"></script>
+</body>
+</html>
