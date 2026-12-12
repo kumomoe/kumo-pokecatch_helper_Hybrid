@@ -1,0 +1,125 @@
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+
+// Standard IEEE 802.3 CRC32 table
+const crcTable = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+  let c = i;
+  for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+  crcTable[i] = c >>> 0;
+}
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function dosTimeDate(date) {
+  const yr = Math.max(1980, date.getFullYear()) - 1980;
+  const mo = date.getMonth() + 1;
+  const dy = date.getDate();
+  const hr = date.getHours();
+  const mi = date.getMinutes();
+  const se = Math.floor(date.getSeconds() / 2);
+  return {
+    time: (hr << 11) | (mi << 5) | se,
+    date: (yr << 9) | (mo << 5) | dy,
+  };
+}
+
+function walkFiles(rootDir, prefix) {
+  const out = [];
+  const entries = fs.readdirSync(rootDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  for (const e of entries) {
+    const full = path.join(rootDir, e.name);
+    const zipPath = prefix + '/' + e.name; // Always POSIX forward slashes for PC + mobile browsers
+    if (e.isDirectory()) {
+      out.push(...walkFiles(full, zipPath));
+    } else if (e.isFile()) {
+      out.push({ full, zipPath });
+    }
+  }
+  return out;
+}
+
+function packZip(srcDir, topFolderName, destZip) {
+  fs.mkdirSync(path.dirname(destZip), { recursive: true });
+  const files = walkFiles(srcDir, topFolderName);
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const f of files) {
+    const raw = fs.readFileSync(f.full);
+    const stat = fs.statSync(f.full);
+    const compressed = zlib.deflateRawSync(raw, { level: 9 });
+    const useStore = compressed.length >= raw.length;
+    const body = useStore ? raw : compressed;
+    const method = useStore ? 0 : 8;
+    const crc = crc32(raw);
+    const { time, date } = dosTimeDate(stat.mtime);
+    const nameBuf = Buffer.from(f.zipPath, 'utf8');
+    const flags = 0x0800; // UTF-8 filename flag
+
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(20, 4);
+    lh.writeUInt16LE(flags, 6);
+    lh.writeUInt16LE(method, 8);
+    lh.writeUInt16LE(time, 10);
+    lh.writeUInt16LE(date, 12);
+    lh.writeUInt32LE(crc, 14);
+    lh.writeUInt32LE(body.length, 18);
+    lh.writeUInt32LE(raw.length, 22);
+    lh.writeUInt16LE(nameBuf.length, 26);
+    lh.writeUInt16LE(0, 28);
+    localParts.push(lh, nameBuf, body);
+
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0);
+    ch.writeUInt16LE((3 << 8) | 20, 4); // Unix + 2.0
+    ch.writeUInt16LE(20, 6);
+    ch.writeUInt16LE(flags, 8);
+    ch.writeUInt16LE(method, 10);
+    ch.writeUInt16LE(time, 12);
+    ch.writeUInt16LE(date, 14);
+    ch.writeUInt32LE(crc, 16);
+    ch.writeUInt32LE(body.length, 20);
+    ch.writeUInt32LE(raw.length, 24);
+    ch.writeUInt16LE(nameBuf.length, 28);
+    ch.writeUInt16LE(0, 30);
+    ch.writeUInt16LE(0, 32);
+    ch.writeUInt16LE(0, 34);
+    ch.writeUInt16LE(0, 36);
+    ch.writeUInt32LE((0o100644 << 16) >>> 0, 38);
+    ch.writeUInt32LE(offset, 42);
+    centralParts.push(ch, nameBuf);
+
+    offset += lh.length + nameBuf.length + body.length;
+  }
+
+  const centralBuf = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(files.length, 8);
+  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt32LE(centralBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  const zipBuf = Buffer.concat([...localParts, centralBuf, eocd]);
+  fs.writeFileSync(destZip, zipBuf);
+  console.log(`Packed ${files.length} files -> ${destZip} (${zipBuf.length.toLocaleString()} bytes)`);
+}
+
+const repoRoot = path.resolve(__dirname, '..');
+const srcDir = process.argv[2] || path.join(repoRoot, 'PokeCatch-Mega石助手');
+const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
+const version = manifest.version_name || manifest.version;
+const topName = process.argv[3] || 'PokeCatch-Mega石助手';
+const destZip = process.argv[4] || path.join(repoRoot, 'outputs', 'Mega石发布', `蛛-v${version}-缝合版.zip`);
+
+packZip(srcDir, topName, destZip);

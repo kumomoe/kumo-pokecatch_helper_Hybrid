@@ -1,0 +1,1344 @@
+(() => {
+  'use strict';
+  const R = window.MegaStoneRules;
+  const D = window.MegaSources;
+  const M = window.MegaModel;
+  const stones = window.MEGA_STONES;
+  const names = new Map(stones.map(stone=>[stone.k,stone.z]));
+  const spotKeys = D.spots.map(rule=>rule.gem);
+  const wildKeys = [...new Set(D.wild.flatMap(rule=>rule.gem))];
+  const q = selector => document.querySelector(selector);
+  const visible = selector => [...document.querySelectorAll(selector)]
+    .find(el=>el.getClientRects().length&&!el.disabled&&el.getAttribute('aria-disabled')!=='true');
+  function bundleUrlSeen(){
+    const packageName=url=>{try{return new URL(url,location.href).pathname.match(/\/bundle\/(app\.[a-f0-9]+\.js)$/i)?.[1];}catch{return '';}};
+    const sources=[...document.scripts].map(script=>script.src).filter(Boolean);
+    const loaded=(globalThis.performance?.getEntriesByType('resource')||[])
+      .filter(entry=>entry.initiatorType==='script').map(entry=>entry.name);
+    const url=sources.findLast(packageName)||loaded.findLast(packageName);
+    return url?{url,bundle:packageName(url)}:{url:'',bundle:''};
+  }
+  function bundleSeen(){return bundleUrlSeen().bundle;}
+  const gameLoaded=(build=bundleSeen())=>!!build;
+  async function readGameBundle(info){
+    const candidates=[];
+    if(info.url)candidates.push(info.url);
+    try{const same=new URL('/bundle/'+info.bundle,location.origin).href;if(!candidates.includes(same))candidates.push(same);}catch{}
+    const isJs=text=>typeof text==='string'&&text.length>50000&&!/^\s*<(!doctype|html)/i.test(text);
+    for(const href of candidates){
+      try{
+        const u=new URL(href,location.href);
+        if(u.origin===location.origin){
+          const res=await fetch(u.href,{cache:'only-if-cached',mode:'same-origin',redirect:'error'});
+          if(res.ok){const text=await res.text();if(isJs(text))return text;}
+        }
+      }catch{}
+      try{
+        if(globalThis.caches?.match){
+          const hit=await caches.match(href,{ignoreSearch:false})||await caches.match(href,{ignoreSearch:true});
+          if(hit?.ok){const text=await hit.text();if(isJs(text))return text;}
+        }
+      }catch{}
+    }
+    for(const href of candidates){
+      try{
+        const u=new URL(href,location.href);
+        const res=await fetch(u.href,{cache:'force-cache',credentials:u.origin===location.origin?'same-origin':'omit'});
+        if(res.ok){const text=await res.text();if(isJs(text))return text;}
+      }catch{}
+    }
+    return '';
+  }
+  async function verifyBuild(){
+    const info=bundleUrlSeen();
+    const bundle=info.bundle;
+    if(!bundle)return {error:'等待游戏脚本载入后再适配。'};
+    const source=await readGameBundle(info);
+    if(!source)return {error:'未能读取到游戏脚本，请刷新游戏后再试。'};
+    if(bundleSeen()!==bundle)return {error:'游戏构建已切换，请重新适配。'};
+    let megaReason,casinoReason;
+    try{megaReason=window.SpiderStaticMega.verify(source,D.candidates);}
+    catch{megaReason='未能从游戏脚本读取 Mega 石静态规则表';}
+    try{casinoReason=window.MegaCasino.verifyContent(source);}
+    catch{casinoReason='未能从游戏脚本读取游戏城静态规则表';}
+    return {bundle,modules:{mega:!megaReason,casino:!casinoReason},megaReason,casinoReason};
+  }
+  let job = null;
+  let message = '待机';
+  let turns = 0;
+  let timer;
+  let teamStepTimer;
+  let cooldown = 0;
+  let lastStage = '';
+  let consecutive = 0;
+  const blocked = new Map();
+  const queueRetry = new Map();
+  let queueTargets = [];
+  let queueSort = {shiny:false,direction:''};
+  let weatherFirst = false;
+  let interleaveEnabled = false;
+  let interleave = null;
+  let giantEnabled = false;
+  let giantCooldown = null;
+  let giantNode = null;
+  let groupSeen = null;
+  let groupReleased = null;
+  let queueTimer = null;
+  let queueAccount = null;
+  let nextScan = 0;
+  let nextReview = 0;
+  let queueExit = null;
+  let spotCycle = null;
+  const exitChapter = D.chapters[0];
+  const giantChapter = D.chapters.find(c => c.n === 'Grotte Cyclopéenne') || D.chapters[83];
+  const giantUnlocked = save => !!giantChapter && Number(save?.adv?.unlocked) >= giantChapter.i;
+  let slotRun = null, slotTimer = null;
+  let slotExecution = { running: false, mult: 0, done: 0, count: 0, message: '' };
+  const targetId = ({key,variant}) => key+':'+variant;
+  const isInterleaveGuest = task => !!(interleave?.guest&&task&&targetId(interleave.guest)===targetId(task));
+  const variantName = variant => variant==='shiny'?'异色':'普通';
+  const effectivePriority = priority => priority===1&&!weatherFirst?2:priority;
+  const missing = (save,{key,variant}) => !R.found(save,key,variant==='shiny');
+  const tab = name=>visible('#tabs [data-screen="'+name+'"]');
+  const on = name=>!!q('#screen-'+name+'.active');
+  const gate = save => (save?.adv?.badges||[]).includes('Maître Kalos') || Number(save?.adv?.unlocked)>100;
+  const pusher = () => visible('#screen-casino.active .cs-uauto');
+  const weekly = () => visible('#screen-raid.active [data-mr-go], #screen-raid.active [data-mr-hb-go]');
+  const acknowledgedRewards=new WeakSet();
+  const captureContinueLabels=new Set(['continuer','continue','continuar','fortfahren','weiter','继续','繼續','계속','続ける','続行']);
+  let autoConfirmReward=false;
+  function shinyCaptureConfirm(){
+    if(!on('adventure'))return null;
+    const button=visible('#modal-root.open .dexcard-modal:has(.dc-head h2 .shiny-mk):has(.dc-hero.caught) .modal-actions > button.gold:only-child');
+    return button&&captureContinueLabels.has(button.textContent.trim().toLowerCase())?button:null;
+  }
+  function rewardPending(){
+    const button=visible('#modal-root.open .gf-modal .modal-actions > button')||shinyCaptureConfirm();
+    if(button&&autoConfirmReward&&!document.hidden&&!acknowledgedRewards.has(button)&&gameLoaded()){
+      acknowledgedRewards.add(button);
+      button.click();
+      return true;
+    }
+    return !!button||!!visible('#modal-root.open .gf-modal');
+  }
+  function watchRewards(){
+    const root=q('#modal-root');
+    if(!root)return false;
+    new MutationObserver(rewardPending).observe(root,{
+      childList:true,subtree:true,attributes:true,attributeFilter:['class','disabled','hidden','style']
+    });
+    rewardPending();
+    return true;
+  }
+  if(!watchRewards()){
+    const observer=new MutationObserver(()=>{
+      if(watchRewards())observer.disconnect();
+    });
+    observer.observe(document.body,{childList:true,subtree:true});
+  }
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area!=='local'||!changes.megaAutoConfirmReward)return;
+    autoConfirmReward=changes.megaAutoConfirmReward.newValue!==false;
+    rewardPending();
+  });
+  void chrome.storage.local.get('megaAutoConfirmReward').then(data=>{
+    autoConfirmReward=data.megaAutoConfirmReward!==false;
+    rewardPending();
+  },()=>{});
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden)rewardPending();
+  });
+  const accountOf=save=>JSON.stringify([save.trainer?.id,save.trainer?.since]);
+  function read(){
+    try{
+      let data=JSON.parse(localStorage.getItem('gachamon-save-v1')||'null');
+      if(typeof data==='string')data=JSON.parse(data);
+      return data?.adv?data:data?.data||null;
+    }catch{return null;}
+  }
+  function environment(){
+    const weeklyEntry=weekly();
+    let weeklyId=Number(weeklyEntry?.dataset.mrGo)||0;
+    if(!weeklyId&&weeklyEntry){
+      const art=q('#screen-raid.active .rh-hb.mr img[src*="/pokemon/"]');
+      weeklyId=Number(art?.src.match(/\/(\d+)\.png(?:$|\?)/)?.[1])||0;
+    }
+    return {pusher:!!pusher(),weekly:weeklyId,tower:!!visible('[data-tw-go],[data-tw-follow]')};
+  }
+  function activeGroupBattle(adv){
+    const battle=adv.battle;
+    if(battle?.horde||battle?.enemies?.length>1){
+      groupSeen=JSON.stringify([adv.chapter,adv.node,adv.zone?.id,battle.enemies?.[0]?.uid]);
+    }else if(!groupSeen||!adv.pending&&!visible('.dexcard-modal,dialog[open]')){
+      groupSeen=null;
+    }
+    return groupSeen;
+  }
+  function check(save,key,now,env,variant=null,{compatible=gameLoaded(),queued=false,cycle=false}={}){
+    if(!compatible)return {reason:'等待游戏载入'};
+    if(!gate(save)&&(!M.fixedSource(save,key)||variant==='shiny'&&D.raids.some(raid=>raid.key===key&&raid.shiny)))return {reason:'其余获取途径需先完成卡洛斯联盟'};
+    const entry=blocked.get(key);
+    if(entry&&entry.until>now)return {reason:entry.reason,next:entry.until};
+    return M.decide(save,key,now,env,variant,{skipFixed:cycle||queued&&variant==='shiny',autoSpotTeam:queued,cycleSpot:cycle});
+  }
+  function queueNextVariant(save,key,now,decision,prediction){
+    return decision.mode==='fixed'?'normal':M.nextVariant(save,key,prediction,now,{story:false});
+  }
+  function status(includeOverview=false){
+    const save=read(),now=Date.now(),env=environment();
+    const bundle=bundleSeen();
+    const compatible=gameLoaded(bundle);
+    return {
+      build:compatible,actualBuild:bundle,unadapted:compatible&&bundle!==R.build,connected:!!save?.adv,gate:gate(save),message,job:job?.key||'',jobVariant:job?.variant||'',turns,
+      queue:{running:queueTimer!==null,mode:spotCycle?'spot':'normal',targets:queueTargets,remaining:queueTargets.filter(target=>missing(save,target)).length},
+      stones:stones.map(stone=>{
+        const key=stone.k;
+        const prediction=gate(save)&&compatible?M.predict(save,key):null;
+        const decision=check(save,key,now,env,null,{compatible});
+        return {key, normal:R.found(save,key,false),shiny:R.found(save,key,true),
+          prediction,...decision,
+          nextVariant:compatible?M.nextVariant(save,key,prediction,now):null,
+          eventVariant:compatible?M.nextVariant(save,key,prediction,now,{story:false}):null,
+          ...(key==='audinite'&&compatible&&save?.adv?{hatchProgress:M.hatchProgress(save)}:{}),
+          ...(includeOverview&&compatible&&save?.adv?{remaining:M.acquisitionOverview(save,key,gate(save))}:{}),
+          variants:Object.fromEntries(['normal','shiny'].map(variant=>{
+            const decision=check(save,key,now,env,variant,{compatible});
+            const variantState={ready:!!decision.ready,mode:decision.mode,reason:decision.reason};
+            if(R.canQueue(key)){
+              const queued=check(save,key,now,env,variant,{compatible,queued:true});
+              if(queued.ready)variantState.queuePriority=M.queuePriority(key,queued);
+              variantState.autoTeam=!!queued.teamPlan?.length;
+              variantState.queueNextVariant=compatible?queueNextVariant(save,key,now,queued,prediction):null;
+              variantState.queueReason=!queued.ready?queued.reason||'当前条件未满足':
+                (queueRetry.get(targetId({key,variant}))||0)>now?'等待重新尝试':
+                variantState.queueNextVariant===variant?'':'下一颗进化石的版本暂不匹配';
+            }
+            return [variant,variantState];
+          }))};
+      })
+    };
+  }
+  function clearJob(){
+    if(job)restorePcSearch(job);
+    if(job?.startedPusher)visible('#screen-casino.active .cs-uauto[aria-pressed="true"]')?.click();
+    if(job?.teamEditor)visible('#evt-pick.open [data-evt-close]')?.click();
+    clearInterval(timer);
+    clearTimeout(teamStepTimer);
+    teamStepTimer=null;
+    timer=null;
+    job=null;
+  }
+  function stop(reason='已停止',acquired=false){
+    if(job?.queued){
+      const now=Date.now();
+      nextScan=acquired?now:now+3000;
+      if(acquired)groupReleased=groupSeen;
+      if(!acquired)queueRetry.set(targetId(job),now+60000);
+    }
+    if(isInterleaveGuest(job))interleave.guest=null;
+    clearJob();
+    message=reason;
+  }
+  function stopQueue(reason){
+    clearInterval(queueTimer);
+    queueTimer=null;
+    queueAccount=null;
+    interleave=null;
+    giantCooldown=null;
+    giantNode=null;
+    spotCycle=null;
+    queueExit=null;
+    groupSeen=groupReleased=null;
+    stop(reason);
+  }
+  function wait(reason,ms=1800){
+    message=reason;
+    cooldown=Date.now()+ms;
+  }
+  function click(element,stage,delay=550){
+    if(!element)return false;
+    consecutive=stage===lastStage?consecutive+1:0;
+    lastStage=stage;
+    if(consecutive>=3){
+      stop('界面没有响应：'+stage);
+      return false;
+    }
+    wait(stage,delay);
+    element.click();
+    return true;
+  }
+  function goMap(){
+    if(on('map'))return true;
+    if(!click(tab('map')||visible('#side-chapter,#chapter-btn'),'打开进度地图'))stop('地图入口未出现');
+    return false;
+  }
+  function selectChapter(chapter){
+    if(!goMap())return false;
+    const row=visible('.mp-row[data-ch="'+chapter.i+'"]');
+    if(!row){
+      const region=visible('.rg[data-rg="'+chapter.r+'"]');
+      if(!click(region,'定位目标地区'))stop('当前地图没有目标地区入口');
+      return false;
+    }
+    if(!row.classList.contains('sel')){
+      click(row,'选择目标章节');
+      return false;
+    }
+    return true;
+  }
+  function retryChapter(chapter,routeRestart){
+    if(!selectChapter(chapter))return false;
+    const restart=visible('.mp-restart[data-restart="'+chapter.i+'"]');
+    const enter=visible('.mp-go[data-go="'+chapter.i+'"]');
+    if(routeRestart&&restart){
+      if(!click(restart,'重开目标章节',1500))return false;
+      turns++;
+      return true;
+    }
+    if(enter&&!routeRestart)return click(enter,'进入目标章节',1200);
+    stop(routeRestart?'当前地图未提供本章重新挑战按钮':'当前地图未提供进入按钮');
+    return false;
+  }
+  function clickAdvance(stage='推进游戏内战斗'){
+    const advance=visible('#screen-adventure.active #adv-next,#screen-adventure.active .adv-next,#screen-adventure.active [data-advance]');
+    if(advance)click(advance,stage,900);
+  }
+  function setPcSearch(input,value){
+    input.value=value;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  function restorePcSearch(task){
+    if(!task.pcSearch)return;
+    const input=q('#screen-team #pc-search');
+    if(input?.value===task.pcSearch.applied)setPcSearch(input,task.pcSearch.previous);
+    task.pcSearch=null;
+  }
+  function prepareSpotTeam(save,plan){
+    if(save.adv.battle||save.adv.pending||save.adv.zone||save.adv.event||save.adv.league||save.adv.tower||
+      visible('.dexcard-modal,dialog[open],#swap-hint'))return;
+    if(!on('team')){
+      if(!click(tab('team'),'打开队伍和仓库',450))stop('找不到队伍和仓库入口');
+      return;
+    }
+    const input=q('#screen-team.active #pc-search');
+    if(!input)return stop('找不到仓库搜索框');
+    const {uid,id,slot}=plan[0];
+    if(job.teamSwap===uid)return stop('游戏未确认定点宝可梦入队，稍后重试');
+    const search=String(id);
+    if(input.value!==search){
+      job.pcSearch={previous:job.pcSearch?.previous??input.value,applied:search};
+      setPcSearch(input,search);
+      wait('在仓库查找定点宝可梦',350);
+      return;
+    }
+    const source=visible('#pc-grid .pc-cell[data-uid="'+CSS.escape(uid)+'"]:not(.away):not([data-out])');
+    const slots=q('#team-mini.show')||q('#team-slots');
+    const destination=slots?.children[slot];
+    if(!source&&job.pcScrollFor!==uid){
+      job.pcScrollFor=uid;
+      input.scrollIntoView({block:'center'});
+      wait('定位仓库中的定点宝可梦',350);
+      return;
+    }
+    if(!source||!destination)return stop('仓库当前未显示可上场的定点宝可梦或队伍位置');
+    if((destination.dataset.teamUid||'')!==(save.team?.[slot]||''))return stop('队伍位置已变化，稍后重试');
+    const from=source.getBoundingClientRect(),to=destination.getBoundingClientRect();
+    const point=rect=>({clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});
+    const emit=(target,type,position,buttons)=>target.dispatchEvent(new PointerEvent(type,{
+      ...position,bubbles:true,cancelable:true,pointerId:1,pointerType:'mouse',isPrimary:true,button:0,buttons
+    }));
+    const start=point(from),end=point(to);
+    emit(source,'pointerdown',start,1);
+    emit(document,'pointermove',{...start,clientX:start.clientX+8},1);
+    emit(document,'pointermove',end,1);
+    emit(document,'pointerup',end,0);
+    job.teamSwap=uid;
+    job.freshRoute=true;
+    wait('定点自动配队 · 确认第 '+(slot+1)+' 位已换上',650);
+  }
+  function clickTeamStep(button,stage){
+    const delay=250;
+    if(!click(button,stage,delay))return false;
+    clearTimeout(teamStepTimer);
+    teamStepTimer=setTimeout(()=>{
+      teamStepTimer=null;
+      tick();
+    },delay);
+    return true;
+  }
+  function hasFullRaidTeam(save,zone){
+    const teamBtn=visible('.mp-det [data-lz-team="'+zone+'"]');
+    const badgeText=teamBtn?.parentElement?.querySelector('.rt-n')?.textContent?.trim()||'';
+    const match=/^(\d+)\s*\/\s*(\d+)$/.exec(badgeText);
+    if(match)return Number(match[2])>0&&Number(match[1])>=Number(match[2]);
+    const list=save?.eventTeams?.['zone:'+zone];
+    if(!Array.isArray(list)||list.length<6)return false;
+    const owned=new Set((save.mons||[]).map(mon=>mon?.uid).filter(Boolean));
+    return list.filter(uid=>owned.has(uid)).length>=6;
+  }
+  function prepareRaidTeam(zone){
+    const editor=visible('#evt-pick.open');
+    if(job.teamEditor){
+      if(!editor){
+        if(!job.teamOptimized){stop('固定事件配队窗口未打开，暂不挑战');return false;}
+        job.teamEditor=false;
+        return true;
+      }
+      if(job.teamOptimized){
+        clickTeamStep(visible('#evt-pick.open [data-evt-close]'),'关闭已优化的活动队伍');
+      }else{
+        const optimize=visible('#evt-pick.open #evt-opt');
+        if(!optimize){stop('该固定事件没有一键优化按钮，暂不挑战');return false;}
+        if(clickTeamStep(optimize,'一键优化固定事件队伍'))job.teamOptimized=true;
+      }
+      return false;
+    }
+    if(editor){wait('等待关闭已打开的其他配队窗口',1500);return false;}
+    const team=visible('.mp-det [data-lz-team="'+zone+'"]');
+    if(!team){stop('找不到固定事件的配队入口，暂不挑战');return false;}
+    if(clickTeamStep(team,'打开固定事件队伍'))job.teamEditor=true;
+    return false;
+  }
+  function hasOpeningTarget(adv){
+    const first=adv.nodes?.[0];
+    return job.mode==='wild'&&adv.chapter===job.target.i&&first?.type==='wild'&&first.name===job.target.n;
+  }
+  function startInterleave(save){
+    const now=Date.now();
+    const lower=chooseTarget(save,now,{after:job});
+    if(!lower)return false;
+    interleave={home:{key:job.key,variant:job.variant},guest:lower.target};
+    clearJob();
+    nextReview=now+3000;
+    startJob(save,lower.target.key,lower.target.variant,lower.decision,true,null,true);
+    return true;
+  }
+  const spotAttempts=(save,key)=>Number(save.mega?.q?.[key])||0;
+  function finishCycleSegment(label){
+    clearJob();
+    nextScan=Date.now();
+    message=label;
+  }
+  function cycleRoute(decision,index,last,gemIndex){
+    if(job.mode==='wild'){
+      if(index<=last)return false;
+      if(click(tab('map')||visible('#side-chapter,#chapter-btn'),'补战路段结算，准备重开'))job.restart=true;
+      return true;
+    }
+    if(decision.prediction?.left===0){
+      if(gemIndex>=index)return false;
+      stop('未在本轮路线看到待领取的地点进化石');
+      return true;
+    }
+    stop('本轮未计入地点判定 · 等待重新尝试');
+    return true;
+  }
+  function battleJob(save,decision){
+    const chapter=D.chapters[job.target.i];
+    const raid=job.mode==='raid';
+    const zone=9000000+R.ids[job.key];
+    if(raid&&save.adv.zone?.mch===job.key){
+      job.teamOptimized=false;
+      lastStage='';
+      message='目标 Mega 战中';
+      turns=Math.max(0,Number(save.mega?.r?.[job.key]||0)-job.startAttempts);
+      if(!save.adv.battle)clickAdvance();
+      return;
+    }
+    const rolledHere=job.cycle&&job.mode==='spot'&&save.adv.chapter===chapter.i&&spotAttempts(save,job.key)>job.spotStart;
+    if(rolledHere&&decision.prediction?.left!==0){
+      if(!save.adv.battle&&!save.adv.pending&&!visible('.dexcard-modal,dialog[open]')){
+        if(spotCycle?.giant)(spotCycle.rolled||=new Set()).add(job.key);
+        finishCycleSegment('判定已记入存档 · 立即切到下一个地点');
+      }
+      return;
+    }
+    if(!decision.ready&&!rolledHere){
+      if(job.teamEditor){stop(decision.reason);return;}
+      wait(decision.reason+(decision.next?' · '+new Date(decision.next).toLocaleString():''),12000);
+      return;
+    }
+    if(raid){
+      if(job.teamEditor&&!prepareRaidTeam(zone))return;
+      if(!selectChapter(chapter))return;
+      const enter=visible('.mr-act .mp-go[data-zone="'+zone+'"]');
+      if(enter){
+        if(!job.teamOptimized&&hasFullRaidTeam(save,zone))job.teamOptimized=true;
+        if(job.teamOptimized||prepareRaidTeam(zone))click(enter,'挑战目标 Mega 战',1500);
+        return;
+      }
+      const raidTab=visible('.mp-det [data-ch-tab="raid"]:not(.on)');
+      if(raidTab){click(raidTab,'选择章节 Mega 战');return;}
+      const reason='游戏未开放目标挑战，等下一时窗复核';
+      blocked.set(job.key,{reason,until:(Math.floor(Date.now()/R.hour)+1)*R.hour});
+      wait(reason,12000);
+      return;
+    }
+    if(!on('adventure')||save.adv.chapter!==chapter.i||save.adv.zone||save.adv.league||save.adv.tower){
+      retryChapter(chapter,false);
+      return;
+    }
+    const nodes=save.adv.nodes;
+    if(!Array.isArray(nodes)||!nodes.length){wait('等待目标路线加载');return;}
+    const index=Number(save.adv.node)||0;
+    const place=job.target.n;
+    const targetIndices=nodes.flatMap((node,i)=>node.name===place&&node.type==='wild'?[i]:[]);
+    const gemIndex=nodes.findIndex(node=>node.find?.gem===job.key);
+    const guest=isInterleaveGuest(job);
+    const last=!guest&&!job.cycle&&hasOpeningTarget(save.adv)?0:Math.max(-1,...targetIndices,gemIndex);
+    if(last<0&&job.mode==='wild'){stop('当前章节未识别到对应的野怪节点');return;}
+    if(save.adv.battle||save.adv.pending||visible('.dexcard-modal'))return;
+    if(job.cycle){
+      if(cycleRoute(decision,index,last,gemIndex))return;
+      if(job.cycleNode!==index){job.cycleNode=index;lastStage='';}
+      clickAdvance(job.mode==='spot'?'地点循环 · '+place:'补足地点冷却 · '+place);
+      return;
+    }
+    if(job.mode==='spot'&&decision.prediction?.cool>0){
+      if(job.queued&&giantEnabled&&Number(save.mega?.q?.[job.key])>0
+        &&decision.prediction.left!==0&&(gemIndex<0||gemIndex<index)&&giantUnlocked(save)){
+        giantCooldown=giantCooldown||{phase:'roll',rolled:new Set()};
+        giantCooldown.rolled.add(job.key);
+        clearJob();
+        nextScan=Date.now();
+        message='判定已计入 · 本圈继续踩点或进巨人洞窟补全员冷却';
+        return;
+      }
+      if(job.queued&&interleaveEnabled&&Number(save.mega?.q?.[job.key])>0
+        &&decision.prediction.left!==0&&(gemIndex<0||gemIndex<index)&&startInterleave(save))return;
+      message='累计定点冷却所需战斗 · 剩 '+decision.prediction.cool+' 场';
+      if(index<nodes.length){clickAdvance();return;}
+    }
+    if(index>last||index>=nodes.length){
+      if(guest&&!(M.predict(save,interleave.home.key)?.cool>0)){
+        interleave.guest=null;
+        clearJob();
+        nextScan=Date.now();
+        message='定点冷却已满 · 本轮目标草丛结算完成';
+        return;
+      }
+      const button=tab('map')||visible('#side-chapter,#chapter-btn');
+      click(button,'目标路段结算，准备重开');
+      job.restart=true;
+      return;
+    }
+    lastStage='';
+    message='刷取 '+place+' · 本轮目标节点 '+(last+1);
+    clickAdvance();
+  }
+  function fixedJob(save){
+    const target=job.target;
+    const chapter=D.chapters[target.i];
+    if(save.adv.gifts?.[target.gift])return stop('剧情奖励已经结算，未检测到新的所选石头');
+    if(!on('adventure')||save.adv.chapter!==chapter.i||save.adv.zone||save.adv.league||save.adv.tower){
+      retryChapter(chapter,false);
+      return;
+    }
+    message=target.id?'等待指定的固定 Mega Boss 结算':'前往一次性剧情赠礼';
+    const pending=save.adv.pending;
+    if(pending?.type==='gift'){
+      if(pending.gift?.key!==target.gift)return stop('当前是其他剧情选择，未继续操作');
+      const items=pending.gift?.items||[];
+      if(!items.includes(job.key))return stop('这份剧情赠礼没有所选石头');
+      const selector='.hatch-fx.gift .gift-item[data-id="'+job.key+'"]';
+      const card=visible(selector);
+      if(card){
+        const gift=card.closest('.hatch-fx.gift');
+        if(!card.classList.contains('on')&&card.classList.contains('ready')){
+          click(card,'选择指定进化石');return;
+        }
+        if(gift.classList.contains('auto')&&q('.gift-tap')?.style.opacity==='1'){
+          gift.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+          wait('领取指定进化石',1200);return;
+        }
+        const confirm=visible('.hatch-fx.gift .gift-go');
+        if(card.classList.contains('on')&&confirm)click(confirm,'确认领取指定进化石',1200);
+        return;
+      }
+      const chooser=q('.item-choice.ready');
+      const options=chooser?[...chooser.querySelectorAll('.ic-item')]:[];
+      if(options.length===items.length){
+        const option=options[items.indexOf(job.key)];
+        if(!option.classList.contains('on'))click(option,'选择指定进化石');
+        else click(visible('.item-choice .ic-go'),'确认领取指定进化石',1200);
+      }
+      return;
+    }
+    if(save.adv.battle)return;
+    const nodes=save.adv.nodes;
+    if(Array.isArray(nodes)&&nodes.length){
+      const index=Number(save.adv.node)||0;
+      const rewardIndex=nodes.findIndex(node=>target.id?node.id===target.id&&node.once===target.once:node.gift?.key===target.gift);
+      if(rewardIndex<0 || index>rewardIndex){
+        if(job.fixedRetried)return stop('重开后仍未发现目标剧情节点');
+        job.fixedRetried=true;
+        job.fixedRestart=true;
+        goMap();
+        return;
+      }
+    }
+    clickAdvance();
+  }
+  function stockJob(save,decision){
+    if(job.mode==='geode'){
+      if(!decision.ready)return stop('至尊晶洞已用完，未获得所选石头');
+      if(!on('underground')){click(tab('underground'),'前往地下通道');return;}
+      if(!q('[data-ug-tab="geo"].on')){click(visible('[data-ug-tab="geo"]'),'打开晶洞页');return;}
+      if(visible('[data-ug-big],.dexcard-modal')){
+        const close=visible('.dexcard-modal .dc-x,.ug-big .dc-x');
+        if(close)click(close,'关闭晶洞结算');
+        else wait('等待晶洞结算',3000);
+        return;
+      }
+      const gem=visible('[data-ug-geode="4"]');
+      if(gem){
+        if(click(gem,'开启至尊晶洞',1800))turns++;
+        lastStage='';
+      }else wait('等待至尊晶洞按钮');
+      return;
+    }
+    if(job.mode==='nursery'){
+      if(!decision.ready){wait(decision.reason,12000);return;}
+      if(!on('pension')){click(tab('pension'),'前往培育屋');return;}
+      if(visible('.dexcard-modal')){
+        const close=visible('.dexcard-modal .dc-x,.dexcard-modal button[data-close]');
+        if(close)click(close,'关闭孵化结果');
+        else wait('等待孵化结果关闭');
+        return;
+      }
+      const egg=[...document.querySelectorAll('.pen-egg.ready[data-egg]:not(.hatching)')]
+        .find(el=>el.dataset.egg===decision.egg);
+      if(egg){
+        if(click(egg,'孵化目标蛋',2200))turns++;
+        lastStage='';
+      }
+      return;
+    }
+    if(job.mode==='pusher'){
+      const button=pusher();
+      if(!button)return stop('推币机页面已离开');
+      if(job.startedPusher && button.getAttribute('aria-pressed')!=='true') return stop('游戏结束了自动投币，请检查代币余额');
+      if(!job.startedPusher){
+        job.startedPusher=button.getAttribute('aria-pressed')!=='true';
+        if(job.startedPusher)click(button,'开启游戏原生自动投币',3000);
+      }
+      message='推币机正在寻找胡地石';
+      return;
+    }
+    if(job.mode==='tower'){
+      if(save.adv.tower){
+        message='对战塔进行中，等待到达奖励楼层';
+        if(!save.adv.battle)clickAdvance();
+        return;
+      }
+      const start=visible('[data-tw-go],[data-tw-follow]');
+      if(!start)return stop('对战塔下一轮入口暂未开放');
+      click(start,'进入对战塔挑战',1800);
+      return;
+    }
+    if(job.mode==='weekly'){
+      if(save.adv.zone){
+        message='每周 Mega 战进行中';
+        if(!save.adv.battle)clickAdvance();
+        return;
+      }
+      stop('每周精英 Mega 战没有一键优化，暂不挑战');
+    }
+  }
+  function completeJob(save,summary){
+    if(job.queued&&queueTargets.some(target=>missing(save,target)))stop(summary,true);
+    else if(job.queued)stopQueue(summary+' · 队列已完成');
+    else stop(summary,true);
+  }
+  function raidKeyOf(zone){
+    if(!zone)return null;
+    return zone.mch||Object.keys(R.ids).find(key=>9000000+R.ids[key]===Number(zone.id))||null;
+  }
+  function completedExit(zone,summary){
+    return {id:zone.id,mch:raidKeyOf(zone),summary,next:0,stage:'',repeats:0,actions:0};
+  }
+  function exitCompletedZone(save,now,exit){
+    const zone=save.adv.zone;
+    if(!zone||zone.id!==exit.id||raidKeyOf(zone)!==exit.mch)return true;
+    if(now<exit.next)return false;
+    if(rewardPending()){
+      message=exit.summary+' · 等待奖励确认';
+      return false;
+    }
+    let control,stage;
+    if(!on('map')){
+      control=tab('map')||visible('#side-chapter,#chapter-btn');
+      stage='打开进度页';
+    }else{
+      const go=visible('.mp-go[data-go="'+exitChapter.i+'"]');
+      const row=visible('.mp-row[data-ch="'+exitChapter.i+'"]');
+      const chapterTab=row?.classList.contains('sel')&&visible('.mp-det [data-ch-tab="chapter"]:not(.on)');
+      control=go||chapterTab||row||visible('.rg[data-rg="'+exitChapter.r+'"]');
+      stage=go?'进入关都第 1 章':chapterTab?'切到普通章节':row?'打开关都第 1 章':'选择关都';
+    }
+    if(exit.stage!==stage){exit.stage=stage;exit.repeats=0;}
+    if(!control||exit.repeats>=3||exit.actions>=12){
+      message=exit.summary+' · 请在进度页进入关都第 1 章';
+      return false;
+    }
+    exit.repeats++;
+    exit.actions++;
+    exit.next=now+700;
+    message=exit.summary+' · '+stage;
+    control.click();
+    return false;
+  }
+  function tick(){
+    if(!job)return;
+    if(document.hidden){message='页面在后台，等待可见';return;}
+    const now=Date.now(),save=read();
+    if(!save?.adv||!gameLoaded()||(!gate(save)&&job.mode!=='fixed'))return stop('存档或游戏尚未载入');
+    if(job.queued&&accountOf(save)!==queueAccount)return stopQueue('存档已切换，队列停止');
+    if(rewardPending()){message='等待获得确认';return;}
+    const group=activeGroupBattle(save.adv);
+    if(job.groupReleased!==group)job.groupReleased=null;
+    if(job.exit){
+      if(exitCompletedZone(save,now,job.exit))completeJob(save,job.exit.summary);
+      return;
+    }
+    const normal=R.found(save,job.key,false),shiny=R.found(save,job.key,true);
+    const gotNormal=normal>job.normal,gotShiny=shiny>job.shiny;
+    if(job.variant==='shiny'?gotShiny:job.variant==='normal'?gotNormal:gotNormal||gotShiny){
+      const obtained='已取得'+variantName(job.variant||(gotShiny?'shiny':'normal'))+' '+names.get(job.key);
+      const zone=save.adv.zone;
+      if(zone&&((job.mode==='raid'&&raidKeyOf(zone)===job.key)||(job.mode==='weekly'&&Number(zone.id)===job.weeklyId))){
+        job.exit=completedExit(zone,obtained);
+        exitCompletedZone(save,now,job.exit);
+        return;
+      }
+      return completeJob(save,obtained);
+    }
+    if(gotNormal||gotShiny){
+      if(job.mode==='fixed')return stop('已取得其他版本，所选版本仍保留在目标中',true);
+      job.normal=normal;
+      job.shiny=shiny;
+    }
+    try{
+      const priority=effectivePriority(job.priority);
+      if(job.queued&&!job.cycle&&now>=nextReview&&priority>0&&!save.adv.zone){
+        nextReview=now+3000;
+        const higher=chooseTarget(save,now,(isInterleaveGuest(job)||(giantEnabled&&giantCooldown))?{limit:1}:{limit:priority,current:job});
+        if(higher){
+          clearJob();
+          startJob(save,higher.target.key,higher.target.variant,higher.decision,true,group);
+          return;
+        }
+      }
+      if(group&&job.groupReleased!==group){
+        message='群战进行中 · 整场结算后继续';
+        return;
+      }
+      if(now<cooldown)return;
+      if(job.cycle&&job.mode==='wild'&&!save.adv.battle&&!save.adv.pending&&!save.adv.zone&&!visible('.dexcard-modal,dialog[open]')){
+        const spots=cycleSpots(save,now);
+        if(spots.choice){
+          finishCycleSegment('地点冷却已满 · 返回地点循环');
+          return;
+        }
+        if(!Number.isFinite(spots.cool)){
+          finishCycleSegment('当前没有可补冷却的地点 · 等待条件');
+          return;
+        }
+      }
+      if(job.mode==='fixed'){
+        if(job.fixedRestart&&on('map')){
+          retryChapter(D.chapters[job.target.i],true);
+          if(lastStage==='重开目标章节')job.fixedRestart=false;
+        }else fixedJob(save);
+        return;
+      }
+      const decision=check(save,job.key,now,environment(),job.variant,{queued:job.queued,cycle:job.cycle});
+      decision.prediction=M.predict(save,job.key);
+      const rolledHere=job.cycle&&job.mode==='spot'&&job.target.i===save.adv.chapter&&spotAttempts(save,job.key)>job.spotStart;
+      if(job.queued&&!decision.ready&&!rolledHere&&['wild','spot','raid','nursery','geode','pusher','weekly','tower'].includes(job.mode)
+        &&!save.adv.battle&&!save.adv.pending&&!save.adv.zone&&!save.adv.tower){
+        return stop('暂时跳过 '+names.get(job.key)+' · '+decision.reason);
+      }
+      if(job.mode==='spot'&&!rolledHere&&decision.teamPlan?.length&&decision.prediction?.left!==0){
+        prepareSpotTeam(save,decision.teamPlan);
+        return;
+      }
+      restorePcSearch(job);
+      if(job.mode==='wild'||job.mode==='spot'){
+        if(decision.ready&&(decision.target.i!==job.target.i||decision.target.n!==job.target.n)&&!on('map')&&!save.adv.battle){
+          job.target=decision.target;
+          job.priority=M.queuePriority(job.key,decision);
+          job.restart=false;
+        }
+        if(job.mode==='spot'&&decision.ready&&!rolledHere&&decision.prediction?.left!==0){
+          if(job.refreshSpotAfterHeal&&!job.freshRoute){
+            if(decision.roadNeedsHeal)return stop('游戏未同步定点出战队伍，稍后重试');
+            job.refreshSpotAfterHeal=false;
+            if(!(decision.prediction?.cool>0))job.freshRoute=true;
+          }else if(decision.roadNeedsHeal&&!job.refreshSpotAfterHeal){
+            job.refreshSpotAfterHeal=true;
+            job.freshRoute=true;
+          }
+        }
+        if(job.freshRoute&&decision.ready){
+          const adv=save.adv;
+          const openingUnused=hasOpeningTarget(adv)&&Number(adv.node||0)===0;
+          if(openingUnused&&on('adventure')){
+            job.freshRoute=false;
+          }else{
+            if(retryChapter(D.chapters[job.target.i],adv.chapter===job.target.i&&!openingUnused))job.freshRoute=false;
+            return;
+          }
+        }
+        if(job.restart&&on('map')&&decision.ready){
+          const chapter=D.chapters[job.target.i];
+          const openingUnused=hasOpeningTarget(save.adv)&&Number(save.adv.node||0)===0;
+          if(retryChapter(chapter,!openingUnused))job.restart=false;
+          return;
+        }
+      }
+      if(['wild','spot','raid'].includes(job.mode))battleJob(save,decision);
+      else stockJob(save,decision);
+    }catch(error){
+      stop('任务停止：'+String(error.message||error).slice(0,90));
+    }
+  }
+  function startJob(save,key,variant,result,queued=false,releasedGroup=null,freshRoute=false,cycle=false){
+    if((result.mode==='fixed'||result.mode==='raid'||result.mode==='wild'||result.mode==='spot'||result.mode==='weekly')&&save.adv.zone){
+      message='请先结算当前特殊战斗';
+      return;
+    }
+    job={key,variant,queued,groupReleased:releasedGroup,freshRoute,cycle,spotStart:cycle?spotAttempts(save,key):0,mode:result.mode,priority:M.queuePriority(key,result),target:result.target,normal:R.found(save,key,false),
+      shiny:R.found(save,key,true),weeklyId:environment().weekly,startAttempts:Number(save.mega?.r?.[key]||0)};
+    lastStage='';
+    cooldown=turns=consecutive=0;
+    message='开始刷取 '+(variant?variantName(variant)+' ':'')+names.get(key);
+    timer=setInterval(tick,350);
+    tick();
+  }
+  function parseTargets(targets){
+    const unique=new Map();
+    for(const target of Array.isArray(targets)?targets:[]){
+      if(!target||!names.has(target.key)||!R.canQueue(target.key)||!['normal','shiny'].includes(target.variant))continue;
+      const entry={key:target.key,variant:target.variant};
+      unique.set(targetId(entry),entry);
+    }
+    return [...unique.values()];
+  }
+  function chooseTarget(save,now,{limit=3,current=null,after=null,only=null}={}){
+    const env=environment();
+    const compatible=gameLoaded();
+    const ordered=R.orderQueue(queueTargets,queueSort,({key,variant})=>{
+      if(R.found(save,key,variant==='shiny'))return 0;
+      if(variant==='normal'&&M.fixedSource(save,key))return 1;
+      const next=M.predict(save,key);
+      return R.matchesPrediction(next,key,variant)?next.left:null;
+    });
+    const beforeIndex=current?Math.max(0,ordered.findIndex(target=>targetId(target)===targetId(current))):0;
+    const afterIndex=after?ordered.findIndex(target=>targetId(target)===targetId(after)):-1;
+    if(after&&afterIndex<0)return null;
+    const afterPriority=after?effectivePriority(after.priority):null;
+    let best=null;
+    for(const [index,target] of ordered.entries()){
+      if(only&&targetId(target)!==targetId(only))continue;
+      if(!missing(save,target)||(queueRetry.get(targetId(target))||0)>now)continue;
+      const decision=check(save,target.key,now,env,target.variant,{compatible,queued:true});
+      if(!decision.ready)continue;
+      const priority=effectivePriority(M.queuePriority(target.key,decision));
+      if(after&&(decision.mode!=='wild'||priority<afterPriority||priority===afterPriority&&index<=afterIndex))continue;
+      if(priority>limit||priority===limit&&index>=beforeIndex)continue;
+      if(best&&(priority>best.priority||priority===best.priority&&priority!==0))continue;
+      const prediction=decision.mode==='fixed'?null:M.predict(save,target.key);
+      if(queueNextVariant(save,target.key,now,decision,prediction)!==target.variant)continue;
+      const wins=prediction?.pick===target.key&&Number.isFinite(prediction.left)?prediction.left:Infinity;
+      if(best&&priority===best.priority){
+        const sameVariant=target.variant===best.target.variant;
+        if(sameVariant?wins>=best.wins:target.variant!=='shiny')continue;
+      }
+      best={target,decision,priority,wins};
+    }
+    return best;
+  }
+  function setQueueOptions(request){
+    weatherFirst=request.weatherFirst===true;
+    const sort=request.queueSort;
+    queueSort={shiny:sort?.shiny===true,direction:['asc','desc'].includes(sort?.direction)?sort.direction:''};
+    giantEnabled=sort?.giant===true;
+    interleaveEnabled=!giantEnabled&&sort?.interleave===true;
+    if(!interleaveEnabled||interleave&&!queueTargets.some(target=>targetId(target)===targetId(interleave.home)))interleave=null;
+    if(!giantEnabled)giantCooldown=null;
+  }
+  function queuedSpotChoices(save,now){
+    const env=environment();
+    const readyToRoll=[], coolingSpots=[];
+    for(const target of queueTargets){
+      if(!missing(save,target)||(queueRetry.get(targetId(target))||0)>now)continue;
+      const decision=check(save,target.key,now,env,target.variant,{compatible:true,queued:true});
+      if(!decision.ready||decision.mode!=='spot')continue;
+      const prediction=M.predict(save,target.key);
+      if(!R.matchesPrediction(prediction,target.key,target.variant))continue;
+      if(prediction?.left===0||!prediction?.cool)readyToRoll.push({target,decision,prediction});
+      else coolingSpots.push({target,decision,prediction});
+    }
+    return {readyToRoll,coolingSpots};
+  }
+  function giantFillStep(save,now,cool,label){
+    const adv=save.adv;
+    nextScan=Math.max(now+700,cooldown);
+    if(now<cooldown)return;
+    if(adv.battle||adv.pending||visible('.dexcard-modal,dialog[open]'))return;
+    const index=Number(adv.node||0);
+    const hasRoad=adv.chapter===giantChapter.i&&Array.isArray(adv.nodes)&&index<adv.nodes.length;
+    if(hasRoad&&on('adventure')){
+      const stage=(label||'巨人洞窟补冷却')+' · 还差 '+cool+' 场';
+      message=stage;
+      if(giantNode!==index){giantNode=index;lastStage='';}
+      clickAdvance(stage);
+    }else{
+      giantNode=null;
+      retryChapter(giantChapter,adv.chapter===giantChapter.i&&!hasRoad);
+    }
+    nextScan=Math.max(nextScan,cooldown);
+  }
+  function nextInterleaveTarget(save,now){
+    const home=chooseTarget(save,now,{only:interleave.home});
+    if(home){
+      const prediction=M.predict(save,home.target.key);
+      if(home.decision.mode==='spot'&&prediction?.cool>0&&prediction.left!==0){
+        const guest=interleave.guest&&chooseTarget(save,now,{only:interleave.guest});
+        const next=guest||chooseTarget(save,now,{after:{...home.target,priority:M.queuePriority(home.target.key,home.decision)}});
+        if(next?.decision.mode==='wild'){
+          interleave.guest=next.target;
+          return next;
+        }
+      }
+    }
+    interleave=null;
+    giantCooldown=null;
+    giantNode=null;
+    return home;
+  }
+  function cycleChoice(save,key,now,env){
+    const prediction=M.predict(save,key);
+    const variant=prediction?.shiny?'shiny':'normal';
+    const target={key,variant};
+    if(!R.matchesPrediction(prediction,key,variant)||!missing(save,target)||(queueRetry.get(targetId(target))||0)>now)return null;
+    const decision=check(save,key,now,env,variant,{compatible:true,queued:true,cycle:true});
+    return decision.ready?{target,decision,prediction}:null;
+  }
+  function cycleSpots(save,now){
+    const env=environment();
+    let cool=Infinity;
+    const cooling=[];
+    for(let offset=1;offset<=spotKeys.length;offset++){
+      const index=(spotCycle.after+offset)%spotKeys.length;
+      const result=cycleChoice(save,spotKeys[index],now,env);
+      if(result?.decision.mode!=='spot')continue;
+      const prediction=result.prediction;
+      if(prediction.left===0||!prediction.cool)return {choice:{...result,index},cool:0};
+      cool=Math.min(cool,prediction.cool);
+      cooling.push(result);
+    }
+    return {choice:null,cool,cooling};
+  }
+  function cycleFiller(save,now){
+    const env=environment();
+    let best=null;
+    for(const key of wildKeys){
+      const result=cycleChoice(save,key,now,env);
+      if(result?.decision.mode==='wild'&&(!best||result.prediction.left<best.prediction.left))best=result;
+    }
+    return best;
+  }
+  function fillOnSpotMap(save,now,spots,cool){
+    const adv=save.adv;
+    const current=spots.find(spot=>spot.decision.target.i===adv.chapter);
+    const chapter=D.chapters[(current||spots[0]).decision.target.i];
+    nextScan=Math.max(now+700,cooldown);
+    if(now<cooldown)return;
+    const index=Number(adv.node||0);
+    const hasRoad=current&&index<(adv.nodes?.length||0);
+    if(hasRoad&&on('adventure')){
+      const stage='判定路线补战 · 还差 '+cool+' 场';
+      message=stage;
+      if(spotCycle.fillerNode!==index){
+        spotCycle.fillerNode=index;
+        lastStage='';
+      }
+      clickAdvance(stage);
+    }else{
+      spotCycle.fillerNode=null;
+      retryChapter(chapter,adv.chapter===chapter.i&&!hasRoad);
+    }
+    nextScan=Math.max(nextScan,cooldown);
+  }
+  function scanSpotCycle(save,now,group){
+    if(group&&group!==groupReleased||save.adv.battle||save.adv.pending){
+      message='当前战斗结算后继续地点循环';
+      nextScan=now+1500;
+      return;
+    }
+    if(spotCycle.giant&&giantUnlocked(save)){
+      const env=environment();
+      const readyToRoll=[], coolingSpots=[];
+      for(let i=0;i<spotKeys.length;i++){
+        const result=cycleChoice(save,spotKeys[i],now,env);
+        if(result?.decision.mode!=='spot')continue;
+        if(result.prediction.left===0||!result.prediction.cool)readyToRoll.push({...result,index:i});
+        else coolingSpots.push({...result,index:i});
+      }
+      spotCycle.rolled||=new Set();
+      spotCycle.phase||='roll';
+      const pickup=readyToRoll.find(x=>x.prediction.left===0);
+      if(pickup){
+        const {target,decision,prediction,index}=pickup;
+        spotCycle.after=index;
+        const adv=save.adv;
+        const savedItem=prediction.left===0&&adv.chapter===decision.target.i&&
+          (adv.nodes||[]).some((node,idx)=>idx>=Number(adv.node||0)&&node.find?.gem===target.key);
+        startJob(save,target.key,target.variant,decision,true,group,!savedItem,true);
+        return;
+      }
+      if(spotCycle.phase==='fill'){
+        if(coolingSpots.length){
+          const maxCool=Math.max(...coolingSpots.map(x=>x.prediction.cool));
+          giantFillStep(save,now,maxCool,'巨人洞窟补全员冷却');
+          return;
+        }
+        spotCycle.phase='roll';
+        spotCycle.rolled.clear();
+      }
+      const unrolled=readyToRoll.filter(x=>!spotCycle.rolled.has(x.target.key));
+      if(unrolled.length){
+        const {target,decision,index}=unrolled[0];
+        spotCycle.after=index;
+        giantNode=null;
+        startJob(save,target.key,target.variant,decision,true,group,true,true);
+        return;
+      }
+      if(coolingSpots.length){
+        spotCycle.phase='fill';
+        const maxCool=Math.max(...coolingSpots.map(x=>x.prediction.cool));
+        giantFillStep(save,now,maxCool,'巨人洞窟补全员冷却');
+        return;
+      }
+      if(readyToRoll.length){
+        spotCycle.rolled.clear();
+        const {target,decision,index}=readyToRoll[0];
+        spotCycle.after=index;
+        giantNode=null;
+        startJob(save,target.key,target.variant,decision,true,group,true,true);
+        return;
+      }
+      message='等待地点条件满足（队伍、时段或天气）';
+      return;
+    }
+    const {choice,cool,cooling}=cycleSpots(save,now);
+    if(choice){
+      const {target,decision,prediction,index}=choice;
+      spotCycle.after=index;
+      const adv=save.adv;
+      const savedItem=prediction.left===0&&adv.chapter===decision.target.i&&
+        (adv.nodes||[]).some((node,index)=>index>=Number(adv.node||0)&&node.find?.gem===target.key);
+      startJob(save,target.key,target.variant,decision,true,group,!savedItem,true);
+      return;
+    }
+    const remaining=new Set(queueTargets.filter(target=>missing(save,target)).map(target=>target.key)).size;
+    const filler=remaining<=2&&cooling.length?cycleFiller(save,now):null;
+    if(filler){
+      const {target,decision}=filler;
+      startJob(save,target.key,target.variant,decision,true,group,true,true);
+      return;
+    }
+    if(cooling.length)fillOnSpotMap(save,now,cooling,cool);
+    else message='等待地点条件满足（队伍、时段或天气）';
+  }
+  function scanQueue(){
+    if(queueTimer===null||job||Date.now()<nextScan)return;
+    if(document.hidden){message='队列等待游戏标签页可见';return;}
+    const now=Date.now(),save=read();
+    nextScan=now+12000;
+    if(!save?.adv||accountOf(save)!==queueAccount)return stopQueue('存档已切换，队列停止');
+    if(!gameLoaded()){message='等待游戏载入';return;}
+    if(rewardPending()){message='等待获得确认';nextScan=now+1500;return;}
+    const group=activeGroupBattle(save.adv);
+    if(groupReleased!==group)groupReleased=null;
+    const zone=save.adv.zone;
+    const zoneKey=raidKeyOf(zone);
+    if(!queueExit&&zoneKey){
+      const goals=queueTargets.filter(target=>target.key===zoneKey);
+      const both=R.found(save,zoneKey,false)>0&&R.found(save,zoneKey,true)>0;
+      if(both||goals.length&&goals.every(target=>!missing(save,target))){
+        const summary=names.get(zoneKey)+(both?'普通和异色均已取得':'的所选版本已取得');
+        queueExit=completedExit(zone,summary);
+      }
+    }
+    if(queueExit){
+      if(!exitCompletedZone(save,now,queueExit)){nextScan=now+700;return;}
+      queueExit=null;
+    }
+    const remaining=queueTargets.filter(target=>missing(save,target));
+    if(!remaining.length)return stopQueue('队列已完成');
+    if(save.adv.zone||save.adv.event||save.adv.league||save.adv.tower||visible('.dexcard-modal,dialog[open]')){
+      message='队列等待游戏结算';nextScan=now+1500;return;
+    }
+    if(spotCycle)return scanSpotCycle(save,now,group);
+    const waitForGroup=group&&group!==groupReleased;
+    let freshRoute=false;
+    if((giantCooldown||giantEnabled)&&!waitForGroup&&giantUnlocked(save)){
+      const {readyToRoll,coolingSpots}=queuedSpotChoices(save,now);
+      if(readyToRoll.length||coolingSpots.length){
+        const fixedChoice=chooseTarget(save,now,{limit:1});
+        if(fixedChoice){
+          nextReview=now+3000;
+          groupReleased=null;
+          startJob(save,fixedChoice.target.key,fixedChoice.target.variant,fixedChoice.decision,true,group,false);
+          return;
+        }
+        giantCooldown=giantCooldown||{phase:'roll',rolled:new Set()};
+        const pickup=readyToRoll.find(x=>x.prediction?.left===0);
+        if(pickup){
+          giantNode=null;
+          nextReview=now+3000;
+          groupReleased=null;
+          startJob(save,pickup.target.key,pickup.target.variant,pickup.decision,true,group,false);
+          return;
+        }
+        if(giantCooldown.phase==='fill'){
+          if(coolingSpots.length){
+            const maxCool=Math.max(...coolingSpots.map(x=>x.prediction.cool));
+            giantFillStep(save,now,maxCool,'巨人洞窟补全员冷却');
+            return;
+          }
+          giantCooldown.phase='roll';
+          giantCooldown.rolled.clear();
+        }
+        const unrolled=readyToRoll.filter(x=>!giantCooldown.rolled.has(x.target.key));
+        if(unrolled.length){
+          const nextSpot=unrolled[0];
+          giantNode=null;
+          nextReview=now+3000;
+          groupReleased=null;
+          startJob(save,nextSpot.target.key,nextSpot.target.variant,nextSpot.decision,true,group,true);
+          return;
+        }
+        if(coolingSpots.length){
+          giantCooldown.phase='fill';
+          const maxCool=Math.max(...coolingSpots.map(x=>x.prediction.cool));
+          giantFillStep(save,now,maxCool,'巨人洞窟补全员冷却');
+          return;
+        }
+        if(readyToRoll.length){
+          giantCooldown.rolled.clear();
+          const nextSpot=readyToRoll[0];
+          giantNode=null;
+          nextReview=now+3000;
+          groupReleased=null;
+          startJob(save,nextSpot.target.key,nextSpot.target.variant,nextSpot.decision,true,group,true);
+          return;
+        }
+      }
+      giantCooldown=null;
+      giantNode=null;
+    }
+    let choice=chooseTarget(save,now,{limit:waitForGroup?2:interleave?1:3});
+    if(!choice&&!waitForGroup&&interleave){
+      choice=nextInterleaveTarget(save,now);
+      freshRoute=!!choice;
+      if(!choice)choice=chooseTarget(save,now);
+    }
+    if(choice){
+      nextReview=now+3000;
+      groupReleased=null;
+      startJob(save,choice.target.key,choice.target.variant,choice.decision,true,group,freshRoute);
+      return;
+    }
+    if(waitForGroup){
+      message='群战进行中 · 整场结算后继续';
+      nextScan=now+1500;
+      return;
+    }
+    message='等待可刷条件或下一颗版本匹配 · 每 12 秒复查';
+  }
+  function stopSlotRun(msg){
+    slotRun=null;
+    clearInterval(slotTimer);
+    slotTimer=null;
+    slotExecution={...slotExecution,running:false,message:msg||''};
+    return slotExecution;
+  }
+  function slotControls(){
+    const screen=q('#screen-casino.active[data-tab="slots"]');
+    const mult=screen?.querySelector('.cs-slots .cs-mult');
+    const start=screen?.querySelector('.cs-slots .cs-start');
+    const auto=screen?.querySelector('.cs-slots .cs-auto');
+    return {mult,start,auto,open:!!mult?.getClientRects().length&&!!start?.getClientRects().length};
+  }
+  function runSlotStep(){
+    if(!slotRun)return;
+    const run=slotRun, save=read();
+    if(document.hidden||!save?.adv||accountOf(save)!==run.account||bundleSeen()!==run.bundle||job||queueTimer!==null){
+      stopSlotRun('游戏页面或任务状态已改变，自动连转已停止。');
+      return;
+    }
+    const {mult,start,auto,open}=slotControls();
+    if(!open||!auto||auto.getAttribute('aria-pressed')==='true'||q('#modal-root.open')){
+      stopSlotRun('老虎机页面已切换或游戏内有弹窗/自动转，已停止。');
+      return;
+    }
+    const sequence=window.MegaCasino.seqOf(save,run.mult);
+    if(run.pending){
+      if(sequence<=run.pending.seq){
+        if(Date.now()>run.pending.deadline)stopSlotRun('未检测到本转结算，自动连转已停止。');
+        return;
+      }
+      slotExecution.done=Math.min(run.count,slotExecution.done+Math.max(1,sequence-run.pending.seq));
+      slotExecution.message='锁定执行 ×'+run.mult+'（'+slotExecution.done+'/'+run.count+' 转）';
+      run.pending=null;
+      run.idleDeadline=Date.now()+15000;
+    }
+    if((mult.disabled||start.disabled)&&Date.now()>run.idleDeadline){
+      stopSlotRun('老虎机未恢复可点击，自动连转已停止。');
+      return;
+    }
+    if(slotExecution.done>=run.count){
+      if(!mult.disabled)stopSlotRun('已完成 ×'+run.mult+' · '+run.count+' 转。');
+      return;
+    }
+    if(run.pending||mult.disabled||start.disabled)return;
+    if(Number(save.money)<run.unit){
+      stopSlotRun('余额不足，自动连转已停止。');
+      return;
+    }
+    const selected=/^×\s*(\d+)$/.exec(mult.textContent.trim());
+    if(!selected){
+      stopSlotRun('无法识别游戏内当前倍率。');
+      return;
+    }
+    if(Number(selected[1])!==run.mult){
+      if(++run.multClicks>8){
+        stopSlotRun('未能切换到 ×'+run.mult+' 倍率。');
+        return;
+      }
+      mult.click();
+      return;
+    }
+    run.multClicks=0;
+    run.pending={seq:sequence,deadline:Date.now()+15000};
+    start.click();
+  }
+  function startSlotRun(request){
+    if(slotRun)return slotExecution;
+    const mult=Math.floor(Number(request.mult));
+    const count=Math.floor(Number(request.count));
+    if(!window.MegaCasino.MULTS.includes(mult)||!(count>=1&&count<=1000)){
+      return stopSlotRun('无效的倍率或转数。');
+    }
+    const save=read(), bundle=bundleSeen();
+    if(document.hidden||!save?.adv||!bundle||job||queueTimer!==null){
+      return stopSlotRun('请先打开游戏并暂停其他自动任务。');
+    }
+    const {open,auto,mult:multBtn}=slotControls();
+    if(!open||!auto||multBtn.disabled||auto.getAttribute('aria-pressed')==='true'){
+      return stopSlotRun('请先打开游戏城的老虎机页面，等待当前转动结束。');
+    }
+    const unit=mult*window.MegaCasino.BASE_BET;
+    if(Number(save.money)<unit){
+      return stopSlotRun('余额不足，无法开始 ×'+mult+' 连转。');
+    }
+    slotRun={mult,count,unit,account:accountOf(save),bundle,pending:null,multClicks:0,idleDeadline:Date.now()+15000};
+    slotExecution={running:true,mult,done:0,count,message:'锁定执行 ×'+mult+'（0/'+count+' 转）'};
+    slotTimer=setInterval(runSlotStep,220);
+    runSlotStep();
+    return slotExecution;
+  }
+  function handle(request){
+    if(request.type==='mega-verify')return verifyBuild();
+    if(request.type==='mega-slot-start')return {slotExecution:startSlotRun(request)};
+    if(request.type==='mega-slot-stop')return {slotExecution:stopSlotRun('已手动停止。')};
+    if(request.type==='mega-elite-box')return window.MegaMineRequest?.(request,true)||{error:'游戏仓库暂不可用。'};
+    if(request.type==='mega-elite-apply'){
+      return window.MegaMineRequest?.(request,true)||{error:'游戏队伍暂不可用。'};
+    }
+    if(request.type==='mega-raid-shinies'||request.type==='mega-pokeblock'||request.type==='mega-spiky-pichu'){
+      return window.MegaMineRequest?.(request,gameLoaded())||{error:'游戏数据暂不可用。'};
+    }
+    if(request.type?.startsWith('mega-mine-'))return window.MegaMineRequest?.(request,gameLoaded())||{error:'地下通道尚未连接。'};
+    if(request.type==='mega-casino'){
+      if(!gameLoaded())return {error:'等待游戏载入后再使用游戏城预测。',slotExecution};
+      const save=read();
+      if(!save?.adv)return {error:'还没有读到本地游戏存档',slotExecution};
+      const out=window.MegaCasino.inspect(save,slotExecution.running?{...request,revision:null}:request);
+      return {...out,slotExecution};
+    }
+    if(request.type==='mega-overview')return status(true);
+    if(request.type==='mega-stop')stopQueue('已停止');
+    if(request.type==='mega-spot-cycle'&&!job&&queueTimer===null){
+      const save=read();
+      if(!save?.adv||!gameLoaded()||!gate(save))message='地点循环需在游戏载入并完成卡洛斯联盟后开启';
+      else{
+        queueTargets=spotKeys.flatMap(key=>['normal','shiny'].map(variant=>({key,variant}))).filter(target=>missing(save,target));
+        if(queueTargets.length){
+          spotCycle={after:-1,giant:request.giant===true};
+          queueRetry.clear();
+          queueAccount=accountOf(save);
+          nextScan=0;
+          queueTimer=setInterval(scanQueue,600);
+          scanQueue();
+        }else message='六个地点的普通与异色进化石均已取得';
+      }
+    }
+    if(request.type==='mega-start'&&!job&&queueTimer===null){
+      const save=read(),key=request.key;
+      const variant=['normal','shiny'].includes(request.variant)?request.variant:null;
+      if(save?.adv&&names.has(key)){
+        const result=check(save,key,Date.now(),environment(),variant);
+        if(result.ready)startJob(save,key,variant,result);
+      }
+    }
+    if(request.type==='mega-queue-start'&&!job&&queueTimer===null){
+      const save=read(),targets=parseTargets(request.targets);
+      if(save?.adv&&targets.length){
+        queueTargets=targets;
+        setQueueOptions(request);
+        queueRetry.clear();
+        queueAccount=accountOf(save);
+        nextScan=0;
+        queueTimer=setInterval(scanQueue,600);
+        scanQueue();
+      }
+    }
+    if(request.type==='mega-queue-edit'&&queueTimer!==null){
+      if(spotCycle){
+        spotCycle.giant=request.queueSort?.giant===true;
+        giantEnabled=spotCycle.giant;
+        if(spotCycle.giant&&job?.cycle&&job.mode==='wild'){
+          finishCycleSegment('已切换为巨人洞窟补足 15 场冷却');
+        }
+        nextScan=0;
+        scanQueue();
+      }else{
+        queueTargets=parseTargets(request.targets);
+        setQueueOptions(request);
+        if(!queueTargets.length)stopQueue('队列已清空');
+        else {nextScan=nextReview=0;scanQueue();}
+      }
+    }
+    return status();
+  }
+  window.MegaFarmHandle=handle;
+  chrome.runtime.onMessage.addListener((request,sender,reply)=>{
+    if(sender.id!==chrome.runtime.id)return;
+    const result=handle(request);
+    if(result?.then){
+      result.then(reply,()=>reply({error:'本地读取失败，请重试。'}));
+      return true;
+    }
+    reply(result);
+  });
+})();
+
+
+
+
+

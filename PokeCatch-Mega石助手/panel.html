@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v7.80-缝合版</title><link rel="stylesheet" href="panel.css"></head>
+<body>
+<div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
+<div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
+<div class="module-workspace">
+  <nav class="module-rail" aria-label="插件模块">
+    <button id="toggle-mega" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mega-module" aria-label="Mega 石自动刷" title="Mega 石自动刷"><img src="icons/spider-128.png" alt=""></button>
+    <button id="toggle-casino" class="module-shortcut" type="button" aria-expanded="false" aria-controls="casino-module" aria-label="游戏城预测" title="游戏城预测"><span aria-hidden="true">7</span></button>
+    <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道" title="地下通道"><span aria-hidden="true">⛏</span></button>
+    <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
+    <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英模拟（随时失效）" title="传说精英模拟（随时失效）"><span aria-hidden="true">模</span></button>
+    <button id="toggle-spiky" class="module-shortcut" type="button" aria-expanded="false" aria-controls="spiky-module" aria-label="刺刺耳预测" title="刺刺耳预测"><span class="pikachu-silhouette" aria-hidden="true"></span></button>
+    <button id="toggle-help" class="module-shortcut help-shortcut" type="button" aria-expanded="false" aria-controls="help-module" aria-label="使用指南" title="使用指南"><span class="compass-icon" aria-hidden="true"></span></button>
+  </nav>
+  <div class="module-pane">
+<section id="mega-module" class="module-content" hidden aria-labelledby="mega-title">
+<header class="module-header mega-header">
+  <div class="title"><h1 id="mega-title">蛛 · Mega 石自动刷</h1><p id="summary" role="status">正在读取游戏页…</p></div>
+  <section class="task"><div><strong id="task" role="status">待机</strong><small id="task-step"></small><small id="task-note"></small></div><button id="stop" hidden>停止刷取</button></section>
+</header>
+<section class="batch" aria-label="刷取队列">
+  <div class="batch-actions">
+    <div class="batch-main">
+      <button id="start-all" class="primary">开刷</button><button id="select-both" title="加入所有可入队目标尚未取得的普通和异色版本">全部</button><button id="select-all">全选当前列表</button><button id="clear-selection">清空</button>
+      <button class="btn-has-tip" data-queue-sort="interleave" aria-pressed="false"><span>穿插</span><span class="info-tip" data-tip="定点判定进入 15 场冷却时，自动穿插刷取队列中下一项可刷的野外 Mega 石，满 15 场并清完当轮目标草丛后切回判定。" aria-hidden="true">ⓘ</span></button>
+      <button id="start-spots" class="btn-has-tip" type="button"><span>判定循环</span><span class="info-tip tip-right" data-tip="一键轮刷 6 个地点判定型 Mega 石。轮到时自动补队，判空即切下一点，判中先拾取；全部冷却时自动补足 15 场战斗（同时开启「巨人」则改去巨人洞窟补足 15 场）。" aria-hidden="true">ⓘ</span></button>
+      <button class="btn-has-tip" data-queue-sort="giant" aria-pressed="false"><span>巨人</span><span class="info-tip tip-right" data-tip="冷却补战开关（与穿插互斥）。队列选入多个判定点或与「判定循环」同开时：先把所有可踩判定点完整走一圈，再去合众「巨人洞窟」刷到所有判定点全部冷却完毕，再重新走下一圈循环。" aria-hidden="true">ⓘ</span></button>
+    </div>
+    <div class="queue-sort" role="group" aria-label="队列排序">
+      <button data-queue-sort="weather" aria-pressed="false">天气优先</button>
+      <button data-queue-sort="shiny" aria-pressed="false">异色优先</button><button data-queue-sort="asc" aria-pressed="false" aria-label="剩余次数从少到多">次数↑</button>
+    </div>
+  </div>
+  <details id="queue-details"><summary id="queue-count">已勾选 0 项</summary><ol id="queue-order" aria-label="刷取优先级"></ol></details>
+</section>
+<div class="search-row">
+  <label class="search"><span>搜索</span><input id="search" type="search" placeholder="宝可梦或进化石" autocomplete="off"></label>
+  <button id="overview" data-filter="overview" type="button" aria-pressed="false" aria-controls="list">总览</button>
+  <label class="reward-setting"><span>自动确认获得</span><input id="auto-confirm-reward" type="checkbox" role="switch" disabled></label>
+</div>
+<div class="filters">
+  <nav aria-label="筛选"><button data-filter="all" aria-pressed="true">全部</button><button data-filter="ready" aria-pressed="false">现在可刷</button><button data-filter="fixed" aria-pressed="false">限时</button><button data-filter="geode" aria-pressed="false">晶洞</button><button data-filter="missing" aria-pressed="false">未集齐</button></nav>
+  <nav class="variants" aria-label="进化石版本"><button data-variant="both" aria-pressed="true">普通＋异色</button><button data-variant="normal" aria-pressed="false">普通</button><button data-variant="shiny" aria-pressed="false">异色</button></nav>
+</div>
+<main id="list"></main>
+</section>
+<section id="casino-module" class="module-content casino-module" hidden aria-labelledby="casino-title">
+<header class="module-header"><h2 id="casino-title">游戏城预测</h2></header>
+  <nav class="casino-tabs" aria-label="游戏类型">
+    <button id="casino-slots-tab" type="button" aria-controls="casino-slots" aria-pressed="true">老虎机</button>
+    <button id="casino-pusher-tab" type="button" aria-controls="casino-pusher" aria-pressed="false">推币机</button>
+  </nav>
+  <div id="casino-slots" class="casino-scroll">
+    <p id="casino-slot-status" role="status"></p>
+    <div id="casino-recommendations"></div>
+    <form id="casino-form" class="casino-form">
+      <label>预算（₽）<input id="casino-budget" type="number" min="0" step="1" placeholder="当前余额"></label>
+      <label>预测转数<input id="casino-count" type="number" min="1" max="1000" value="50" required></label>
+      <label>明细倍率<select id="casino-mult"><option value="">推荐倍率</option><option value="1">×1</option><option value="5">×5</option><option value="10">×10</option><option value="50">×50</option><option value="100">×100</option><option value="250">×250</option></select></label>
+    </form>
+    <div id="casino-slot-results"></div>
+  </div>
+  <div id="casino-pusher" class="casino-scroll" hidden>
+    <div id="casino-pusher-results" aria-live="polite"></div>
+  </div>
+</section>
+<section id="mine-module" class="module-content casino-module" hidden aria-labelledby="mine-title">
+<header class="module-header"><h2 id="mine-title">地下通道（测试中大概率乱选）</h2></header>
+  <div class="casino-scroll">
+    <div class="mine-tools">
+      <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
+      <button id="mine-recommend" class="primary" type="button" disabled>计算各通道推荐</button>
+      <button id="mine-exclude" type="button" aria-pressed="false" disabled>排除远古幽暗</button>
+      <button id="mine-start-150" type="button" aria-pressed="true" disabled>150层开始</button>
+      <span id="mine-completed-time" class="mine-timer" hidden>已用时 <time id="mine-finished">00:00</time></span>
+      <button id="mine-stop" type="button" hidden>停止计算</button>
+    </div>
+    <div id="mine-progress-row" class="mine-progress-row" hidden>
+      <progress id="mine-progress" max="100" aria-label="配队模拟进度"></progress>
+      <span id="mine-percent" aria-hidden="true"></span>
+      <span class="mine-timer">用时 <time id="mine-elapsed">00:00</time></span>
+    </div>
+    <p id="mine-status" role="status"></p>
+    <div id="mine-results"></div>
+  </div>
+</section>
+<section id="pokeblock-module" class="module-content casino-module" hidden aria-labelledby="pokeblock-title">
+<header class="module-header"><h2 id="pokeblock-title">宝可方块预测</h2></header>
+  <div class="casino-scroll">
+    <p id="pokeblock-status" role="status"></p>
+    <form id="pokeblock-form" class="block-form" hidden>
+      <label>筛选宝可梦<input id="block-search" type="search" placeholder="名称或图鉴编号" autocomplete="off"></label>
+      <label>选择宝可梦<select id="block-mon"></select></label>
+      <label>提升能力<select id="block-like"></select></label>
+      <label>接受降低的能力<select id="block-hate"></select></label>
+      <label>口味匹配<select id="block-mode"><option value="exact">喜欢和讨厌都匹配</option><option value="hate">只要求讨厌项合适</option></select></label>
+      <label>预测颗数<input id="block-count" type="number" min="1" max="500" value="50" required></label>
+      <div class="block-actions">
+        <button class="primary" type="submit">预测这只</button>
+        <button id="block-scan" type="button">扫描全盒（最多 20 颗）</button>
+      </div>
+    </form>
+    <div id="block-results" aria-live="polite"></div>
+  </div>
+</section>
+<section id="elite-module" class="module-content" hidden aria-labelledby="elite-title">
+  <header class="module-header"><h2 id="elite-title">传说精英模拟（随时失效）</h2></header>
+  <div class="casino-scroll">
+    <p class="elite-explanation">使用 Ranni 配队站原版引擎。在站点的浏览器页面内计算，只传入配队所需的宝可梦资料。</p>
+    <p class="elite-explanation">此模拟模块原生网页为 <a href="https://ranni0225.github.io/some-random-bugs/" target="_blank" rel="noopener noreferrer">https://ranni0225.github.io/some-random-bugs/</a>，作者：<strong>Shiao Quranni0225</strong></p>
+    <div id="elite-launch">
+      <button id="elite-load" type="button">加载原站引擎</button>
+      <strong>加载引擎瞬间需科学上网，后续断开即可</strong>
+    </div>
+    <form id="elite-form" class="block-form" hidden>
+      <label>传说挑战<select id="elite-boss" required></select></label>
+      <label>难度<select id="elite-tier" required>
+        <option value="1">精英 I</option><option value="2">精英 II</option><option value="3">精英 III</option>
+        <option value="4">精英 IV</option><option value="5">精英 V</option><option value="6">✦ 异色</option>
+      </select></label>
+      <label>复测场数<select id="elite-runs"><option value="100">100 场</option><option value="300" selected>300 场</option><option value="1000">1000 场</option></select></label>
+      <fieldset id="elite-exclusions">
+        <legend>禁用宝可梦</legend>
+        <div class="elite-exclusion-tools">
+          <input id="elite-exclusion-search" type="search" placeholder="搜索名字或图鉴编号" aria-label="搜索禁用宝可梦" autocomplete="off">
+          <button id="elite-exclusion-refresh" type="button">刷新仓库</button>
+        </div>
+        <p id="elite-exclusion-count" role="status"></p>
+        <div id="elite-exclusion-list" aria-label="选择不参与配队的宝可梦"></div>
+      </fieldset>
+      <div class="block-actions"><button class="primary" type="submit">读取仓库并模拟配队</button></div>
+    </form>
+    <p id="elite-source"></p>
+    <p id="elite-status" role="status"></p>
+    <div id="elite-result" aria-live="polite"></div>
+  </div>
+</section>
+<section id="spiky-module" class="module-content" hidden aria-labelledby="spiky-title">
+  <header class="module-header"><h2 id="spiky-title">刺刺耳预测</h2></header>
+  <div class="casino-scroll">
+    <section class="casino-block">
+      <h3>预测结果</h3>
+      <div id="spiky-result" role="status">等待读取培育屋。</div>
+    </section>
+  </div>
+</section>
+<section id="help-module" class="module-content" hidden aria-labelledby="help-title">
+  <header class="module-header"><h2 id="help-title">使用指南</h2></header>
+  <div class="casino-scroll help-scroll" tabindex="0" role="region" aria-label="模块说明">
+    <details class="help-section" name="help-guides">
+      <summary>Mega 石自动刷 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <p>卡片显示获取条件、推荐地点和下一颗的版本。「总览」可同时查看普通和异色的剩余进度。0 表示已获得或待领取，— 表示目前无法确认次数。</p>
+        <ul>
+          <li><strong>刷一颗</strong> 在目标卡片上点「一键刷取」。</li>
+          <li><strong>刷多个</strong> 勾选目标后点「开刷」。「全选当前列表」勾选当前筛选下显示的版本。「全部」将可入队目标尚未获得的普通和异色版本都加入队列。「清空」清除勾选。</li>
+          <li><strong>排优先级</strong> 位于第二排。已开放的限时事件优先；其余目标可启用「天气优先」「异色优先」「次数↑」，也可在「已勾选」列表里拖动或用箭头调整顺序。暂时不可刷和等待目标版本的条目会留在队列里。</li>
+          <li><strong>自动确认获得</strong> 默认开启。游戏标签页可见时，会自动确认 Mega 石获得弹窗和路闪捕获后的「继续」弹窗。关闭后，队列会等你手动确认再继续。</li>
+          <li><strong>穿插 ⓘ</strong> 普通队列开关（与「巨人」互斥）。定点判定进入 15 场冷却时，自动穿插刷取队列中下一项可刷的野外 Mega 石，满 15 场并清完当轮目标草丛后切回判定。</li>
+          <li><strong>判定循环 ⓘ</strong> 一键轮刷耿鬼、电龙、艾路雷朵等 6 个地点判定类 Mega 石。轮到时缺少必需队员且仓库有可用成员会自动补齐；判空即切下一点，判中先拾取。全部地点都在冷却时自动补足 15 场战斗，够了就回去判定。</li>
+          <li><strong>巨人 ⓘ</strong> 冷却补战开关（与「穿插」互斥）。单开「巨人」且队列选入多个判定点，或与「判定循环」同时开启时：先把所有可踩的判定点完整走一圈（如 A→B→C→D），再去合众「巨人洞窟」一直刷到所有判定点全部冷却完毕，再重新开始下一圈循环（运行期间可随时开关）。</li>
+          <li><strong>暂停与继续</strong> 悬停在「穿插」「判定循环」「巨人」的 ⓘ 上可随时查看说明。收起悬浮面板后，队列仍可在可见的游戏标签页里运行。刷新游戏页会结束本次任务，勾选设置保留。需要立刻结束时点「停止刷取」。</li>
+        </ul>
+      </div>
+    </details>
+    <details class="help-section" name="help-guides">
+      <summary>游戏城预测 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <ul>
+          <li><strong>看预测</strong> 设定预算和预测转数后，可比较六个倍率的预计代币、最佳停手点和预算计划。「明细倍率」用于查看对应倍率的逐转结果。</li>
+          <li><strong>锁定连转 ⓘ</strong> 「最赚方案」卡片右侧显示当前推荐的倍率与转数（如「×50 · 1转 ⓘ」）。打开游戏内老虎机页面后点击即可锁定该倍率与转数自动连转，跑完自动停止；执行期间无视左侧预测变动，也可随时点击停止。</li>
+          <li><strong>推币机</strong> 显示胡地进化石的普通、异色持有状态，以及还差多少次有效投币上台。上台后仍需在游戏内推到领奖口。</li>
+        </ul>
+      </div>
+    </details>
+    <details class="help-section" name="help-guides">
+      <summary>地下通道（测试中大概率乱选） <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <ul>
+          <li><strong>计算当前栏位</strong> 根据当前各栏位的通道安排队伍，避免同一只宝可梦被分到多个栏位。算完后，在「栏位出发计划」点「应用队伍」，即可套用队伍和起始层。随后到游戏里点「出发」。</li>
+          <li><strong>计算各通道推荐</strong> 按通道类型分别配队，每种最多推荐两队，供以后遇到对应通道时参考。不同通道的推荐可能用到同一只宝可梦。</li>
+          <li><strong>排除远古幽暗</strong> 开启后，两项计算都会跳过远古和幽暗通道。已出发的探险和历史记录仍可查看。</li>
+          <li><strong>150层开始</strong> 默认开启，两项配队都只从第 150 层起步模拟。尚未解锁 150 层时，可关闭开关，按已解锁的起点计算。</li>
+          <li><strong>高速模拟与结果</strong> 配队默认在独立沙盒中高速运行（不改动游戏主页面、配队逻辑不变，若沙盒不可用会自动回退主页面）。计算时可看进度、用时或点「停止计算」，结束后工具栏保留「已用时」。「预计到达楼层」是最终队伍模拟 12 趟的平均值，晶洞数量也是估算。探险进度、待领取奖励、化石异色预测和挖矿记录在下方查看。</li>
+        </ul>
+      </div>
+    </details>
+    <details class="help-section" name="help-guides">
+      <summary>宝可方块预测 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <ul>
+          <li><strong>预测这只</strong> 按名称或图鉴编号找到精灵，选择想提升的能力、可接受降低的能力及口味匹配方式，再设定预测颗数。结果会列出后续彩虹方块的口味，并比较直接喂彩色方块与先用彩虹方块的 BP 成本。</li>
+          <li><strong>扫描全盒</strong> 按相同口味条件查找匹配的精灵，每只最多查看接下来 20 颗彩虹方块。喂食在游戏内手动完成。</li>
+        </ul>
+      </div>
+    </details>
+    <details class="help-section" name="help-guides">
+      <summary>传说精英模拟 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <ul>
+          <li><strong>开始配队</strong> 点左侧「模」，再点「加载原站引擎」。加载后选择首领和难度，支持精英 I–V，开放异色挑战的首领还可以选择「✦ 异色」。</li>
+          <li><strong>选择复测场数</strong> 可选 100、300 或 1,000 场，默认 300 场。场数越多，估算胜率通常越稳定，计算时间也会更长。</li>
+          <li><strong>禁用宝可梦</strong> 可按名字或图鉴编号搜索，多选后自动置顶。设置按仓库个体保存在本地，被勾选的个体会从下一次配队中排除。仓库有变化时可点「刷新仓库」。</li>
+          <li><strong>Mega 与普通形态</strong> 可解除 Mega 的精灵会同时按两种形态参选。例如，5 阶 Mega 班基拉斯也会以同等级、同阶数的普通班基拉斯参与计算。同一个体最多上场一次。</li>
+          <li><strong>查看和应用推荐</strong> 点「读取仓库并模拟配队」，查看推荐队员、禁用招式和样本胜率。「一键应用」会先解除阵容所需精灵的 Mega，再替换对应首领的专属队伍。禁用招式和发起挑战在游戏里手动操作。</li>
+          <li><strong>引擎连接</strong> 加载原站引擎的瞬间需科学上网，加载完成后断开即可。原生网页为 Ranni 配队站（作者：Shiao Quranni0225）；模拟在浏览器内计算，只向引擎传入配队所需的宝可梦资料。</li>
+        </ul>
+      </div>
+    </details>
+    <details class="help-section" name="help-guides">
+      <summary>刺刺耳预测 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <ul>
+          <li><strong>找现有的蛋</strong> 点击左侧皮卡丘剪影，「预测结果」会列出培育屋中已经产出的刺刺耳皮丘蛋所在格。形态在产蛋时已确定。</li>
+          <li><strong>预测下一颗</strong> 将百变怪和皮卡丘（或雷丘）放入培育屋后开始预测，插件会按当前亲代和产蛋序号直接显示未来新产出的第几颗蛋是刺刺耳皮丘蛋。更换亲代或产出新蛋后会重新计算。</li>
+          <li><strong>异色和重复</strong> 符合条件的皮丘蛋有 1% 的机会成为刺刺耳形态。异色亲代提高后代的异色概率，刺刺耳概率仍为 1%。已持有刺刺耳皮丘时，再孵出的同形态个体会转为家族经验。</li>
+        </ul>
+      </div>
+    </details>
+    <details class="help-section" name="help-guides">
+      <summary>今日团闪与悬浮面板 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <ul>
+          <li><strong>今日团闪</strong> 显示当天各地区的异色团体战首领。如果一直等待名单，可先打开一次游戏内的团体战页面。</li>
+          <li><strong>悬浮面板</strong> 网页上的「蛛」按钮可以拖到四边吸附。点击左侧方块切换模块，再点同一个方块可收起。面板会记住上次打开的模块，指南可通过左下角的指南针查看。</li>
+          <li><strong>自动适配检测</strong> 游戏更新脚本后，插件会在后台静默自动核对 Mega 石与游戏城的静态规则（兼容浏览器缓存、PWA 缓存及镜像站）。规则未变时不会弹出红字提醒；仅在规则真正变动时才会在顶部红字提示具体变动项。</li>
+        </ul>
+      </div>
+    </details>
+  </div>
+</section>
+  </div>
+</div>
+<dialog id="release-notes" aria-labelledby="release-notes-title">
+  <h2 id="release-notes-title">7.80 更新公告</h2>
+  <ol>
+    <li>「巨人 ⓘ」升级为整圈循环逻辑：多个判定点先完整踩完一圈（如 A→B→C→D），再进入合众「巨人洞窟」一直刷到所有判定点全部冷却完毕，才切回开启下一圈。</li>
+    <li>限时事件新增满编队伍识别：已有 6/6 满人队伍时跳过「一键优化」直接挑战，人数不全时才自动优化组队。</li>
+    <li>全面优化自动操作节奏（类人类熟练手速）与游戏城老虎机「最赚方案」右侧锁定连转按钮。</li>
+    <li>后台静默自动规则校验、独立沙盒矿洞提速与跨平台标准 ZIP 打包。</li>
+  </ol>
+  <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
+  <button id="release-notes-confirm" type="button" autofocus>确定</button>
+</dialog>
+<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="panel.js"></script>
+</body></html>
+
+

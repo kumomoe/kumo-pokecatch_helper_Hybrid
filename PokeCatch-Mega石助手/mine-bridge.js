@@ -1,0 +1,146 @@
+(() => {
+  'use strict';
+  const pending=new Map();
+  const ops=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu']);
+
+  // ---- Isolated MV3 sandbox engine for high-speed Underground.simulate() ----
+  const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
+  let sbFrame=null,sbPort=null,sbBooting=null,sbBundle='',sbSeq=0;
+  const sbPending=new Map();
+
+  function activeBundleUrl(){
+    let last='';
+    for(const s of Array.from(document.scripts||[]))if(BUNDLE_RE.test(s.src||''))last=s.src;
+    if(last)return last;
+    try{
+      const entries=performance.getEntriesByType('resource');
+      for(let i=entries.length-1;i>=0;i--)if(BUNDLE_RE.test(entries[i].name))return entries[i].name;
+    }catch{}
+    return '';
+  }
+
+  function openSandbox(){
+    if(sbPort)return Promise.resolve(sbPort);
+    return new Promise((resolve,reject)=>{
+      const url=chrome?.runtime?.getURL?.('ug-sandbox.html');
+      if(!url)return reject(new Error('no sandbox url'));
+      if(sbFrame){try{sbFrame.remove();}catch{}sbFrame=null;}
+      const iframe=document.createElement('iframe');
+      iframe.src=url;
+      iframe.style.cssText='position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none;left:-9999px;top:-9999px;';
+      const timer=setTimeout(()=>{try{iframe.remove();}catch{}sbFrame=null;reject(new Error('sandbox timeout'));},15000);
+      iframe.addEventListener('load',()=>{
+        try{
+          const ch=new MessageChannel();
+          const port=ch.port1;
+          port.onmessage=e=>{
+            const msg=e.data;
+            if(!msg)return;
+            if(msg.type==='ready'){
+              clearTimeout(timer);
+              sbPort=port;
+              resolve(port);
+              return;
+            }
+            const cb=sbPending.get(msg.id);
+            if(cb){
+              sbPending.delete(msg.id);
+              if(msg.ok)cb.resolve(msg.data);
+              else cb.reject(new Error(msg.error||'sandbox error'));
+            }
+          };
+          iframe.contentWindow.postMessage({type:'spider-ug-sandbox:connect'},'*',[ch.port2]);
+        }catch(err){
+          clearTimeout(timer);
+          try{iframe.remove();}catch{}
+          sbFrame=null;
+          reject(err);
+        }
+      },{once:true});
+      iframe.addEventListener('error',()=>{clearTimeout(timer);try{iframe.remove();}catch{}sbFrame=null;reject(new Error('sandbox load error'));},{once:true});
+      (document.documentElement||document.body).appendChild(iframe);
+      sbFrame=iframe;
+    });
+  }
+
+  function sbCall(payload,timeoutMs=25000){
+    return new Promise((resolve,reject)=>{
+      if(!sbPort)return reject(new Error('sandbox disconnected'));
+      const id=++sbSeq;
+      const timer=setTimeout(()=>{sbPending.delete(id);reject(new Error('sandbox call timeout'));},timeoutMs);
+      sbPending.set(id,{
+        resolve:data=>{clearTimeout(timer);resolve(data);},
+        reject:err=>{clearTimeout(timer);reject(err);}
+      });
+      sbPort.postMessage({...payload,id});
+    });
+  }
+
+  async function ensureSandbox(){
+    const appUrl=activeBundleUrl();
+    const m=BUNDLE_RE.exec(appUrl);
+    if(!appUrl||!m)throw new Error('bundle not found');
+    const bundle=m[1];
+    if(sbPort&&sbBundle===bundle)return true;
+    if(sbBooting)return sbBooting;
+    sbBooting=(async()=>{
+      const res=await fetch(appUrl,{credentials:'same-origin'});
+      if(!res.ok)throw new Error('fetch bundle failed');
+      const src=await res.text();
+      if(!/\bget Game\(\)\{/.test(src))throw new Error('invalid bundle');
+      await openSandbox();
+      await sbCall({type:'boot',src,bundle},30000);
+      sbBundle=bundle;
+      return true;
+    })().finally(()=>{sbBooting=null;});
+    return sbBooting;
+  }
+
+  window.addEventListener('message',event=>{
+    if(event.source!==window||event.origin!==location.origin||!event.data)return;
+    const msg=event.data;
+    if(msg.type==='spider-mine:result'){
+      pending.get(msg.id)?.(msg.data);
+      return;
+    }
+    if(msg.type==='spider-mine:ug-sync'){
+      (async()=>{
+        try{
+          await ensureSandbox();
+          await sbCall({type:'sync',saveJson:msg.saveJson},15000);
+          window.postMessage({type:'spider-mine:ug-sync-res',id:msg.id,ok:true},location.origin);
+        }catch(err){
+          window.postMessage({type:'spider-mine:ug-sync-res',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
+        }
+      })();
+      return;
+    }
+    if(msg.type==='spider-mine:ug-sim'){
+      (async()=>{
+        try{
+          if(!sbPort)throw new Error('sandbox not ready');
+          const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed},20000);
+          window.postMessage({type:'spider-mine:ug-sim-res',id:msg.id,ok:true,floors:res.floors},location.origin);
+        }catch(err){
+          window.postMessage({type:'spider-mine:ug-sim-res',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
+        }
+      })();
+    }
+  });
+
+  window.MegaMineRequest=(request,compatible)=>{
+    const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-spiky-pichu'].includes(request.type);
+    const op=request.type.slice(localRead?'mega-'.length:'mega-mine-'.length);
+    if(!ops.has(op)||!compatible||location.hostname!=='pokecatch-online.app'){
+      return {error:localRead?'请打开已适配的游戏官网。':'请在已适配的游戏官网中打开地下通道。'};
+    }
+    return new Promise(resolve=>{
+      const id=crypto.randomUUID();
+      function settle(data){clearTimeout(timeout);pending.delete(id);resolve(data);}
+      const timeout=setTimeout(()=>settle({error:localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),1400);
+      pending.set(id,settle);
+      window.postMessage({type:'spider-mine:read',id,op,bay:request.bay,day:request.day,excludeDeep:request.excludeDeep===true,
+        start150:request.start150!==false,options:localRead?request.options:undefined},location.origin);
+    });
+  };
+})();

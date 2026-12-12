@@ -1,0 +1,13 @@
+# Historical work snapshots, temp browser profiles, and downloaded game bundles
+work/
+
+# Release zip artifacts (built from PokeCatch-Mega石助手/ via scripts/pack.js)
+outputs/
+
+# OS / Editor / Runtime junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+node_modules/
