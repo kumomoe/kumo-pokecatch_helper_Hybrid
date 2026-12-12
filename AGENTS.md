@@ -60,9 +60,9 @@
 ## 三、项目打包与工程红线
 
 1. **命名与发布**：
-   - 项目正式名称与 `manifest.json` 的 `name` / `action.default_title` 统一固定为：**`蛛-pokecatch助手缝合版`**（扩展名本身不再夹带版本号，由 `version` 字段显示）。
-   - 发布压缩包名统一格式：`蛛-v<版本号>-pokecatch助手缝合版.zip`，**不加额外后缀**。
-   - 打包命令固定执行 `node scripts/pack.js`（自动读取 `蛛-pokecatch助手缝合版/manifest.json` 的版本号并输出到 `outputs/Mega石发布/蛛-v<版本号>-pokecatch助手缝合版.zip`）。
+   - 项目与源码目录名称：**`蛛-pokecatch助手缝合版`**。
+   - 扩展名称（`manifest.json` 的 `name` / `default_title`）与发布压缩包名统一沿用原格式：**`蛛-v<版本号>-缝合版`** / **`蛛-v<版本号>-缝合版.zip`**，**不加额外后缀**。
+   - 打包命令固定执行 `node scripts/pack.js`（自动读取 `蛛-pokecatch助手缝合版/manifest.json` 的版本号并输出到 `outputs/Mega石发布/蛛-v<版本号>-缝合版.zip`）。
    - **禁止使用 Windows PowerShell `Compress-Archive` 打包**（它会写入 Windows 反斜杠 `\` 路径，导致手机浏览器导入扩展静默失败）。
 2. **游戏防检测与安全红线**：
    - **禁止改写游戏主页面的 `window.setTimeout` / `setInterval` / `requestAnimationFrame`**（游戏会检测 `[native code]` 完整性并记录到 `S.patched`）。

@@ -98,7 +98,7 @@ async function checkForUpdates(force) {
         latest: latest,
         tag: tag,
         zipPath: String(info.zipPath || ''),
-        zipName: String(info.zipName || ('蛛-v' + latest + '-pokecatch助手缝合版.zip')),
+        zipName: String(info.zipName || ('蛛-v' + latest + '-缝合版.zip')),
         sha256: String(info.sha256 || ''),
         releasedAt: String(info.releasedAt || ''),
         changelog: Array.isArray(info.changelog) ? info.changelog : (info.changelog ? [String(info.changelog)] : []),

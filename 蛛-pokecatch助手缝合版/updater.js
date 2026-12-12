@@ -387,7 +387,7 @@
       var objUrl = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = objUrl;
-      a.download = state.zipName || ('蛛-v' + (state.latest || 'latest') + '-pokecatch助手缝合版.zip');
+      a.download = state.zipName || ('蛛-v' + (state.latest || 'latest') + '-缝合版.zip');
       document.body.appendChild(a);
       a.click();
       a.remove();
