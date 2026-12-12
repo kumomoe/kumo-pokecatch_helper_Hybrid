@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.02-缝合版</title><link rel="stylesheet" href="panel.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.03-缝合版</title><link rel="stylesheet" href="panel.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -11,7 +11,7 @@
     <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道" title="地下通道"><span aria-hidden="true">⛏</span></button>
     <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
     <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英模拟（随时失效）" title="传说精英模拟（随时失效）"><span aria-hidden="true">模</span></button>
-    <button id="toggle-spiky" class="module-shortcut" type="button" aria-expanded="false" aria-controls="spiky-module" aria-label="刺刺耳预测" title="刺刺耳预测"><span class="pikachu-silhouette" aria-hidden="true"></span></button>
+    <button id="toggle-spiky" class="module-shortcut" type="button" aria-expanded="false" aria-controls="spiky-module" aria-label="刺刺耳预测" title="刺刺耳预测"><svg class="spiky-pichu-icon" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M12.4 13.2C8.4 10.2 4.3 6.1 2.8 2.4c4.1.6 8.8 3.9 11.4 8.9.6-.1 1.2-.2 1.8-.2.6 0 1.2.1 1.8.2 2.4-4.7 6.8-8 10.9-8.9-1.1 2.5-2.1 4.2-3.4 5.5l4.1.4c-1.3 1.5-2.4 2.5-3.6 3.2l3.8 1.2c-1.7 1.3-3.5 2.2-5.4 2.7.9 1.3 1.4 2.8 1.4 4.5 0 4.2-3.4 7.4-7.9 7.9l-1.7 2.2-1.7-2.2c-4.5-.5-7.9-3.7-7.9-7.9 0-2.1.8-4 2.3-5.4 1-.9 2.3-1.4 3.7-1.3z"/></svg></button>
     <button id="toggle-update" class="module-shortcut update-shortcut" type="button" aria-expanded="false" aria-controls="update-module" aria-label="检查更新" title="检查更新"><svg class="update-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.36-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.36 6.36L21 16"/><path d="M21 21v-5h-5"/></svg></button>
     <button id="toggle-help" class="module-shortcut help-shortcut" type="button" aria-expanded="false" aria-controls="help-module" aria-label="使用指南" title="使用指南"><span class="compass-icon" aria-hidden="true"></span></button>
   </nav>
@@ -68,7 +68,7 @@
   </div>
 </section>
 <section id="mine-module" class="module-content casino-module" hidden aria-labelledby="mine-title">
-<header class="module-header"><h2 id="mine-title">地下通道（测试中大概率乱选）</h2></header>
+<header class="module-header"><h2 id="mine-title">地下通道</h2></header>
   <div class="casino-scroll">
     <div class="mine-tools">
       <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
@@ -152,7 +152,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v8.02</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v8.03</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -207,7 +207,7 @@
       </div>
     </details>
     <details class="help-section" name="help-guides">
-      <summary>地下通道（测试中大概率乱选） <span class="help-arrow" aria-hidden="true"></span></summary>
+      <summary>地下通道 <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
           <li><strong>计算当前栏位</strong> 根据当前各栏位的通道安排队伍，避免同一只宝可梦被分到多个栏位。算完后，在「栏位出发计划」点「应用队伍」，即可套用队伍和起始层。随后到游戏里点「出发」。</li>
@@ -280,11 +280,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">8.02 更新公告</h2>
+  <h2 id="release-notes-title">8.03 更新公告</h2>
   <ol>
-    <li>升级为 8.02 版本。</li>
-    <li>操作行为更加保守。</li>
-    <li>优化自动更新检测与多线路下载。</li>
+    <li>「地下通道」标题精简，移除括号提示。</li>
+    <li>「刺刺耳预测」图标更换为刺刺耳皮丘剪影。</li>
+    <li>悬浮面板支持右上角自由拖动移动与右下角自由缩放大小（双击移动把手可恢复默认位置与尺寸）。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
