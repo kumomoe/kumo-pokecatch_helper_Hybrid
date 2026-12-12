@@ -201,6 +201,7 @@ body.embedded .casino-scroll{flex:1;max-height:none}
 .raid-strip{display:flex;align-items:center;gap:3px;min-width:0;width:100%;box-sizing:border-box;flex:none;
   min-height:27px;margin:0 0 7px;padding:4px 9px;border:1px solid var(--glass-rim);
   background:linear-gradient(145deg,var(--glass-top),var(--glass-bottom));border-radius:11px;font-size:12px;line-height:1.3}
+body.embedded .raid-strip{padding-right:70px}
 .raid-strip strong{flex:none}
 .raid-strip span{color:var(--muted);min-width:0;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
 #build-warning{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none;margin:0 0 6px;padding:5px 9px;border:1px solid #ce7777;border-radius:9px;
@@ -262,7 +263,7 @@ body.embedded .casino-scroll{flex:1;max-height:none}
 .update-tips ul{margin:4px 0 0;padding-left:18px}
 .update-tips li+li{margin-top:5px}
 .compass-icon{position:relative;box-sizing:border-box;width:23px;height:23px;border:2px solid currentColor;border-radius:50%}
-.pikachu-silhouette{display:block;width:28px;height:27px;background:currentColor;clip-path:polygon(1% 0,24% 10%,35% 45%,63% 45%,76% 10%,99% 0,87% 38%,74% 53%,86% 68%,84% 83%,70% 96%,51% 100%,29% 96%,15% 84%,14% 68%,26% 53%,13% 38%)}
+.spiky-pichu-icon{display:block;width:29px;height:29px}
 .compass-icon::before{content:"";position:absolute;inset:2px 5px;transform:rotate(33deg);
   background:currentColor;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
 .compass-icon::after{content:"";position:absolute;inset:2px 5px;transform:rotate(33deg);
