@@ -339,5 +339,10 @@
     return out;
   }
 
-  window.SpiderPokeblock = {ORDER,META,formatTaste,findMatches,comparePlans,inventory,scanRoster};
+  Object.defineProperty(window, Symbol.for('pc.pb.m'), {
+    value: {ORDER,META,formatTaste,findMatches,comparePlans,inventory,scanRoster},
+    configurable: true,
+    enumerable: false,
+    writable: false
+  });
 })();
