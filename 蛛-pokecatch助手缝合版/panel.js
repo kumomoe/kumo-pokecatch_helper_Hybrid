@@ -3,11 +3,11 @@
   const byId = id => document.getElementById(id);
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarning810Confirmed';
+  const riskWarningKey='megaRiskWarning811Confirmed';
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes810Confirmed';
+  const releaseNotesKey='megaReleaseNotes811Confirmed';
   let releaseConfirmed=false;
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
@@ -338,30 +338,34 @@
     }
     return group;
   }
-  function overviewLeft(item,variant){
+  const overviewTopUnits=new Set(['场有效击败','次地点判定','场胜利']);
+  function overviewCell(item,variant){
     const rem=item.remaining?.[variant];
-    return rem&&!rem.owned&&Number.isFinite(rem.left)&&rem.left>0?rem.left:null;
+    if(!rem||rem.owned||!Number.isFinite(rem.left)||rem.left<=0)return null;
+    return {left:rem.left,top:overviewTopUnits.has(rem.unit)};
   }
   function sortOverviewEntries(entries){
     const indexed=entries.map((entry,index)=>({
       entry,index,
-      normal:overviewLeft(entry.item,'normal'),
-      shiny:overviewLeft(entry.item,'shiny')
+      normal:overviewCell(entry.item,'normal'),
+      shiny:overviewCell(entry.item,'shiny')
     }));
     const col=overviewSort.col;
     const dir=overviewSort.dir==='desc'?-1:1;
+    const otherCol=col==='normal'?'shiny':'normal';
     indexed.sort((a,b)=>{
-      const aAny=a.normal!==null||a.shiny!==null;
-      const bAny=b.normal!==null||b.shiny!==null;
       if(col==='default'){
-        if(aAny!==bAny)return aAny?-1:1;
+        const aTier=(a.normal?.top||a.shiny?.top)?0:(a.normal||a.shiny?1:2);
+        const bTier=(b.normal?.top||b.shiny?.top)?0:(b.normal||b.shiny?1:2);
+        if(aTier!==bTier)return aTier-bTier;
         return a.index-b.index;
       }
-      const av=a[col], bv=b[col];
-      const aBucket=av!==null?0:(aAny?1:2);
-      const bBucket=bv!==null?0:(bAny?1:2);
+      const ac=a[col], bc=b[col];
+      const ao=a[otherCol], bo=b[otherCol];
+      const aBucket=ac?(ac.top?0:1):(ao?(ao.top?2:3):4);
+      const bBucket=bc?(bc.top?0:1):(bo?(bo.top?2:3):4);
       if(aBucket!==bBucket)return aBucket-bBucket;
-      if(aBucket===0&&av!==bv)return (av-bv)*dir;
+      if((aBucket===0||aBucket===1)&&ac.left!==bc.left)return (ac.left-bc.left)*dir;
       return a.index-b.index;
     });
     return indexed;

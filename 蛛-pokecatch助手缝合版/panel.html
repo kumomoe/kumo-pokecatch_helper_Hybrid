@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.10-缝合版</title><link rel="stylesheet" href="panel.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.11-缝合版</title><link rel="stylesheet" href="panel.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -152,7 +152,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v8.10</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v8.11</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -279,9 +279,9 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">8.10 更新公告</h2>
+  <h2 id="release-notes-title">8.11 更新公告</h2>
   <ol>
-    <li>修复 Mega 石「总览」点击表头（普通剩余/异色剩余/进化石）排序未生效的问题，支持升降序切换且已完成与不可完成项自动沉底。</li>
+    <li>Mega 石「总览」排序分层优化：最高优先级仅排「有效击败 / 地点判定 / 胜利」三类；晶洞、五阶、巨金怪爬塔等排在其下方，并位于已获得/不可获得项之上。</li>
     <li>悬浮面板支持右上角自由拖动移动与右下角自由缩放大小（双击移动把手恢复默认）。</li>
     <li>新增云端自动更新模块，支持自动检测新版本与一键安装升级。</li>
     <li>Mega 石「巨人 ⓘ」升级为整圈判定循环；限时事件已有满编队伍时自动跳过一键优化直接挑战。</li>
