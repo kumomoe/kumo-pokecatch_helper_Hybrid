@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v7.83-pokecatch助手缝合版</title><link rel="stylesheet" href="panel.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-pokecatch助手缝合版</title><link rel="stylesheet" href="panel.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -152,7 +152,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v7.83</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v8.00</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -280,11 +280,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">7.83 更新公告</h2>
+  <h2 id="release-notes-title">8.00 更新公告</h2>
   <ol>
-    <li>自动操作全面改为保守类人类随机抖动节奏：移除所有固定间隔节拍器，轮询、点击、配队、老虎机连转与获得弹窗确认均采用自然分布的随机延迟。</li>
-    <li>收敛游戏主页面内痕迹：移除 window.SpiderPokeblock 全局变量暴露，消息通道与本地缓存键改为中性命名并自动无感迁移旧数据。</li>
-    <li>延续双弹窗机制（先弹红色风险警告与免责声明，再弹更新公告）与 15 节点免 VPN 自动更新。</li>
+    <li>正式升级为 8.00 版本，扩展名称统一精简为「蛛-pokecatch助手缝合版」。</li>
+    <li>自动操作全面采用保守类人类随机抖动节奏，并收敛游戏主页面内的全局变量与消息/缓存命名痕迹。</li>
+    <li>内置「插件更新」模块（15 个加速镜像免 VPN 自动择优 + 电脑端一键覆盖重载 / 手机端加速下载 ZIP）与每次更新双弹窗提醒。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
