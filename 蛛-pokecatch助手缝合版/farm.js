@@ -1991,10 +1991,20 @@
     const nodes=save.adv.nodes||[];
     const index=Number(save.adv.node||0);
     let last=-1;
-    nodes.forEach((node,i)=>{
-      if(node?.name===route.stepName)last=i;
-    });
-    if(last<0)last=nodes.length-1;
+    if(loopRun.mode==='custom'){
+      nodes.forEach((node,i)=>{
+        if(node?.name===route.stepName&&node?.type==='wild')last=i;
+      });
+    }else{
+      const wildQuest=route.items.some(k=>k==='soul'||k==='zygarde-cell');
+      const fangOnly=route.items.length===1&&route.items[0]==='axew-fang';
+      nodes.forEach((node,i)=>{
+        if(node?.name!==route.stepName)return;
+        if(wildQuest&&node?.type==='wild')last=i;
+        else if(fangOnly&&node?.type==='item'&&node?.find?.item==='axew-fang')last=i;
+        else if(!wildQuest&&!fangOnly&&node?.type==='item'&&!node?.find)last=i;
+      });
+    }
     if(index>last||index>=nodes.length){
       loopRun.rounds++;
       const button=tab('map')||visible('#side-chapter,#chapter-btn');

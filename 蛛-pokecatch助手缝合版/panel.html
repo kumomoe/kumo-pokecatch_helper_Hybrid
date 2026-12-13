@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.6-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.7-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -585,7 +585,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v9.6</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v9.7</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -741,10 +741,9 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">9.6 更新公告</h2>
+  <h2 id="release-notes-title">9.7 更新公告</h2>
   <ol>
-    <li>修复「循」定点循环刷完目标草丛后未点「重新开始」导致在进度页反复进出的问题。</li>
-    <li>优化「基格尔德细胞」自动规划最优路线为卡洛斯「超能徽章 → 荒废旅馆」（一轮 9 场野战仅 3 个训练家，75% 纯野战占比）。</li>
+    <li>优化「循」定点循环与任务道具刷取截止判定：自定义循环与灵魂/细胞任务刷完目标路段最后一个草丛即刻重开（不再多打尾随训练家和道具格）；断牙及宝珠/光明黑暗石等道具格任务精准定位对应道具格，未刷出或刷完即刻重开大幅提速。</li>
     <li>完整保留「循」自定义定点循环与 11 种 Boss 前置任务道具规划、「传说精英联盟模拟」全 6 模式一键应用、郊狼 3.0 联动、宝石自动合成（合）、道具自动售卖（卖）及云端一键更新功能。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
