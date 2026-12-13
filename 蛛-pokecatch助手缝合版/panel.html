@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.8-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.9-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -615,7 +615,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v9.8</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v9.9</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -780,10 +780,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">9.8 更新公告</h2>
+  <h2 id="release-notes-title">9.9 更新公告</h2>
   <ol>
-    <li>新增「糖」自动喂糖模块：支持「按库存（节省神奇糖果 / 节省经验糖果 / 仅用经验糖果）」与「按性价比（自定义每颗神奇糖果折合 XP，自动计算最优切换等级）」两套算法；确认弹窗核对后直调游戏原生接口高速批量喂食，附快照校验、防误吃神奇糖果保护、单次 1000 颗上限与随时停止按钮。</li>
-    <li>完整保留「循」定点循环与 11 种 Boss 前置任务道具规划、「传说精英联盟模拟」全 6 模式一键应用、郊狼 3.0 联动、宝石自动合成（合）、道具自动售卖（卖）及云端一键更新功能。</li>
+    <li>优化「糖」自动喂糖确认弹窗样式：改为不透明白底 + 深色虚化遮罩与绿色确认按钮，彻底解决弹窗过透看不清文字的问题。</li>
+    <li>完整保留「糖」自动喂糖（按库存与按性价比两套算法）、「循」定点循环与 11 种 Boss 任务道具规划、「传说精英联盟模拟」全 6 模式一键应用、郊狼 3.0 联动、宝石自动合成（合）、道具自动售卖（卖）及云端一键更新功能。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
