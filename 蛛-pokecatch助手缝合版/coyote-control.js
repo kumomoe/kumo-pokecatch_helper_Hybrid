@@ -68,11 +68,11 @@
     by('coyote-button-spinner').hidden=!connecting;
     by('coyote-connect-label').textContent=connecting?'连接中…':'连接蓝牙';
     status.dataset.linked=String(connected);
-    pair.disabled=closing||connected||!!remote||pairing||!navigator.bluetooth;
+    pair.disabled=closing||connected||!!remote?.connected||pairing||!navigator.bluetooth;
     qrBtn.disabled=closing||!!device||pairing&&!remote;
     enable.disabled=!outputReady||armed||!ready||closing||(!hasConditions()&&!(ambientEnabled&&ambientStrength>0));
     test.disabled=!visible||document.hidden||!outputReady||closing||playing;
-    stop.hidden=!device&&!remote&&!armed;
+    stop.hidden=!connected&&!armed;
   }
   function entry(message){
     const line=document.createElement('li');
@@ -538,7 +538,15 @@
     if(!remote)void connectQr();
   };
   by('coyote-qr-refresh').onclick=()=>void connectQr();
-  by('coyote-qr-close').onclick=()=>qrDialog.close();
+  by('coyote-qr-close').onclick=()=>{
+    qrDialog.close();
+    if(remote&&!remote.connected){
+      remote.close();
+      remote=null;
+      unlock();
+      buttons();
+    }
+  };
 
   test.onclick=()=>void play('测试输出',true);
   enable.onclick=()=>{

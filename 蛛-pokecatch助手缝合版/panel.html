@@ -183,19 +183,6 @@
 
     <section class="coyote-card coyote-strength-pane" data-coyote-pane="strength">
       <div class="coyote-subblock">
-        <div class="coyote-subhead"><strong>惩罚强度（捕捉失败触发）</strong></div>
-        <div class="coyote-range-track coyote-strength-range" id="coyote-strength-track">
-          <input id="coyote-strength-low" type="range" min="0" max="100" value="5" aria-label="最低强度">
-          <input id="coyote-strength-high" type="range" min="0" max="100" value="10" aria-label="最高强度">
-        </div>
-        <div class="coyote-pair-grid">
-          <label class="coyote-field" for="coyote-base"><span>基础强度</span><input id="coyote-base" type="number" min="0" max="100" value="5"></label>
-          <label class="coyote-field" for="coyote-random"><span>随机增量</span><input id="coyote-random" type="number" min="0" max="100" value="5"></label>
-        </div>
-        <p id="coyote-strength-hint" class="coyote-note">当前惩罚强度范围为 5–10。</p>
-      </div>
-
-      <div class="coyote-subblock">
         <div class="coyote-subhead">
           <strong>常驻电击（平时持续）</strong>
           <button type="button" id="coyote-ambient" class="coyote-pill-toggle" aria-pressed="false">已关闭</button>
@@ -206,6 +193,19 @@
           <input id="coyote-ambient-strength" type="number" min="0" max="100" value="3" disabled aria-label="常驻电击强度数值">
         </div>
         <p class="coyote-note">启动输出后平时保持常驻强度；失败时切为惩罚强度，播完自动切回。</p>
+      </div>
+
+      <div class="coyote-subblock">
+        <div class="coyote-subhead"><strong>惩罚强度（捕捉失败触发）</strong></div>
+        <div class="coyote-range-track coyote-strength-range" id="coyote-strength-track">
+          <input id="coyote-strength-low" type="range" min="0" max="100" value="5" aria-label="最低强度">
+          <input id="coyote-strength-high" type="range" min="0" max="100" value="10" aria-label="最高强度">
+        </div>
+        <div class="coyote-pair-grid">
+          <label class="coyote-field" for="coyote-base"><span>基础强度</span><input id="coyote-base" type="number" min="0" max="100" value="5"></label>
+          <label class="coyote-field" for="coyote-random"><span>随机增量</span><input id="coyote-random" type="number" min="0" max="100" value="5"></label>
+        </div>
+        <p id="coyote-strength-hint" class="coyote-note">当前惩罚强度范围为 5–10。</p>
       </div>
 
       <div class="coyote-subblock">
