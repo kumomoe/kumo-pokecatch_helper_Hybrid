@@ -88,7 +88,11 @@
   const updateModule=byId('update-module');
   const eliteModule=byId('elite-module');
   const spikyModule=byId('spiky-module');
+  const craftModule=byId('craft-module');
+  const sellModule=byId('sell-module');
   const updatePanel=window.SpiderUpdatePanel.setup();
+  const craft=window.SpiderCraftPanel.setup(send);
+  const sell=window.SpiderSellPanel.setup(send);
   const spikyOutput=byId('spiky-result');
   let spikyBusy=false, spikyStamp='';
   async function refreshSpiky(){
@@ -129,7 +133,7 @@
       modulePosition=readPosition();
       saveView();
     }
-    for(const [key,module] of [['mega',megaModule],['casino',casinoModule],['mine',mineModule],['pokeblock',blockModule],['elite',eliteModule],['spiky',spikyModule],['update',updateModule],['help',helpModule]]){
+    for(const [key,module] of [['mega',megaModule],['casino',casinoModule],['mine',mineModule],['pokeblock',blockModule],['elite',eliteModule],['spiky',spikyModule],['craft',craftModule],['sell',sellModule],['update',updateModule],['help',helpModule]]){
       module.hidden=key!==name;
       byId('toggle-'+key).setAttribute('aria-expanded',String(!module.hidden));
     }
@@ -142,6 +146,8 @@
     if(name==='mine')void mine.refresh();
     if(name==='pokeblock')void block.refresh();
     if(name==='spiky')void refreshSpiky();
+    if(name==='craft')void craft.refresh();
+    if(name==='sell')void sell.refresh();
     if(name==='update')updatePanel.refresh();
   }
   function chooseModule(name){
@@ -155,6 +161,8 @@
   byId('toggle-pokeblock').onclick=()=>chooseModule(blockModule.hidden?'pokeblock':'');
   byId('toggle-elite').onclick=()=>chooseModule(eliteModule.hidden?'elite':'');
   byId('toggle-spiky').onclick=()=>chooseModule(spikyModule.hidden?'spiky':'');
+  byId('toggle-craft').onclick=()=>chooseModule(craftModule.hidden?'craft':'');
+  byId('toggle-sell').onclick=()=>chooseModule(sellModule.hidden?'sell':'');
   byId('toggle-update').onclick=()=>chooseModule(updateModule.hidden?'update':'');
   byId('toggle-help').onclick=()=>chooseModule(helpModule.hidden?'help':'');
   if(floating){
@@ -637,6 +645,8 @@
     void refreshSpiky();
     void mine.refresh();
     void block.refresh();
+    if(!craftModule.hidden)void craft.refresh();
+    if(!sellModule.hidden)void sell.refresh();
     void refreshRaidShinies();
     const requestedOverview=filter==='overview';
     const result=await send(requestedOverview?'mega-overview':'mega-status');
@@ -749,7 +759,7 @@
       const tabs=await chrome.tabs.query({currentWindow:true});
       tab=tabs.find(item=>item.active&&domain.test(item.url||''))||tabs.find(item=>domain.test(item.url||''));
     }
-    if(!moduleChanged&&['mega','casino','mine','pokeblock','elite','spiky','update','help'].includes(data.megaOpenModule))openModule(data.megaOpenModule);
+    if(!moduleChanged&&['mega','casino','mine','pokeblock','elite','spiky','craft','sell','update','help'].includes(data.megaOpenModule))openModule(data.megaOpenModule);
     void updatePanel.init();
     void poll();
     setInterval(poll,2500);

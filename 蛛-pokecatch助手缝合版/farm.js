@@ -1417,8 +1417,395 @@
     if(slotRun)scheduleSlotStep();
     return slotExecution;
   }
+  const TYPE_ZH={normal:'一般',fire:'火',water:'水',electric:'电',grass:'草',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
+  const GEM_TIER_ZH=['常见','少见','稀有','传说','至尊'];
+  const GEM_FUSE_COST=3;
+  const SELL_CATALOG={
+    'exp-candy-s':{name:'经验糖果 S',price:300,category:'经验糖果'},
+    'exp-candy-m':{name:'经验糖果 M',price:1800,category:'经验糖果'},
+    'exp-candy-xl':{name:'经验糖果 XL',price:12000,category:'经验糖果'},
+    'exp-candy-big':{name:'特大经验糖果',price:24000,category:'经验糖果'},
+    'rare-candy':{name:'神奇糖果',price:5000,category:'经验糖果'},
+    'fire-stone':{name:'火之石',price:25000,category:'进化道具'},
+    'water-stone':{name:'水之石',price:25000,category:'进化道具'},
+    'thunder-stone':{name:'雷之石',price:25000,category:'进化道具'},
+    'leaf-stone':{name:'叶之石',price:25000,category:'进化道具'},
+    'moon-stone':{name:'月之石',price:25000,category:'进化道具'},
+    'sun-stone':{name:'日之石',price:25000,category:'进化道具'},
+    'shiny-stone':{name:'光之石',price:25000,category:'进化道具'},
+    'dusk-stone':{name:'暗之石',price:25000,category:'进化道具'},
+    'dawn-stone':{name:'觉醒之石',price:25000,category:'进化道具'},
+    'ice-stone':{name:'冰之石',price:25000,category:'进化道具'},
+    'link-cable':{name:'联系绳',price:125000,category:'进化道具'},
+    'soothe-bell':{name:'安抚之铃',price:125000,category:'进化道具'},
+    'kings-rock':{name:'王者之证',price:125000,category:'进化道具'},
+    'metal-coat':{name:'金属膜',price:125000,category:'进化道具'},
+    'dragon-scale':{name:'龙之鳞片',price:125000,category:'进化道具'},
+    'prism-scale':{name:'美丽鳞片',price:125000,category:'进化道具'},
+    'deep-sea-tooth':{name:'深海之牙',price:125000,category:'进化道具'},
+    'deep-sea-scale':{name:'深海鳞片',price:125000,category:'进化道具'},
+    'oval-stone':{name:'浑圆之石',price:125000,category:'进化道具'},
+    'protector':{name:'护具',price:125000,category:'进化道具'},
+    'electirizer':{name:'电力增幅器',price:125000,category:'进化道具'},
+    'magmarizer':{name:'熔岩增幅器',price:125000,category:'进化道具'},
+    'reaper-cloth':{name:'灵界之布',price:125000,category:'进化道具'},
+    'razor-claw':{name:'锐利之爪',price:125000,category:'进化道具'},
+    'razor-fang':{name:'锐利之牙',price:125000,category:'进化道具'},
+    'sachet':{name:'香袋',price:125000,category:'进化道具'},
+    'whipped-dream':{name:'泡沫奶油',price:125000,category:'进化道具'},
+    'berry-oran':{name:'橙橙果',price:500,category:'树果'},
+    'berry-pecha':{name:'桃桃果',price:500,category:'树果'},
+    'berry-sitrus':{name:'文柚果',price:1000,category:'树果'},
+    'razz-berry':{name:'蔓莓果',price:1000,category:'树果'},
+    'pinap-berry':{name:'凰梨果',price:1000,category:'树果'},
+    'cheri-berry':{name:'樱子果',price:1000,category:'树果'},
+    'bluk-berry':{name:'墨莓果',price:3000,category:'树果'},
+    'nanab-berry':{name:'蕉香果',price:3000,category:'树果'},
+    'golden-razz-berry':{name:'金色蔓莓果',price:3000,category:'树果'},
+    'lansat-berry':{name:'兰萨果',price:3000,category:'树果'},
+    'enigma-berry':{name:'谜芝果',price:3000,category:'树果'},
+    'rowap-berry':{name:'嘉珍果',price:3000,category:'树果'},
+    'pomeg-berry':{name:'榴石果',price:3000,category:'树果'},
+    'belue-berry':{name:'靛莓果',price:10000,category:'树果'},
+    'starf-berry':{name:'星桃果',price:10000,category:'树果'},
+    'helix-fossil':{name:'贝壳化石',price:10000,category:'化石'},
+    'dome-fossil':{name:'甲壳化石',price:10000,category:'化石'},
+    'old-amber':{name:'秘密琥珀',price:10000,category:'化石'},
+    'root-fossil':{name:'根状化石',price:10000,category:'化石'},
+    'claw-fossil':{name:'爪子化石',price:10000,category:'化石'},
+    'skull-fossil':{name:'头盖化石',price:10000,category:'化石'},
+    'armor-fossil':{name:'盾甲化石',price:10000,category:'化石'},
+    'cover-fossil':{name:'背盖化石',price:10000,category:'化石'},
+    'plume-fossil':{name:'羽毛化石',price:10000,category:'化石'},
+    'jaw-fossil':{name:'颚之化石',price:10000,category:'化石'},
+    'sail-fossil':{name:'鳍之化石',price:10000,category:'化石'}
+  };
+  let craftRun = null, craftTimer = null;
+  let craftExecution = { running: false, done: 0, total: 0, message: '' };
+  let sellRun = null, sellTimer = null;
+  let sellExecution = { running: false, done: 0, total: 0, earned: 0, message: '' };
+  function gemMeta(key){
+    const [type,tierStr]=String(key||'').split(':');
+    const tier=Number(tierStr);
+    const typeName=TYPE_ZH[type]||type;
+    const tierName=GEM_TIER_ZH[tier]||String(tier);
+    const toTierName=GEM_TIER_ZH[tier+1]||'';
+    return {key,type,tier,typeName,name:`${tierName}${typeName}宝石`,toName:`${toTierName}${typeName}宝石`,cost:GEM_FUSE_COST};
+  }
+  function listCraftGems(save){
+    const bag=save?.under?.gems||{};
+    const out=[];
+    for(const [key,raw] of Object.entries(bag)){
+      const have=Math.floor(Number(raw)||0);
+      if(have<=0)continue;
+      const meta=gemMeta(key);
+      if(meta.tier!==0&&meta.tier!==1)continue;
+      out.push({...meta,have,maxCraft:Math.floor(have/GEM_FUSE_COST)});
+    }
+    out.sort((a,b)=>a.tier-b.tier||b.have-a.have||a.type.localeCompare(b.type));
+    return out;
+  }
+  function craftStatus(){
+    if(!gameLoaded())return {error:'等待游戏载入后再使用宝石合成。',gems:[],execution:craftExecution};
+    const save=read();
+    if(!save?.adv)return {error:'还没有读到本地游戏存档。',gems:[],execution:craftExecution};
+    return {gems:listCraftGems(save),execution:craftExecution};
+  }
+  function stopCraftRun(msg){
+    craftRun=null;
+    clearTimeout(craftTimer);
+    craftTimer=null;
+    craftExecution={...craftExecution,running:false,message:msg||''};
+    return craftStatus();
+  }
+  function scheduleCraftStep(){
+    clearTimeout(craftTimer);
+    if(!craftRun){craftTimer=null;return;}
+    craftTimer=setTimeout(()=>{
+      if(!craftRun)return;
+      runCraftStep();
+      if(craftRun)scheduleCraftStep();
+    },jitter(420,0.8,1.45));
+  }
+  function runCraftStep(){
+    if(!craftRun)return;
+    const run=craftRun, save=read();
+    if(document.hidden||!save?.adv||accountOf(save)!==run.account||bundleSeen()!==run.bundle||job||queueTimer!==null||slotRun||sellRun){
+      stopCraftRun('游戏页面或任务状态已改变，自动合成已停止。');
+      return;
+    }
+    const bag=save.under?.gems||{};
+    if(run.pending){
+      const curHave=Math.floor(Number(bag[run.pending.key])||0);
+      if(curHave>=run.pending.before){
+        if(Date.now()>run.pending.deadline)stopCraftRun('等待合成结算超时，已停止。');
+        return;
+      }
+      const used=Math.max(1,Math.floor((run.pending.before-curHave)/GEM_FUSE_COST));
+      const item=run.items[run.index];
+      if(item){
+        item.done=Math.min(item.count,item.done+used);
+        run.doneTotal=Math.min(run.totalTimes,run.doneTotal+used);
+      }
+      run.pending=null;
+      run.repeats=0;
+      craftExecution={running:true,done:run.doneTotal,total:run.totalTimes,message:`自动合成中（${run.doneTotal}/${run.totalTimes} 次）`};
+    }
+    while(run.index<run.items.length){
+      const item=run.items[run.index];
+      const have=Math.floor(Number(bag[item.key])||0);
+      if(item.done>=item.count||have<GEM_FUSE_COST){run.index++;continue;}
+      break;
+    }
+    if(run.index>=run.items.length){
+      stopCraftRun(`合成完成：共合成 ${run.doneTotal} 颗高阶宝石。`);
+      return;
+    }
+    const cur=run.items[run.index];
+    const remaining=cur.count-cur.done;
+    const have=Math.floor(Number(bag[cur.key])||0);
+    const maxNow=Math.floor(have/GEM_FUSE_COST);
+    if(maxNow<=0){run.index++;return;}
+    const targetStep=Math.min(remaining,maxNow);
+    const markStage=st=>{
+      if(run.stage===st){if(++run.repeats>8){stopCraftRun('界面未响应：'+st);return false;}}
+      else {run.stage=st;run.repeats=0;}
+      return true;
+    };
+    const fuseConf=visible('#modal-root.open .ug-fuse-conf');
+    if(fuseConf){
+      const opts=[...fuseConf.querySelectorAll('.seg button[data-n]')].map(btn=>({btn,n:Number(btn.dataset.n)||0})).filter(x=>x.n>0).sort((a,b)=>b.n-a.n);
+      const chosen=opts.find(x=>x.n<=targetStep)||opts[opts.length-1];
+      if(chosen&&!chosen.btn.classList.contains('on')){
+        if(!markStage('选择合成档位'))return;
+        chosen.btn.click();
+        return;
+      }
+      const go=visible('#modal-root.open .ug-fuse-conf .modal-actions button.gold');
+      if(!go){stopCraftRun('找不到合成确认按钮，已停止。');return;}
+      if(!markStage('确认合成'))return;
+      run.pending={key:cur.key,before:have,step:chosen?chosen.n:1,deadline:Date.now()+12000};
+      go.click();
+      return;
+    }
+    const gemDlg=visible('#modal-root.open .ug-dlg');
+    if(gemDlg){
+      const fuseBtn=visible('#modal-root.open .ug-dlg .modal-actions button.gold');
+      if(!fuseBtn){stopCraftRun('该宝石当前无法合成，已停止。');return;}
+      if(!markStage('点击合成入口'))return;
+      fuseBtn.click();
+      return;
+    }
+    if(q('#modal-root.open')){
+      stopCraftRun('游戏内存在其他弹窗，自动合成已停止。');
+      return;
+    }
+    if(!on('underground')){
+      const btn=tab('underground');
+      if(!btn){stopCraftRun('找不到地下通道入口，已停止。');return;}
+      if(!markStage('前往地下通道'))return;
+      btn.click();
+      return;
+    }
+    if(!q('#screen-underground.active [data-ug-tab="geo"].on')){
+      const geoTab=visible('#screen-underground.active [data-ug-tab="geo"]');
+      if(!geoTab){stopCraftRun('找不到晶洞与宝石页签，已停止。');return;}
+      if(!markStage('打开宝石背包'))return;
+      geoTab.click();
+      return;
+    }
+    const cell=[...document.querySelectorAll('#screen-underground.active [data-ug-bag] .ug-gem')]
+      .find(el=>el.dataset.tip?.slice(1)===cur.key&&el.getClientRects().length);
+    if(!cell){stopCraftRun('宝石背包中未找到目标宝石：'+gemMeta(cur.key).name);return;}
+    if(!markStage('打开宝石详情：'+cur.key))return;
+    cell.scrollIntoView({block:'center'});
+    cell.click();
+  }
+  function startCraftRun(request){
+    if(craftRun)return craftStatus();
+    const save=read(), bundle=bundleSeen();
+    if(document.hidden||!save?.adv||!bundle||job||queueTimer!==null||slotRun||sellRun){
+      return stopCraftRun('请先打开游戏并暂停其他自动任务。');
+    }
+    const bag=save.under?.gems||{};
+    const items=[];
+    for(const entry of (Array.isArray(request.items)?request.items:[])){
+      const key=String(entry?.key||'');
+      const meta=gemMeta(key);
+      if(meta.tier!==0&&meta.tier!==1)continue;
+      const max=Math.floor((Number(bag[key])||0)/GEM_FUSE_COST);
+      const count=Math.min(max,Math.floor(Number(entry?.count)||0));
+      if(count>0)items.push({key,count,done:0});
+    }
+    if(!items.length)return stopCraftRun('没有可合成的宝石（需至少 3 颗）。');
+    const totalTimes=items.reduce((s,x)=>s+x.count,0);
+    craftRun={items,index:0,doneTotal:0,totalTimes,account:accountOf(save),bundle,pending:null,stage:'',repeats:0};
+    craftExecution={running:true,done:0,total:totalTimes,message:`自动合成中（0/${totalTimes} 次）`};
+    runCraftStep();
+    if(craftRun)scheduleCraftStep();
+    return craftStatus();
+  }
+  function listSellItems(save){
+    const bag=save?.items||{};
+    const domMeta=new Map();
+    if(on('shop')){
+      for(const card of document.querySelectorAll('#screen-shop.active .sh-sell[data-id]')){
+        const id=card.dataset.id;
+        const name=card.querySelector('.sh-name h4')?.textContent?.trim()||'';
+        const pText=card.querySelector('.sh-name small')?.textContent||'';
+        const pm=pText.replace(/[\s,\u00a0]/g,'').match(/(\d+)/);
+        if(id&&pm)domMeta.set(id,{name,price:Number(pm[1])});
+      }
+    }
+    const out=[];
+    for(const [id,raw] of Object.entries(bag)){
+      const have=Math.floor(Number(raw)||0);
+      if(have<=0)continue;
+      const cat=SELL_CATALOG[id];
+      const live=domMeta.get(id);
+      const price=live?.price||cat?.price||0;
+      if(price<=0)continue;
+      out.push({id,name:cat?.name||live?.name||id,price,have,category:cat?.category||'其他'});
+    }
+    const order={'经验糖果':0,'进化道具':1,'树果':2,'化石':3,'其他':4};
+    out.sort((a,b)=>(order[a.category]??9)-(order[b.category]??9)||b.have-a.have||a.id.localeCompare(b.id));
+    return out;
+  }
+  function sellStatus(){
+    if(!gameLoaded())return {error:'等待游戏载入后再使用自动售卖。',items:[],execution:sellExecution};
+    const save=read();
+    if(!save?.adv)return {error:'还没有读到本地游戏存档。',items:[],execution:sellExecution};
+    return {items:listSellItems(save),execution:sellExecution};
+  }
+  function stopSellRun(msg){
+    sellRun=null;
+    clearTimeout(sellTimer);
+    sellTimer=null;
+    sellExecution={...sellExecution,running:false,message:msg||''};
+    return sellStatus();
+  }
+  function scheduleSellStep(){
+    clearTimeout(sellTimer);
+    if(!sellRun){sellTimer=null;return;}
+    sellTimer=setTimeout(()=>{
+      if(!sellRun)return;
+      runSellStep();
+      if(sellRun)scheduleSellStep();
+    },jitter(420,0.8,1.45));
+  }
+  function runSellStep(){
+    if(!sellRun)return;
+    const run=sellRun, save=read();
+    if(document.hidden||!save?.adv||accountOf(save)!==run.account||bundleSeen()!==run.bundle||job||queueTimer!==null||slotRun||craftRun){
+      stopSellRun('游戏页面或任务状态已改变，自动售卖已停止。');
+      return;
+    }
+    const bag=save.items||{};
+    if(run.pending){
+      const curHave=Math.floor(Number(bag[run.pending.id])||0);
+      if(curHave>=run.pending.beforeHave){
+        if(Date.now()>run.pending.deadline)stopSellRun('等待售卖结算超时，已停止。');
+        return;
+      }
+      const gained=Math.max(0,(Number(save.money)||0)-run.pending.beforeMoney);
+      run.earned+=gained;
+      run.done++;
+      run.index++;
+      run.pending=null;
+      run.repeats=0;
+      sellExecution={running:true,done:run.done,total:run.items.length,earned:run.earned,message:`自动售卖中（${run.done}/${run.items.length} 项 · +${run.earned.toLocaleString('zh-CN')} ₽）`};
+    }
+    while(run.index<run.items.length){
+      const cur=run.items[run.index];
+      const have=Math.floor(Number(bag[cur.id])||0);
+      if(have<=0){run.index++;continue;}
+      break;
+    }
+    if(run.index>=run.items.length){
+      stopSellRun(`售卖完成：共售出 ${run.done} 项道具，获得 +${run.earned.toLocaleString('zh-CN')} ₽。`);
+      return;
+    }
+    const cur=run.items[run.index];
+    const have=Math.floor(Number(bag[cur.id])||0);
+    const targetQty=cur.mode==='all'?have:Math.max(1,Math.min(have,cur.qty));
+    const markStage=st=>{
+      if(run.stage===st){if(++run.repeats>8){stopSellRun('界面未响应：'+st);return false;}}
+      else {run.stage=st;run.repeats=0;}
+      return true;
+    };
+    if(q('#modal-root.open')){
+      stopSellRun('游戏内存在弹窗，自动售卖已停止。');
+      return;
+    }
+    if(!on('shop')){
+      const btn=tab('shop');
+      if(!btn){stopSellRun('找不到商店入口，已停止。');return;}
+      if(!markStage('前往商店'))return;
+      btn.click();
+      return;
+    }
+    const sellTab=visible('#screen-shop.active [data-sh-mode="sell"]:not(.on)');
+    if(sellTab){
+      if(!markStage('切换到出售页'))return;
+      sellTab.click();
+      return;
+    }
+    const card=q('#screen-shop.active .sh-sell[data-id="'+CSS.escape(cur.id)+'"]');
+    if(!card){
+      run.index++;
+      return;
+    }
+    card.scrollIntoView({block:'center'});
+    const qtyInput=card.querySelector('.sh-qty');
+    const allBtn=card.querySelector('.sh-all');
+    const sellBtn=card.querySelector('.sell');
+    if(!qtyInput||!sellBtn){stopSellRun('未识别到道具售卖控件，已停止。');return;}
+    if(cur.mode==='all'&&Number(qtyInput.value)!==have&&allBtn){
+      if(!markStage('设全部：'+cur.id))return;
+      allBtn.click();
+      return;
+    }
+    if(Number(qtyInput.value)!==targetQty){
+      if(!markStage('设数量：'+cur.id))return;
+      qtyInput.value=String(targetQty);
+      qtyInput.dispatchEvent(new Event('input',{bubbles:true}));
+      return;
+    }
+    if(!markStage('点击售卖：'+cur.id))return;
+    run.pending={id:cur.id,beforeHave:have,beforeMoney:Number(save.money)||0,deadline:Date.now()+12000};
+    sellBtn.click();
+  }
+  function startSellRun(request){
+    if(sellRun)return sellStatus();
+    const save=read(), bundle=bundleSeen();
+    if(document.hidden||!save?.adv||!bundle||job||queueTimer!==null||slotRun||craftRun){
+      return stopSellRun('请先打开游戏并暂停其他自动任务。');
+    }
+    const bag=save.items||{};
+    const items=[];
+    for(const entry of (Array.isArray(request.items)?request.items:[])){
+      const id=String(entry?.id||'');
+      const have=Math.floor(Number(bag[id])||0);
+      if(have<=0)continue;
+      const mode=entry?.mode==='all'?'all':'qty';
+      const qty=mode==='all'?have:Math.max(1,Math.min(have,Math.floor(Number(entry?.qty)||1)));
+      items.push({id,mode,qty});
+    }
+    if(!items.length)return stopSellRun('没有可售卖的已选道具。');
+    sellRun={items,index:0,done:0,earned:0,account:accountOf(save),bundle,pending:null,stage:'',repeats:0};
+    sellExecution={running:true,done:0,total:items.length,earned:0,message:`自动售卖中（0/${items.length} 项）`};
+    runSellStep();
+    if(sellRun)scheduleSellStep();
+    return sellStatus();
+  }
   function handle(request){
     if(request.type==='mega-verify')return verifyBuild();
+    if(request.type==='mega-craft-status')return craftStatus();
+    if(request.type==='mega-craft-start')return startCraftRun(request);
+    if(request.type==='mega-craft-stop')return stopCraftRun('已手动停止自动合成。');
+    if(request.type==='mega-sell-status')return sellStatus();
+    if(request.type==='mega-sell-start')return startSellRun(request);
+    if(request.type==='mega-sell-stop')return stopSellRun('已手动停止自动售卖。');
     if(request.type==='mega-slot-start')return {slotExecution:startSlotRun(request)};
     if(request.type==='mega-slot-stop')return {slotExecution:stopSlotRun('已手动停止。')};
     if(request.type==='mega-elite-box')return window.MegaMineRequest?.(request,true)||{error:'游戏仓库暂不可用。'};

@@ -12,6 +12,8 @@
     <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
     <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英模拟（随时失效）" title="传说精英模拟（随时失效）"><span aria-hidden="true">模</span></button>
     <button id="toggle-spiky" class="module-shortcut" type="button" aria-expanded="false" aria-controls="spiky-module" aria-label="刺刺耳预测" title="刺刺耳预测"><span class="spiky-pichu-icon" aria-hidden="true"></span></button>
+    <button id="toggle-craft" class="module-shortcut" type="button" aria-expanded="false" aria-controls="craft-module" aria-label="宝石自动合成" title="宝石自动合成"><span aria-hidden="true">合</span></button>
+    <button id="toggle-sell" class="module-shortcut" type="button" aria-expanded="false" aria-controls="sell-module" aria-label="道具自动售卖" title="道具自动售卖"><span aria-hidden="true">卖</span></button>
     <button id="toggle-update" class="module-shortcut update-shortcut" type="button" aria-expanded="false" aria-controls="update-module" aria-label="检查更新" title="检查更新"><svg class="update-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.36-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.36 6.36L21 16"/><path d="M21 21v-5h-5"/></svg></button>
     <button id="toggle-help" class="module-shortcut help-shortcut" type="button" aria-expanded="false" aria-controls="help-module" aria-label="使用指南" title="使用指南"><span class="compass-icon" aria-hidden="true"></span></button>
   </nav>
@@ -147,6 +149,54 @@
     </section>
   </div>
 </section>
+<section id="craft-module" class="module-content casino-module" hidden aria-labelledby="craft-title">
+  <header class="module-header"><h2 id="craft-title">宝石自动合成</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div class="casino-scroll">
+    <div class="craft-status-row">
+      <p id="craft-status" role="status">等待读取游戏存档…</p>
+      <button id="craft-stop" type="button" hidden>停止合成</button>
+    </div>
+    <section class="casino-block">
+      <h3>一键批量合成</h3>
+      <div class="craft-batch-btns">
+        <button id="craft-common-btn" class="primary" type="button" disabled>常见 → 少见</button>
+        <button id="craft-uncommon-btn" class="primary" type="button" disabled>少见 → 稀有</button>
+      </div>
+    </section>
+    <section class="casino-block">
+      <h3>自选合成</h3>
+      <div class="craft-custom-form">
+        <label>选择宝石<select id="craft-gem-select" disabled></select></label>
+        <label>合成次数<div class="craft-count-row"><input id="craft-count" type="number" min="1" step="1" value="1" disabled><button id="craft-max-btn" type="button" disabled>最大</button></div></label>
+        <button id="craft-custom-btn" class="primary" type="button" disabled>自选合成</button>
+      </div>
+    </section>
+    <section class="casino-block">
+      <h3>当前可合成库存</h3>
+      <div id="craft-stock"></div>
+    </section>
+  </div>
+</section>
+<section id="sell-module" class="module-content casino-module" hidden aria-labelledby="sell-title">
+  <header class="module-header"><h2 id="sell-title">道具自动售卖</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div class="casino-scroll">
+    <div class="craft-status-row">
+      <p id="sell-status" role="status">等待读取背包道具…</p>
+      <button id="sell-stop" type="button" hidden>停止售卖</button>
+    </div>
+    <div class="sell-toolbar">
+      <input id="sell-search" type="search" placeholder="搜索道具名称" autocomplete="off">
+      <button id="sell-select-all" type="button" disabled>全选</button>
+      <button id="sell-clear" type="button" disabled>清空</button>
+      <button id="sell-all-max" type="button" disabled>全设全部</button>
+      <button id="sell-refresh" type="button">刷新</button>
+    </div>
+    <div class="sell-action-bar">
+      <button id="sell-start" class="primary" type="button" disabled>开始售卖</button>
+    </div>
+    <div id="sell-list"></div>
+  </div>
+</section>
 <section id="update-module" class="module-content" hidden aria-labelledby="update-title">
   <header class="module-header"><h2 id="update-title">插件更新</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
@@ -251,6 +301,15 @@
       </div>
     </details>
     <details class="help-section" name="help-guides">
+      <summary>宝石自动合成与道具售卖 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <ul>
+          <li><strong>宝石自动合成（合）</strong> 支持「常见 → 少见」「少见 → 稀有」一键批量合成及自选宝石/次数合成，点击后会先弹出确认明细，确认后再在游戏内自动点击完成。</li>
+          <li><strong>道具自动售卖（卖）</strong> 读取背包中所有可售道具，支持多选、单品自定义数量或点「全部」，点击「开始售卖」后自动切至商店出售页逐项卖出。</li>
+        </ul>
+      </div>
+    </details>
+    <details class="help-section" name="help-guides">
       <summary>今日团闪与悬浮面板 <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
@@ -265,6 +324,15 @@
 </section>
   </div>
 </div>
+<dialog id="craft-confirm" aria-labelledby="craft-confirm-title">
+  <h2 id="craft-confirm-title">确认合成宝石</h2>
+  <p id="craft-confirm-summary"></p>
+  <ul id="craft-confirm-list"></ul>
+  <div class="craft-confirm-actions">
+    <button id="craft-confirm-cancel" type="button">取消</button>
+    <button id="craft-confirm-go" class="primary" type="button" autofocus>确认合成</button>
+  </div>
+</dialog>
 <dialog id="risk-warning" aria-labelledby="risk-warning-title">
   <h2 id="risk-warning-title">⚠️ 重要风险警告与免责声明</h2>
   <div class="risk-warning-body">
@@ -291,7 +359,7 @@
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
+<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
 </body></html>
 
 
