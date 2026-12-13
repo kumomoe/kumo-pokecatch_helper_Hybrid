@@ -2062,7 +2062,7 @@
       return window.MegaMineRequest?.(request,true)||{error:'游戏队伍暂不可用。'};
     }
     if(request.type==='mega-coyote-status')return window.MegaMineRequest?.(request,gameLoaded())||{active:false};
-    if(request.type==='mega-raid-shinies'||request.type==='mega-pokeblock'||request.type==='mega-spiky-pichu'){
+    if(request.type==='mega-raid-shinies'||request.type==='mega-pokeblock'||request.type==='mega-spiky-pichu'||request.type==='mega-candy-state'||request.type==='mega-candy-feed'||request.type==='mega-candy-stop'){
       return window.MegaMineRequest?.(request,gameLoaded())||{error:'游戏数据暂不可用。'};
     }
     if(request.type?.startsWith('mega-mine-'))return window.MegaMineRequest?.(request,gameLoaded())||{error:'地下通道尚未连接。'};

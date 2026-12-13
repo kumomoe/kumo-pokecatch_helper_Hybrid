@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const pending=new Map();
-  const ops=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status']);
+  const ops=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop']);
 
   // ---- Isolated MV3 sandbox engine for high-speed Underground.simulate() ----
   const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
@@ -129,7 +129,7 @@
   });
 
   window.MegaMineRequest=(request,compatible)=>{
-    const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-spiky-pichu','mega-coyote-status'].includes(request.type);
+    const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-spiky-pichu','mega-coyote-status','mega-candy-state','mega-candy-feed','mega-candy-stop'].includes(request.type);
     const op=request.type.slice(localRead?'mega-'.length:'mega-mine-'.length);
     if(!ops.has(op)||!compatible||location.hostname!=='pokecatch-online.app'){
       return {error:localRead?'请打开已适配的游戏官网。':'请在已适配的游戏官网中打开地下通道。'};
@@ -137,7 +137,7 @@
     return new Promise(resolve=>{
       const id=crypto.randomUUID();
       function settle(data){clearTimeout(timeout);pending.delete(id);resolve(data);}
-      const timeout=setTimeout(()=>settle({error:localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),1400);
+      const timeout=setTimeout(()=>settle({error:localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),op==='candy-feed'?60000:1400);
       pending.set(id,settle);
       window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,day:request.day,excludeDeep:request.excludeDeep===true,
         start150:request.start150!==false,options:localRead?request.options:undefined},location.origin);

@@ -1252,15 +1252,128 @@
     const failures=mode==='elite-shiny'?(shinyProgress?.tries??0)-(shinyProgress?.caught?1:0):save.legTries?.[foe];
     return {active:true,zone:zone.id,foe,mode,name:species.name,failures:coyoteCount(failures)};
   }
-  const operations=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status']);
+  let candyFeedBusy=false, candyFeedCancelled=false;
+  function candyState(){
+    const game=NS?.Game, save=game?.S, cfg=NS?.CONFIG;
+    if(!game||!save?.mons||typeof game.xpForNext!=='function'||typeof game.expCandyXp!=='function'){
+      return {error:'等待游戏载入糖果与经验规则。'};
+    }
+    const maxRank=Number(cfg?.UNDERGROUND?.RANK_MAX)||5;
+    const maxLv=Number(cfg?.MAX_LEVEL)||100;
+    const xp=[];
+    for(let rank=0;rank<=maxRank;rank++){
+      const row=[0];
+      for(let lv=1;lv<maxLv;lv++)row[lv]=game.xpForNext(lv,{rank});
+      xp.push(row);
+    }
+    const expKeys=['exp-candy-s','exp-candy-m','exp-candy-xl','exp-candy-big'];
+    const values={};
+    for(const k of expKeys)values[k]=game.expCandyXp(k);
+    const items={};
+    for(const k of [...expKeys,'rare-candy'])items[k]=Math.max(0,Math.floor(Number(game.itemCount?.(k)??save.items?.[k])||0));
+    const mons=(save.mons||[]).filter(m=>m&&typeof m.uid==='string'&&Number(m.level||0)<maxLv).map(m=>({
+      uid:m.uid,
+      id:m.id,
+      name:game.DEX?.[m.id]?.name||('#'+m.id),
+      shiny:!!m.shiny,
+      level:Math.max(1,Math.floor(Number(m.level)||1)),
+      xp:Math.max(0,Number(m.xp)||0),
+      rank:Math.max(0,Math.floor(Number(game.rankOf?.(m)??m.rank)||0))
+    }));
+    return {xp,values,items,mons,busy:candyFeedBusy};
+  }
+  async function candyFeed(options){
+    const game=NS?.Game;
+    const result={used:{},level:null,error:null,cancelled:false};
+    if(candyFeedBusy)return {...result,error:'已有喂糖操作正在进行，请稍后重试。'};
+    if(NS.TabLock?.mine?.()===false)return {...result,error:'请在负责存档的游戏标签页执行喂糖。'};
+    candyFeedBusy=true;
+    candyFeedCancelled=false;
+    try{
+      if(!game||typeof game.useItem!=='function'||typeof game.itemCount!=='function'||typeof game.getMon!=='function'){
+        throw new Error('游戏喂糖入口尚未就绪，请刷新游戏。');
+      }
+      const keys=['exp-candy-big','exp-candy-xl','exp-candy-m','exp-candy-s','rare-candy'];
+      const counts={};
+      let total=0;
+      for(const key of keys){
+        const n=Number(options?.items?.[key]||0);
+        if(!Number.isSafeInteger(n)||n<0)throw new Error('糖果数量无效。');
+        counts[key]=n;
+        total+=n;
+      }
+      if(!total)throw new Error('没有可喂食的库存糖果。');
+      const uid=String(options?.uid||'');
+      const mon=game.getMon(uid);
+      if(!mon)throw new Error('宝可梦当前不可用。');
+      const snap=JSON.stringify([mon.id,mon.level,mon.xp||0,Number(game.rankOf?.(mon)??mon.rank)||0]);
+      if(options?.snapshot&&snap!==options.snapshot)throw new Error('宝可梦状态已变化，请刷新后再喂。');
+      if(keys.some(k=>game.itemCount(k)<counts[k]))throw new Error('糖果库存已变化，请刷新后再喂。');
+      const bagBlock=game.bagOk?.(mon);
+      if(bagBlock)throw new Error(typeof bagBlock==='string'?bagBlock:'游戏当前限制对该宝可梦使用糖果。');
+
+      const requestedTarget=Number(options?.expTarget);
+      const expTarget=Number.isInteger(requestedTarget)&&requestedTarget>=mon.level&&requestedTarget<=100
+        ?requestedTarget:Math.max(mon.level,100-counts['rare-candy']);
+      let used=0;
+      for(const key of keys){
+        for(let n=0;n<counts[key];){
+          if(NS.CatchUp?.held)throw new Error('游戏正在补算离线进度，请稍后重试。');
+          const batchSave=NS.CatchUp?.held===false&&typeof game.holdSave==='function'&&typeof game.save==='function';
+          const end=Math.min(counts[key],n+(batchSave?10:1));
+          let attempted=false;
+          if(batchSave)game.holdSave(true);
+          try{
+            for(;n<end;n++){
+              if(candyFeedCancelled||used>=1000){result.cancelled=true;return result;}
+              const live=game.getMon(uid);
+              if(!live)throw new Error('宝可梦已不可用，喂食已停止。');
+              if(live.level>=100||(game.capped&&game.capped(live)))return result;
+              if(key!=='rare-candy'&&live.level>=expTarget){n=counts[key];break;}
+              if(key==='rare-candy'&&live.level<expTarget)throw new Error('实际升级低于方案预期，神奇糖果暂不使用，请重新计算。');
+              const before=game.itemCount(key);
+              attempted=true;
+              const outcome=game.useItem(uid,key);
+              const after=game.itemCount(key);
+              if(after<before){result.used[key]=(result.used[key]||0)+(before-after);used+=before-after;}
+              if(!outcome||after!==before-1)throw new Error('游戏未确认正常喂食，已停止。');
+            }
+          }finally{
+            if(batchSave){
+              game.holdSave(false);
+              if(attempted)game.save();
+            }
+          }
+          if(attempted)await new Promise(resolve=>setTimeout(resolve,0));
+        }
+      }
+    }catch(error){
+      result.error=String(error?.message||error);
+    }finally{
+      try{result.level=game?.getMon?.(String(options?.uid||''))?.level??null;}catch{}
+      candyFeedBusy=false;
+      try{if(Object.keys(result.used).length)NS.App?.refresh?.();}catch{}
+    }
+    return result;
+  }
+  const operations=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,day,options}=event.data||{};
     if(type!=='pc-ch:r' || typeof id!=='string'||!operations.has(op))return;
+    if(op==='candy-feed'){
+      (async()=>{
+        const data=nativeReady()?await candyFeed(options):{error:'暂未读到游戏运行数据，请刷新游戏页。'};
+        window.postMessage({type:'pc-ch:d',id,data},location.origin);
+      })();
+      return;
+    }
     let data;
     try{
       if(op==='elite-box')data=eliteBox();
+      else if(op==='candy-stop'){candyFeedCancelled=true;data={cancelled:true};}
       else if(!nativeReady())data={error:'暂未读到游戏运行数据，请刷新游戏页。'};
+      else if(op==='candy-state')data=candyState();
       else if(op==='elite-apply')data=applyEliteTeam(options);
       else if(op==='spiky-pichu')data=spikyPichu();
       else if(op==='coyote-status'){

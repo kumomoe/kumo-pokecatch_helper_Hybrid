@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.7-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.8-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -15,6 +15,7 @@
     <button id="toggle-craft" class="module-shortcut" type="button" aria-expanded="false" aria-controls="craft-module" aria-label="宝石自动合成" title="宝石自动合成"><span aria-hidden="true">合</span></button>
     <button id="toggle-sell" class="module-shortcut" type="button" aria-expanded="false" aria-controls="sell-module" aria-label="道具自动售卖" title="道具自动售卖"><span aria-hidden="true">卖</span></button>
     <button id="toggle-loop" class="module-shortcut" type="button" aria-expanded="false" aria-controls="loop-module" aria-label="定点循环" title="定点循环"><span aria-hidden="true">循</span></button>
+    <button id="toggle-candy" class="module-shortcut" type="button" aria-expanded="false" aria-controls="candy-module" aria-label="自动喂糖" title="自动喂糖"><span aria-hidden="true">糖</span></button>
     <button id="toggle-coyote" class="module-shortcut coyote-shortcut" type="button" aria-expanded="false" aria-controls="coyote-module" aria-label="郊狼联动" title="郊狼联动"><img class="coyote-logo" src="icons/coyote-gold.png" alt=""></button>
     <button id="toggle-update" class="module-shortcut update-shortcut" type="button" aria-expanded="false" aria-controls="update-module" aria-label="检查更新" title="检查更新"><svg class="update-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.36-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.36 6.36L21 16"/><path d="M21 21v-5h-5"/></svg></button>
     <button id="toggle-help" class="module-shortcut help-shortcut" type="button" aria-expanded="false" aria-controls="help-module" aria-label="使用指南" title="使用指南"><span class="compass-icon" aria-hidden="true"></span></button>
@@ -580,12 +581,41 @@
     </div>
   </div>
 </section>
+<section id="candy-module" class="module-content casino-module" hidden aria-labelledby="candy-title">
+  <header class="module-header"><h2 id="candy-title">自动喂糖</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div class="casino-scroll candy-scroll">
+    <div id="candy-stock-grid" class="candy-stock-grid"></div>
+    <div class="elite-card candy-config-card">
+      <div class="elite-grid">
+        <label>计算方式<select id="candy-mode">
+          <option value="inventory">按库存</option>
+          <option value="value">按性价比</option>
+        </select></label>
+        <label id="candy-pref-wrap">用糖偏好<select id="candy-pref">
+          <option value="save-rare">节省神奇糖果</option>
+          <option value="save-exp">节省经验糖果</option>
+          <option value="exp-only">仅用经验糖果</option>
+        </select></label>
+        <label id="candy-rare-wrap" hidden>每颗神奇糖果折合 XP<input id="candy-rare-xp" type="number" min="1" step="100000" placeholder="4000000"></label>
+      </div>
+      <p id="candy-mode-note" class="candy-mode-note"></p>
+      <div class="candy-filter-row">
+        <input id="candy-search" type="search" placeholder="搜索宝可梦名字或编号" autocomplete="off">
+        <label class="candy-check-inline"><input id="candy-ranked-only" type="checkbox" checked><span>仅看已升阶</span></label>
+        <button id="candy-refresh" type="button">刷新</button>
+      </div>
+    </div>
+    <p id="candy-status" class="loop-status" role="status"></p>
+    <p id="candy-summary" class="candy-summary"></p>
+    <div id="candy-mon-list" class="candy-mon-list"></div>
+  </div>
+</section>
 <section id="update-module" class="module-content" hidden aria-labelledby="update-title">
   <header class="module-header"><h2 id="update-title">插件更新</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v9.7</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v9.8</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -726,6 +756,15 @@
     <button id="craft-confirm-go" class="primary" type="button" autofocus>确认合成</button>
   </div>
 </dialog>
+<dialog id="candy-confirm" aria-labelledby="candy-confirm-title">
+  <h2 id="candy-confirm-title">确认喂食糖果</h2>
+  <p id="candy-confirm-summary"></p>
+  <ul id="candy-confirm-list"></ul>
+  <div class="craft-confirm-actions">
+    <button id="candy-confirm-cancel" type="button">取消</button>
+    <button id="candy-confirm-go" class="primary" type="button" autofocus>确认喂糖</button>
+  </div>
+</dialog>
 <dialog id="risk-warning" aria-labelledby="risk-warning-title">
   <h2 id="risk-warning-title">⚠️ 重要风险警告与免责声明</h2>
   <div class="risk-warning-body">
@@ -741,15 +780,15 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">9.7 更新公告</h2>
+  <h2 id="release-notes-title">9.8 更新公告</h2>
   <ol>
-    <li>优化「循」定点循环与任务道具刷取截止判定：自定义循环与灵魂/细胞任务刷完目标路段最后一个草丛即刻重开（不再多打尾随训练家和道具格）；断牙及宝珠/光明黑暗石等道具格任务精准定位对应道具格，未刷出或刷完即刻重开大幅提速。</li>
-    <li>完整保留「循」自定义定点循环与 11 种 Boss 前置任务道具规划、「传说精英联盟模拟」全 6 模式一键应用、郊狼 3.0 联动、宝石自动合成（合）、道具自动售卖（卖）及云端一键更新功能。</li>
+    <li>新增「糖」自动喂糖模块：支持「按库存（节省神奇糖果 / 节省经验糖果 / 仅用经验糖果）」与「按性价比（自定义每颗神奇糖果折合 XP，自动计算最优切换等级）」两套算法；确认弹窗核对后直调游戏原生接口高速批量喂食，附快照校验、防误吃神奇糖果保护、单次 1000 颗上限与随时停止按钮。</li>
+    <li>完整保留「循」定点循环与 11 种 Boss 前置任务道具规划、「传说精英联盟模拟」全 6 模式一键应用、郊狼 3.0 联动、宝石自动合成（合）、道具自动售卖（卖）及云端一键更新功能。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
+<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
 </body></html>
 
 

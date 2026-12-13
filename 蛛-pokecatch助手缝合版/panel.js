@@ -3,11 +3,11 @@
   const byId = id => document.getElementById(id);
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarning97Confirmed';
+  const riskWarningKey='megaRiskWarning98Confirmed';
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes97Confirmed';
+  const releaseNotesKey='megaReleaseNotes98Confirmed';
   let releaseConfirmed=false;
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
@@ -92,11 +92,13 @@
   const craftModule=byId('craft-module');
   const sellModule=byId('sell-module');
   const loopModule=byId('loop-module');
+  const candyModule=byId('candy-module');
   const updatePanel=window.SpiderUpdatePanel.setup();
   const coyote=window.SpiderCoyoteControl.setup(send);
   const craft=window.SpiderCraftPanel.setup(send);
   const sell=window.SpiderSellPanel.setup(send);
   const loop=window.SpiderLoopPanel.setup(send);
+  const candy=window.SpiderCandyPanel.setup(send);
   const spikyOutput=byId('spiky-result');
   let spikyBusy=false, spikyStamp='';
   async function refreshSpiky(){
@@ -137,7 +139,7 @@
       modulePosition=readPosition();
       saveView();
     }
-    for(const [key,module] of [['mega',megaModule],['casino',casinoModule],['mine',mineModule],['pokeblock',blockModule],['elite',eliteModule],['coyote',coyoteModule],['spiky',spikyModule],['craft',craftModule],['sell',sellModule],['loop',loopModule],['update',updateModule],['help',helpModule]]){
+    for(const [key,module] of [['mega',megaModule],['casino',casinoModule],['mine',mineModule],['pokeblock',blockModule],['elite',eliteModule],['coyote',coyoteModule],['spiky',spikyModule],['craft',craftModule],['sell',sellModule],['loop',loopModule],['candy',candyModule],['update',updateModule],['help',helpModule]]){
       module.hidden=key!==name;
       byId('toggle-'+key).setAttribute('aria-expanded',String(!module.hidden));
     }
@@ -153,6 +155,7 @@
     if(name==='craft')void craft.refresh();
     if(name==='sell')void sell.refresh();
     if(name==='loop')void loop.refresh();
+    if(name==='candy')void candy.refresh();
     if(name==='update')updatePanel.refresh();
     coyote.setVisible(name==='coyote'&&panelExposed);
   }
@@ -171,6 +174,7 @@
   byId('toggle-craft').onclick=()=>chooseModule(craftModule.hidden?'craft':'');
   byId('toggle-sell').onclick=()=>chooseModule(sellModule.hidden?'sell':'');
   byId('toggle-loop').onclick=()=>chooseModule(loopModule.hidden?'loop':'');
+  byId('toggle-candy').onclick=()=>chooseModule(candyModule.hidden?'candy':'');
   byId('toggle-update').onclick=()=>chooseModule(updateModule.hidden?'update':'');
   byId('toggle-help').onclick=()=>chooseModule(helpModule.hidden?'help':'');
   if(floating){
@@ -641,6 +645,7 @@
     if(!craftModule.hidden)void craft.refresh();
     if(!sellModule.hidden)void sell.refresh();
     if(!loopModule.hidden)void loop.refresh();
+    if(!candyModule.hidden)void candy.refresh();
     void refreshRaidShinies();
     const requestedOverview=filter==='overview';
     const result=await send(requestedOverview?'mega-overview':'mega-status');
