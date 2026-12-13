@@ -70,7 +70,7 @@
   let cardsFingerprint='';
   let busy=false;
   let targets=[];
-  let queueSort={interleave:false,giant:false,weather:false,shiny:false,direction:''};
+  let queueSort={interleave:false,cycleInterleave:false,giant:false,weather:false,shiny:false,direction:''};
   let overviewSort={col:'default',dir:'asc'};
   let dragTarget='';
   let renderedEntries=[];
@@ -490,7 +490,6 @@
         ...renderedEntries.filter(({stone})=>stone.k!==activeKey)];
     }
     byId('start-all').disabled=busy||running||!!state?.job||!state?.connected||!state.build||!targets.length;
-    byId('start-spots').disabled=busy||running||!!state?.job||!state?.connected||!state.build||!state.gate;
     byId('select-all').disabled=busy||cycle||!state?.connected||!visibleTargets.length;
     allTargets=[...statuses.values()].flatMap(item=>canQueue(item.key)
       ?Object.keys(variantLabel).filter(variant=>!item[variant]).map(variant=>({key:item.key,variant})):[]);
@@ -645,20 +644,14 @@
   }
   function sync(result){state=result;render();}
   byId('stop').addEventListener('click',async()=>sync(await send('mega-stop')));
-  byId('start-spots').onclick=async()=>{
-    busy=true;render();
-    const result=await send('mega-spot-cycle',{giant:queueSort.giant});
-    busy=false;sync(result);
-    if(result?.queue?.mode==='spot')byId('queue-details').open=true;
-  };
   byId('select-all').onclick=()=>{editTargets(addTargets(visibleTargets));byId('queue-details').open=true;};
   byId('select-both').onclick=()=>{editTargets(addTargets(allTargets));byId('queue-details').open=true;};
   byId('clear-selection').onclick=()=>editTargets([]);
   for(const button of sortButtons)button.onclick=()=>{
     const mode=button.dataset.queueSort;
     if(mode==='asc')queueSort={...queueSort,direction:mode===queueSort.direction?'':mode};
-    else if(mode==='interleave')queueSort={...queueSort,interleave:!queueSort.interleave,giant:false};
-    else if(mode==='giant')queueSort={...queueSort,giant:!queueSort.giant,interleave:false};
+    else if(mode==='interleave')queueSort={...queueSort,interleave:!queueSort.interleave,cycleInterleave:false};
+    else if(mode==='cycleInterleave')queueSort={...queueSort,cycleInterleave:!queueSort.cycleInterleave,interleave:false};
     else queueSort={...queueSort,[mode]:!queueSort[mode]};
     editTargets(targets);
   };
@@ -699,9 +692,9 @@
     return Array.isArray(data)?data.filter(target=>names.has(target?.key)&&canQueue(target.key)&&Object.hasOwn(variantLabel,target.variant)):[];
   }
   function storedSort(data){
-    const giant=data?.giant===true;
-    return {interleave:!giant&&data?.interleave===true,giant,weather:data?.weather===true,shiny:data?.shiny===true,
-      direction:data?.direction==='asc'?'asc':''};
+    const cycleInterleave=data?.cycleInterleave===true;
+    return {interleave:!cycleInterleave&&data?.interleave===true,cycleInterleave,giant:data?.giant===true,
+      weather:data?.weather===true,shiny:data?.shiny===true,direction:data?.direction==='asc'?'asc':''};
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area!=='local')return;
