@@ -38,7 +38,10 @@
 }
 .coyote-action-group{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .coyote-actions button,.coyote-card button{font-size:12px;padding:5px 10px;white-space:nowrap;border-radius:9px}
-#arm:not(:disabled){background:linear-gradient(145deg,#2a8a60,#1d6947);color:#fff;border-color:#18583b;font-weight:700}
+#arm{background:linear-gradient(145deg,#2a8a60,#1d6947);color:#fff;border-color:#18583b;font-weight:700;
+  box-shadow:inset 0 1px #ffffff44,0 2px 6px #1d694744}
+#arm:hover:not(:disabled){background:linear-gradient(145deg,#30996b,#217852)}
+#arm:disabled{background:linear-gradient(145deg,#8fb8a6,#78a290);color:#ffffffdd;border-color:#6d9483;opacity:.82;box-shadow:none}
 #stop-coyote{color:#921616;border-color:#bc8585;background:#fff0f0}
 
 .coyote-conditions{
@@ -68,8 +71,14 @@
 .coyote-subblock{display:grid;gap:7px;padding:9px 10px;border:1px solid var(--glass-line);border-radius:11px;background:#ffffff33}
 .coyote-subhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .coyote-subhead strong{font-size:12.5px;color:var(--ink)}
-.coyote-pill-toggle{padding:3px 10px!important;font-size:11.5px!important;border-radius:999px!important;font-weight:650}
-.coyote-pill-toggle[aria-pressed=true]{background:#2a7a58;color:#fff;border-color:#226447}
+.coyote-pill-toggle{display:inline-flex;align-items:center;gap:5px;padding:3px 11px!important;font-size:11.5px!important;
+  border-radius:999px!important;font-weight:700;background:linear-gradient(145deg,#ffffff,#e4e6e8);color:#4a4f55;
+  border-color:#b8bec4;box-shadow:0 1px 2px #0001}
+.coyote-pill-toggle::before{content:"";width:7px;height:7px;border-radius:50%;background:#9aa1a8;flex:none}
+.coyote-pill-toggle:hover{border-color:#8d949c}
+.coyote-pill-toggle[aria-pressed=true]{background:linear-gradient(145deg,#2a8a60,#1d6947);color:#fff;border-color:#18583b;
+  box-shadow:inset 0 1px #ffffff33,0 2px 5px #1d694744}
+.coyote-pill-toggle[aria-pressed=true]::before{background:#9effc6}
 
 .coyote-pair-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .coyote-field{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600;color:var(--muted)}

@@ -14,7 +14,7 @@
   }
   const setting='spiderCoyoteScript';
   const conditionKey='spiderCoyoteConditions';
-  const conditions={legend:true,mega:true,wild:false};
+  const conditions={legend:false,mega:false,wild:false};
   const conditionSwitches=[...document.querySelectorAll('[data-coyote-condition]')];
   const service='0000180c-0000-1000-8000-00805f9b34fb';
   const batteryService='0000180a-0000-1000-8000-00805f9b34fb';
