@@ -50,8 +50,115 @@
     });
     window.Proxy=watch;
   }
+  let pcMegaFamily=null;
+  function getMegaFamilySet(api){
+    if(pcMegaFamily)return pcMegaFamily;
+    const set=new Set();
+    const byMega=api?.Mega?.byMega||{};
+    const baseOf=api?.FORMS?.baseOf;
+    const evos=api?.EVOLUTIONS||{};
+    const adj=new Map();
+    const link=(a,b)=>{
+      a=Number(a);b=Number(b);
+      if(!a||!b)return;
+      if(!adj.has(a))adj.set(a,new Set());
+      if(!adj.has(b))adj.set(b,new Set());
+      adj.get(a).add(b);adj.get(b).add(a);
+    };
+    for(const [from,list] of Object.entries(evos)){
+      for(const entry of Array.isArray(list)?list:[])link(from,entry?.to);
+    }
+    const queue=[];
+    for(const megaKey of Object.keys(byMega)){
+      const mid=Number(megaKey);
+      if(!mid)continue;
+      set.add(mid);
+      const base=Number(baseOf?.(mid)||0);
+      if(base){set.add(base);queue.push(base);}
+    }
+    while(queue.length){
+      const cur=queue.shift();
+      for(const nxt of adj.get(cur)||[]){
+        if(!set.has(nxt)){set.add(nxt);queue.push(nxt);}
+      }
+    }
+    pcMegaFamily=set;
+    return set;
+  }
+  function installPcGridFilter(api){
+    if(!api||typeof api.VGrid!=='function')return;
+    const original=api.VGrid;
+    const grids=[];
+    api.VGrid=function(element){
+      const grid=original.apply(this,arguments);
+      const id=element&&element.id;
+      if(id!=='pc-grid')return grid;
+      const set=grid.set,pin=grid.pin,rect=grid.rect,nearest=grid.nearest,offset=grid.offset,cells=grid.cells;
+      let lastArgs=null,indices=[],filterActive=false;
+      const toOriginal=index=>!filterActive||index==null||index<0?index:(indices[index]??-1);
+      const toVisible=index=>{
+        if(!filterActive||index==null||index<0)return index;
+        const exact=indices.indexOf(index);
+        if(exact>=0)return exact;
+        if(!indices.length)return -1;
+        let closest=0;
+        indices.forEach((value,i)=>{if(Math.abs(value-index)<Math.abs(indices[closest]-index))closest=i;});
+        return closest;
+      };
+      grid.set=function(rows){
+        let mode='';
+        try{mode=localStorage.getItem('spiderPcFilter')||'';}catch{}
+        lastArgs=Array.prototype.slice.call(arguments);
+        indices=[];
+        filterActive=Array.isArray(rows)&&(mode==='rank5-no-block'||mode==='shiny-mega');
+        if(!filterActive)return set.apply(grid,arguments);
+        const game=api.Game;
+        const megaSet=mode==='shiny-mega'?getMegaFamilySet(api):null;
+        let monIndex=0;
+        const filtered=[];
+        rows.forEach(row=>{
+          const mon=row&&row.m;
+          if(!mon)return;
+          const idx=monIndex++;
+          const rank=Number(game?.rankOf?.(mon)??mon.rank)||0;
+          const match=mode==='rank5-no-block'
+            ?(rank>=5&&!mon.taste?.h)
+            :(!!mon.shiny&&megaSet.has(Number(mon.id)));
+          if(match){indices.push(idx);filtered.push(row);}
+        });
+        const args=lastArgs.slice();
+        args[0]=filtered;
+        return set.apply(grid,args);
+      };
+      if(typeof pin==='function')grid.pin=function(index){return pin.call(grid,toVisible(index));};
+      if(typeof rect==='function')grid.rect=function(index){return rect.call(grid,toVisible(index));};
+      if(typeof nearest==='function')grid.nearest=function(){return toOriginal(nearest.apply(grid,arguments));};
+      if(typeof offset==='function')grid.offset=function(from,to){return offset.call(grid,toVisible(from),toVisible(to));};
+      if(typeof cells==='function')grid.cells=function(callback){return cells.call(grid,function(cell,index){callback(cell,toOriginal(index));});};
+      let onadd=grid.onadd;
+      Object.defineProperty(grid,'onadd',{configurable:true,enumerable:true,get:()=>onadd,set:cb=>{onadd=typeof cb==='function'?(cell,index)=>cb(cell,toOriginal(index)):cb;}});
+      grids.push(()=>{if(lastArgs)grid.set.apply(grid,lastArgs);});
+      return grid;
+    };
+    try{
+      Object.defineProperties(api.VGrid,Object.fromEntries(Object.entries(Object.getOwnPropertyDescriptors(original)).filter(([k])=>!['name','length','prototype','caller','arguments'].includes(k))));
+    }catch{}
+    let timer=0;
+    document.addEventListener('spider-pc-filter-change',()=>{
+      clearTimeout(timer);
+      const refresh=()=>{
+        if(document.body&&document.body.classList.contains('mon-sorting')){timer=setTimeout(refresh,150);return;}
+        grids.forEach(fn=>{try{fn();}catch{}});
+      };
+      timer=setTimeout(refresh,0);
+    });
+  }
   const freezeHook=new Proxy(nativeFreeze,{
     apply(target,receiver,args){
+      const candidate=args[0];
+      if(candidate&&typeof candidate==='object'&&'STORY' in candidate&&'Adventure' in candidate&&'Game' in candidate&&'Underground' in candidate){
+        try{installPcGridFilter(candidate);}catch{}
+      }
       const value=Reflect.apply(target,receiver,args);
       if(value&&typeof value==='object'&&'STORY' in value&&'Adventure' in value&&'Game' in value&&'Underground' in value){
         NS=value;

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.9-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.00-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -16,6 +16,7 @@
     <button id="toggle-sell" class="module-shortcut" type="button" aria-expanded="false" aria-controls="sell-module" aria-label="道具自动售卖" title="道具自动售卖"><span aria-hidden="true">卖</span></button>
     <button id="toggle-loop" class="module-shortcut" type="button" aria-expanded="false" aria-controls="loop-module" aria-label="定点循环" title="定点循环"><span aria-hidden="true">循</span></button>
     <button id="toggle-candy" class="module-shortcut" type="button" aria-expanded="false" aria-controls="candy-module" aria-label="自动喂糖" title="自动喂糖"><span aria-hidden="true">糖</span></button>
+    <button id="toggle-filter" class="module-shortcut filter-shortcut" type="button" aria-expanded="false" aria-controls="filter-module" aria-label="原生筛选增强" title="原生筛选增强"><span aria-hidden="true">筛</span></button>
     <button id="toggle-coyote" class="module-shortcut coyote-shortcut" type="button" aria-expanded="false" aria-controls="coyote-module" aria-label="郊狼联动" title="郊狼联动"><img class="coyote-logo" src="icons/coyote-gold.png" alt=""></button>
     <button id="toggle-update" class="module-shortcut update-shortcut" type="button" aria-expanded="false" aria-controls="update-module" aria-label="检查更新" title="检查更新"><svg class="update-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.36-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.36 6.36L21 16"/><path d="M21 21v-5h-5"/></svg></button>
     <button id="toggle-help" class="module-shortcut help-shortcut" type="button" aria-expanded="false" aria-controls="help-module" aria-label="使用指南" title="使用指南"><span class="compass-icon" aria-hidden="true"></span></button>
@@ -610,12 +611,33 @@
     <div id="candy-mon-list" class="candy-mon-list"></div>
   </div>
 </section>
+<section id="filter-module" class="module-content casino-module" hidden aria-labelledby="filter-title">
+  <header class="module-header"><h2 id="filter-title">原生筛选增强</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div class="casino-scroll filter-scroll">
+    <p class="filter-intro">开启下方开关后，功能将直接融入游戏原生界面中，无需在插件内重复操作。</p>
+    <label class="elite-card filter-switch-card">
+      <div class="filter-switch-info">
+        <strong>交换页面增强</strong>
+        <small>显示未列出精灵、卡片右上角添加收藏并自动置顶、新增关都～卡洛斯各地区筛选条。</small>
+      </div>
+      <input id="filter-trade-toggle" type="checkbox" class="filter-toggle" checked>
+    </label>
+    <label class="elite-card filter-switch-card">
+      <div class="filter-switch-info">
+        <strong>队伍电脑（PC）页面筛选</strong>
+        <small>在电脑箱子上方加入「五阶未吃方块」与「闪光mega」快捷筛选按钮（含未装 Mega 石的闪光预备役）。</small>
+      </div>
+      <input id="filter-pc-toggle" type="checkbox" class="filter-toggle" checked>
+    </label>
+    <p id="filter-status" class="loop-status" role="status"></p>
+  </div>
+</section>
 <section id="update-module" class="module-content" hidden aria-labelledby="update-title">
   <header class="module-header"><h2 id="update-title">插件更新</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v9.9</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v10.00</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -780,15 +802,15 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">9.9 更新公告</h2>
+  <h2 id="release-notes-title">10.00 更新公告</h2>
   <ol>
-    <li>优化「糖」自动喂糖确认弹窗样式：改为不透明白底 + 深色虚化遮罩与绿色确认按钮，彻底解决弹窗过透看不清文字的问题。</li>
-    <li>完整保留「糖」自动喂糖（按库存与按性价比两套算法）、「循」定点循环与 11 种 Boss 任务道具规划、「传说精英联盟模拟」全 6 模式一键应用、郊狼 3.0 联动、宝石自动合成（合）、道具自动售卖（卖）及云端一键更新功能。</li>
+    <li>新增「筛」原生筛选增强模块（位于郊狼上方，模块内仅留总开关，开启后直接融入游戏原生界面）：支持交换页显示未列出精灵、收藏并自动置顶、关都～卡洛斯各地区筛选；支持队伍电脑（PC）页快捷筛选「五阶未吃方块」与「闪光mega」（含未装 Mega 石的闪光预备役）。</li>
+    <li>完整保留「糖」自动喂糖（按库存/性价比两套算法）、「循」定点循环与 11 种 Boss 任务道具规划、「传说精英联盟模拟」全 6 模式一键应用、郊狼 3.0 联动、宝石自动合成（合）、道具自动售卖（卖）及云端一键更新功能。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
+<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
 </body></html>
 
 
