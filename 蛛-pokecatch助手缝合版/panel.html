@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.14-缝合版</title><link rel="stylesheet" href="panel.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.15-缝合版</title><link rel="stylesheet" href="panel.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -202,7 +202,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v8.14</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v8.15</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -347,10 +347,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">8.14 更新公告</h2>
+  <h2 id="release-notes-title">8.15 更新公告</h2>
   <ol>
-    <li>Mega 石自动刷移除「判定循环」，改为「单点穿插 ⓘ」「整圈穿插 ⓘ」（二选一互斥）与「巨人 ⓘ」独立补足覆盖开关：开启巨人后可覆盖前两项，统一使用合众巨人洞窟补足冷却。</li>
-    <li>Mega 石「总览」新增右侧可排序「总计」列，并支持点击表头按分层优先级升降序排序。</li>
+    <li>新增「合」宝石自动合成模块：支持「常见 → 少见」「少见 → 稀有」一键批量合成及自选宝石/次数合成，点击后先弹窗确认明细再自动操作。</li>
+    <li>新增「卖」道具自动售卖模块：支持多选可售道具、自定义数量或一键「全部」并自动前往商店逐项售出。</li>
+    <li>Mega 石自动刷改为「单点穿插 ⓘ」「整圈穿插 ⓘ」与「巨人 ⓘ」独立补足覆盖开关；总览新增可排序「总计」列。</li>
     <li>悬浮面板支持右上角自由拖动移动与右下角自由缩放大小（双击移动把手恢复默认）。</li>
     <li>新增云端自动更新模块，支持自动检测新版本与一键安装升级。</li>
     <li>Mega 石「巨人 ⓘ」升级为整圈判定循环；限时事件已有满编队伍时自动跳过一键优化直接挑战。</li>
