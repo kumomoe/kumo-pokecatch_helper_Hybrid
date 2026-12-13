@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.15-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.17-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -97,9 +97,8 @@
     <form id="pokeblock-form" class="block-form" hidden>
       <label>筛选宝可梦<input id="block-search" type="search" placeholder="名称或图鉴编号" autocomplete="off"></label>
       <label>选择宝可梦<select id="block-mon"></select></label>
-      <label>提升能力<select id="block-like"></select></label>
       <label>接受降低的能力<select id="block-hate"></select></label>
-      <label>口味匹配<select id="block-mode"><option value="exact">喜欢和讨厌都匹配</option><option value="hate">只要求讨厌项合适</option></select></label>
+      <label>口味匹配<select id="block-mode"><option value="hate" selected>只要求讨厌项合适</option><option value="exact">喜欢和讨厌都匹配</option></select></label>
       <label>预测颗数<input id="block-count" type="number" min="1" max="500" value="50" required></label>
       <div class="block-actions">
         <button class="primary" type="submit">预测这只</button>
@@ -514,7 +513,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v8.15</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v8.17</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -659,15 +658,15 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">8.15 更新公告</h2>
+  <h2 id="release-notes-title">8.17 更新公告</h2>
   <ol>
-    <li>新增「合」宝石自动合成模块：支持「常见 → 少见」「少见 → 稀有」一键批量合成及自选宝石/次数合成，点击后先弹窗确认明细再自动操作。</li>
-    <li>新增「卖」道具自动售卖模块：支持多选可售道具、自定义数量或一键「全部」并自动前往商店逐项售出。</li>
-    <li>Mega 石自动刷改为「单点穿插 ⓘ」「整圈穿插 ⓘ」与「巨人 ⓘ」独立补足覆盖开关；总览新增可排序「总计」列。</li>
+    <li>宝可方块预测模块移除「提升能力」选项，「口味匹配」默认改为「只要求讨厌项合适」。</li>
+    <li>Mega 石「总览」移除重复计数的「总计」列，恢复清爽三列布局（保留普通剩余/异色剩余表头点击升降序排序与分层沉底规则）。</li>
+    <li>新增「合」宝石自动合成模块：支持常见→少见、少见→稀有批量合成及自选宝石/次数合成（点击前弹窗确认）。</li>
+    <li>新增「卖」道具自动售卖模块：支持多选可售道具、自定义数量或一键「全部」自动售出。</li>
+    <li>Mega 石自动刷支持「单点穿插 ⓘ」「整圈穿插 ⓘ」与「巨人 ⓘ」独立补足覆盖开关。</li>
     <li>悬浮面板支持右上角自由拖动移动与右下角自由缩放大小（双击移动把手恢复默认）。</li>
     <li>新增云端自动更新模块，支持自动检测新版本与一键安装升级。</li>
-    <li>Mega 石「巨人 ⓘ」升级为整圈判定循环；限时事件已有满编队伍时自动跳过一键优化直接挑战。</li>
-    <li>游戏城老虎机「最赚方案」新增锁定连转按钮，自动操作整体改为更保守的随机间隔节奏。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

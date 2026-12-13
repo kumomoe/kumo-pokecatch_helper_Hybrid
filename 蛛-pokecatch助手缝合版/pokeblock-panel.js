@@ -9,7 +9,6 @@
     const results=byId('block-results');
     const search=byId('block-search');
     const pokemon=byId('block-mon');
-    const like=byId('block-like');
     const hate=byId('block-hate');
     const mode=byId('block-mode');
     const count=byId('block-count');
@@ -45,8 +44,8 @@
 
     function renderHates() {
       const selected=hate.value;
-      hate.replaceChildren(new Option('任意可用项',''),...stats.filter(stat=>stat.stat!==like.value).map(stat=>new Option(stat.name,stat.stat)));
-      if(selected!==like.value&&stats.some(stat=>stat.stat===selected))hate.value=selected;
+      hate.replaceChildren(new Option('任意可用项',''),...stats.map(stat=>new Option(stat.name,stat.stat)));
+      if(stats.some(stat=>stat.stat===selected))hate.value=selected;
     }
 
     async function refresh(force=false) {
@@ -64,7 +63,6 @@
         }
         if(!stats.length) {
           stats=state.stats;
-          like.replaceChildren(...stats.map(stat=>new Option(stat.name,stat.stat)));
           renderHates();
         }
         const nextSignature=JSON.stringify(state.mons);
@@ -98,16 +96,12 @@
 
     function renderPrediction(data) {
       const current=element('p','当前口味 '+data.current+' · 已用彩虹方块 '+data.used+' 颗');
-      const target=stats.find(stat=>stat.stat===like.value);
-      const plans=['直接喂彩色','最省 BP','最早精准匹配','最少彩虹'];
-      const planRows=data.plans.flatMap((item,index)=>item?[[plans[index],item.rainbow,item.color,item.bp]]:[]);
-      const planTitle=element('h3','提升'+target.name+'至 +20%');
-      const inventory=element('p','库存 '+target.block+' '+data.inventory.colors[like.value]+' 颗 · 彩虹方块 '+data.inventory.rainbow+' 颗');
+      const inventory=element('p','彩虹方块库存 '+data.inventory.rainbow+' 颗');
       const matches=element('h3','匹配结果');
       const hits=data.hits.length?table(['第几颗','预测口味'],data.hits.map(row=>[row.step,row.taste])):element('p','本次预测范围内没有匹配口味。');
       const forecast=element('details','', 'block-forecast');
       forecast.append(element('summary','全部 '+data.rows.length+' 颗预测'),table(['第几颗','预测口味'],data.rows.map(row=>[row.step,row.taste])));
-      results.replaceChildren(current,planTitle,inventory,planRows.length?table(['方案','彩虹方块','彩色方块','总 BP'],planRows):element('p','当前选项无可用方案。'),matches,hits,forecast);
+      results.replaceChildren(current,inventory,matches,hits,forecast);
     }
 
     async function calculate(op) {
@@ -122,7 +116,7 @@
       results.replaceChildren(element('p','计算中…'));
       try {
         const data=await send('mega-pokeblock',{options:{
-          op,uid:pokemon.value,like:like.value,hates:hate.value?[hate.value]:[],mode:mode.value,count:Number(count.value)
+          op,uid:pokemon.value,like:'',hates:hate.value?[hate.value]:[],mode:mode.value,count:Number(count.value)
         }});
         if(!data||data.error) {
           results.replaceChildren(element('p',data?.error||'暂未读到游戏数据。'));
@@ -146,7 +140,6 @@
     scan.onclick=()=>void calculate('scan');
     search.addEventListener('input',()=>{renderRoster();results.replaceChildren();});
     form.addEventListener('change',()=>results.replaceChildren());
-    like.addEventListener('change',renderHates);
     return {refresh};
   }
 

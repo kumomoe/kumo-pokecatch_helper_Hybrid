@@ -3,11 +3,11 @@
   const byId = id => document.getElementById(id);
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarning815Confirmed';
+  const riskWarningKey='megaRiskWarning817Confirmed';
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes815Confirmed';
+  const releaseNotesKey='megaReleaseNotes817Confirmed';
   let releaseConfirmed=false;
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
@@ -354,21 +354,14 @@
   function overviewCell(item,variant){
     const rem=item.remaining?.[variant];
     if(!rem||rem.owned||!Number.isFinite(rem.left)||rem.left<=0)return null;
-    return {left:rem.left,top:overviewTopUnits.has(rem.unit),unit:rem.unit||''};
-  }
-  function overviewTotal(normal,shiny){
-    if(!normal&&!shiny)return null;
-    if(normal&&shiny){
-      return {left:normal.left+shiny.left,top:normal.top||shiny.top,unit:normal.unit===shiny.unit?normal.unit:''};
-    }
-    return normal||shiny;
+    return {left:rem.left,top:overviewTopUnits.has(rem.unit)};
   }
   function sortOverviewEntries(entries){
-    const indexed=entries.map((entry,index)=>{
-      const normal=overviewCell(entry.item,'normal');
-      const shiny=overviewCell(entry.item,'shiny');
-      return {entry,index,normal,shiny,total:overviewTotal(normal,shiny)};
-    });
+    const indexed=entries.map((entry,index)=>({
+      entry,index,
+      normal:overviewCell(entry.item,'normal'),
+      shiny:overviewCell(entry.item,'shiny')
+    }));
     const col=overviewSort.col;
     const dir=overviewSort.dir==='desc'?-1:1;
     const otherCol=col==='normal'?'shiny':'normal';
@@ -380,7 +373,7 @@
         return a.index-b.index;
       }
       const ac=a[col], bc=b[col];
-      const ao=col==='total'?null:a[otherCol], bo=col==='total'?null:b[otherCol];
+      const ao=a[otherCol], bo=b[otherCol];
       const aBucket=ac?(ac.top?0:1):(ao?(ao.top?2:3):4);
       const bBucket=bc?(bc.top?0:1):(bo?(bo.top?2:3):4);
       if(aBucket!==bBucket)return aBucket-bBucket;
@@ -397,8 +390,7 @@
     const cols=[
       {key:'default',label:'进化石',title:'点击恢复默认排序（已完成与不可完成沉底）'},
       {key:'normal',label:'普通剩余',title:'点击按普通剩余次数排序（再次点击切换升序/降序）'},
-      {key:'shiny',label:'异色剩余',title:'点击按异色剩余次数排序（再次点击切换升序/降序）'},
-      {key:'total',label:'总计',title:'点击按普通与异色剩余总计排序（再次点击切换升序/降序）'}
+      {key:'shiny',label:'异色剩余',title:'点击按异色剩余次数排序（再次点击切换升序/降序）'}
     ];
     for(const col of cols){
       const cell=node('th');
@@ -425,7 +417,7 @@
       heading.append(cell);
     }
     const body=table.createTBody();
-    for(const {entry:{stone,item},normal,shiny,total} of sortOverviewEntries(entries)){
+    for(const {entry:{stone,item},normal,shiny} of sortOverviewEntries(entries)){
       const row=body.insertRow();
       if(normal===null&&shiny===null)row.classList.add('overview-done');
       const name=node('th',stone.z);
@@ -444,13 +436,6 @@
         }
         row.append(cell);
       }
-      const remN=item.remaining?.normal, remS=item.remaining?.shiny;
-      const totalCell=node('td',total?String(total.left):(remN&&remS?'0':'—'),'overview-total');
-      if(total)totalCell.title=total.unit?total.left+' '+total.unit:String(total.left);
-      else if(remN?.owned&&remS?.owned)totalCell.title='普通与异色均已取得';
-      else if(remN&&remS)totalCell.title='均已满足条件，等待领取或结算';
-      else totalCell.title='当前没有可确认的剩余次数';
-      row.append(totalCell);
     }
     return table;
   }
