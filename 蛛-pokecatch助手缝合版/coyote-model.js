@@ -32,13 +32,27 @@
     const bytes=new Uint8Array(20);
     bytes[0]=0xb0;
     bytes[1]=(sequence<<4)|(setStrength?0x0f:0);
+    const hasSplit=!!(config&&(config.A||config.B));
     for(const [i,channel] of ['A','B'].entries()){
-      const enabled=!!config?.channel.includes(channel);
-      bytes[2+i]=setStrength&&enabled?(i?config.strengthB??config.strength:config.strength):0;
+      let enabled=false, strength=0, waveform=null;
+      if(hasSplit){
+        const ch=config[channel];
+        if(ch&&ch.enabled){
+          const frameLimit=Number.isFinite(ch.frameCount)?ch.frameCount:Infinity;
+          enabled=setStrength||frame<frameLimit;
+          strength=ch.strength??0;
+          waveform=ch.waveform;
+        }
+      }else if(config?.channel?.includes(channel)){
+        enabled=true;
+        strength=i?config.strengthB??config.strength:config.strength;
+        waveform=config.waveform;
+      }
+      bytes[2+i]=setStrength&&enabled?Math.max(0,Math.min(maxStrength,Math.round(strength))):0;
       const offset=4+i*8;
-      bytes.fill(enabled?config.waveform.frequency:10,offset,offset+4);
-      if(enabled&&!setStrength){
-        for(let j=0;j<4;j++)bytes[offset+4+j]=config.waveform.levels[(frame*4+j)%config.waveform.levels.length];
+      bytes.fill(enabled&&waveform?waveform.frequency:10,offset,offset+4);
+      if(enabled&&!setStrength&&waveform?.levels?.length){
+        for(let j=0;j<4;j++)bytes[offset+4+j]=waveform.levels[(frame*4+j)%waveform.levels.length];
       }
     }
     return bytes;

@@ -151,7 +151,7 @@
       <div class="coyote-meter-row">
         <div class="coyote-meter"><div><strong id="coyote-range">5–10</strong><small>MAX 100</small><small id="coyote-meter-state">已暂停</small></div></div>
         <div class="coyote-device">
-          <div class="coyote-device-title"><strong>Coyote 3.0</strong><span class="coyote-badge">A / B 通道</span></div>
+          <div class="coyote-device-title"><strong>Coyote 3.0</strong><span class="coyote-badge" id="coyote-channel-badge">仅 A 通道</span></div>
           <p id="device-state" role="status">未连接</p>
           <p id="hunt-state">等待读取游戏挑战。</p>
         </div>
@@ -182,65 +182,167 @@
     </div>
 
     <section class="coyote-card coyote-strength-pane" data-coyote-pane="strength">
-      <div class="coyote-subblock">
-        <div class="coyote-subhead">
-          <strong>常驻电击（平时持续）</strong>
-          <button type="button" id="coyote-ambient" class="coyote-pill-toggle" aria-pressed="false">已关闭</button>
+      <div class="coyote-sync-bar">
+        <div class="coyote-sync-info">
+          <strong>AB 同步</strong>
+          <span class="coyote-note-inline">开启后同步两通道强度与常驻设置</span>
         </div>
-        <div class="coyote-ambient-controls">
-          <span class="coyote-inline-label">常驻强度</span>
-          <input id="coyote-ambient-range" type="range" min="0" max="100" value="3" disabled aria-label="常驻电击强度">
-          <input id="coyote-ambient-strength" type="number" min="0" max="100" value="3" disabled aria-label="常驻电击强度数值">
-        </div>
-        <p class="coyote-note">启动输出后平时保持常驻强度；失败时切为惩罚强度，播完自动切回。</p>
+        <button type="button" id="coyote-sync-strength" class="coyote-pill-toggle" aria-pressed="false">已关闭</button>
       </div>
 
-      <div class="coyote-subblock">
-        <div class="coyote-subhead"><strong>惩罚强度（捕捉失败触发）</strong></div>
-        <div class="coyote-range-track coyote-strength-range" id="coyote-strength-track">
-          <input id="coyote-strength-low" type="range" min="0" max="100" value="5" aria-label="最低强度">
-          <input id="coyote-strength-high" type="range" min="0" max="100" value="10" aria-label="最高强度">
+      <div class="coyote-channel-card" data-coyote-ch="A">
+        <div class="coyote-channel-head">
+          <div class="coyote-channel-title">
+            <span class="coyote-channel-tag">A</span>
+            <strong>A 通道</strong>
+            <span class="coyote-sync-tag" data-coyote-sync-tag="strength" hidden>已同步</span>
+          </div>
+          <button type="button" id="coyote-en-a" class="coyote-pill-toggle" aria-pressed="true">已开启</button>
         </div>
-        <div class="coyote-pair-grid">
-          <label class="coyote-field" for="coyote-base"><span>基础强度</span><input id="coyote-base" type="number" min="0" max="100" value="5"></label>
-          <label class="coyote-field" for="coyote-random"><span>随机增量</span><input id="coyote-random" type="number" min="0" max="100" value="5"></label>
+        <p class="coyote-channel-off" id="coyote-off-a" hidden>A 通道已关闭，开启后单独或协同输出。</p>
+        <div class="coyote-channel-body" id="coyote-body-a">
+          <div class="coyote-subblock">
+            <div class="coyote-subhead">
+              <strong>常驻电击（平时持续）</strong>
+              <button type="button" id="coyote-ambient-a" class="coyote-pill-toggle" aria-pressed="false">已关闭</button>
+            </div>
+            <div class="coyote-ambient-controls">
+              <span class="coyote-inline-label">常驻强度</span>
+              <input id="coyote-ambient-range-a" type="range" min="0" max="100" value="3" disabled aria-label="A 通道常驻电击强度">
+              <input id="coyote-ambient-strength-a" type="number" min="0" max="100" value="3" disabled aria-label="A 通道常驻电击强度数值">
+            </div>
+            <p class="coyote-note">启动输出后平时保持常驻强度；失败时切为惩罚强度，播完自动切回。</p>
+          </div>
+
+          <div class="coyote-subblock">
+            <div class="coyote-subhead"><strong>惩罚强度（捕捉失败触发）</strong></div>
+            <div class="coyote-range-track coyote-strength-range" id="coyote-strength-track-a">
+              <input id="coyote-strength-low-a" type="range" min="0" max="100" value="5" aria-label="A 通道最低强度">
+              <input id="coyote-strength-high-a" type="range" min="0" max="100" value="10" aria-label="A 通道最高强度">
+            </div>
+            <div class="coyote-pair-grid">
+              <label class="coyote-field" for="coyote-base-a"><span>基础强度</span><input id="coyote-base-a" type="number" min="0" max="100" value="5"></label>
+              <label class="coyote-field" for="coyote-random-a"><span>随机增量</span><input id="coyote-random-a" type="number" min="0" max="100" value="5"></label>
+            </div>
+            <p id="coyote-strength-hint-a" class="coyote-note">当前惩罚强度范围为 5–10。</p>
+          </div>
         </div>
-        <p id="coyote-strength-hint" class="coyote-note">当前惩罚强度范围为 5–10。</p>
       </div>
 
-      <div class="coyote-subblock">
-        <div class="coyote-subhead">
-          <strong>B 通道联动</strong>
-          <button type="button" id="coyote-channel-b" class="coyote-pill-toggle" aria-pressed="false">已禁用</button>
+      <div class="coyote-channel-card" data-coyote-ch="B">
+        <div class="coyote-channel-head">
+          <div class="coyote-channel-title">
+            <span class="coyote-channel-tag">B</span>
+            <strong>B 通道</strong>
+            <span class="coyote-sync-tag" data-coyote-sync-tag="strength" hidden>已同步</span>
+          </div>
+          <button type="button" id="coyote-en-b" class="coyote-pill-toggle" aria-pressed="false">已关闭</button>
         </div>
-        <div class="coyote-inline-field">
-          <label for="coyote-ratio">B 通道强度倍数</label>
-          <input id="coyote-ratio" type="number" min="0" max="3" step="0.1" value="1" disabled>
-          <span class="coyote-note-inline">A × 倍数（上限 100）</span>
+        <p class="coyote-channel-off" id="coyote-off-b">B 通道已关闭，开启后单独或协同输出。</p>
+        <div class="coyote-channel-body" id="coyote-body-b" hidden>
+          <div class="coyote-subblock">
+            <div class="coyote-subhead">
+              <strong>常驻电击（平时持续）</strong>
+              <button type="button" id="coyote-ambient-b" class="coyote-pill-toggle" aria-pressed="false">已关闭</button>
+            </div>
+            <div class="coyote-ambient-controls">
+              <span class="coyote-inline-label">常驻强度</span>
+              <input id="coyote-ambient-range-b" type="range" min="0" max="100" value="3" disabled aria-label="B 通道常驻电击强度">
+              <input id="coyote-ambient-strength-b" type="number" min="0" max="100" value="3" disabled aria-label="B 通道常驻电击强度数值">
+            </div>
+            <p class="coyote-note">启动输出后平时保持常驻强度；失败时切为惩罚强度，播完自动切回。</p>
+          </div>
+
+          <div class="coyote-subblock">
+            <div class="coyote-subhead"><strong>惩罚强度（捕捉失败触发）</strong></div>
+            <div class="coyote-range-track coyote-strength-range" id="coyote-strength-track-b">
+              <input id="coyote-strength-low-b" type="range" min="0" max="100" value="5" aria-label="B 通道最低强度">
+              <input id="coyote-strength-high-b" type="range" min="0" max="100" value="10" aria-label="B 通道最高强度">
+            </div>
+            <div class="coyote-pair-grid">
+              <label class="coyote-field" for="coyote-base-b"><span>基础强度</span><input id="coyote-base-b" type="number" min="0" max="100" value="5"></label>
+              <label class="coyote-field" for="coyote-random-b"><span>随机增量</span><input id="coyote-random-b" type="number" min="0" max="100" value="5"></label>
+            </div>
+            <p id="coyote-strength-hint-b" class="coyote-note">当前惩罚强度范围为 5–10。</p>
+          </div>
         </div>
       </div>
     </section>
 
     <section class="coyote-card coyote-wave-pane" data-coyote-pane="wave" hidden>
-      <div class="coyote-wave-tools">
-        <div class="coyote-wave-presets" aria-label="波形预设">
-          <button type="button" data-coyote-wave="rise" aria-pressed="false">起伏</button>
-          <button type="button" data-coyote-wave="steady" aria-pressed="false">平稳</button>
-          <button type="button" data-coyote-wave="interval" aria-pressed="false">间歇</button>
+      <div class="coyote-sync-bar">
+        <div class="coyote-sync-info">
+          <strong>AB 同步</strong>
+          <span class="coyote-note-inline">开启后同步两通道波形与持续时长</span>
         </div>
-        <button id="coyote-import-wave" type="button">导入 JSON</button>
-        <input id="coyote-wave-file" type="file" accept=".json,application/json" hidden>
+        <button type="button" id="coyote-sync-wave" class="coyote-pill-toggle" aria-pressed="false">已关闭</button>
       </div>
-      <svg class="coyote-wave-plot" viewBox="0 0 360 72" preserveAspectRatio="none" role="img" aria-label="波形预览"><polyline id="coyote-wave-line"></polyline></svg>
-      <div class="coyote-wave-footer">
-        <label class="coyote-inline-field" for="coyote-duration"><span>单次持续</span><select id="coyote-duration"></select></label>
-        <button id="save-config" class="primary" type="button">保存波形</button>
+
+      <div class="coyote-channel-card" data-coyote-ch="A">
+        <div class="coyote-channel-head">
+          <div class="coyote-channel-title">
+            <span class="coyote-channel-tag">A</span>
+            <strong>A 通道</strong>
+            <span class="coyote-sync-tag" data-coyote-sync-tag="wave" hidden>已同步</span>
+          </div>
+          <button type="button" id="coyote-wave-en-a" class="coyote-pill-toggle" aria-pressed="true">已开启</button>
+        </div>
+        <p class="coyote-channel-off" id="coyote-wave-off-a" hidden>A 通道已关闭，开启后生效。</p>
+        <div class="coyote-channel-body" id="coyote-wave-body-a">
+          <div class="coyote-wave-tools">
+            <div class="coyote-wave-presets" aria-label="A 通道波形预设">
+              <button type="button" data-coyote-wave-ch="A" data-coyote-wave="rise" aria-pressed="false">起伏</button>
+              <button type="button" data-coyote-wave-ch="A" data-coyote-wave="steady" aria-pressed="false">平稳</button>
+              <button type="button" data-coyote-wave-ch="A" data-coyote-wave="interval" aria-pressed="false">间歇</button>
+            </div>
+            <button id="coyote-import-wave-a" type="button">导入 JSON</button>
+            <input id="coyote-wave-file-a" type="file" accept=".json,application/json" hidden>
+          </div>
+          <svg class="coyote-wave-plot" viewBox="0 0 360 72" preserveAspectRatio="none" role="img" aria-label="A 通道波形预览"><polyline id="coyote-wave-line-a"></polyline></svg>
+          <div class="coyote-wave-footer">
+            <label class="coyote-inline-field" for="coyote-duration-a"><span>单次持续</span><select id="coyote-duration-a"></select></label>
+            <button id="save-config-a" class="primary" type="button">保存波形</button>
+          </div>
+          <details class="coyote-wave-advanced">
+            <summary>波形与持续时间配置（JSON）</summary>
+            <textarea id="behavior-a" rows="7" spellcheck="false" aria-label="A 通道波形配置 JSON"></textarea>
+            <p class="coyote-note">波形频率可设为 10–100，levels 为每 25ms 的相对级别（0–30），单次最长 10 秒。</p>
+          </details>
+        </div>
       </div>
-      <details class="coyote-wave-advanced">
-        <summary>波形与持续时间配置（JSON）</summary>
-        <textarea id="behavior" rows="8" spellcheck="false" aria-label="波形配置 JSON"></textarea>
-        <p class="coyote-note">波形频率可设为 10–100，levels 为每 25ms 的相对级别（0–30），单次最长 10 秒。</p>
-      </details>
+
+      <div class="coyote-channel-card" data-coyote-ch="B">
+        <div class="coyote-channel-head">
+          <div class="coyote-channel-title">
+            <span class="coyote-channel-tag">B</span>
+            <strong>B 通道</strong>
+            <span class="coyote-sync-tag" data-coyote-sync-tag="wave" hidden>已同步</span>
+          </div>
+          <button type="button" id="coyote-wave-en-b" class="coyote-pill-toggle" aria-pressed="false">已关闭</button>
+        </div>
+        <p class="coyote-channel-off" id="coyote-wave-off-b">B 通道已关闭，开启后生效。</p>
+        <div class="coyote-channel-body" id="coyote-wave-body-b" hidden>
+          <div class="coyote-wave-tools">
+            <div class="coyote-wave-presets" aria-label="B 通道波形预设">
+              <button type="button" data-coyote-wave-ch="B" data-coyote-wave="rise" aria-pressed="false">起伏</button>
+              <button type="button" data-coyote-wave-ch="B" data-coyote-wave="steady" aria-pressed="false">平稳</button>
+              <button type="button" data-coyote-wave-ch="B" data-coyote-wave="interval" aria-pressed="false">间歇</button>
+            </div>
+            <button id="coyote-import-wave-b" type="button">导入 JSON</button>
+            <input id="coyote-wave-file-b" type="file" accept=".json,application/json" hidden>
+          </div>
+          <svg class="coyote-wave-plot" viewBox="0 0 360 72" preserveAspectRatio="none" role="img" aria-label="B 通道波形预览"><polyline id="coyote-wave-line-b"></polyline></svg>
+          <div class="coyote-wave-footer">
+            <label class="coyote-inline-field" for="coyote-duration-b"><span>单次持续</span><select id="coyote-duration-b"></select></label>
+            <button id="save-config-b" class="primary" type="button">保存波形</button>
+          </div>
+          <details class="coyote-wave-advanced">
+            <summary>波形与持续时间配置（JSON）</summary>
+            <textarea id="behavior-b" rows="7" spellcheck="false" aria-label="B 通道波形配置 JSON"></textarea>
+            <p class="coyote-note">波形频率可设为 10–100，levels 为每 25ms 的相对级别（0–30），单次最长 10 秒。</p>
+          </details>
+        </div>
+      </div>
     </section>
 
     <section class="coyote-card coyote-history">

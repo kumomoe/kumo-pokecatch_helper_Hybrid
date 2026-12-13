@@ -22,6 +22,7 @@
 }
 .coyote-meter>div{position:relative;line-height:1.15}
 .coyote-meter strong{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.coyote-meter strong.coyote-range-dual{font-size:12.5px;line-height:1.25}
 .coyote-meter small{display:block;font-weight:700;margin-top:3px;font-size:10.5px}
 
 .coyote-device{display:grid;gap:3px;min-width:0}
@@ -68,6 +69,35 @@
 
 .coyote-card{display:grid;gap:10px;font-size:13px}
 .coyote-card h3{margin:0;font-size:13.5px}
+.coyote-sync-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 10px;border:1px solid var(--glass-rim);border-radius:11px;
+  background:linear-gradient(145deg,#ffffff66,#ffffff28)
+}
+.coyote-sync-info{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.coyote-sync-info strong{font-size:13px;color:var(--ink)}
+.coyote-channel-card{
+  display:grid;gap:8px;padding:10px;
+  border:1px solid var(--glass-rim);border-radius:12px;
+  background:linear-gradient(145deg,#ffffff4d,#ffffff1f);
+  box-shadow:inset 0 1px 0 #ffffff66
+}
+.coyote-channel-card[data-enabled=false]{opacity:.78;background:#ffffff24}
+.coyote-channel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.coyote-channel-title{display:flex;align-items:center;gap:6px;min-width:0}
+.coyote-channel-title strong{font-size:13.5px;color:var(--ink)}
+.coyote-channel-tag{
+  display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;
+  font-size:11.5px;font-weight:800;color:#fff;background:var(--accent);flex:none
+}
+.coyote-channel-card[data-enabled=false] .coyote-channel-tag{background:#8d949c}
+.coyote-sync-tag{
+  font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;
+  background:#1d694722;color:#1b6242;border:1px solid #1d694744
+}
+.coyote-channel-off{margin:0;font-size:11.5px;color:var(--muted)}
+.coyote-channel-body{display:grid;gap:8px}
+.coyote-channel-body[hidden]{display:none}
 .coyote-subblock{display:grid;gap:7px;padding:9px 10px;border:1px solid var(--glass-line);border-radius:11px;background:#ffffff33}
 .coyote-subhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .coyote-subhead strong{font-size:12.5px;color:var(--ink)}

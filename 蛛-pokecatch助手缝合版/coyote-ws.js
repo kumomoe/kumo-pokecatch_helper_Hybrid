@@ -137,12 +137,19 @@
       play(config) {
         if (!linked || !limits) return Promise.reject(Error('请先扫码连接官方 App 并等待设备同步强度上限。'));
         stopTimers();
-        const reqA = Math.min(config.strength, limits[0]);
-        const reqB = config.channel.includes('B') ? Math.min(config.strengthB ?? config.strength, limits[1]) : 0;
+        const hasSplit = !!(config && (config.A || config.B));
+        const reqA = hasSplit
+          ? (config.A?.enabled ? Math.min(config.A.strength ?? 0, limits[0]) : 0)
+          : (config.channel?.includes('A') ? Math.min(config.strength, limits[0]) : 0);
+        const reqB = hasSplit
+          ? (config.B?.enabled ? Math.min(config.B.strength ?? 0, limits[1]) : 0)
+          : (config.channel?.includes('B') ? Math.min(config.strengthB ?? config.strength, limits[1]) : 0);
         if (!reqA && !reqB) return Promise.resolve();
-        const frameCount = Math.max(1, Math.round(config.durationMs / 100));
-        const framesA = makeFrames(config, frameCount, 4);
-        const framesB = makeFrames(config, frameCount, 12);
+        const frameCountA = reqA > 0 ? Math.max(1, Math.round(((hasSplit ? config.A.durationMs : config.durationMs) || 1000) / 100)) : 0;
+        const frameCountB = reqB > 0 ? Math.max(1, Math.round(((hasSplit ? config.B.durationMs : config.durationMs) || 1000) / 100)) : 0;
+        const totalFrames = Math.max(frameCountA, frameCountB);
+        const framesA = frameCountA ? makeFrames(config, frameCountA, 4) : [];
+        const framesB = frameCountB ? makeFrames(config, frameCountB, 12) : [];
         try {
           sendMsg('clear-1');
           sendMsg('clear-2');
@@ -162,16 +169,20 @@
               reject(Error('App 连接已断开。'));
               return;
             }
-            if (index >= frameCount) {
+            if (index >= totalFrames) {
               burstTimer = null;
               burstReject = burstResolve = null;
               resolve();
               return;
             }
-            const next = Math.min(index + 4, frameCount);
+            const next = Math.min(index + 4, totalFrames);
             try {
-              if (reqA > 0) sendMsg('pulse-A:' + JSON.stringify(framesA.slice(index, next)));
-              if (reqB > 0) sendMsg('pulse-B:' + JSON.stringify(framesB.slice(index, next)));
+              if (reqA > 0 && index < frameCountA) {
+                sendMsg('pulse-A:' + JSON.stringify(framesA.slice(index, Math.min(next, frameCountA))));
+              }
+              if (reqB > 0 && index < frameCountB) {
+                sendMsg('pulse-B:' + JSON.stringify(framesB.slice(index, Math.min(next, frameCountB))));
+              }
             } catch (err) {
               burstTimer = null;
               burstReject = burstResolve = null;
@@ -188,8 +199,13 @@
         if (!linked || !limits) return;
         clearTimeout(ambientTimer);
         ambientTimer = null;
-        const reqA = Math.min(config.strength, limits[0]);
-        const reqB = config.channel.includes('B') ? Math.min(config.strengthB ?? config.strength, limits[1]) : 0;
+        const hasSplit = !!(config && (config.A || config.B));
+        const reqA = hasSplit
+          ? (config.A?.enabled ? Math.min(config.A.strength ?? 0, limits[0]) : 0)
+          : (config.channel?.includes('A') ? Math.min(config.strength, limits[0]) : 0);
+        const reqB = hasSplit
+          ? (config.B?.enabled ? Math.min(config.B.strength ?? 0, limits[1]) : 0)
+          : (config.channel?.includes('B') ? Math.min(config.strengthB ?? config.strength, limits[1]) : 0);
         if (!reqA && !reqB) { zeroStrength(); return; }
         try {
           sendMsg('clear-1');
