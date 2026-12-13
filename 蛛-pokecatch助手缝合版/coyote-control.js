@@ -83,6 +83,15 @@
     if(message)status.textContent=message;
     buttons();
   }
+  async function disarm(message){
+    const wasPlaying=playing;
+    clearArm(message);
+    attention?.(false);
+    if(wasPlaying&&writer&&device?.gatt.connected){
+      try{await deadline(writePacket(writer,model.packet(null,0,0,true)),300,'暂停归零写入超时。');}
+      catch(error){logConnection('暂停归零未确认',error);}
+    }
+  }
   function unlock(){
     releaseLock?.();
     releaseLock=null;
@@ -260,10 +269,11 @@
       const draft=JSON.parse(editor.value);
       const next=model.parse(JSON.stringify({...draft,channel:'A',strength:0}));
       await chrome.storage.local.set({[setting]:next,[preferencesKey]:{base,random,ratio,channelB,delayMin,delayMax}});
-      if(armed||playing)await close('配置已保存，联动已停止。重新配对后可重新启用。');
+      if(armed||playing)await disarm('配置已保存，已暂停输出（设备保持连接，可重新启用输出）。');
       config=next;
       showWaveDraft(config);
       if(!device)status.textContent='配置已保存。当前为预览模式。';
+      else if(!armed)status.textContent='配置已保存，设备保持连接。';
     }catch(error){status.textContent=error.message;}
   };
   pair.onclick=async()=>{
@@ -486,7 +496,7 @@
     if(id==='channel-b')channelB=!channelB;
     if(id==='delay-min'||id==='delay-low')delayMin=Math.round(limit(value,5,delayMax,5));
     if(id==='delay-max'||id==='delay-high')delayMax=Math.round(limit(value,delayMin,60,10));
-    if(armed||playing)void close('配置已变更，联动已停止。');
+    if(armed||playing)void disarm('配置已变更，已暂停输出（设备保持连接，可重新启用输出）。');
     if(save)savePreferences();
     display();
   }
@@ -539,7 +549,7 @@
       const kind=control.dataset.coyoteCondition;
       conditions[kind]=control.checked;
       if(kind==='wild')wildCursor=null;
-      if(!control.checked&&(playing||armed&&!hasConditions()))void close('触发条件已关闭，输出已停止。');
+      if(!control.checked&&(playing||armed&&!hasConditions()))void disarm('触发条件已关闭，已暂停输出（设备保持连接）。');
       void chrome.storage.local.set({[conditionKey]:{...conditions}}).catch(()=>{});
       buttons();
     };
