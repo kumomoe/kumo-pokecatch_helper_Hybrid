@@ -1121,7 +1121,94 @@
     }
     return {...result,reason:'未来 '+limit+' 颗未找到刺刺耳皮丘蛋。'};
   }
-  const operations=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu']);
+  let coyoteRaid, coyoteRoam, coyoteSession=0;
+  let wildLog, wildObserver, wildSequence=0;
+  const wildFailures=[];
+  const wildMessage="Oh non ! <b>{mon}</b> s'est libéré et s'enfuit !";
+  function watchWildCaptures(){
+    if(typeof MutationObserver!=='function')return;
+    const log=document.querySelector('#battle-log');
+    if(!log||log===wildLog)return;
+    wildObserver?.disconnect();
+    wildLog=log;
+    const seen=new WeakSet();
+    wildObserver=new MutationObserver(()=>{
+      const adv=ADV();
+      if(!adv||document.hidden||NS.TabLock?.mine?.()===false||adv.zone||adv.event||adv.tower||adv.league)return;
+      const mon=log.querySelector('b');
+      if(!mon||seen.has(mon))return;
+      const template=NS.I18n?.t?.(wildMessage,{mon:'{mon}'})||wildMessage;
+      const text=log.cloneNode(true);
+      text.querySelectorAll('small').forEach(node=>node.remove());
+      const expected=template.replace(/<\/?b>/g,'').replace('{mon}',()=>mon.textContent);
+      if(!template.includes('{mon}')||text.textContent.trim()!==expected.trim())return;
+      seen.add(mon);
+      wildFailures.push({id:++wildSequence,name:mon.textContent});
+      if(wildFailures.length>20)wildFailures.shift();
+    });
+    wildObserver.observe(log,{childList:true,subtree:true});
+  }
+  const coyoteCount=value=>Number.isSafeInteger(value)&&value>=0?value:0;
+  function coyoteMegaStatus(save,zone,battle){
+    const key=zone.mch, foe=zone.foe;
+    if(!NS.MegaChapters?.RAIDS?.some(raid=>raid.key===key)||typeof NS.Mega?.found!=='function'){
+      coyoteRaid=null;
+      return {active:false};
+    }
+    const wins=coyoteCount(save.mega?.r?.[key]), round=coyoteCount(zone.tries)||1;
+    const normal=!!NS.Mega.found(key,false), shiny=!!NS.Mega.found(key,true), complete=normal&&shiny;
+    const fighting=battle?.megaRaid===key;
+    if(coyoteRaid?.zone!==zone||wins<coyoteRaid.wins||round<coyoteRaid.round){
+      coyoteRaid={zone,wins,round,fighting,complete,session:++coyoteSession,pendingWins:0,failures:0};
+    }else{
+      const newWins=wins-coyoteRaid.wins, advanced=round-coyoteRaid.round;
+      const winsToMatch=coyoteRaid.pendingWins+newWins;
+      const losses=coyoteRaid.fighting?Math.max(0,advanced-winsToMatch):0;
+      const lastStone=complete&&!coyoteRaid.complete&&newWins>0?1:0;
+      if(!coyoteRaid.complete&&(!complete||lastStone)){
+        coyoteRaid.failures+=newWins+losses-lastStone;
+      }
+      Object.assign(coyoteRaid,{wins,round,complete,pendingWins:Math.max(0,winsToMatch-advanced),
+        fighting:fighting||(!advanced&&coyoteRaid.fighting)});
+    }
+    return {active:true,zone:zone.id,foe,mode:'mega',session:coyoteRaid.session,
+      name:NS.Game.DEX?.[foe]?.name||key,failures:coyoteRaid.failures,normal,shiny,complete};
+  }
+  function coyoteStatus(){
+    const save=NS.Game.S, zone=save.adv?.zone, battle=save.adv?.battle;
+    if(document.hidden||NS.TabLock?.mine?.()===false){
+      coyoteRoam=coyoteRaid=null;
+      return {active:false,available:false};
+    }
+    if(zone?.mch){
+      coyoteRoam=null;
+      return coyoteMegaStatus(save,zone,battle);
+    }
+    coyoteRaid=null;
+    if(!zone){
+      const enemy=battle?.roam&&battle.enemies?.[0], species=NS.Game.DEX?.[enemy?.id];
+      if(species?.legendary||species?.mythical){
+        coyoteRoam={active:true,zone:0,foe:enemy.id,mode:enemy.shiny?'roam-shiny':'roam',
+          name:species.name,failures:coyoteCount(save.legTries?.[enemy.id])};
+        return coyoteRoam;
+      }
+      const previous=coyoteRoam;
+      coyoteRoam=null;
+      if(previous){
+        const failures=coyoteCount(save.legTries?.[previous.foe]);
+        if(failures>previous.failures)return {...previous,failures};
+      }
+      return {active:false,idle:true};
+    }
+    coyoteRoam=null;
+    const foe=zone.foe, species=NS.Game.DEX?.[foe], target=NS.LegendZones?.get?.(zone.id);
+    if(!(species?.legendary||species?.mythical)||!target||zone.elite&&zone.chroma!==2)return {active:false};
+    const mode=zone.chroma===2?'elite-shiny':'legend';
+    const shinyProgress=save.elite?.[zone.id]?.cx;
+    const failures=mode==='elite-shiny'?(shinyProgress?.tries??0)-(shinyProgress?.caught?1:0):save.legTries?.[foe];
+    return {active:true,zone:zone.id,foe,mode,name:species.name,failures:coyoteCount(failures)};
+  }
+  const operations=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,day,options}=event.data||{};
@@ -1132,6 +1219,10 @@
       else if(!nativeReady())data={error:'暂未读到游戏运行数据，请刷新游戏页。'};
       else if(op==='elite-apply')data=applyEliteTeam(options);
       else if(op==='spiky-pichu')data=spikyPichu();
+      else if(op==='coyote-status'){
+        watchWildCaptures();
+        data={...coyoteStatus(),wildFailures:[...wildFailures]};
+      }
       else if(op==='raid-shinies')data=todayRaidShinies();
       else if(op==='pokeblock')data=pokeblockRead(options);
       else{

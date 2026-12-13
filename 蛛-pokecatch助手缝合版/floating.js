@@ -192,6 +192,7 @@
     shell.className='panel-shell';
     frame=document.createElement('iframe');
     frame.title='蛛-缝合版';
+    frame.allow='bluetooth; clipboard-write';
     frame.src=chrome.runtime.getURL('panel.html?floating=1');
 
     dragHandle=document.createElement('div');

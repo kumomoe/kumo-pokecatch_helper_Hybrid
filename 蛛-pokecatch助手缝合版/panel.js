@@ -87,10 +87,12 @@
   const helpModule=byId('help-module');
   const updateModule=byId('update-module');
   const eliteModule=byId('elite-module');
+  const coyoteModule=byId('coyote-module');
   const spikyModule=byId('spiky-module');
   const craftModule=byId('craft-module');
   const sellModule=byId('sell-module');
   const updatePanel=window.SpiderUpdatePanel.setup();
+  const coyote=window.SpiderCoyoteControl.setup(send);
   const craft=window.SpiderCraftPanel.setup(send);
   const sell=window.SpiderSellPanel.setup(send);
   const spikyOutput=byId('spiky-result');
@@ -133,7 +135,7 @@
       modulePosition=readPosition();
       saveView();
     }
-    for(const [key,module] of [['mega',megaModule],['casino',casinoModule],['mine',mineModule],['pokeblock',blockModule],['elite',eliteModule],['spiky',spikyModule],['craft',craftModule],['sell',sellModule],['update',updateModule],['help',helpModule]]){
+    for(const [key,module] of [['mega',megaModule],['casino',casinoModule],['mine',mineModule],['pokeblock',blockModule],['elite',eliteModule],['coyote',coyoteModule],['spiky',spikyModule],['craft',craftModule],['sell',sellModule],['update',updateModule],['help',helpModule]]){
       module.hidden=key!==name;
       byId('toggle-'+key).setAttribute('aria-expanded',String(!module.hidden));
     }
@@ -149,6 +151,7 @@
     if(name==='craft')void craft.refresh();
     if(name==='sell')void sell.refresh();
     if(name==='update')updatePanel.refresh();
+    coyote.setVisible(name==='coyote'&&panelExposed);
   }
   function chooseModule(name){
     moduleChanged=true;
@@ -160,6 +163,7 @@
   byId('toggle-mine').onclick=()=>chooseModule(mineModule.hidden?'mine':'');
   byId('toggle-pokeblock').onclick=()=>chooseModule(blockModule.hidden?'pokeblock':'');
   byId('toggle-elite').onclick=()=>chooseModule(eliteModule.hidden?'elite':'');
+  byId('toggle-coyote').onclick=()=>chooseModule(coyoteModule.hidden?'coyote':'');
   byId('toggle-spiky').onclick=()=>chooseModule(spikyModule.hidden?'spiky':'');
   byId('toggle-craft').onclick=()=>chooseModule(craftModule.hidden?'craft':'');
   byId('toggle-sell').onclick=()=>chooseModule(sellModule.hidden?'sell':'');
@@ -170,8 +174,8 @@
     window.addEventListener('message',event=>{
       if(event.origin!==hostOrigin||event.source!==window.parent)return;
       if(event.data?.type==='mega-frame-response')replies.get(event.data.id)?.(event.data.state);
-      if(event.data?.type==='mega-frame-collapsed'){saveView();panelExposed=false;}
-      if(event.data?.type==='mega-frame-opened'){panelExposed=true;void poll();updatePanel.onOpen();}
+      if(event.data?.type==='mega-frame-collapsed'){saveView();panelExposed=false;coyote.setVisible(false);}
+      if(event.data?.type==='mega-frame-opened'){panelExposed=true;coyote.setVisible(!coyoteModule.hidden);void poll();updatePanel.onOpen();}
     });
   }
 
@@ -759,7 +763,7 @@
       const tabs=await chrome.tabs.query({currentWindow:true});
       tab=tabs.find(item=>item.active&&domain.test(item.url||''))||tabs.find(item=>domain.test(item.url||''));
     }
-    if(!moduleChanged&&['mega','casino','mine','pokeblock','elite','spiky','craft','sell','update','help'].includes(data.megaOpenModule))openModule(data.megaOpenModule);
+    if(!moduleChanged&&['mega','casino','mine','pokeblock','elite','coyote','spiky','craft','sell','update','help'].includes(data.megaOpenModule))openModule(data.megaOpenModule);
     void updatePanel.init();
     void poll();
     setInterval(poll,2500);

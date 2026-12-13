@@ -1812,6 +1812,7 @@
     if(request.type==='mega-elite-apply'){
       return window.MegaMineRequest?.(request,true)||{error:'游戏队伍暂不可用。'};
     }
+    if(request.type==='mega-coyote-status')return window.MegaMineRequest?.(request,gameLoaded())||{active:false};
     if(request.type==='mega-raid-shinies'||request.type==='mega-pokeblock'||request.type==='mega-spiky-pichu'){
       return window.MegaMineRequest?.(request,gameLoaded())||{error:'游戏数据暂不可用。'};
     }

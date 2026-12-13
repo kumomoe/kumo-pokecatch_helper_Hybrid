@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.15-缝合版</title><link rel="stylesheet" href="panel.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.15-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -11,6 +11,7 @@
     <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道" title="地下通道"><span aria-hidden="true">⛏</span></button>
     <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
     <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英模拟（随时失效）" title="传说精英模拟（随时失效）"><span aria-hidden="true">模</span></button>
+    <button id="toggle-coyote" class="module-shortcut" type="button" aria-expanded="false" aria-controls="coyote-module" aria-label="郊狼联动" title="郊狼联动"><span class="coyote-icon" aria-hidden="true"></span></button>
     <button id="toggle-spiky" class="module-shortcut" type="button" aria-expanded="false" aria-controls="spiky-module" aria-label="刺刺耳预测" title="刺刺耳预测"><span class="spiky-pichu-icon" aria-hidden="true"></span></button>
     <button id="toggle-craft" class="module-shortcut" type="button" aria-expanded="false" aria-controls="craft-module" aria-label="宝石自动合成" title="宝石自动合成"><span aria-hidden="true">合</span></button>
     <button id="toggle-sell" class="module-shortcut" type="button" aria-expanded="false" aria-controls="sell-module" aria-label="道具自动售卖" title="道具自动售卖"><span aria-hidden="true">卖</span></button>
@@ -139,6 +140,100 @@
     <p id="elite-status" role="status"></p>
     <div id="elite-result" aria-live="polite"></div>
   </div>
+</section>
+<section id="coyote-module" class="module-content" hidden aria-labelledby="coyote-title">
+  <header class="module-header coyote-header"><h2 id="coyote-title">郊狼联动</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span><span id="coyote-build" hidden></span></header>
+  <div class="casino-scroll">
+    <fieldset class="coyote-card coyote-conditions">
+      <legend>触发条件</legend>
+      <label><span>神兽捕捉失败</span><input type="checkbox" role="switch" data-coyote-condition="legend" checked></label>
+      <label><span>Mega 限时事件失败</span><input type="checkbox" role="switch" data-coyote-condition="mega" checked></label>
+      <label><span>路边野怪捕捉失败</span><input type="checkbox" role="switch" data-coyote-condition="wild"></label>
+    </fieldset>
+    <section class="coyote-head">
+      <div class="coyote-actions">
+        <button id="connect" type="button"><span id="coyote-button-spinner" class="coyote-spinner" aria-hidden="true" hidden></span><span id="coyote-connect-label">连接蓝牙</span></button><button id="coyote-app" type="button">手机扫码 / ID</button><button id="coyote-obs" type="button">添加到 OBS</button>
+        <button id="arm" type="button" class="primary" disabled>启动输出</button><button id="test-coyote" type="button" disabled>测试输出</button><button id="stop-coyote" type="button" hidden>停止并断开</button>
+      </div>
+      <div class="coyote-meter-row">
+        <div class="coyote-meter"><div><strong id="coyote-range">5–10</strong><small>MAX 100</small><small id="coyote-meter-state">已暂停</small></div></div>
+        <div class="coyote-device"><strong>Coyote 3.0</strong><p id="device-state" role="status">未连接</p><p id="hunt-state">等待读取游戏挑战。</p></div>
+      </div>
+    </section>
+    <div class="coyote-tabs" aria-label="郊狼设置">
+      <button type="button" data-coyote-tab="strength" aria-pressed="true">强度配置</button>
+      <button type="button" data-coyote-tab="wave" aria-pressed="false">波形配置</button>
+    </div>
+    <section class="coyote-card" data-coyote-pane="strength">
+      <div class="coyote-row"><label>强度变化范围</label><div class="coyote-range-track coyote-strength-range" id="coyote-strength-track">
+        <input id="coyote-strength-low" type="range" min="0" max="100" value="5" aria-label="最低强度">
+        <input id="coyote-strength-high" type="range" min="0" max="100" value="10" aria-label="最高强度">
+      </div></div>
+      <div class="coyote-row"><label for="coyote-base">基础强度</label><input id="coyote-base" type="number" min="0" max="100" value="5"></div>
+      <div class="coyote-row"><label for="coyote-random">随机强度</label><input id="coyote-random" type="number" min="0" max="100" value="5"></div>
+      <p id="coyote-strength-hint" class="coyote-hint">当前强度范围为 5–10</p>
+      <div class="coyote-row"><label for="coyote-channel-b">B 通道</label><button type="button" id="coyote-channel-b" aria-pressed="false">已禁用</button></div>
+      <div class="coyote-row"><label for="coyote-ratio">B 通道强度倍数</label><input id="coyote-ratio" type="number" min="0" max="3" step="0.1" value="1" disabled></div>
+      <p class="coyote-hint">B 通道强度 = A 通道强度 × 倍数，每个通道上限为 100。</p>
+      <div class="coyote-row"><label for="coyote-delay-min">触发间隔（秒）</label>
+        <div class="coyote-range-controls"><div class="coyote-range-track">
+          <input id="coyote-delay-low" type="range" min="5" max="60" value="5" aria-label="最短触发间隔">
+          <input id="coyote-delay-high" type="range" min="5" max="60" value="10" aria-label="最长触发间隔">
+        </div><input id="coyote-delay-min" type="number" min="5" max="60" value="5" aria-label="最短间隔秒数"><span>–</span>
+          <input id="coyote-delay-max" type="number" min="5" max="60" value="10" aria-label="最长间隔秒数"></div>
+      </div>
+    </section>
+    <section class="coyote-card" data-coyote-pane="wave" hidden>
+      <div class="coyote-wave-tools"><h3>波形列表</h3><button id="coyote-import-wave" type="button">导入 JSON</button>
+        <input id="coyote-wave-file" type="file" accept=".json,application/json" hidden></div>
+      <div class="coyote-wave-presets" aria-label="波形预设">
+        <button type="button" data-coyote-wave="rise" aria-pressed="false">起伏</button>
+        <button type="button" data-coyote-wave="steady" aria-pressed="false">平稳</button>
+        <button type="button" data-coyote-wave="interval" aria-pressed="false">间歇</button>
+      </div>
+      <svg class="coyote-wave-plot" viewBox="0 0 360 72" preserveAspectRatio="none" role="img" aria-label="波形预览"><polyline id="coyote-wave-line"></polyline></svg>
+      <div class="coyote-row"><label for="coyote-duration">单次持续</label><select id="coyote-duration"></select></div>
+      <details class="coyote-wave-advanced">
+        <summary>波形与持续时间配置（JSON）</summary>
+        <textarea id="behavior" rows="9" spellcheck="false" aria-label="波形配置 JSON"></textarea>
+        <p>波形频率可设为 10–100。levels 指每 25 毫秒的相对波形级别。单次最长 10 秒。</p>
+      </details>
+      <button id="save-config" type="button">保存波形</button>
+    </section>
+    <section class="coyote-card coyote-history">
+      <h3>触发记录</h3><ol id="events" aria-live="polite"></ol><p class="coyote-empty">暂无失败记录</p>
+    </section>
+    <details class="coyote-card coyote-history">
+      <summary>蓝牙与连接诊断</summary>
+      <pre id="coyote-diagnostics" tabindex="0"></pre>
+      <button id="coyote-diagnostics-clear" type="button">清空诊断</button>
+    </details>
+  </div>
+  <dialog id="coyote-app-dialog" aria-labelledby="coyote-app-title">
+    <h3 id="coyote-app-title">DG-Lab App 连接</h3>
+    <p>启动压缩包内的「启动郊狼手机连接.cmd」，让手机和电脑接入同一局域网。</p>
+    <div class="coyote-app-controls">
+      <button id="coyote-app-qr" type="button">生成扫码配对码</button>
+      <input id="coyote-app-id" type="text" aria-label="客户端 ID" placeholder="填写已配对的客户端 ID" autocomplete="off" spellcheck="false" maxlength="36">
+      <button id="coyote-app-join" type="button">连接 ID</button>
+    </div>
+    <div id="coyote-app-code" hidden>
+      <label for="coyote-app-address">手机连接地址</label><select id="coyote-app-address"></select>
+      <canvas id="coyote-app-image" aria-label="DG-Lab 配对二维码"></canvas>
+      <p>客户端 ID <code id="coyote-app-session"></code></p>
+    </div>
+    <p id="coyote-app-status" role="status"></p>
+    <button id="coyote-app-close" type="button">关闭</button>
+  </dialog>
+  <dialog id="coyote-obs-dialog" aria-labelledby="obs-title">
+    <header><h3 id="obs-title">添加到 OBS</h3><button id="obs-close" type="button" aria-label="关闭">×</button></header>
+    <div id="obs-preview" class="obs-preview"><div class="coyote-meter"><div><strong id="obs-range">5–10</strong><small>MAX 100</small><small id="obs-state">已暂停</small></div></div></div>
+    <label for="obs-theme">选择主题</label><select id="obs-theme"><option value="classic">经典圆盘进度条</option><option value="compact">紧凑数值</option></select>
+    <label class="obs-switch"><span>深色模式</span><input id="obs-dark" type="checkbox" role="switch"></label>
+    <label for="obs-url">用此地址添加 OBS 浏览器源</label>
+    <div class="obs-link"><input id="obs-url" readonly><button id="obs-copy" type="button">复制地址</button></div>
+    <p id="obs-status" role="status"></p>
+  </dialog>
 </section>
 <section id="spiky-module" class="module-content" hidden aria-labelledby="spiky-title">
   <header class="module-header"><h2 id="spiky-title">刺刺耳预测</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
@@ -360,7 +455,7 @@
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
+<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-socket.js"></script><script src="coyote-obs.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
 </body></html>
 
 
