@@ -125,7 +125,7 @@ body.embedded main{flex:1;min-height:105px;max-height:none}
 [hidden]{display:none!important}
 .module-workspace{display:grid;grid-template-columns:44px minmax(0,1fr);gap:9px;min-height:0}
 body.embedded .module-workspace{flex:1}
-.module-rail{display:flex;flex-direction:column;align-items:center;align-self:stretch;gap:7px}
+.module-rail{display:flex;flex-direction:column;align-items:center;align-self:stretch;gap:7px;overflow-y:auto;scrollbar-width:none}
 .module-shortcut{box-sizing:border-box;height:44px;width:44px;display:grid;place-items:center;padding:0;
   border-radius:12px;font-size:22px;font-weight:750;line-height:1}
 .module-shortcut img{display:block;width:30px;height:30px}
@@ -353,3 +353,57 @@ body.embedded .raid-strip{padding-right:70px}
 #release-notes-confirm{display:block;margin-inline-start:auto;min-width:78px;background:var(--accent);color:white}
 #release-notes-error{margin-bottom:8px;color:#9a1818;font-size:13px}
 .elite-explanation a{color:inherit;text-decoration:underline;overflow-wrap:anywhere}
+
+.craft-status-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 6px}
+.craft-status-row p{font-size:13px;flex:1;min-width:0}
+.craft-status-row button{flex:none;padding:4px 9px;font-size:12.5px}
+.craft-batch-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:4px}
+.craft-batch-btns button{padding:8px 10px;font-size:13px}
+.craft-custom-form{display:grid;gap:7px;margin-top:4px}
+.craft-custom-form label{display:grid;gap:3px;font-size:12.5px;color:var(--muted)}
+.craft-custom-form select,.craft-custom-form input{box-sizing:border-box;width:100%;border:1px solid var(--glass-rim);
+  border-radius:9px;background:#ffffff66;padding:5px 8px;color:var(--ink);font:inherit}
+.craft-count-row{display:flex;gap:6px;align-items:center}
+.craft-count-row input{flex:1;min-width:0}
+.craft-count-row button{flex:none;padding:5px 10px;font-size:12.5px}
+.craft-stock-group+ .craft-stock-group{margin-top:8px}
+.craft-stock-group h4{margin:0 0 4px;font-size:12.5px;color:var(--muted)}
+.craft-chips{display:flex;flex-wrap:wrap;gap:4px}
+.craft-chip{font-size:11.5px;padding:2px 6px;border-radius:7px;border:1px solid var(--glass-line);background:#ffffff44;color:var(--muted);font-variant-numeric:tabular-nums}
+.craft-chip.ready{color:var(--ink);background:#ffffff88;border-color:var(--glass-rim);font-weight:600}
+
+#craft-confirm{box-sizing:border-box;width:min(420px,calc(100% - 24px));max-height:calc(100% - 24px);
+  padding:16px;border:1px solid var(--glass-rim);border-radius:16px;color:var(--ink);
+  background:linear-gradient(145deg,#f4f4f4,#dedede);box-shadow:0 8px 28px #0003;overflow:auto}
+#craft-confirm::backdrop{background:#0004}
+#craft-confirm h2{margin:0 0 8px;font-size:17px}
+#craft-confirm-summary{font-size:13px;margin:0 0 8px}
+#craft-confirm-list{margin:0 0 14px;padding-inline-start:20px;font-size:13px;max-height:220px;overflow:auto}
+#craft-confirm-list li+li{margin-top:4px}
+.craft-confirm-actions{display:flex;justify-content:flex-end;gap:8px}
+.craft-confirm-actions button{padding:6px 14px;font-size:13px}
+
+.sell-toolbar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:6px}
+.sell-toolbar input{flex:1 1 120px;min-width:0;box-sizing:border-box;border:1px solid var(--glass-rim);
+  border-radius:9px;background:#ffffff66;padding:4px 8px;color:var(--ink);font-size:13px}
+.sell-toolbar button{flex:none;padding:4px 8px;font-size:12.5px}
+.sell-action-bar{margin-bottom:6px}
+.sell-action-bar button{width:100%;padding:8px 12px;font-size:13.5px}
+#sell-start{background:linear-gradient(145deg,#2a8a60,#1d6947);color:#fff;border-color:#18583b;font-weight:700;
+  box-shadow:inset 0 1px #ffffff44,0 2px 7px #1d694744}
+#sell-start:hover:not(:disabled){background:linear-gradient(145deg,#30996b,#217852)}
+#sell-start:disabled{background:linear-gradient(145deg,#8fb8a6,#78a290);color:#ffffffdd;border-color:#6d9483;opacity:.78;box-shadow:none}
+.sell-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px;border-top:1px solid var(--glass-line)}
+.sell-row:first-of-type{border-top:0}
+.sell-row.is-selected{background:#ffffff44;border-radius:8px}
+.sell-check{display:flex;align-items:center;gap:6px;flex:1;min-width:0;cursor:pointer}
+.sell-check input{width:auto;flex:none;margin:0;accent-color:var(--accent)}
+.sell-info{display:grid;min-width:0}
+.sell-info strong{font-size:13px;line-height:1.25;overflow-wrap:anywhere}
+.sell-info small{margin:0;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sell-controls{display:flex;align-items:center;gap:4px;flex:none}
+.sell-qty{box-sizing:border-box;width:58px;border:1px solid var(--glass-rim);border-radius:7px;background:#ffffff77;
+  padding:3px 5px;font-size:12.5px;text-align:center;font-variant-numeric:tabular-nums}
+.sell-all-btn{padding:3px 7px;font-size:12px;border-radius:7px}
+.sell-all-btn[aria-pressed=true]{background:#505050;color:#fff;border-color:#454545;font-weight:700}
+.sell-sub{min-width:64px;text-align:right;font-size:12px;font-weight:600;color:#1e6645;font-variant-numeric:tabular-nums;white-space:nowrap}
