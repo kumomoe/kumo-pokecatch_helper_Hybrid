@@ -186,7 +186,7 @@
       }
 
       reply({result:{
-        title:modeCtx.title,mode,zoneId:zoneId||null,team,summary,
+        title:modeCtx.title,mode,zoneId:zoneId||null,region:mode==='league_elite'?String(options?.region||''):null,team,summary,
         count:customState.importedBox.length,omitted:importedBox.length-customState.importedBox.length
       }});
     }catch(error){

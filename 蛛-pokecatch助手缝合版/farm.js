@@ -1778,7 +1778,7 @@
   function startSellRun(request){
     if(sellRun)return sellStatus();
     const save=read(), bundle=bundleSeen();
-    if(document.hidden||!save?.adv||!bundle||job||queueTimer!==null||slotRun||craftRun){
+    if(document.hidden||!save?.adv||!bundle||job||queueTimer!==null||slotRun||craftRun||loopRun){
       return stopSellRun('请先打开游戏并暂停其他自动任务。');
     }
     const bag=save.items||{};
@@ -1798,8 +1798,232 @@
     if(sellRun)scheduleSellStep();
     return sellStatus();
   }
+  const SPIRITOMB_GHOSTS=[92,93,94,200,429,302,353,354,355,356,477,292,425,426,478,479];
+  const QUEST_ITEMS=[
+    {key:'adamant-orb',name:'金刚宝珠',boss:'帝牙卢卡',region:'sinnoh',need:1,rate:'5%',
+      note:'神奥·天冠山（需拥有三湖神，可与白玉宝珠同路线）',
+      routes:[{ch:57,stepName:'Mont Couronné',zhCh:'毁坏的世界',zhStep:'天冠山'},{ch:50,stepName:'Mont Couronné',zhCh:'幽灵徽章',zhStep:'天冠山'}],
+      check:s=>{const have=Math.floor(Number(s.items?.['adamant-orb'])||0);const ok=[480,481,482].every(id=>s.dex?.[id]?.caught);return {have,need:1,done:have>=1||!!s.dex?.[483]?.caught,prereqOk:ok,prereqHint:ok?'':'需先捕获由克希/艾姆利多/亚克诺姆'};}},
+    {key:'lustrous-orb',name:'白玉宝珠',boss:'帕路奇亚',region:'sinnoh',need:1,rate:'5%',
+      note:'神奥·天冠山（需拥有三湖神，可与金刚宝珠同路线）',
+      routes:[{ch:57,stepName:'Mont Couronné',zhCh:'毁坏的世界',zhStep:'天冠山'},{ch:50,stepName:'Mont Couronné',zhCh:'幽灵徽章',zhStep:'天冠山'}],
+      check:s=>{const have=Math.floor(Number(s.items?.['lustrous-orb'])||0);const ok=[480,481,482].every(id=>s.dex?.[id]?.caught);return {have,need:1,done:have>=1||!!s.dex?.[484]?.caught,prereqOk:ok,prereqHint:ok?'':'需先捕获由克希/艾姆利多/亚克诺姆'};}},
+    {key:'gracidea',name:'葛拉西蒂亚花',boss:'谢米（天空形态）',region:'sinnoh',need:1,rate:'100%',
+      note:'神奥·花苑镇花田（需白天且队伍携带谢米）',
+      routes:[{ch:49,stepName:'Pré de Floraville',zhCh:'森林徽章',zhStep:'花苑镇花田'}],
+      check:s=>{const have=Math.floor(Number(s.items?.gracidea)||0);const owns=!!s.dex?.[492]?.caught;const inTeam=(s.team||[]).some(uid=>s.mons?.find(m=>m.uid===uid)?.id===492);return {have,need:1,done:have>=1,prereqOk:owns&&inTeam,prereqHint:!owns?'需先拥有谢米':!inTeam?'需将谢米放入当前队伍（且白天）':''};}},
+    {key:'egg:490',name:'玛纳霏的蛋',boss:'玛纳霏',region:'sinnoh',need:1,rate:'水路掉落',
+      note:'神奥·223/220号水路（需培育屋有空位）',
+      routes:[{ch:59,stepName:'Chenal 223',zhCh:'冠军之路',zhStep:'223号水路'},{ch:58,stepName:'Chenal 220',zhCh:'灯塔徽章',zhStep:'220号水路'}],
+      check:s=>{const hasEgg=!!(s.pension?.eggs||[]).some(e=>e.id===490);const caught=!!s.dex?.[490]?.caught;const have=(caught||hasEgg)?1:0;return {have,need:1,done:have>=1,prereqOk:true,prereqHint:''};}},
+    {key:'soul',name:'灵魂',boss:'花岩怪',region:'sinnoh',need:108,rate:'20%',
+      note:'神奥·迷失塔（需集齐神奥全部 16 种幽灵图鉴）',
+      routes:[{ch:51,stepName:'Tour Perdue',zhCh:'铺路徽章',zhStep:'迷失塔'},{ch:49,stepName:'Vieux Château',zhCh:'森林徽章',zhStep:'森之洋馆'}],
+      check:s=>{const have=Math.floor(Number(s.items?.soul)||0);const done=!!s.adv?.gifts?.spiritomb||have>=108||!!s.dex?.[442]?.caught;const ok=SPIRITOMB_GHOSTS.every(id=>s.dex?.[id]?.caught);return {have:done?Math.max(have,108):have,need:108,done,prereqOk:ok,prereqHint:ok?'':'需先集齐全部 16 种神奥幽灵系图鉴'};}},
+    {key:'light-stone',name:'光明石',boss:'莱希拉姆',region:'unova',need:1,rate:'5%',
+      note:'合众·古代城堡（需通关合众联盟，可与黑暗石同路线）',
+      routes:[{ch:69,stepName:'Château Enfoui',zhCh:'古代城堡',zhStep:'古代城堡'}],
+      check:s=>{const have=Math.floor(Number(s.items?.['light-stone'])||0);const ok=!!(s.adv?.badges||[]).includes('Maître Unys');return {have,need:1,done:have>=1||!!s.dex?.[643]?.caught,prereqOk:ok,prereqHint:ok?'':'需先通关合众联盟'};}},
+    {key:'dark-stone',name:'黑暗石',boss:'捷克罗姆',region:'unova',need:1,rate:'5%',
+      note:'合众·古代城堡（需通关合众联盟，可与光明石同路线）',
+      routes:[{ch:69,stepName:'Château Enfoui',zhCh:'古代城堡',zhStep:'古代城堡'}],
+      check:s=>{const have=Math.floor(Number(s.items?.['dark-stone'])||0);const ok=!!(s.adv?.badges||[]).includes('Maître Unys');return {have,need:1,done:have>=1||!!s.dex?.[644]?.caught,prereqOk:ok,prereqHint:ok?'':'需先通关合众联盟'};}},
+    {key:'egg:636',name:'燃烧虫的蛋',boss:'燃烧虫',region:'unova',need:1,rate:'100%（晴天）',
+      note:'合众·荒野度假地（需通关合众联盟 + 晴天，顺路同章古代城堡）',
+      routes:[{ch:69,stepName:'Désert Délassant',zhCh:'古代城堡',zhStep:'荒野度假地'}],
+      check:s=>{const hasEgg=!!(s.pension?.eggs||[]).some(e=>e.id===636);const caught=!!s.dex?.[636]?.caught||!!s.dex?.[637]?.caught;const have=(caught||hasEgg)?1:0;const ok=!!(s.adv?.badges||[]).includes('Maître Unys');return {have,need:1,done:have>=1,prereqOk:ok,prereqHint:ok?'':'需先通关合众联盟（且需晴天）'};}},
+    {key:'reveal-glass',name:'现形镜',boss:'三云神灵兽形态',region:'unova',need:1,rate:'10%',
+      note:'合众·14号道路（需拥有土地云）',
+      routes:[{ch:83,stepName:'Route 14',zhCh:'巨人洞窟',zhStep:'14号道路'}],
+      check:s=>{const have=Math.floor(Number(s.items?.['reveal-glass'])||0);const ok=!!s.dex?.[645]?.caught;return {have,need:1,done:have>=1,prereqOk:ok,prereqHint:ok?'':'需先拥有土地云'};}},
+    {key:'axew-fang',name:'断牙',boss:'牙牙巢穴',region:'unova',need:10,rate:'10%',
+      note:'合众·吹寄洞穴（集齐 10 颗开启牙牙巢穴）',
+      routes:[{ch:72,stepName:'Grotte Parsemille',zhCh:'喷射徽章',zhStep:'吹寄洞穴'}],
+      check:s=>{const have=Math.floor(Number(s.items?.['axew-fang'])||0);const done=!!s.adv?.gifts?.['axew-nest']||have>=10;return {have:done?Math.max(have,10):have,need:10,done,prereqOk:true,prereqHint:''};}},
+    {key:'zygarde-cell',name:'基格尔德细胞',boss:'基格尔德',region:'kalos',need:100,rate:'5%',
+      note:'卡洛斯任意草丛（需拥有哲尔尼亚斯与伊裴尔塔尔）',
+      routes:[{ch:85,stepName:'Route 4',zhCh:'密阿雷市',zhStep:'4号道路'},{ch:84,stepName:'Forêt de Neuvartault',zhCh:'虫徽章',zhStep:'白檀森林'}],
+      check:s=>{const have=Math.floor(Number(s.items?.['zygarde-cell'])||0);const done=have>=100||!!s.dex?.[718]?.caught;const ok=!!s.dex?.[716]?.caught&&!!s.dex?.[717]?.caught;return {have:done?Math.max(have,100):have,need:100,done,prereqOk:ok,prereqHint:ok?'':'需先拥有哲尔尼亚斯与伊裴尔塔尔'};}}
+  ];
+  function bestRouteForQuest(save,item){
+    const unlocked=Number(save?.adv?.unlocked??-1);
+    const chosen=item.routes.find(r=>r.ch<=unlocked)||item.routes[item.routes.length-1];
+    const chObj=D.chapters[chosen.ch];
+    const stepIndex=chObj?chObj.steps.findIndex(st=>st.n===chosen.stepName):0;
+    return {...chosen,stepIndex:Math.max(0,stepIndex),unlocked:chosen.ch<=unlocked};
+  }
+  function questSnapshot(save){
+    if(!save?.adv)return [];
+    return QUEST_ITEMS.map(item=>{
+      const st=item.check(save);
+      const route=bestRouteForQuest(save,item);
+      return {
+        key:item.key,name:item.name,boss:item.boss,region:item.region,rate:item.rate,note:item.note,
+        have:st.have,need:st.need,done:st.done,prereqOk:st.prereqOk,prereqHint:st.prereqHint,
+        route
+      };
+    });
+  }
+  function planQuestRoutes(save,keys){
+    const selected=QUEST_ITEMS.filter(item=>keys.includes(item.key)).filter(item=>!item.check(save).done);
+    const byChapter=new Map();
+    for(const item of selected){
+      const route=bestRouteForQuest(save,item);
+      if(!byChapter.has(route.ch)){
+        byChapter.set(route.ch,{
+          ch:route.ch,zhCh:route.zhCh,region:item.region,
+          stepName:route.stepName,zhStep:route.zhStep,stepIndex:route.stepIndex,
+          unlocked:route.unlocked,items:[item.key],itemNames:[item.name]
+        });
+      }else{
+        const group=byChapter.get(route.ch);
+        group.items.push(item.key);
+        group.itemNames.push(item.name);
+        if(route.stepIndex>group.stepIndex){
+          group.stepIndex=route.stepIndex;
+          group.stepName=route.stepName;
+          group.zhStep=route.zhStep;
+        }
+      }
+    }
+    return [...byChapter.values()].sort((a,b)=>(Number(b.unlocked)-Number(a.unlocked))||(a.stepIndex-b.stepIndex)||(a.ch-b.ch));
+  }
+  let loopRun=null;
+  let loopTimer=null;
+  let loopExecution={running:false,mode:'',rounds:0,routeIndex:0,routeTotal:0,routeName:'',message:'待机'};
+  function clearLoopTimer(){
+    if(loopTimer!==null){clearTimeout(loopTimer);loopTimer=null;}
+  }
+  function scheduleLoopStep(){
+    clearLoopTimer();
+    if(!loopRun)return;
+    loopTimer=setTimeout(()=>{
+      loopTimer=null;
+      runLoopStep();
+      if(loopRun)scheduleLoopStep();
+    },jitter(680));
+  }
+  function loopStatus(){
+    const save=read();
+    return {
+      connected:!!save?.adv&&gameLoaded(),
+      unlocked:Number(save?.adv?.unlocked??-1),
+      execution:loopExecution,
+      quests:save?.adv?questSnapshot(save):[]
+    };
+  }
+  function stopLoopRun(reason){
+    clearLoopTimer();
+    const prev=loopExecution;
+    loopRun=null;
+    loopExecution={running:false,mode:prev.mode,rounds:prev.rounds,routeIndex:prev.routeIndex,routeTotal:prev.routeTotal,routeName:prev.routeName,message:reason||'已停止循环。'};
+    return loopStatus();
+  }
+  function runLoopStep(){
+    if(!loopRun)return;
+    const save=read(), bundle=bundleSeen();
+    if(document.hidden||!save?.adv||!bundle||bundle!==loopRun.bundle||accountOf(save)!==loopRun.account){
+      stopLoopRun('游戏页切换或存档变化，已停止定点循环。');
+      return;
+    }
+    if(job||queueTimer!==null||slotRun||craftRun||sellRun){
+      stopLoopRun('检测到其他自动任务运行，已停止定点循环。');
+      return;
+    }
+    if(save.adv.zone||save.adv.league||save.adv.tower){
+      stopLoopRun('当前处于特殊战斗界面，请先退出后再循环。');
+      return;
+    }
+    if(loopRun.mode==='quest'){
+      while(loopRun.routeIndex<loopRun.routes.length){
+        const cur=loopRun.routes[loopRun.routeIndex];
+        const remaining=cur.items.filter(k=>{
+          const def=QUEST_ITEMS.find(q=>q.key===k);
+          return def&&!def.check(save).done;
+        });
+        if(remaining.length)break;
+        loopRun.routeIndex++;
+        loopRun.restart=true;
+      }
+      if(loopRun.routeIndex>=loopRun.routes.length){
+        stopLoopRun('所选 Boss 任务道具已全部刷齐！');
+        return;
+      }
+    }
+    const route=loopRun.routes[loopRun.routeIndex];
+    const chapter=D.chapters[route.ch];
+    if(!chapter){stopLoopRun('目标章节不存在，已停止。');return;}
+    const label=route.label||(route.zhCh+' → '+route.zhStep);
+    loopExecution={
+      running:true,mode:loopRun.mode,rounds:loopRun.rounds,
+      routeIndex:loopRun.routeIndex,routeTotal:loopRun.routes.length,routeName:label,
+      message:(loopRun.mode==='quest'?`任务路线 ${loopRun.routeIndex+1}/${loopRun.routes.length} · `:'')+`第 ${loopRun.rounds+1} 轮 · ${label}`
+    };
+    const now=Date.now();
+    if(now<cooldown)return;
+    if(!on('adventure')||save.adv.chapter!==chapter.i||loopRun.restart){
+      if(on('adventure')&&save.adv.chapter===chapter.i&&!loopRun.restart){}
+      else{
+        retryChapter(chapter,false);
+        if(on('adventure')&&save.adv.chapter===chapter.i&&Number(save.adv.node||0)===0)loopRun.restart=false;
+        return;
+      }
+    }
+    if(save.adv.battle||save.adv.pending||visible('.dexcard-modal')){
+      clickAdvance(loopExecution.message);
+      return;
+    }
+    const nodes=save.adv.nodes||[];
+    const index=Number(save.adv.node||0);
+    let last=-1;
+    nodes.forEach((node,i)=>{
+      if(node?.name===route.stepName)last=i;
+    });
+    if(last<0)last=nodes.length-1;
+    if(index>last||index>=nodes.length){
+      loopRun.rounds++;
+      const button=tab('map')||visible('#side-chapter,#chapter-btn');
+      click(button,'目标草丛完成，准备重开下一轮');
+      loopRun.restart=true;
+      return;
+    }
+    clickAdvance(loopExecution.message);
+  }
+  function startLoopRun(request){
+    const save=read(), bundle=bundleSeen();
+    if(document.hidden||!save?.adv||!bundle||job||queueTimer!==null||slotRun||craftRun||sellRun){
+      return stopLoopRun('请先打开游戏并暂停其他自动任务。');
+    }
+    if(save.adv.zone||save.adv.league||save.adv.tower){
+      return stopLoopRun('请先结算当前特殊战斗。');
+    }
+    const mode=request?.mode==='quest'?'quest':'custom';
+    let routes=[];
+    if(mode==='quest'){
+      const keys=Array.isArray(request?.keys)?request.keys.map(String):[];
+      routes=planQuestRoutes(save,keys).filter(r=>r.unlocked);
+      if(!routes.length)return stopLoopRun('所选任务道具均已完成或对应章节尚未解锁。');
+    }else{
+      const ch=Number(request?.chapter);
+      const stepName=String(request?.stepName||'');
+      const chapter=D.chapters[ch];
+      if(!chapter||!stepName||!chapter.steps.some(st=>st.n===stepName&&st.g>0)){
+        return stopLoopRun('请选择有效的章节与草丛。');
+      }
+      if(ch>Number(save.adv.unlocked??-1))return stopLoopRun('所选章节尚未解锁。');
+      routes=[{ch,stepName,label:String(request?.label||chapter.n+' → '+stepName)}];
+    }
+    loopRun={mode,routes,routeIndex:0,rounds:0,restart:false,account:accountOf(save),bundle};
+    loopExecution={running:true,mode,rounds:0,routeIndex:0,routeTotal:routes.length,routeName:routes[0].label||(routes[0].zhCh+' → '+routes[0].zhStep),message:'正在启动定点循环…'};
+    runLoopStep();
+    if(loopRun)scheduleLoopStep();
+    return loopStatus();
+  }
   function handle(request){
     if(request.type==='mega-verify')return verifyBuild();
+    if(request.type==='mega-loop-status')return loopStatus();
+    if(request.type==='mega-loop-start')return startLoopRun(request);
+    if(request.type==='mega-loop-stop')return stopLoopRun('已手动停止定点循环。');
     if(request.type==='mega-craft-status')return craftStatus();
     if(request.type==='mega-craft-start')return startCraftRun(request);
     if(request.type==='mega-craft-stop')return stopCraftRun('已手动停止自动合成。');

@@ -1057,11 +1057,38 @@
   function applyEliteTeam(options){
     const game=NS.Game, save=game.S;
     if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页应用队伍。'};
-    const {rosterId,slots,zoneId}=options||{};
-    const zone=Number.isSafeInteger(zoneId)&&zoneId>0?NS.LegendZones?.get?.(zoneId):null;
-    if(!zone)return {error:'游戏进度中找不到所选首领。'};
+    const {rosterId,slots,mode='legend_elite',zoneId,region}=options||{};
+    let target=null, maxSize=6, checkZone=null, zone=null, label='专属队伍', checkElite=false;
+    if(mode==='legend_elite'||mode==='mega_raid'||mode==='world_boss'){
+      const zid=mode==='world_boss'?493:zoneId;
+      zone=Number.isSafeInteger(zid)&&zid>0?NS.LegendZones?.get?.(zid):null;
+      if(!zone)return {error:'游戏进度中找不到所选首领。'};
+      target=game.zoneTeam(zid);
+      checkZone=zid;
+      label=mode==='world_boss'?'世界首领（阿尔宙斯）队伍':mode==='mega_raid'?'传说团体战专属队伍':'首领专属队伍';
+    }else if(mode==='league_elite'){
+      if(typeof region!=='string'||!region)return {error:'缺少精英联盟地区信息，请重新模拟。'};
+      target=game.eventTeam('league:'+region);
+      checkElite=true;
+      label='精英联盟专属队伍';
+    }else if(mode==='candy'){
+      const teamKey=NS.CandyRun?.TEAM_KEY;
+      if(!teamKey)return {error:'当前游戏版本无法读取糖果工厂队伍。'};
+      target=game.eventTeam(teamKey);
+      maxSize=Number(NS.CONFIG?.CANDY_RUN?.TEAM)||6;
+      label='糖果工厂专属队伍';
+    }else if(mode==='bloc'){
+      const teamKey=NS.BlocBoss?.TEAM_KEY;
+      if(!teamKey)return {error:'当前游戏版本无法读取宝可方块首领队伍。'};
+      target=game.eventTeam(teamKey);
+      maxSize=Number(NS.CONFIG?.BLOC_BOSS?.TEAM)||10;
+      label='宝可方块首领专属队伍';
+    }else{
+      return {error:'当前模式暂不支持一键应用。'};
+    }
+    if(!Array.isArray(target))return {error:'未能定位游戏内对应队伍槽位。'};
     if(!eliteRoster||rosterId!==eliteRoster.rosterId||eliteRoster.trainer!==trainerKey()||
-      !Array.isArray(slots)||!slots.length||slots.length>6){
+      !Array.isArray(slots)||!slots.length||slots.length>maxSize){
       return {error:'仓库快照已失效，请重新模拟。'};
     }
     const team=[], revert=[];
@@ -1077,11 +1104,14 @@
         return {error:'推荐精灵当前无法解除 Mega，请重新模拟。'};
       }
       const targetForm=normal?{...mon,id:entry.id}:mon;
-      if(game.can(targetForm,'zone',zoneId)||game.holdsOne(team,targetForm)){
-        return {error:'推荐阵容中有宝可梦无法加入该首领的队伍。'};
+      if((checkZone&&game.can(targetForm,'zone',checkZone))||game.holdsOne(team,targetForm)){
+        return {error:'推荐阵容中有宝可梦无法加入该模式的队伍。'};
       }
       if(normal)revert.push(entry);
       team.push(uid);
+    }
+    if(checkElite&&typeof game.eliteTeam==='function'&&!revert.length&&game.eliteTeam(team).length!==team.length){
+      return {error:'推荐阵容不符合精英联盟上阵规则，请重新模拟。'};
     }
     let reverted=0;
     for(const entry of revert){
@@ -1090,23 +1120,24 @@
       }
       reverted++;
     }
-    const target=game.zoneTeam(zoneId);
     const previous=[...target];
     target.splice(0,target.length,...team);
     try{game.save();}
     catch(error){target.splice(0,target.length,...previous);throw error;}
     let opened=false;
-    try{
-      NS.Screens?.map?.open?.(zone.region,'Z'+zoneId);
-      const findTeam=()=>document.querySelector('#screen-map.active .mp-det [data-lz-team="'+zoneId+'"]');
-      let button=findTeam();
-      if(!button?.getClientRects().length){
-        document.querySelector('#screen-map.active .mp-row[data-ch="Z'+zoneId+'"]')?.click();
-        button=findTeam();
-      }
-      if(button&&!button.disabled&&button.getClientRects().length){button.click();opened=true;}
-    }catch{}
-    return {applied:true,count:team.length,opened,reverted};
+    if(mode==='legend_elite'&&zone){
+      try{
+        NS.Screens?.map?.open?.(zone.region,'Z'+checkZone);
+        const findTeam=()=>document.querySelector('#screen-map.active .mp-det [data-lz-team="'+checkZone+'"]');
+        let button=findTeam();
+        if(!button?.getClientRects().length){
+          document.querySelector('#screen-map.active .mp-row[data-ch="Z'+checkZone+'"]')?.click();
+          button=findTeam();
+        }
+        if(button&&!button.disabled&&button.getClientRects().length){button.click();opened=true;}
+      }catch{}
+    }
+    return {applied:true,count:team.length,opened,reverted,label};
   }
   function spikyPichu(){
     const game=NS.Game,save=game.S,config=NS.CONFIG?.PENSION?.SPIKY_PICHU;

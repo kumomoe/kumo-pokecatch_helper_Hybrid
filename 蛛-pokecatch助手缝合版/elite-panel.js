@@ -283,32 +283,33 @@
 
       card.append(node('p','已考虑可解除 Mega 的普通形态。搜索候选 '+value.count+' 项'+(value.omitted?' · 模拟站暂未收录 '+value.omitted+' 项':'')+'。','elite-result-note'));
 
-      if((value.mode==='legend_elite'||value.mode==='mega_raid')&&Number.isInteger(value.zoneId)&&value.zoneId>0){
-        const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny}));
-        const matched=slots.length>0&&slots.length<=6&&new Set(slots.map(slot=>box.choices?.[slot.index]?.key??slot.index)).size===slots.length
-          &&slots.every(slot=>Number.isInteger(slot.index)&&box.mons[slot.index]?.id===slot.id&&box.mons[slot.index].shiny===slot.shiny);
-        const actions=node('div','','elite-result-actions');
-        const apply=node('button','一键应用','primary');
-        apply.type='button';
-        apply.disabled=!matched;
-        apply.title=matched?'用推荐阵容替换所选首领的专属队伍':'无法定位推荐个体，请重新模拟。';
-        apply.onclick=async()=>{
-          apply.disabled=true;
-          try{
-            const applied=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,zoneId:value.zoneId}});
-            if(!applied?.applied)throw Error(applied?.error||'应用队伍失败，请重试。');
-            apply.textContent='已应用';
-            status.textContent='已将 '+applied.count+' 只宝可梦按推荐顺序放入首领专属队伍。'+
-              (applied.reverted?'其中 '+applied.reverted+' 只已解除 Mega。':'')+
-              (applied.opened?'':'可在进度页查看该首领的配队。');
-          }catch(error){
-            status.textContent=error.message;
-            apply.disabled=false;
-          }
-        };
-        actions.append(apply);
-        card.append(actions);
-      }
+      const maxSlots=value.mode==='bloc'?10:6;
+      const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny}));
+      const matched=slots.length>0&&slots.length<=maxSlots&&new Set(slots.map(slot=>box.choices?.[slot.index]?.key??slot.index)).size===slots.length
+        &&slots.every(slot=>Number.isInteger(slot.index)&&box.mons[slot.index]?.id===slot.id&&box.mons[slot.index].shiny===slot.shiny);
+      const actions=node('div','','elite-result-actions');
+      const apply=node('button','一键应用','primary');
+      apply.type='button';
+      apply.disabled=!matched;
+      apply.title=matched?'用推荐阵容替换该模式的专属队伍':'无法定位推荐个体，请重新模拟。';
+      apply.onclick=async()=>{
+        apply.disabled=true;
+        try{
+          const applied=await send('mega-elite-apply',{options:{
+            rosterId:box.rosterId,slots,mode:value.mode,zoneId:value.zoneId,region:value.region
+          }});
+          if(!applied?.applied)throw Error(applied?.error||'应用队伍失败，请重试。');
+          apply.textContent='已应用';
+          status.textContent='已将 '+applied.count+' 只宝可梦按推荐顺序放入'+(applied.label||'专属队伍')+'。'+
+            (applied.reverted?'其中 '+applied.reverted+' 只已解除 Mega。':'')+
+            (applied.opened?'':'可在游戏对应界面查看已应用的配队。');
+        }catch(error){
+          status.textContent=error.message;
+          apply.disabled=false;
+        }
+      };
+      actions.append(apply);
+      card.append(actions);
 
       result.replaceChildren(card);
     }
