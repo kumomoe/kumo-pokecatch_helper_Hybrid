@@ -25,10 +25,10 @@
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const limits=[0,0];
   const CHANNELS=['A','B'];
-  const otherChannel=ch=>ch==='A'?'B':'A';
-  const chKey=ch=>ch.toLowerCase();
+  const PROFILES=['A','B','AB'];
+  const chKey=id=>id.toLowerCase();
   const cloneWave=w=>({frequency:w.frequency,levels:[...w.levels]});
-  const makeChannel=enabled=>({
+  const makeProfile=(enabled=false)=>({
     enabled,
     base:5,
     random:5,
@@ -37,7 +37,11 @@
     durationMs:model.defaultScript.durationMs,
     waveform:cloneWave(model.defaultScript.waveform)
   });
-  const channels={A:makeChannel(true),B:makeChannel(false)};
+  const profiles={
+    A:makeProfile(false),
+    B:makeProfile(false),
+    AB:makeProfile(true)
+  };
   let syncStrength=false, syncWave=false;
   let visible=false, previous, lastRead=0, ready=false;
   let device, writer, notification, disconnectHandler, attention, remote;
@@ -49,8 +53,16 @@
   const handshakeTimeout=40000;
   const pendingConnects=new Map();
   const hasConditions=()=>Object.values(conditions).some(Boolean);
-  const hasActiveChannel=()=>channels.A.enabled||channels.B.enabled;
-  const hasActiveAmbient=()=>CHANNELS.some(ch=>channels[ch].enabled&&channels[ch].ambientEnabled&&channels[ch].ambientStrength>0);
+  const isChannelActive=ch=>syncStrength||profiles[ch].enabled;
+  const effectiveStrength=ch=>syncStrength?profiles.AB:profiles[ch];
+  const effectiveWave=ch=>syncWave?profiles.AB:profiles[ch];
+  const hasActiveChannel=()=>isChannelActive('A')||isChannelActive('B');
+  const isAmbientActive=ch=>{
+    if(!isChannelActive(ch))return false;
+    const s=effectiveStrength(ch);
+    return s.ambientEnabled&&s.ambientStrength>0;
+  };
+  const hasActiveAmbient=()=>isAmbientActive('A')||isAmbientActive('B');
   const diagnostic=by('coyote-diagnostics');
   const trace=[];
   function logConnection(text,error){
@@ -77,9 +89,34 @@
     }finally{clearTimeout(timer);}
   }
 
+  function updateMeters(){
+    const onA=isChannelActive('A'), onB=isChannelActive('B');
+    by('coyote-channel-badge').textContent=syncStrength?'A / B 同步':onA&&onB?'A / B 通道':onA?'仅 A 通道':onB?'仅 B 通道':'未开启通道';
+    for(const ch of CHANNELS){
+      const k=chKey(ch);
+      const active=isChannelActive(ch);
+      const meter=by('coyote-meter-'+k);
+      const rangeEl=by('coyote-range-'+k);
+      const stateEl=by('coyote-meter-state-'+k);
+      meter.dataset.active=String(active);
+      if(!active){
+        rangeEl.textContent='—';
+        stateEl.textContent='已关闭';
+        meter.style.setProperty('--base-deg','0deg');
+        meter.style.setProperty('--high-deg','0deg');
+      }else{
+        const s=effectiveStrength(ch);
+        const hi=Math.min(model.maxStrength,s.base+s.random);
+        rangeEl.textContent=s.base+'–'+hi;
+        stateEl.textContent=playing?'输出中':armed&&ready?(isAmbientActive(ch)?'常驻中':'已启用'):'已暂停';
+        meter.style.setProperty('--base-deg',(s.base/model.maxStrength*360).toFixed(1)+'deg');
+        meter.style.setProperty('--high-deg',(hi/model.maxStrength*360).toFixed(1)+'deg');
+      }
+    }
+  }
+
   function buttons(){
-    const state=playing?'输出中':armed&&ready?(hasActiveAmbient()?'常驻中':'已启用'):'已暂停';
-    by('coyote-meter-state').textContent=state;
+    updateMeters();
     const connected=(!!writer&&device?.gatt.connected===true)||remote?.connected===true;
     const outputReady=connected&&(!remote||remote.ready);
     const connecting=!connected&&!closing&&pairing;
@@ -111,12 +148,13 @@
   }
   function makeAmbientConfig(){
     const build=ch=>{
-      const c=channels[ch];
-      const active=c.enabled&&c.ambientEnabled&&c.ambientStrength>0;
+      const active=isAmbientActive(ch);
+      const s=effectiveStrength(ch);
+      const w=effectiveWave(ch);
       return {
         enabled:active,
-        strength:active?Math.max(0,Math.min(model.maxStrength,c.ambientStrength)):0,
-        waveform:c.waveform
+        strength:active?Math.max(0,Math.min(model.maxStrength,s.ambientStrength)):0,
+        waveform:w.waveform
       };
     };
     return {A:build('A'),B:build('B')};
@@ -233,10 +271,8 @@
     if(playing&&(a>limits[0]||b>limits[1])){void close('设备强度偏离本次设置，已停止并断开。');return;}
     if(seq===1&&attention)attention(a===limits[0]&&b===limits[1]);
   }
-  function rollStrength(ch,manual){
-    const c=channels[ch];
-    if(!c.enabled)return 0;
-    return manual?c.base:c.base+Math.floor(Math.random()*(Math.min(c.random,model.maxStrength-c.base)+1));
+  function rollFromProfile(p,manual){
+    return manual?p.base:p.base+Math.floor(Math.random()*(Math.min(p.random,model.maxStrength-p.base)+1));
   }
   function formatStrengthSummary(sA,sB){
     const parts=[];
@@ -252,19 +288,27 @@
       if(manual)entry('测试输出 · 未开启任何通道');
       return;
     }
-    const strengthA=rollStrength('A',manual);
-    const strengthB=syncStrength&&channels.A.enabled&&channels.B.enabled?strengthA:rollStrength('B',manual);
+    let strengthA=0, strengthB=0;
+    if(syncStrength){
+      const shared=rollFromProfile(profiles.AB,manual);
+      strengthA=shared;
+      strengthB=shared;
+    }else{
+      strengthA=profiles.A.enabled?rollFromProfile(profiles.A,manual):0;
+      strengthB=profiles.B.enabled?rollFromProfile(profiles.B,manual):0;
+    }
     if(!strengthA&&!strengthB){
       if(manual)entry('测试输出 · 已开启通道的基础强度为 0');
       return;
     }
-    const frameCountA=strengthA>0?Math.max(1,Math.round(channels.A.durationMs/100)):0;
-    const frameCountB=strengthB>0?Math.max(1,Math.round(channels.B.durationMs/100)):0;
+    const waveA=effectiveWave('A'), waveB=effectiveWave('B');
+    const frameCountA=strengthA>0?Math.max(1,Math.round(waveA.durationMs/100)):0;
+    const frameCountB=strengthB>0?Math.max(1,Math.round(waveB.durationMs/100)):0;
     const totalFrames=Math.max(frameCountA,frameCountB);
     const totalDurationMs=totalFrames*100;
     const current={
-      A:{enabled:strengthA>0,strength:strengthA,durationMs:channels.A.durationMs,frameCount:frameCountA,waveform:channels.A.waveform},
-      B:{enabled:strengthB>0,strength:strengthB,durationMs:channels.B.durationMs,frameCount:frameCountB,waveform:channels.B.waveform}
+      A:{enabled:strengthA>0,strength:strengthA,durationMs:waveA.durationMs,frameCount:frameCountA,waveform:waveA.waveform},
+      B:{enabled:strengthB>0,strength:strengthB,durationMs:waveB.durationMs,frameCount:frameCountB,waveform:waveB.waveform}
     };
     const summary=formatStrengthSummary(strengthA,strengthB);
     stopAmbientLoop(false);
@@ -616,8 +660,7 @@
     const number=Number(value);
     return Number.isFinite(number)?Math.min(max,Math.max(min,number)):fallback;
   };
-  const meterEl=by('coyote-range').closest('.coyote-meter');
-  const chRangeText=ch=>channels[ch].base+'–'+Math.min(model.maxStrength,channels[ch].base+channels[ch].random);
+  const rangeTextOf=p=>p.base+'–'+Math.min(model.maxStrength,p.base+p.random);
   const input=id=>by('coyote-'+id);
   const waves={
     rise:{frequency:40,levels:[0,10,20,10]},
@@ -625,44 +668,37 @@
     interval:{frequency:40,levels:[16,16,0,0]}
   };
 
-  function copyStrengthSettings(from,to){
-    channels[to].base=channels[from].base;
-    channels[to].random=channels[from].random;
-    channels[to].ambientEnabled=channels[from].ambientEnabled;
-    channels[to].ambientStrength=channels[from].ambientStrength;
-  }
-  function copyWaveSettings(from,to){
-    channels[to].durationMs=channels[from].durationMs;
-    channels[to].waveform=cloneWave(channels[from].waveform);
-  }
   function savePreferences(){
-    const serialize=ch=>({
-      enabled:channels[ch].enabled,
-      base:channels[ch].base,
-      random:channels[ch].random,
-      ambientEnabled:channels[ch].ambientEnabled,
-      ambientStrength:channels[ch].ambientStrength,
-      durationMs:channels[ch].durationMs,
-      waveform:cloneWave(channels[ch].waveform)
-    });
+    const serialize=id=>{
+      const p=profiles[id];
+      return {
+        enabled:p.enabled,
+        base:p.base,
+        random:p.random,
+        ambientEnabled:p.ambientEnabled,
+        ambientStrength:p.ambientStrength,
+        durationMs:p.durationMs,
+        waveform:cloneWave(p.waveform)
+      };
+    };
     void chrome.storage.local.set({
       [preferencesKey]:{
-        version:2,
+        version:3,
         syncStrength,
         syncWave,
-        channels:{A:serialize('A'),B:serialize('B')}
+        profiles:{A:serialize('A'),B:serialize('B'),AB:serialize('AB')}
       }
     }).catch(()=>{});
   }
 
-  function refreshWavePreview(ch){
-    const k=chKey(ch);
+  function refreshWavePreview(id){
+    const k=chKey(id);
     const editor=by('behavior-'+k);
     const duration=input('duration-'+k);
     const line=input('wave-line-'+k);
-    const waveButtons=[...document.querySelectorAll(`[data-coyote-wave-ch="${ch}"]`)];
+    const waveButtons=[...document.querySelectorAll(`[data-coyote-wave-ch="${id}"]`)];
     try{
-      const draft=model.parse(JSON.stringify({...JSON.parse(editor.value),channel:ch,strength:0}));
+      const draft=model.parse(JSON.stringify({...JSON.parse(editor.value),channel:id,strength:0}));
       duration.value=String(draft.durationMs/1000);
       const {levels}=draft.waveform;
       const samples=Array.from({length:draft.durationMs/25+1},(_,i)=>levels[i%levels.length]);
@@ -675,20 +711,15 @@
       for(const button of waveButtons)button.setAttribute('aria-pressed','false');
     }
   }
-  function showWaveDraft(ch,{durationMs,waveform}){
-    const k=chKey(ch);
+  function showWaveDraft(id,{durationMs,waveform}){
+    const k=chKey(id);
     by('behavior-'+k).value=JSON.stringify({durationSeconds:durationMs/1000,waveform},null,2);
-    refreshWavePreview(ch);
+    refreshWavePreview(id);
   }
-  function applyWave(ch,draft,pauseMessage){
-    channels[ch].durationMs=draft.durationMs;
-    channels[ch].waveform=cloneWave(draft.waveform);
-    showWaveDraft(ch,draft);
-    if(syncWave){
-      const other=otherChannel(ch);
-      copyWaveSettings(ch,other);
-      showWaveDraft(other,draft);
-    }
+  function applyWave(id,draft,pauseMessage){
+    profiles[id].durationMs=draft.durationMs;
+    profiles[id].waveform=cloneWave(draft.waveform);
+    showWaveDraft(id,draft);
     savePreferences();
     if(playing){
       void disarm(pauseMessage||'波形已更新，已暂停输出（设备保持连接，可重新启用输出）。');
@@ -697,34 +728,27 @@
     }
   }
 
-  for(const ch of CHANNELS){
-    const k=chKey(ch);
+  for(const id of PROFILES){
+    const k=chKey(id);
     const duration=input('duration-'+k);
     const editor=by('behavior-'+k);
     for(let seconds=1;seconds<=10;seconds++)duration.add(new Option(seconds+' 秒',String(seconds)));
-    for(const button of document.querySelectorAll(`[data-coyote-wave-ch="${ch}"]`)){
+    for(const button of document.querySelectorAll(`[data-coyote-wave-ch="${id}"]`)){
       button.onclick=()=>{
-        const next={durationMs:Number(duration.value)*1000||channels[ch].durationMs,waveform:cloneWave(waves[button.dataset.coyoteWave])};
-        applyWave(ch,next);
+        const next={durationMs:Number(duration.value)*1000||profiles[id].durationMs,waveform:cloneWave(waves[button.dataset.coyoteWave])};
+        applyWave(id,next);
       };
     }
     duration.onchange=()=>{
-      const ms=Number(duration.value)*1000||channels[ch].durationMs;
-      let wf=channels[ch].waveform;
+      const ms=Number(duration.value)*1000||profiles[id].durationMs;
+      let wf=profiles[id].waveform;
       try{
-        const parsed=model.parse(JSON.stringify({...JSON.parse(editor.value),channel:ch,strength:0}));
+        const parsed=model.parse(JSON.stringify({...JSON.parse(editor.value),channel:id,strength:0}));
         wf=parsed.waveform;
       }catch{}
-      applyWave(ch,{durationMs:ms,waveform:cloneWave(wf)});
+      applyWave(id,{durationMs:ms,waveform:cloneWave(wf)});
     };
-    editor.oninput=()=>{
-      refreshWavePreview(ch);
-      if(syncWave){
-        const other=otherChannel(ch);
-        by('behavior-'+chKey(other)).value=editor.value;
-        refreshWavePreview(other);
-      }
-    };
+    editor.oninput=()=>refreshWavePreview(id);
     input('import-wave-'+k).onclick=()=>input('wave-file-'+k).click();
     input('wave-file-'+k).onchange=async event=>{
       const file=event.target.files?.[0];
@@ -734,126 +758,99 @@
         if(file.size>65536)throw Error('波形 JSON 文件过大。');
         const data=JSON.parse(await file.text());
         const draft=model.parse(JSON.stringify({
-          channel:ch,
+          channel:id,
           strength:0,
           durationSeconds:data.durationSeconds,
-          durationMs:data.durationMs??(Number(duration.value)*1000||channels[ch].durationMs),
+          durationMs:data.durationMs??(Number(duration.value)*1000||profiles[id].durationMs),
           waveform:data.waveform??data
         }));
-        showWaveDraft(ch,draft);
-        if(syncWave)showWaveDraft(otherChannel(ch),draft);
-        if(!armed)status.textContent=ch+' 通道已导入波形，请点击「保存波形」。';
+        showWaveDraft(id,draft);
+        if(!armed)status.textContent=(id==='AB'?'AB 同步':id+' 通道')+'已导入波形，请点击「保存波形」。';
       }catch(error){status.textContent=error.message;}
     };
     by('save-config-'+k).onclick=async()=>{
       try{
         const raw=JSON.parse(editor.value);
-        const next=model.parse(JSON.stringify({...raw,channel:ch,strength:0}));
-        applyWave(ch,next,'波形已保存，已暂停输出（设备保持连接，可重新启用输出）。');
-        const label=syncWave?'A / B 通道波形已同步保存':ch+' 通道波形已保存';
+        const next=model.parse(JSON.stringify({...raw,channel:id,strength:0}));
+        applyWave(id,next,'波形已保存，已暂停输出（设备保持连接，可重新启用输出）。');
+        const label=id==='AB'?'AB 同步波形已保存':id+' 通道波形已保存';
         if(!device&&!remote)status.textContent=label+'。当前为预览模式。';
         else if(!armed)status.textContent=label+'，设备保持连接。';
       }catch(error){status.textContent=error.message;}
     };
   }
 
-  function updateMeter(){
-    const rangeEl=by('coyote-range');
-    const badgeEl=by('coyote-channel-badge');
-    const onA=channels.A.enabled, onB=channels.B.enabled;
-    badgeEl.textContent=onA&&onB?'A / B 通道':onA?'仅 A 通道':onB?'仅 B 通道':'未开启通道';
-    let lo=0, hi=0;
-    rangeEl.classList.remove('coyote-range-dual');
-    if(!onA&&!onB){
-      rangeEl.textContent='—';
-    }else if(onA&&!onB){
-      lo=channels.A.base;
-      hi=Math.min(model.maxStrength,channels.A.base+channels.A.random);
-      rangeEl.textContent=chRangeText('A');
-    }else if(!onA&&onB){
-      lo=channels.B.base;
-      hi=Math.min(model.maxStrength,channels.B.base+channels.B.random);
-      rangeEl.textContent=chRangeText('B');
-    }else{
-      const hiA=Math.min(model.maxStrength,channels.A.base+channels.A.random);
-      const hiB=Math.min(model.maxStrength,channels.B.base+channels.B.random);
-      lo=Math.min(channels.A.base,channels.B.base);
-      hi=Math.max(hiA,hiB);
-      if(channels.A.base===channels.B.base&&hiA===hiB){
-        rangeEl.textContent=chRangeText('A');
-      }else{
-        rangeEl.classList.add('coyote-range-dual');
-        rangeEl.textContent='A '+chRangeText('A')+'\nB '+chRangeText('B');
-        rangeEl.style.whiteSpace='pre-line';
-      }
-    }
-    if(!rangeEl.classList.contains('coyote-range-dual'))rangeEl.style.whiteSpace='';
-    if(meterEl){
-      meterEl.style.setProperty('--base-deg',(lo/model.maxStrength*360).toFixed(1)+'deg');
-      meterEl.style.setProperty('--high-deg',(hi/model.maxStrength*360).toFixed(1)+'deg');
-    }
+  function renderStrengthControls(id){
+    const k=chKey(id);
+    const p=profiles[id];
+    const high=Math.min(model.maxStrength,p.base+p.random);
+    input('strength-track-'+k).style.setProperty('--lo',p.base/model.maxStrength*100+'%');
+    input('strength-track-'+k).style.setProperty('--hi',high/model.maxStrength*100+'%');
+    input('strength-low-'+k).value=p.base;
+    input('strength-high-'+k).value=high;
+    input('base-'+k).value=p.base;
+    input('random-'+k).value=p.random;
+    input('strength-hint-'+k).textContent='当前惩罚强度范围为 '+rangeTextOf(p)+(p.ambientEnabled?'，平时常驻强度 '+p.ambientStrength:'')+'。';
+
+    input('ambient-'+k).setAttribute('aria-pressed',String(p.ambientEnabled));
+    input('ambient-'+k).textContent=p.ambientEnabled?'已开启':'已关闭';
+    input('ambient-range-'+k).value=p.ambientStrength;
+    input('ambient-strength-'+k).value=p.ambientStrength;
+    input('ambient-range-'+k).disabled=!p.ambientEnabled;
+    input('ambient-strength-'+k).disabled=!p.ambientEnabled;
   }
 
   function display(){
-    updateMeter();
     input('sync-strength').setAttribute('aria-pressed',String(syncStrength));
     input('sync-strength').textContent=syncStrength?'已开启':'已关闭';
+    input('strength-ab-card').hidden=!syncStrength;
+    input('strength-split').hidden=syncStrength;
+
     input('sync-wave').setAttribute('aria-pressed',String(syncWave));
     input('sync-wave').textContent=syncWave?'已开启':'已关闭';
-    for(const tag of document.querySelectorAll('[data-coyote-sync-tag="strength"]'))tag.hidden=!syncStrength;
-    for(const tag of document.querySelectorAll('[data-coyote-sync-tag="wave"]'))tag.hidden=!syncWave;
+    input('wave-ab-card').hidden=!syncWave;
+    input('wave-split').hidden=syncWave;
+
+    for(const id of PROFILES)renderStrengthControls(id);
 
     for(const ch of CHANNELS){
       const k=chKey(ch);
-      const c=channels[ch];
-      const high=Math.min(model.maxStrength,c.base+c.random);
-      for(const card of document.querySelectorAll(`.coyote-channel-card[data-coyote-ch="${ch}"]`)){
-        card.dataset.enabled=String(c.enabled);
-      }
-      input('en-'+k).setAttribute('aria-pressed',String(c.enabled));
-      input('en-'+k).textContent=c.enabled?'已开启':'已关闭';
-      input('off-'+k).hidden=c.enabled;
-      input('body-'+k).hidden=!c.enabled;
-      input('wave-en-'+k).setAttribute('aria-pressed',String(c.enabled));
-      input('wave-en-'+k).textContent=c.enabled?'已开启':'已关闭';
-      input('wave-off-'+k).hidden=c.enabled;
-      input('wave-body-'+k).hidden=!c.enabled;
+      const splitEnabled=profiles[ch].enabled;
+      const waveActive=isChannelActive(ch);
+      const strengthCard=input('strength-split').querySelector(`.coyote-channel-card[data-coyote-ch="${ch}"]`);
+      if(strengthCard)strengthCard.dataset.enabled=String(splitEnabled);
+      input('en-'+k).setAttribute('aria-pressed',String(splitEnabled));
+      input('en-'+k).textContent=splitEnabled?'已开启':'已关闭';
+      input('off-'+k).hidden=splitEnabled;
+      input('body-'+k).hidden=!splitEnabled;
 
-      input('strength-track-'+k).style.setProperty('--lo',c.base/model.maxStrength*100+'%');
-      input('strength-track-'+k).style.setProperty('--hi',high/model.maxStrength*100+'%');
-      input('strength-low-'+k).value=c.base;
-      input('strength-high-'+k).value=high;
-      input('base-'+k).value=c.base;
-      input('random-'+k).value=c.random;
-      input('strength-hint-'+k).textContent='当前惩罚强度范围为 '+chRangeText(ch)+(c.ambientEnabled?'，平时常驻强度 '+c.ambientStrength:'')+'。';
-
-      input('ambient-'+k).setAttribute('aria-pressed',String(c.ambientEnabled));
-      input('ambient-'+k).textContent=c.ambientEnabled?'已开启':'已关闭';
-      input('ambient-range-'+k).value=c.ambientStrength;
-      input('ambient-strength-'+k).value=c.ambientStrength;
-      input('ambient-range-'+k).disabled=!c.ambientEnabled;
-      input('ambient-strength-'+k).disabled=!c.ambientEnabled;
+      const waveCard=input('wave-split').querySelector(`.coyote-channel-card[data-coyote-ch="${ch}"]`);
+      if(waveCard)waveCard.dataset.enabled=String(waveActive);
+      input('wave-en-'+k).setAttribute('aria-pressed',String(waveActive));
+      input('wave-en-'+k).textContent=syncStrength?'同步中':waveActive?'已开启':'已关闭';
+      input('wave-en-'+k).disabled=syncStrength;
+      input('wave-off-'+k).hidden=waveActive;
+      input('wave-body-'+k).hidden=!waveActive;
     }
     buttons();
   }
 
-  function changeStrength(ch,field,value,save=true){
-    const c=channels[ch];
-    if(field==='base')c.base=Math.round(limit(value,0,model.maxStrength,5));
-    if(field==='random')c.random=Math.round(limit(value,0,model.maxStrength,5));
+  function changeStrength(id,field,value,save=true){
+    const p=profiles[id];
+    if(field==='base')p.base=Math.round(limit(value,0,model.maxStrength,5));
+    if(field==='random')p.random=Math.round(limit(value,0,model.maxStrength,5));
     if(field==='strength-low'){
-      const max=Math.min(model.maxStrength,c.base+c.random);
-      c.base=Math.round(limit(value,0,max,c.base));
-      c.random=max-c.base;
+      const max=Math.min(model.maxStrength,p.base+p.random);
+      p.base=Math.round(limit(value,0,max,p.base));
+      p.random=max-p.base;
     }
     if(field==='strength-high'){
-      c.random=Math.round(limit(value,c.base,model.maxStrength,c.base))-c.base;
+      p.random=Math.round(limit(value,p.base,model.maxStrength,p.base))-p.base;
     }
-    if(field==='ambient')c.ambientEnabled=!c.ambientEnabled;
+    if(field==='ambient')p.ambientEnabled=!p.ambientEnabled;
     if(field==='ambient-range'||field==='ambient-strength'){
-      c.ambientStrength=Math.round(limit(value,0,model.maxStrength,3));
+      p.ambientStrength=Math.round(limit(value,0,model.maxStrength,3));
     }
-    if(syncStrength)copyStrengthSettings(ch,otherChannel(ch));
     if(field==='ambient'||field==='ambient-range'||field==='ambient-strength'){
       if(armed&&!playing)syncAmbient();
     }else if(armed||playing){
@@ -864,7 +861,8 @@
   }
 
   function toggleChannel(ch){
-    channels[ch].enabled=!channels[ch].enabled;
+    if(syncStrength)return;
+    profiles[ch].enabled=!profiles[ch].enabled;
     if(!hasActiveChannel()&&(armed||playing)){
       void disarm('已关闭全部通道，已暂停输出（设备保持连接）。');
     }else if(playing){
@@ -878,29 +876,29 @@
 
   input('sync-strength').onclick=()=>{
     syncStrength=!syncStrength;
-    if(syncStrength){
-      const src=!channels.A.enabled&&channels.B.enabled?'B':'A';
-      copyStrengthSettings(src,otherChannel(src));
-      if(armed&&!playing)syncAmbient();
+    if(!hasActiveChannel()&&(armed||playing)){
+      void disarm('已关闭全部通道，已暂停输出（设备保持连接）。');
+    }else if(playing){
+      void disarm('同步模式已切换，已暂停输出（设备保持连接，可重新启用输出）。');
+    }else if(armed){
+      syncAmbient();
     }
     savePreferences();
     display();
   };
   input('sync-wave').onclick=()=>{
     syncWave=!syncWave;
-    if(syncWave){
-      const src=!channels.A.enabled&&channels.B.enabled?'B':'A';
-      const dst=otherChannel(src);
-      copyWaveSettings(src,dst);
-      showWaveDraft(dst,{durationMs:channels[dst].durationMs,waveform:channels[dst].waveform});
-      if(armed&&!playing&&hasActiveAmbient())syncAmbient();
+    if(playing){
+      void disarm('波形同步模式已切换，已暂停输出（设备保持连接，可重新启用输出）。');
+    }else if(armed&&hasActiveAmbient()){
+      syncAmbient();
     }
     savePreferences();
     display();
   };
 
-  function dragRange(ch){
-    const k=chKey(ch);
+  function dragRange(id){
+    const k=chKey(id);
     const lowEl=input('strength-low-'+k);
     const highEl=input('strength-high-'+k);
     const track=lowEl.parentElement;
@@ -915,7 +913,7 @@
       const bounded=drag.field==='strength-low'?Math.min(value,drag.high):Math.max(value,drag.low);
       if(drag.value!==bounded){
         drag.value=bounded;
-        changeStrength(ch,drag.field,bounded,false);
+        changeStrength(id,drag.field,bounded,false);
       }
     }
     track.onpointerdown=event=>{
@@ -939,14 +937,17 @@
     const k=chKey(ch);
     input('en-'+k).onclick=()=>toggleChannel(ch);
     input('wave-en-'+k).onclick=()=>toggleChannel(ch);
-    input('ambient-'+k).onclick=()=>changeStrength(ch,'ambient');
+  }
+  for(const id of PROFILES){
+    const k=chKey(id);
+    input('ambient-'+k).onclick=()=>changeStrength(id,'ambient');
     for(const field of ['base','random','strength-low','strength-high','ambient-range','ambient-strength']){
       const el=input(field+'-'+k);
-      el.onchange=()=>changeStrength(ch,field,el.value,true);
+      el.onchange=()=>changeStrength(id,field,el.value,true);
     }
     const ambRange=input('ambient-range-'+k);
-    ambRange.oninput=()=>changeStrength(ch,'ambient-range',ambRange.value,false);
-    dragRange(ch);
+    ambRange.oninput=()=>changeStrength(id,'ambient-range',ambRange.value,false);
+    dragRange(id);
   }
 
   for(const button of document.querySelectorAll('[data-coyote-tab]')){
@@ -966,25 +967,25 @@
     };
   }
 
-  function loadChannelData(ch,raw,fallbackWave){
-    const c=channels[ch];
-    c.enabled=typeof raw?.enabled==='boolean'?raw.enabled:(ch==='A');
-    c.base=Math.round(limit(raw?.base,0,model.maxStrength,5));
-    c.random=Math.round(limit(raw?.random,0,model.maxStrength,5));
-    c.ambientEnabled=raw?.ambientEnabled===true;
-    c.ambientStrength=Math.round(limit(raw?.ambientStrength,0,model.maxStrength,3));
+  function loadProfileData(id,raw,fallbackWave,defaultEnabled){
+    const p=profiles[id];
+    p.enabled=typeof raw?.enabled==='boolean'?raw.enabled:defaultEnabled;
+    p.base=Math.round(limit(raw?.base,0,model.maxStrength,5));
+    p.random=Math.round(limit(raw?.random,0,model.maxStrength,5));
+    p.ambientEnabled=raw?.ambientEnabled===true;
+    p.ambientStrength=Math.round(limit(raw?.ambientStrength,0,model.maxStrength,3));
     try{
       const parsed=model.parse(JSON.stringify({
-        channel:ch,
+        channel:id,
         strength:0,
         durationMs:raw?.durationMs??fallbackWave.durationMs,
         waveform:raw?.waveform??fallbackWave.waveform
       }));
-      c.durationMs=parsed.durationMs;
-      c.waveform=cloneWave(parsed.waveform);
+      p.durationMs=parsed.durationMs;
+      p.waveform=cloneWave(parsed.waveform);
     }catch{
-      c.durationMs=fallbackWave.durationMs;
-      c.waveform=cloneWave(fallbackWave.waveform);
+      p.durationMs=fallbackWave.durationMs;
+      p.waveform=cloneWave(fallbackWave.waveform);
     }
   }
 
@@ -998,38 +999,32 @@
     let legacyWave=model.defaultScript;
     try{if(data[setting])legacyWave=model.parse(JSON.stringify(data[setting]));}catch{}
     const saved=data[preferencesKey];
-    if(saved?.version===2&&saved.channels?.A&&saved.channels?.B){
+    if(saved?.version===3&&saved.profiles?.A&&saved.profiles?.B&&saved.profiles?.AB){
       syncStrength=saved.syncStrength===true;
       syncWave=saved.syncWave===true;
-      loadChannelData('A',saved.channels.A,legacyWave);
-      loadChannelData('B',saved.channels.B,legacyWave);
-    }else if(saved){
-      const base=Math.round(limit(saved.base,0,model.maxStrength,5));
-      const random=Math.round(limit(saved.random,0,model.maxStrength,5));
-      const ratio=limit(saved.ratio,0,3,1);
-      const ambientEnabled=saved.ambientEnabled===true;
-      const ambientStrength=Math.round(limit(saved.ambientStrength,0,model.maxStrength,3));
-      loadChannelData('A',{enabled:true,base,random,ambientEnabled,ambientStrength},legacyWave);
-      loadChannelData('B',{
-        enabled:saved.channelB===true,
-        base:Math.min(model.maxStrength,Math.round(base*ratio)),
-        random:Math.min(model.maxStrength,Math.round(random*ratio)),
-        ambientEnabled,
-        ambientStrength:Math.min(model.maxStrength,Math.round(ambientStrength*ratio))
-      },legacyWave);
+      loadProfileData('A',saved.profiles.A,legacyWave,false);
+      loadProfileData('B',saved.profiles.B,legacyWave,false);
+      loadProfileData('AB',saved.profiles.AB,legacyWave,true);
+    }else if(saved?.version===2&&saved.channels?.A&&saved.channels?.B){
+      syncStrength=saved.syncStrength===true;
+      syncWave=saved.syncWave===true;
+      loadProfileData('A',saved.channels.A,legacyWave,false);
+      loadProfileData('B',saved.channels.B,legacyWave,false);
+      loadProfileData('AB',saved.channels.A,legacyWave,true);
     }else{
-      loadChannelData('A',{enabled:true,base:legacyWave.strength||5,random:5},legacyWave);
-      loadChannelData('B',{enabled:legacyWave.channel.includes('B'),base:legacyWave.strength||5,random:5},legacyWave);
+      loadProfileData('A',{},legacyWave,false);
+      loadProfileData('B',{},legacyWave,false);
+      loadProfileData('AB',{},legacyWave,true);
     }
-    for(const ch of CHANNELS)showWaveDraft(ch,{durationMs:channels[ch].durationMs,waveform:channels[ch].waveform});
+    for(const id of PROFILES)showWaveDraft(id,{durationMs:profiles[id].durationMs,waveform:profiles[id].waveform});
     display();
   }).catch(()=>{
-    for(const ch of CHANNELS)showWaveDraft(ch,{durationMs:channels[ch].durationMs,waveform:channels[ch].waveform});
+    for(const id of PROFILES)showWaveDraft(id,{durationMs:profiles[id].durationMs,waveform:profiles[id].waveform});
     display();
   });
 
   if(!navigator.bluetooth)status.textContent='当前浏览器不提供蓝牙功能，可以使用预览模式。';
-  for(const ch of CHANNELS)showWaveDraft(ch,{durationMs:channels[ch].durationMs,waveform:channels[ch].waveform});
+  for(const id of PROFILES)showWaveDraft(id,{durationMs:profiles[id].durationMs,waveform:profiles[id].waveform});
   display();
   setInterval(()=>{if(visible)void poll();},800);
   return {setVisible(value){
