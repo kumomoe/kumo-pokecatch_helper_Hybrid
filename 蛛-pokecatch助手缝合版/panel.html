@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.17-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.0-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -513,7 +513,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v8.17</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v9.0</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -621,6 +621,16 @@
       </div>
     </details>
     <details class="help-section" name="help-guides">
+      <summary>郊狼联动（DG-Lab Coyote 3.0） <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <ul>
+          <li><strong>双模式连接</strong> 支持浏览器 Web Bluetooth 蓝牙直连 Coyote 3.0，也支持直接生成二维码使用手机官方 DG-Lab App Socket 控制扫码连接（无需额外中转软件）。</li>
+          <li><strong>独立双通道与 AB 同步</strong> 首次安装默认关闭 A/B 通道与全部触发条件。强度与波形均支持 A/B 通道独立开关与独立配置；开启「AB 同步」后切换为独立同步面板并单独存档，关闭同步后无损还原 A/B 各自设置。</li>
+          <li><strong>常驻电击与一键开火增量</strong> 开启常驻电击后平时维持常驻强度，捕捉失败时在常驻基础上叠加 +1–+100 惩罚增量（播完自动切回常驻）；顶部左 A 右 B 双圆环仪表盘与旁侧显眼数字实时同步硬件/App 输出强度。</li>
+        </ul>
+      </div>
+    </details>
+    <details class="help-section" name="help-guides">
       <summary>今日团闪与悬浮面板 <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
@@ -650,6 +660,7 @@
     <p><strong>【封号与异常风险提示】</strong></p>
     <ul>
       <li>本插件包含自动化点击、页面读取与脚本辅助等功能。即便插件不直接向游戏服务器发送自定义请求，<strong>长时间挂机、机械固定节奏刷取，或游戏方后续加强前端/云存档检测，均存在账号封禁、存档异常或排行榜资格被取消的风险</strong>。</li>
+      <li>9.0 新增的「郊狼联动」模块涉及外设硬件输出，首次安装默认关闭所有通道与触发条件。<strong>使用前请务必确认自身安全与设备强度上限，切勿超出可承受范围</strong>。</li>
     </ul>
     <p><strong>【免责声明】</strong></p>
     <p>本插件仅供个人学习与技术交流使用。继续使用即表示您已充分知晓并接受上述全部风险；因使用本插件导致的任何账号封禁、数据丢失、进度异常或其他直接/间接损失，<strong>均由使用者本人自行承担，作者与维护者不承担任何责任</strong>。</p>
@@ -658,15 +669,13 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">8.17 更新公告</h2>
+  <h2 id="release-notes-title">9.0 更新公告</h2>
   <ol>
-    <li>宝可方块预测模块移除「提升能力」选项，「口味匹配」默认改为「只要求讨厌项合适」。</li>
-    <li>Mega 石「总览」移除重复计数的「总计」列，恢复清爽三列布局（保留普通剩余/异色剩余表头点击升降序排序与分层沉底规则）。</li>
-    <li>新增「合」宝石自动合成模块：支持常见→少见、少见→稀有批量合成及自选宝石/次数合成（点击前弹窗确认）。</li>
-    <li>新增「卖」道具自动售卖模块：支持多选可售道具、自定义数量或一键「全部」自动售出。</li>
-    <li>Mega 石自动刷支持「单点穿插 ⓘ」「整圈穿插 ⓘ」与「巨人 ⓘ」独立补足覆盖开关。</li>
-    <li>悬浮面板支持右上角自由拖动移动与右下角自由缩放大小（双击移动把手恢复默认）。</li>
-    <li>新增云端自动更新模块，支持自动检测新版本与一键安装升级。</li>
+    <li>全新重磅新增「郊狼联动（DG-Lab Coyote 3.0）」模块：支持蓝牙直连与官方 App 扫码直连双通道（无需任何中转软件），可监听神兽捕捉失败、Mega 限时失败与野怪捕捉失败自动触发。</li>
+    <li>郊狼模块支持 A / B 独立双通道控制（强度与波形均可独立设置），并提供「AB 同步」独立面板与独立存档（关闭同步后无损还原 A/B 原配置），首次安装默认关闭通道与触发条件。</li>
+    <li>郊狼模块支持「常驻电击 + 一键开火式 +1–+100 叠加惩罚增量」，顶部采用左 A 右 B 双圆环仪表盘，旁侧实时显眼显示硬件/App 当前输出强度。</li>
+    <li>包含本体最新改动：宝可方块预测移除「提升能力」并默认仅匹配讨厌项；Mega 石「总览」保持清爽三列布局。</li>
+    <li>完整保留宝石自动合成（合）、道具自动售卖（卖）、Mega 石穿插与巨人补足、悬浮面板自由拖放缩放及云端一键更新功能。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
