@@ -5,7 +5,7 @@
   const model=window.SpiderCoyote;
   const by=id=>document.getElementById(id);
   const editor=by('behavior'), hunt=by('hunt-state'), status=by('device-state');
-  const pair=by('connect'), enable=by('arm'), test=by('test-coyote'), stop=by('stop-coyote'), log=by('events');
+  const pair=by('connect'), qrBtn=by('coyote-qr'), enable=by('arm'), test=by('test-coyote'), stop=by('stop-coyote'), log=by('events');
   const version=chrome.runtime?.getManifest?.()?.version;
   const build=by('coyote-build');
   if(version){
@@ -24,9 +24,10 @@
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const limits=[0,0];
   let config=model.defaultScript, visible=false, previous, lastRead=0, ready=false;
-  let device, writer, notification, disconnectHandler, attention;
+  let device, writer, notification, disconnectHandler, attention, remote;
   let armed=false, playing=false, manualOutput=false, pairing=false, reading=false, closing=false;
-  let generation=0, nextOutput=0, releaseLock=null, wildCursor=null;
+  let generation=0, releaseLock=null, wildCursor=null;
+  let ambientLoopToken=0, ambientRunning=false;
   let reconnectAfter=0;
   const reconnectDelay=1500;
   const handshakeTimeout=40000;
@@ -59,17 +60,19 @@
   }
 
   function buttons(){
-    const state=playing?'输出中':armed&&ready?'已启用':'已暂停';
+    const state=playing?'输出中':armed&&ready?(ambientEnabled&&ambientStrength>0?'常驻中':'已启用'):'已暂停';
     by('coyote-meter-state').textContent=state;
-    const connected=!!writer&&device?.gatt.connected===true;
+    const connected=(!!writer&&device?.gatt.connected===true)||remote?.connected===true;
+    const outputReady=connected&&(!remote||remote.ready);
     const connecting=!connected&&!closing&&pairing;
     by('coyote-button-spinner').hidden=!connecting;
-    by('coyote-connect-label').textContent=connecting?'连接中…':'连接设备';
+    by('coyote-connect-label').textContent=connecting?'连接中…':'连接蓝牙';
     status.dataset.linked=String(connected);
-    pair.disabled=closing||connected||pairing||!navigator.bluetooth;
-    enable.disabled=!connected||armed||!ready||closing||!hasConditions();
-    test.disabled=!visible||document.hidden||!connected||closing||playing;
-    stop.hidden=!device&&!armed;
+    pair.disabled=closing||connected||!!remote||pairing||!navigator.bluetooth;
+    qrBtn.disabled=closing||!!device||pairing&&!remote;
+    enable.disabled=!outputReady||armed||!ready||closing||(!hasConditions()&&!(ambientEnabled&&ambientStrength>0));
+    test.disabled=!visible||document.hidden||!outputReady||closing||playing;
+    stop.hidden=!device&&!remote&&!armed;
   }
   function entry(message){
     const line=document.createElement('li');
@@ -77,9 +80,64 @@
     log.prepend(line);
     while(log.children.length>10)log.lastElementChild.remove();
   }
+  function stopAmbientLoop(zero=true){
+    ambientLoopToken++;
+    ambientRunning=false;
+    if(remote){
+      if(zero)remote.stopAmbient();
+      else remote.stopOutput();
+    }else if(zero&&writer&&device?.gatt.connected){
+      limits[0]=0;limits[1]=0;
+      void writePacket(writer,model.packet(null,0,0,true)).catch(()=>{});
+    }
+  }
+  function makeAmbientConfig(){
+    const s=Math.max(0,Math.min(model.maxStrength,ambientStrength));
+    return {...config,channel:channelB?'AB':'A',strength:s,strengthB:Math.min(model.maxStrength,Math.round(s*ratio))};
+  }
+  function syncAmbient(){
+    const shouldRun=visible&&!document.hidden&&armed&&ready&&!playing&&!closing&&ambientEnabled&&ambientStrength>0&&
+      ((!!writer&&device?.gatt.connected===true)||remote?.ready===true);
+    if(!shouldRun){
+      if(ambientRunning)stopAmbientLoop(!playing);
+      buttons();
+      return;
+    }
+    const cur=makeAmbientConfig();
+    if(remote){
+      ambientRunning=true;
+      remote.startAmbient(cur);
+      buttons();
+      return;
+    }
+    const token=++ambientLoopToken;
+    ambientRunning=true;
+    buttons();
+    const target=writer;
+    limits[0]=cur.channel.includes('A')?cur.strength:0;
+    limits[1]=cur.channel.includes('B')?cur.strengthB:0;
+    (async()=>{
+      try{
+        await deadline(writePacket(target,model.packet(cur,0,1,true)),1200,'常驻强度写入超时。');
+        let frame=0;
+        while(token===ambientLoopToken&&visible&&!document.hidden&&armed&&ready&&!playing&&!closing&&ambientEnabled&&writer===target&&device?.gatt.connected){
+          const started=performance.now();
+          await deadline(writePacket(target,model.packet(cur,frame++)),400,'常驻波形写入超时。');
+          await wait(Math.max(10,100-(performance.now()-started)));
+        }
+      }catch(error){
+        if(token===ambientLoopToken){
+          logConnection('常驻输出中断',error);
+          ambientRunning=false;
+          buttons();
+        }
+      }
+    })();
+  }
   function clearArm(message){
     armed=false;
     generation++;
+    stopAmbientLoop(true);
     if(message)status.textContent=message;
     buttons();
   }
@@ -87,7 +145,9 @@
     const wasPlaying=playing;
     clearArm(message);
     attention?.(false);
-    if(wasPlaying&&writer&&device?.gatt.connected){
+    if(remote){
+      remote.stopOutput();
+    }else if(wasPlaying&&writer&&device?.gatt.connected){
       try{await deadline(writePacket(writer,model.packet(null,0,0,true)),300,'暂停归零写入超时。');}
       catch(error){logConnection('暂停归零未确认',error);}
     }
@@ -108,14 +168,16 @@
     if(closing)return;
     closing=true;
     clearArm(message);
-    const link=device, target=writer;
+    const link=device, target=writer, socket=remote;
     device=null;
     writer=null;
+    remote=null;
     link?.removeEventListener('gattserverdisconnected',disconnectHandler);
     disconnectHandler=null;
     detachNotification();
     attention?.(false);
     try{
+      if(socket)socket.close();
       if(target&&link?.gatt.connected){
         try{await deadline(writePacket(target,model.packet(null,0,0,true)),180,'断开前归零写入超时。');}
         catch(error){logConnection('断开前归零未确认',error);}
@@ -124,7 +186,7 @@
       disconnectGatt(link);
       unlock();
       closing=false;
-      if(link)logConnection(message||'连接已释放');
+      if(link||socket)logConnection(message||'连接已释放');
       if(message)status.textContent=message;
       buttons();
     }
@@ -146,9 +208,8 @@
     if(seq===1&&attention)attention(a===limits[0]&&b===limits[1]);
   }
   async function play(name,manual=false){
-    const now=performance.now();
-    if(!visible||document.hidden||closing||!writer||playing||
-      (!manual&&(!armed||!ready||now<nextOutput)))return;
+    if(!visible||document.hidden||closing||(!writer&&!remote?.ready)||playing||
+      (!manual&&(!armed||!ready)))return;
     if(device&&!device.gatt.connected){void close('蓝牙已断开，请重新连接。');return;}
     const strength=manual?base:base+Math.floor(Math.random()*(Math.min(random,model.maxStrength-base)+1));
     const current={...config,channel:channelB?'AB':'A',strength,strengthB:Math.min(model.maxStrength,Math.round(strength*ratio))};
@@ -156,11 +217,26 @@
       if(manual)entry('测试输出 · 基础强度为 0');
       return;
     }
+    stopAmbientLoop(false);
     playing=true;
     manualOutput=manual;
     buttons();
-    if(!manual)nextOutput=now+1000*(delayMin+Math.random()*(delayMax-delayMin));
     const token=generation, target=writer;
+    if(remote){
+      try{
+        await remote.play(current);
+        if(generation===token)entry(name+' · App 输出完成（强度 '+strength+'）');
+      }catch(error){
+        if(generation===token)logConnection('App 输出异常',error);
+      }finally{
+        playing=false;
+        manualOutput=false;
+        if(armed&&ambientEnabled&&ambientStrength>0)syncAmbient();
+        else remote?.stopOutput();
+        buttons();
+      }
+      return;
+    }
     limits[0]=current.channel.includes('A')?current.strength:0;
     limits[1]=current.channel.includes('B')?current.strengthB:0;
     const allowed=()=>visible&&!document.hidden&&(manual||armed&&ready)&&generation===token&&writer===target&&device?.gatt.connected;
@@ -195,9 +271,11 @@
         await wait(Math.max(0,started+(frame+1)*100-performance.now()));
       }
       if(allowed()){
-        await write('输出结束归零',model.packet(null,0,0,true),1200);
-        logConnection('蓝牙输出完成 · 已发送归零');
-        entry(name+' · 输出完成');
+        if(!(armed&&ambientEnabled&&ambientStrength>0)){
+          await write('输出结束归零',model.packet(null,0,0,true),1200);
+          logConnection('蓝牙输出完成 · 已发送归零');
+        }
+        entry(name+' · 输出完成（强度 '+strength+'）');
       }
     }catch(error){
       logConnection(operation+' · 失败（'+Math.round(performance.now()-operationStart)+' ms）',error);
@@ -206,6 +284,7 @@
       attention=null;
       playing=false;
       manualOutput=false;
+      if(armed&&ambientEnabled&&ambientStrength>0)syncAmbient();
       buttons();
     }
   }
@@ -214,7 +293,8 @@
     ready=false;
     previous=null;
     wildCursor=null;
-    if(armed&&playing&&!manualOutput)void close('游戏状态中断，已停止输出并断开设备。');
+    stopAmbientLoop(true);
+    if(armed&&playing&&!manualOutput)void disarm('游戏状态中断，已暂停输出（设备保持连接）。');
     else if(armed&&wasReady)status.textContent='等待游戏恢复，设备保持连接。';
     buttons();
   }
@@ -235,8 +315,13 @@
       hunt.textContent='等待游戏状态恢复。';
       return;
     }
-    if(armed&&!ready)status.textContent='游戏状态已恢复，联动已继续。';
-    ready=true;
+    if(armed&&!ready){
+      status.textContent='游戏状态已恢复，联动已继续。';
+      ready=true;
+      syncAmbient();
+    }else{
+      ready=true;
+    }
     buttons();
     const {snapshot,added,failed}=model.nextCapture(previous,data);
     previous=snapshot;
@@ -268,7 +353,7 @@
     try{
       const draft=JSON.parse(editor.value);
       const next=model.parse(JSON.stringify({...draft,channel:'A',strength:0}));
-      await chrome.storage.local.set({[setting]:next,[preferencesKey]:{base,random,ratio,channelB,delayMin,delayMax}});
+      await chrome.storage.local.set({[setting]:next,[preferencesKey]:{base,random,ratio,channelB,ambientEnabled,ambientStrength}});
       if(armed||playing)await disarm('配置已保存，已暂停输出（设备保持连接，可重新启用输出）。');
       config=next;
       showWaveDraft(config);
@@ -277,7 +362,7 @@
     }catch(error){status.textContent=error.message;}
   };
   pair.onclick=async()=>{
-    if(pairing||closing||device)return;
+    if(pairing||closing||device||remote)return;
     pairing=true;
     status.textContent='等待选择蓝牙设备…';
     buttons();
@@ -375,12 +460,93 @@
       }
     }finally{pairing=false;buttons();}
   };
+  const qrDialog=by('coyote-qr-dialog'), qrWrap=by('coyote-qr-wrap'), qrCanvas=by('coyote-qr-canvas'), qrStatus=by('coyote-qr-status');
+  function drawQr(text){
+    const qr=window.qrcode(0,'M');
+    qr.addData(text);
+    qr.make();
+    const size=qr.getModuleCount(), scale=4;
+    qrCanvas.width=qrCanvas.height=(size+8)*scale;
+    const ctx=qrCanvas.getContext('2d');
+    ctx.fillStyle='#fff';
+    ctx.fillRect(0,0,qrCanvas.width,qrCanvas.height);
+    ctx.fillStyle='#000';
+    for(let r=0;r<size;r++){
+      for(let c=0;c<size;c++){
+        if(qr.isDark(r,c))ctx.fillRect((c+4)*scale,(r+4)*scale,scale,scale);
+      }
+    }
+    qrWrap.hidden=false;
+  }
+  async function connectQr(){
+    if(closing||device||pairing)return;
+    if(remote){
+      remote.close();
+      remote=null;
+      unlock();
+    }
+    pairing=true;
+    qrWrap.hidden=true;
+    qrStatus.textContent='正在连接 DG-Lab 官方中转服务器…';
+    logConnection('连接官方中转服务器 wss://ws.dungeon-lab.cn/');
+    buttons();
+    try{
+      if(!await reserve())throw Error('已有另一个面板占用郊狼连接。');
+      const link=window.SpiderCoyoteWS.open(update=>{
+        if(remote!==link)return;
+        if(update.status)qrStatus.textContent=update.status;
+        if(update.session){
+          drawQr(update.session.qrText);
+          qrStatus.textContent='请使用手机 DG-Lab App 扫描上方二维码配对…';
+          logConnection('官方中转二维码已生成');
+        }
+        if(update.connected===true){
+          const lim=update.limits?`（上限 A:${update.limits[0]} / B:${update.limits[1]}）`:'';
+          status.textContent=update.ready?'官方 App 已连接'+lim+'。当前仍是预览模式。':'官方 App 已扫码，正在同步设备强度上限…';
+          qrStatus.textContent=status.textContent;
+          if(update.ready){
+            logConnection('官方 App 已就绪 '+lim);
+            if(qrDialog.open)qrDialog.close();
+          }
+        }
+        if(update.error){
+          logConnection('官方 App 连接提示：'+update.error);
+          qrStatus.textContent=update.error;
+          if(!link.connected)status.textContent=update.error;
+        }
+        if(update.closed){
+          remote=null;
+          unlock();
+          stopAmbientLoop(false);
+          if(armed)clearArm('官方 App 连接已断开。');
+          else status.textContent='官方 App 连接已断开。';
+        }
+        buttons();
+      });
+      remote=link;
+    }catch(error){
+      unlock();
+      qrStatus.textContent=error.message;
+      logConnection('官方 App 连接失败',error);
+    }finally{
+      pairing=false;
+      buttons();
+    }
+  }
+  qrBtn.onclick=()=>{
+    if(!qrDialog.open)qrDialog.showModal();
+    if(!remote)void connectQr();
+  };
+  by('coyote-qr-refresh').onclick=()=>void connectQr();
+  by('coyote-qr-close').onclick=()=>qrDialog.close();
+
   test.onclick=()=>void play('测试输出',true);
   enable.onclick=()=>{
-    if(!writer||!ready||closing||!hasConditions())return;
+    if((!writer&&!remote?.ready)||!ready||closing||(!hasConditions()&&!(ambientEnabled&&ambientStrength>0)))return;
     previous=null;
     armed=true;
     status.textContent='本次联动已启用，请保持郊狼模块打开。';
+    syncAmbient();
     buttons();
   };
   stop.onclick=()=>void close('已停止并断开。');
@@ -403,7 +569,7 @@
     const number=Number(value);
     return Number.isFinite(number)?Math.min(max,Math.max(min,number)):fallback;
   };
-  let base=5,random=5,ratio=1,channelB=false,delayMin=5,delayMax=10;
+  let base=5,random=5,ratio=1,channelB=false,ambientEnabled=false,ambientStrength=3;
   const meterEl=by('coyote-range').closest('.coyote-meter');
   const rangeText=()=>base+'–'+Math.min(model.maxStrength,base+random);
   const input=(id)=>by('coyote-'+id);
@@ -468,20 +634,21 @@
     input('strength-track').style.setProperty('--hi',high/model.maxStrength*100+'%');
     input('strength-low').value=base;
     input('strength-high').value=high;
-    by('coyote-strength-hint').textContent='当前强度范围为 '+rangeText()+'，触发间隔 '+delayMin+'–'+delayMax+' 秒。';
+    by('coyote-strength-hint').textContent='当前惩罚强度范围为 '+rangeText()+(ambientEnabled?'，平时常驻强度 '+ambientStrength:'')+'。';
     input('base').value=base; input('random').value=random; input('ratio').value=ratio;
     input('ratio').disabled=!channelB;
     input('channel-b').setAttribute('aria-pressed',String(channelB));
     input('channel-b').textContent=channelB?'已启用':'已禁用';
-    for(const id of ['delay-min','delay-low'])input(id).value=delayMin;
-    for(const id of ['delay-max','delay-high'])input(id).value=delayMax;
-    const track=input('delay-low').parentElement;
-    track.style.setProperty('--lo',(delayMin-5)/55*100+'%');
-    track.style.setProperty('--hi',(delayMax-5)/55*100+'%');
+    input('ambient').setAttribute('aria-pressed',String(ambientEnabled));
+    input('ambient').textContent=ambientEnabled?'已开启':'已关闭';
+    input('ambient-range').value=ambientStrength;
+    input('ambient-strength').value=ambientStrength;
+    input('ambient-range').disabled=!ambientEnabled;
+    input('ambient-strength').disabled=!ambientEnabled;
     buttons();
   }
   function savePreferences(){
-    void chrome.storage.local.set({[preferencesKey]:{base,random,ratio,channelB,delayMin,delayMax}}).catch(()=>{});
+    void chrome.storage.local.set({[preferencesKey]:{base,random,ratio,channelB,ambientEnabled,ambientStrength}}).catch(()=>{});
   }
   function change(id,value=input(id).value,save=true){
     if(id==='base')base=Math.round(limit(value,0,model.maxStrength,5));
@@ -494,15 +661,20 @@
     if(id==='strength-high')random=Math.round(limit(value,base,model.maxStrength,base))-base;
     if(id==='ratio')ratio=limit(value,0,3,1);
     if(id==='channel-b')channelB=!channelB;
-    if(id==='delay-min'||id==='delay-low')delayMin=Math.round(limit(value,5,delayMax,5));
-    if(id==='delay-max'||id==='delay-high')delayMax=Math.round(limit(value,delayMin,60,10));
-    if(armed||playing)void disarm('配置已变更，已暂停输出（设备保持连接，可重新启用输出）。');
+    if(id==='ambient')ambientEnabled=!ambientEnabled;
+    if(id==='ambient-range'||id==='ambient-strength')ambientStrength=Math.round(limit(value,0,model.maxStrength,3));
+    if(id==='ambient'||id==='ambient-range'||id==='ambient-strength'){
+      if(armed&&!playing)syncAmbient();
+    }else if(armed||playing){
+      void disarm('配置已变更，已暂停输出（设备保持连接，可重新启用输出）。');
+    }
     if(save)savePreferences();
     display();
   }
-  for(const id of ['base','random','ratio','delay-min','delay-max','delay-low','delay-high','strength-low','strength-high']){
+  for(const id of ['base','random','ratio','strength-low','strength-high','ambient-range','ambient-strength']){
     input(id).onchange=()=>change(id);
   }
+  input('ambient-range').oninput=()=>change('ambient-range',input('ambient-range').value,false);
   function dragRange(low,high){
     const track=input(low).parentElement;
     const min=Number(input(low).min), max=Number(input(high).max);
@@ -536,8 +708,8 @@
     };
   }
   dragRange('strength-low','strength-high');
-  dragRange('delay-low','delay-high');
   input('channel-b').onclick=()=>change('channel-b');
+  input('ambient').onclick=()=>change('ambient');
   for(const button of document.querySelectorAll('[data-coyote-tab]')){
     button.onclick=()=>{
       for(const other of document.querySelectorAll('[data-coyote-tab]'))other.setAttribute('aria-pressed',String(other===button));
@@ -568,8 +740,8 @@
       random=Math.round(limit(saved.random,0,model.maxStrength,5));
       ratio=limit(saved.ratio,0,3,1);
       channelB=saved.channelB===true;
-      delayMin=Math.round(limit(saved.delayMin,5,60,5));
-      delayMax=Math.round(limit(saved.delayMax,delayMin,60,10));
+      ambientEnabled=saved.ambientEnabled===true;
+      ambientStrength=Math.round(limit(saved.ambientStrength,0,model.maxStrength,3));
     }else if(data[setting]){
       base=config.strength;random=0;channelB=config.channel.includes('B');
     }
@@ -588,7 +760,8 @@
     if(value)void poll();
     else{
       ready=false;
-      if(device||armed)void close('郊狼模块已收起，输出已停止。');
+      if(qrDialog.open)qrDialog.close();
+      if(device||remote||armed)void close('郊狼模块已收起，输出已停止。');
     }
   }};
   }

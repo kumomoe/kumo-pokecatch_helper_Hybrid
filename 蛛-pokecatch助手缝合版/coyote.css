@@ -54,3 +54,15 @@
 @keyframes coyote-connecting{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.coyote-spinner{animation:none}}
 #coyote-diagnostics{margin:0;width:100%;max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.4 Consolas,monospace}
+.coyote-ambient-controls{display:flex;align-items:center;gap:8px;min-width:0}
+.coyote-ambient-controls input[type=range]{flex:1;min-width:0;accent-color:var(--accent);padding:0}
+.coyote-ambient-controls input[type=number]{width:56px;flex:none;text-align:center}
+#coyote-qr-dialog{box-sizing:border-box;width:min(360px,calc(100% - 24px));max-height:calc(100% - 24px);padding:16px;border:1px solid var(--glass-rim);border-radius:16px;background:linear-gradient(145deg,#f4f4f4,#e0e0e0);color:var(--ink);font-size:13px;box-shadow:0 8px 28px #0003}
+#coyote-qr-dialog::backdrop{background:#0005}
+#coyote-qr-dialog h3{margin:0 0 8px;font-size:16px}
+.coyote-qr-tip{margin:0 0 10px;font-size:12.5px;color:var(--muted)}
+#coyote-qr-wrap{display:flex;justify-content:center;margin:8px 0}
+#coyote-qr-canvas{display:block;width:min(200px,100%);height:auto;border-radius:10px;background:#fff;box-shadow:0 2px 8px #0002;image-rendering:pixelated}
+#coyote-qr-status{margin:8px 0 12px;font-size:12.5px;text-align:center;color:var(--ink)}
+.coyote-qr-actions{display:flex;justify-content:flex-end;gap:8px}
+.coyote-qr-actions button{padding:6px 12px;font-size:12.5px}

@@ -152,7 +152,8 @@
     </fieldset>
     <section class="coyote-head">
       <div class="coyote-actions">
-        <button id="connect" type="button"><span id="coyote-button-spinner" class="coyote-spinner" aria-hidden="true" hidden></span><span id="coyote-connect-label">连接设备</span></button>
+        <button id="connect" type="button"><span id="coyote-button-spinner" class="coyote-spinner" aria-hidden="true" hidden></span><span id="coyote-connect-label">连接蓝牙</span></button>
+        <button id="coyote-qr" type="button">官方 App 扫码</button>
         <button id="arm" type="button" class="primary" disabled>启动输出</button><button id="test-coyote" type="button" disabled>测试输出</button><button id="stop-coyote" type="button" hidden>停止并断开</button>
       </div>
       <div class="coyote-meter-row">
@@ -175,13 +176,14 @@
       <div class="coyote-row"><label for="coyote-channel-b">B 通道</label><button type="button" id="coyote-channel-b" aria-pressed="false">已禁用</button></div>
       <div class="coyote-row"><label for="coyote-ratio">B 通道强度倍数</label><input id="coyote-ratio" type="number" min="0" max="3" step="0.1" value="1" disabled></div>
       <p class="coyote-hint">B 通道强度 = A 通道强度 × 倍数，每个通道上限为 100。</p>
-      <div class="coyote-row"><label for="coyote-delay-min">触发间隔（秒）</label>
-        <div class="coyote-range-controls"><div class="coyote-range-track">
-          <input id="coyote-delay-low" type="range" min="5" max="60" value="5" aria-label="最短触发间隔">
-          <input id="coyote-delay-high" type="range" min="5" max="60" value="10" aria-label="最长触发间隔">
-        </div><input id="coyote-delay-min" type="number" min="5" max="60" value="5" aria-label="最短间隔秒数"><span>–</span>
-          <input id="coyote-delay-max" type="number" min="5" max="60" value="10" aria-label="最长间隔秒数"></div>
+      <div class="coyote-row"><label for="coyote-ambient">常驻电击</label><button type="button" id="coyote-ambient" aria-pressed="false">已关闭</button></div>
+      <div class="coyote-row"><label for="coyote-ambient-strength">常驻强度</label>
+        <div class="coyote-ambient-controls">
+          <input id="coyote-ambient-range" type="range" min="0" max="100" value="3" disabled aria-label="常驻电击强度">
+          <input id="coyote-ambient-strength" type="number" min="0" max="100" value="3" disabled aria-label="常驻电击强度数值">
+        </div>
       </div>
+      <p class="coyote-hint">启动输出后平时保持常驻强度；捕捉失败时自动切为惩罚强度，播完后恢复常驻。</p>
     </section>
     <section class="coyote-card" data-coyote-pane="wave" hidden>
       <div class="coyote-wave-tools"><h3>波形列表</h3><button id="coyote-import-wave" type="button">导入 JSON</button>
@@ -209,6 +211,18 @@
       <button id="coyote-diagnostics-clear" type="button">清空诊断</button>
     </details>
   </div>
+  <dialog id="coyote-qr-dialog" aria-labelledby="coyote-qr-title">
+    <h3 id="coyote-qr-title">DG-Lab 官方 App 扫码连接</h3>
+    <p class="coyote-qr-tip">打开手机 DG-Lab App → Socket 控制 → 扫描下方二维码即可直接连接，无需任何额外软件。</p>
+    <div id="coyote-qr-wrap" hidden>
+      <canvas id="coyote-qr-canvas" aria-label="DG-Lab 官方 App 配对二维码"></canvas>
+    </div>
+    <p id="coyote-qr-status" role="status">点击下方按钮生成配对二维码。</p>
+    <div class="coyote-qr-actions">
+      <button id="coyote-qr-refresh" class="primary" type="button">刷新二维码</button>
+      <button id="coyote-qr-close" type="button">关闭</button>
+    </div>
+  </dialog>
 </section>
 <section id="spiky-module" class="module-content" hidden aria-labelledby="spiky-title">
   <header class="module-header"><h2 id="spiky-title">刺刺耳预测</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
@@ -430,7 +444,7 @@
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
+<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
 </body></html>
 
 
