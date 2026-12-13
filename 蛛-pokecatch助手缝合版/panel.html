@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.3-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.4-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -125,16 +125,14 @@
         <button type="button" class="elite-mode-tab" data-mode="league_elite" aria-pressed="false">精英联盟</button>
         <span class="elite-mode-divider" aria-hidden="true"></span>
         <button type="button" class="elite-mode-tab" data-mode="world_boss" aria-pressed="false">世界首领</button>
-        <button type="button" class="elite-mode-tab" data-mode="raid" aria-pressed="false">今日团体战</button>
         <button type="button" class="elite-mode-tab" data-mode="mega_raid" aria-pressed="false">传说团体战</button>
         <button type="button" class="elite-mode-tab" data-mode="candy" aria-pressed="false">糖果工厂</button>
         <button type="button" class="elite-mode-tab" data-mode="bloc" aria-pressed="false">宝可方块首领</button>
       </div>
       <div class="elite-main">
         <div class="elite-card elite-config-card">
-          <div id="elite-raid-quick" class="elite-raid-quick" hidden></div>
-          <p id="elite-wb-note" class="elite-wb-note" hidden>阿尔宙斯 #493 一阶段破盾战：自动从仓库分配 3 队 × 6 只不重复主力，精确求解每日与 3 日总伤（无需复测场数）。</p>
-          <div class="elite-grid">
+          <div id="elite-daily-info" class="elite-daily-info" hidden></div>
+          <div class="elite-grid" id="elite-grid">
             <label data-modes="legend_elite">传说挑战<select id="elite-boss"></select></label>
             <label data-modes="legend_elite">难度<select id="elite-tier">
               <option value="1">精英 I</option><option value="2">精英 II</option><option value="3">精英 III</option>
@@ -152,28 +150,10 @@
               <option value="1">精英 I</option><option value="2">精英 II</option><option value="3">精英 III</option>
               <option value="4">精英 IV</option><option value="5">精英 V</option><option value="6">✦ 异色</option>
             </select></label>
-
-            <label data-modes="raid" hidden>团战类型<select id="elite-raid-sub">
-              <option value="shiny">每日异色团战</option><option value="fete15">庆典御三家团战</option>
-            </select></label>
-            <label data-modes="raid" hidden>首领属性<select id="elite-raid-type"></select></label>
-            <label data-modes="raid" hidden>团战首领<select id="elite-raid-boss"></select></label>
-            <label data-modes="raid" hidden>时段<select id="elite-raid-night">
-              <option value="0">白天</option><option value="1">夜间</option>
-            </select></label>
-
-            <label data-modes="candy" hidden>属性日<select id="elite-candy-type"></select></label>
-            <label data-modes="candy" hidden>目标上限层<select id="elite-candy-floor">
-              <option value="80">80 层</option><option value="100">100 层</option>
-              <option value="120" selected>120 层</option><option value="150">150 层</option>
-            </select></label>
-
-            <label data-modes="bloc" hidden>方块首领<select id="elite-bloc-boss"></select></label>
-            <label data-modes="bloc" hidden>今日口味<select id="elite-bloc-taste"></select></label>
           </div>
-          <div class="elite-action-row">
+          <div class="elite-action-row" id="elite-action-row">
             <div class="elite-left-col">
-              <label data-modes="legend_elite league_elite mega_raid raid candy bloc">复测场数<select id="elite-runs">
+              <label id="elite-runs-label">复测场数<select id="elite-runs">
                 <option value="100">100 场</option><option value="300" selected>300 场</option><option value="1000">1000 场</option>
               </select></label>
               <button id="elite-submit" class="primary" type="submit">模拟配队</button>
@@ -568,7 +548,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v9.3</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v9.4</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -724,10 +704,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">9.3 更新公告</h2>
+  <h2 id="release-notes-title">9.4 更新公告</h2>
   <ol>
-    <li>紧急修复 9.2 同步遭遇表时遗漏定点/限时石索引导致无法连接游戏页的问题，并完整适配游戏 v0.6.233（朋友狩猎区雷暴野外出没表）。</li>
-    <li>「传说精英联盟模拟」支持 Ranni 原站 7 大配队模式（传说精英、精英联盟、世界首领、今日团体战、传说团体战、糖果工厂、宝可方块首领）与左侧竖排导航布局。</li>
+    <li>「传说精英联盟模拟」精简优化：世界首领改为阿尔宙斯 #493 正式战（6 只主力捕获战）模拟；移除今日团体战；糖果工厂与宝可方块首领自动读取游戏当日属性日/首领/口味，一键「模拟配队」。</li>
+    <li>完整适配游戏最新 v0.6.233（朋友狩猎区雷暴野外出没表）。</li>
     <li>宝可方块预测移除已冗余的「口味匹配」下拉框，统一按「接受降低的能力」快速筛选。</li>
     <li>完整保留郊狼 3.0 联动模块、宝石自动合成（合）、道具自动售卖（卖）、Mega 石穿插与巨人补足、悬浮面板拖放缩放及云端一键更新功能。</li>
   </ol>

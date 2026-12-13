@@ -1041,7 +1041,18 @@
     const rosterId=crypto.randomUUID();
     eliteRoster={rosterId,trainer:trainerKey(),entries:roster.map(({mon,id})=>({uid:mon.uid,from:mon.id,id}))};
     const choices=roster.map(({mon,id})=>({key:mon.uid,name:game.DEX[id].name||'#'+id}));
-    return {mons,bonus,rosterId,choices};
+    let candy=null, bloc=null;
+    try{
+      const c=NS.CandyRun?.today?.();
+      if(c?.type)candy={day:c.day||'',type:c.type};
+      else void NS.CandyRun?.loadDay?.();
+    }catch{}
+    try{
+      const b=NS.BlocBoss?.today?.();
+      if(b?.boss&&b?.taste)bloc={day:b.day||'',boss:Number(b.boss),taste:String(b.taste),name:game.DEX?.[b.boss]?.name||''};
+      else void NS.BlocBoss?.loadDay?.();
+    }catch{}
+    return {mons,bonus,rosterId,choices,daily:{candy,bloc}};
   }
   function applyEliteTeam(options){
     const game=NS.Game, save=game.S;

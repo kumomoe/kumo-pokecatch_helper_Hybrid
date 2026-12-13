@@ -9,14 +9,12 @@
     const byId=id=>document.getElementById(id);
     const form=byId('elite-form'),load=byId('elite-load'),launch=byId('elite-launch'),status=byId('elite-status');
     const sourceEl=byId('elite-source'),result=byId('elite-result');
+    const grid=byId('elite-grid'),dailyInfo=byId('elite-daily-info'),actionRow=byId('elite-action-row');
     const boss=byId('elite-boss'),tier=byId('elite-tier');
     const leagueRegion=byId('elite-league-region'),leagueTier=byId('elite-league-tier');
     const megaBoss=byId('elite-mega-boss'),megaTier=byId('elite-mega-tier');
-    const raidSub=byId('elite-raid-sub'),raidType=byId('elite-raid-type'),raidBoss=byId('elite-raid-boss'),raidNight=byId('elite-raid-night');
-    const raidQuick=byId('elite-raid-quick'),wbNote=byId('elite-wb-note');
-    const candyType=byId('elite-candy-type'),candyFloor=byId('elite-candy-floor');
-    const blocBoss=byId('elite-bloc-boss'),blocTaste=byId('elite-bloc-taste');
-    const runs=byId('elite-runs');
+    const runs=byId('elite-runs'),runsLabel=byId('elite-runs-label');
+    const exclusionsWrap=byId('elite-exclusions-wrap');
     const search=byId('elite-exclusion-search'),refresh=byId('elite-exclusion-refresh');
     const list=byId('elite-exclusion-list'),count=byId('elite-exclusion-count'),exclusions=byId('elite-exclusions');
     const modeTabs=[...form.querySelectorAll('.elite-mode-tab')];
@@ -25,6 +23,8 @@
     const excluded=new Set();
     let activeMode='legend_elite';
     let catalog=null;
+    let daily={candy:null,bloc:null};
+    let dailyRetryTimer=null;
     let choices=[], rosterBusy=false, simulating=false;
     const saved=chrome.storage.local.get(exclusionKey).then(data=>{
       if(Array.isArray(data[exclusionKey])){
@@ -59,64 +59,74 @@
       if(shiny.disabled&&selectTier.value==='6')selectTier.value='5';
     }
 
-    function updateRaidBosses(preferId){
-      if(!catalog?.raidPools)return;
-      const sub=raidSub.value==='fete15'?'fete15':'shiny';
-      const pool=catalog.raidPools[sub]?.[raidType.value]||[];
-      const prev=preferId||Number(raidBoss.value)||0;
-      raidBoss.replaceChildren(...pool.map(item=>new Option('#'+item.id+' '+item.name,String(item.id))));
-      if(pool.some(item=>item.id===prev))raidBoss.value=String(prev);
+    function renderDailyInfo(){
+      if(activeMode==='candy'){
+        const c=daily.candy;
+        if(c?.type){
+          const typeZh=catalog?.typeNames?.[c.type]||c.type;
+          dailyInfo.replaceChildren(
+            node('strong','今日糖果工厂 · '+typeZh+'属性日'),
+            node('span',(c.day?'日期 '+c.day+' · ':'')+'自动按当日属性模拟（F1 → F120）')
+          );
+        }else{
+          dailyInfo.replaceChildren(
+            node('strong','今日糖果工厂'),
+            node('span','正在读取游戏今日属性日…（如长期未显示，请在游戏中打开一次活动页）')
+          );
+        }
+        dailyInfo.hidden=false;
+        return;
+      }
+      if(activeMode==='bloc'){
+        const b=daily.bloc;
+        if(b?.boss&&b?.taste){
+          const bossName=catalog?.blocNames?.[b.boss]||b.name||('#'+b.boss);
+          const tasteZh=catalog?.tasteNames?.[b.taste]||b.taste;
+          dailyInfo.replaceChildren(
+            node('strong','今日宝可方块首领 · #'+b.boss+' '+bossName),
+            node('span',(b.day?'日期 '+b.day+' · ':'')+'今日口味：'+tasteZh+'（10 只实时输出队）')
+          );
+        }else{
+          dailyInfo.replaceChildren(
+            node('strong','今日宝可方块首领'),
+            node('span','正在读取游戏今日首领与口味…（如长期未显示，请在游戏中打开一次活动页）')
+          );
+        }
+        dailyInfo.hidden=false;
+        return;
+      }
+      if(activeMode==='world_boss'){
+        dailyInfo.replaceChildren(
+          node('strong','世界首领 · 阿尔宙斯 #493 正式战'),
+          node('span','6 只主力捕获战模拟（起始之间 · Lv.100）')
+        );
+        dailyInfo.hidden=false;
+        return;
+      }
+      dailyInfo.hidden=true;
+    }
+
+    function syncVisibility(){
+      const isSimple=activeMode==='candy'||activeMode==='bloc';
+      for(const field of modeFields){
+        const modes=field.dataset.modes.split(/\s+/);
+        field.hidden=!modes.includes(activeMode);
+      }
+      grid.hidden=isSimple||activeMode==='world_boss';
+      exclusionsWrap.hidden=isSimple;
+      actionRow.classList.toggle('is-simple',isSimple);
+      runsLabel.hidden=isSimple;
+      renderDailyInfo();
     }
 
     function setMode(mode){
       activeMode=mode;
       for(const tab of modeTabs)tab.setAttribute('aria-pressed',String(tab.dataset.mode===mode));
-      for(const field of modeFields){
-        const modes=field.dataset.modes.split(/\s+/);
-        field.hidden=!modes.includes(mode);
-      }
-      wbNote.hidden=mode!=='world_boss';
-      raidQuick.hidden=mode!=='raid'||!raidQuick.childElementCount;
+      syncVisibility();
       result.replaceChildren();
-    }
-
-    async function loadTodayRaidQuick(){
-      raidQuick.replaceChildren();
-      raidQuick.hidden=true;
-      if(!catalog?.raidPools?.shiny)return;
-      try{
-        const data=await send('mega-raid-shinies');
-        const mons=Array.isArray(data?.mons)?data.mons:[];
-        if(!mons.length)return;
-        const found=[];
-        const seen=new Set();
-        for(const mon of mons){
-          const targetName=String(mon?.name||'').trim();
-          if(!targetName)continue;
-          for(const [typeKey,pool] of Object.entries(catalog.raidPools.shiny)){
-            const hit=pool.find(item=>item.name===targetName);
-            if(hit&&!seen.has(hit.id)){
-              seen.add(hit.id);
-              found.push({id:hit.id,name:hit.name,typeKey});
-              break;
-            }
-          }
-        }
-        if(!found.length)return;
-        raidQuick.append(node('span','今日团闪快选：','elite-raid-quick-label'));
-        for(const item of found){
-          const btn=node('button',item.name,'elite-raid-chip');
-          btn.type='button';
-          btn.onclick=()=>{
-            raidSub.value='shiny';
-            raidType.value=item.typeKey;
-            updateRaidBosses(item.id);
-            result.replaceChildren();
-          };
-          raidQuick.append(btn);
-        }
-        if(activeMode==='raid')raidQuick.hidden=false;
-      }catch{}
+      if((mode==='candy'&&!daily.candy?.type)||(mode==='bloc'&&(!daily.bloc?.boss||!daily.bloc?.taste))){
+        void refreshChoices();
+      }
     }
 
     function renderChoices(focusKey){
@@ -148,6 +158,11 @@
       await saved;
       const box=await send('mega-elite-box');
       if(!box?.mons?.length)throw Error(box?.error||'请打开游戏页，确认队伍或仓库有宝可梦。');
+      if(box.daily){
+        if(box.daily.candy?.type)daily.candy=box.daily.candy;
+        if(box.daily.bloc?.boss&&box.daily.bloc?.taste)daily.bloc=box.daily.bloc;
+        renderDailyInfo();
+      }
       const seen=new Set();
       choices=(box.choices||[]).flatMap(({key,name},index)=>{
         const mon=box.mons[index];
@@ -160,13 +175,19 @@
       return box;
     }
 
-    async function refreshChoices(){
+    async function refreshChoices(allowRetry=true){
       if(rosterBusy||simulating)return;
       rosterBusy=true;
       exclusions.disabled=true;
       result.replaceChildren();
       count.textContent='正在读取仓库…';
-      try{await readBox();}
+      try{
+        await readBox();
+        if(allowRetry&&(!daily.candy?.type||!daily.bloc?.boss)){
+          clearTimeout(dailyRetryTimer);
+          dailyRetryTimer=setTimeout(()=>{void refreshChoices(false);},1600);
+        }
+      }
       catch(error){count.textContent=error.message;}
       finally{rosterBusy=false;exclusions.disabled=false;}
     }
@@ -234,13 +255,7 @@
       card.append(node('h3',value.title));
       const metrics=node('div','','elite-metrics');
       const s=value.summary||{};
-      if(value.mode==='world_boss'){
-        metrics.append(
-          node('span','单日期望总伤 '+numFmt.format(s.dailyExpectedDamage||0),'elite-metric is-accent'),
-          node('span','3 日期望总伤 '+numFmt.format(s.threeDayExpectedDamage||0),'elite-metric'),
-          node('span','破盾占比 '+(s.minShieldPct??0)+'%','elite-metric')
-        );
-      }else if(value.mode==='candy'){
+      if(value.mode==='candy'){
         metrics.append(node('span','平均通关 F'+Number(s.avgFloor||0).toFixed(1),'elite-metric is-accent'));
         if(Number.isFinite(s.maxFloor))metrics.append(node('span','最高 F'+s.maxFloor,'elite-metric'));
         if(s.milestones){
@@ -264,19 +279,7 @@
           metrics.append(node('span','平均存活 '+s.avgSurvivors.toFixed(1)+' 只','elite-metric'));
         }
       }
-      card.append(metrics);
-
-      if(value.mode==='world_boss'){
-        for(let w=0;w<3;w++){
-          const slice=value.team.slice(w*6,w*6+6);
-          if(!slice.length)continue;
-          const wave=s.waves?.[w];
-          const label='第 '+(w+1)+' 队'+(wave?' · 战力 '+numFmt.format(wave.sumPower)+' · '+wave.durationS+'s · 期望伤 '+numFmt.format(wave.expectedDamage):'');
-          card.append(node('h4',label),buildTeamTable(slice));
-        }
-      }else{
-        card.append(buildTeamTable(value.team));
-      }
+      card.append(metrics,buildTeamTable(value.team));
 
       card.append(node('p','已考虑可解除 Mega 的普通形态。搜索候选 '+value.count+' 项'+(value.omitted?' · 模拟站暂未收录 '+value.omitted+' 项':'')+'。','elite-result-note'));
 
@@ -335,17 +338,6 @@
         fillGroupedBosses(megaBoss,data.megaZoneBosses||[]);
         updateChromaTier(megaBoss,megaTier,data.megaZoneBosses||[]);
 
-        const typeOpts=(data.types||[]).map(item=>new Option(item.name,item.key));
-        raidType.replaceChildren(...typeOpts.map(o=>o.cloneNode(true)));
-        candyType.replaceChildren(...typeOpts.map(o=>o.cloneNode(true)));
-        if(raidType.querySelector('[value="water"]'))raidType.value='water';
-        if(candyType.querySelector('[value="dragon"]'))candyType.value='dragon';
-        updateRaidBosses();
-
-        blocBoss.replaceChildren(...(data.blocBosses||[]).map(item=>new Option('#'+item.id+' '+item.name,String(item.id))));
-        blocTaste.replaceChildren(...(data.blocTastes||[]).map(item=>new Option(item.name,item.key)));
-        if(data.defaultBlocTaste&&blocTaste.querySelector('[value="'+data.defaultBlocTaste+'"]'))blocTaste.value=data.defaultBlocTaste;
-
         setMode(activeMode);
         form.hidden=false;
         launch.hidden=true;
@@ -353,7 +345,6 @@
         sourceEl.hidden=false;
         status.textContent='';
         void refreshChoices();
-        void loadTodayRaidQuick();
       }catch(error){
         frame?.remove();
         status.textContent=error.message;
@@ -364,8 +355,6 @@
 
     boss.onchange=()=>updateChromaTier(boss,tier,catalog?.legendBosses);
     megaBoss.onchange=()=>updateChromaTier(megaBoss,megaTier,catalog?.megaZoneBosses);
-    raidSub.onchange=()=>updateRaidBosses();
-    raidType.onchange=()=>updateRaidBosses();
     form.addEventListener('change',()=>result.replaceChildren());
 
     function collectOptions(){
@@ -373,13 +362,9 @@
       if(activeMode==='legend_elite')return {...base,boss:boss.value,tier:Number(tier.value)};
       if(activeMode==='league_elite')return {...base,region:leagueRegion.value,tier:Number(leagueTier.value)};
       if(activeMode==='mega_raid')return {...base,boss:megaBoss.value,tier:Number(megaTier.value)};
-      if(activeMode==='raid')return {
-        ...base,raidSubMode:raidSub.value,raidType:raidType.value,
-        raidBossId:Number(raidBoss.value)||0,raidNight:raidNight.value==='1'
-      };
-      if(activeMode==='world_boss')return {mode:'world_boss'};
-      if(activeMode==='candy')return {...base,candyType:candyType.value,candyMaxFloor:Number(candyFloor.value)||120};
-      if(activeMode==='bloc')return {...base,blocBossId:Number(blocBoss.value)||143,blocTaste:blocTaste.value};
+      if(activeMode==='world_boss')return {mode:'world_boss',runs:Number(runs.value)||300};
+      if(activeMode==='candy')return {mode:'candy',candyType:daily.candy?.type||''};
+      if(activeMode==='bloc')return {mode:'bloc',blocBossId:daily.bloc?.boss||0,blocTaste:daily.bloc?.taste||''};
       return base;
     }
 
@@ -387,14 +372,15 @@
       event.preventDefault();
       if(rosterBusy||simulating)return;
       simulating=true;
-      const options=collectOptions();
       const controls=[...form.querySelectorAll('button,select,fieldset')];
       controls.forEach(el=>{el.disabled=true;});
       status.textContent='正在读取当前游戏仓库…';
       result.replaceChildren();
       try{
         const box=await readBox();
-        const indices=box.mons.flatMap((_,index)=>excluded.has(box.choices?.[index]?.key)?[]:[index]);
+        const options=collectOptions();
+        const useExclusions=activeMode!=='candy'&&activeMode!=='bloc';
+        const indices=box.mons.flatMap((_,index)=>useExclusions&&excluded.has(box.choices?.[index]?.key)?[]:[index]);
         if(!indices.length)throw Error('当前仓库的宝可梦已全部禁用，请取消一部分勾选。');
         status.textContent='正在搜索 '+indices.length+' 只宝可梦的最优阵容…';
         const groupMap=new Map();
