@@ -77,12 +77,9 @@
   let queueSort = {shiny:false,direction:''};
   let weatherFirst = false;
   let interleaveEnabled = false;
-  let cycleInterleaveEnabled = false;
   let interleave = null;
-  let interleaveCycle = null;
   let giantEnabled = false;
   let giantCooldown = null;
-  let giantSingle = null;
   let giantNode = null;
   let groupSeen = null;
   let groupReleased = null;
@@ -98,8 +95,7 @@
   let slotRun = null, slotTimer = null;
   let slotExecution = { running: false, mult: 0, done: 0, count: 0, message: '' };
   const targetId = ({key,variant}) => key+':'+variant;
-  const isInterleaveGuest = task => !!(task&&((interleave?.guest&&targetId(interleave.guest)===targetId(task))
-    ||(interleaveCycle?.guest&&targetId(interleaveCycle.guest)===targetId(task))));
+  const isInterleaveGuest = task => !!(interleave?.guest&&task&&targetId(interleave.guest)===targetId(task));
   const variantName = variant => variant==='shiny'?'异色':'普通';
   const effectivePriority = priority => priority===1&&!weatherFirst?2:priority;
   const missing = (save,{key,variant}) => !R.found(save,key,variant==='shiny');
@@ -247,8 +243,7 @@
       if(acquired)groupReleased=groupSeen;
       if(!acquired)queueRetry.set(targetId(job),now+jitter(60000,0.9,1.25));
     }
-    if(interleave?.guest&&job&&targetId(interleave.guest)===targetId(job))interleave.guest=null;
-    if(interleaveCycle?.guest&&job&&targetId(interleaveCycle.guest)===targetId(job))interleaveCycle.guest=null;
+    if(isInterleaveGuest(job))interleave.guest=null;
     clearJob();
     message=reason;
   }
@@ -257,9 +252,7 @@
     queueTimer=null;
     queueAccount=null;
     interleave=null;
-    interleaveCycle=null;
     giantCooldown=null;
-    giantSingle=null;
     giantNode=null;
     spotCycle=null;
     queueExit=null;
@@ -437,7 +430,7 @@
   }
   function startInterleave(save){
     const now=Date.now();
-    const lower=chooseTarget(save,now,{after:job})||chooseTarget(save,now,{wildOnly:true});
+    const lower=chooseTarget(save,now,{after:job});
     if(!lower)return false;
     interleave={home:{key:job.key,variant:job.variant},guest:lower.target};
     clearJob();
@@ -527,53 +520,26 @@
       return;
     }
     if(job.mode==='spot'&&decision.prediction?.cool>0){
-      if(job.queued&&Number(save.mega?.q?.[job.key])>0
-        &&decision.prediction.left!==0&&(gemIndex<0||gemIndex<index)){
-        if(giantEnabled&&giantUnlocked(save)){
-          if(interleaveEnabled){
-            giantSingle={key:job.key,variant:job.variant};
-            giantNode=null;
-            clearJob();
-            nextScan=Date.now();
-            message='判定已计入 · 前往巨人洞窟补足该定点冷却';
-            return;
-          }
-          giantCooldown=giantCooldown||{phase:'roll',rolled:new Set()};
-          giantCooldown.rolled.add(job.key);
-          clearJob();
-          nextScan=Date.now();
-          message='判定已计入 · 本圈继续踩点或进巨人洞窟补全员冷却';
-          return;
-        }
-        if(cycleInterleaveEnabled){
-          interleaveCycle=interleaveCycle||{phase:'roll',rolled:new Set(),guest:null};
-          interleaveCycle.rolled.add(job.key);
-          clearJob();
-          nextScan=Date.now();
-          message='判定已计入 · 本圈继续踩点或穿插野外补全员冷却';
-          return;
-        }
-        if(interleaveEnabled&&startInterleave(save))return;
+      if(job.queued&&giantEnabled&&Number(save.mega?.q?.[job.key])>0
+        &&decision.prediction.left!==0&&(gemIndex<0||gemIndex<index)&&giantUnlocked(save)){
+        giantCooldown=giantCooldown||{phase:'roll',rolled:new Set()};
+        giantCooldown.rolled.add(job.key);
+        clearJob();
+        nextScan=Date.now();
+        message='判定已计入 · 本圈继续踩点或进巨人洞窟补全员冷却';
+        return;
       }
+      if(job.queued&&interleaveEnabled&&Number(save.mega?.q?.[job.key])>0
+        &&decision.prediction.left!==0&&(gemIndex<0||gemIndex<index)&&startInterleave(save))return;
       message='累计定点冷却所需战斗 · 剩 '+decision.prediction.cool+' 场';
       if(index<nodes.length){clickAdvance();return;}
     }
     if(index>last||index>=nodes.length){
-      if(interleave?.guest&&targetId(interleave.guest)===targetId(job)&&!(M.predict(save,interleave.home.key)?.cool>0)){
+      if(guest&&!(M.predict(save,interleave.home.key)?.cool>0)){
         interleave.guest=null;
         clearJob();
         nextScan=Date.now();
         message='定点冷却已满 · 本轮目标草丛结算完成';
-        return;
-      }
-      if(interleaveCycle?.guest&&targetId(interleaveCycle.guest)===targetId(job)
-        &&!queuedSpotChoices(save,Date.now()).coolingSpots.length){
-        interleaveCycle.guest=null;
-        interleaveCycle.phase='roll';
-        interleaveCycle.rolled.clear();
-        clearJob();
-        nextScan=Date.now();
-        message='全员定点冷却已满 · 本轮目标草丛结算完成';
         return;
       }
       const button=tab('map')||visible('#side-chapter,#chapter-btn');
@@ -781,7 +747,7 @@
       const priority=effectivePriority(job.priority);
       if(job.queued&&!job.cycle&&now>=nextReview&&priority>0&&!save.adv.zone){
         nextReview=now+jitter(3500,0.8,1.45);
-        const higher=chooseTarget(save,now,(isInterleaveGuest(job)||(giantEnabled&&(giantCooldown||giantSingle))||(cycleInterleaveEnabled&&interleaveCycle))?{limit:1}:{limit:priority,current:job});
+        const higher=chooseTarget(save,now,(isInterleaveGuest(job)||(giantEnabled&&giantCooldown))?{limit:1}:{limit:priority,current:job});
         if(higher){
           clearJob();
           startJob(save,higher.target.key,higher.target.variant,higher.decision,true,group);
@@ -884,7 +850,7 @@
     }
     return [...unique.values()];
   }
-  function chooseTarget(save,now,{limit=3,current=null,after=null,only=null,wildOnly=false}={}){
+  function chooseTarget(save,now,{limit=3,current=null,after=null,only=null}={}){
     const env=environment();
     const compatible=gameLoaded();
     const ordered=R.orderQueue(queueTargets,queueSort,({key,variant})=>{
@@ -903,7 +869,6 @@
       if(!missing(save,target)||(queueRetry.get(targetId(target))||0)>now)continue;
       const decision=check(save,target.key,now,env,target.variant,{compatible,queued:true});
       if(!decision.ready)continue;
-      if(wildOnly&&decision.mode!=='wild')continue;
       const priority=effectivePriority(M.queuePriority(target.key,decision));
       if(after&&(decision.mode!=='wild'||priority<afterPriority||priority===afterPriority&&index<=afterIndex))continue;
       if(priority>limit||priority===limit&&index>=beforeIndex)continue;
@@ -924,13 +889,9 @@
     const sort=request.queueSort;
     queueSort={shiny:sort?.shiny===true,direction:['asc','desc'].includes(sort?.direction)?sort.direction:''};
     giantEnabled=sort?.giant===true;
-    cycleInterleaveEnabled=sort?.cycleInterleave===true;
-    interleaveEnabled=!cycleInterleaveEnabled&&sort?.interleave===true;
-    if(!interleaveEnabled||giantEnabled||interleave&&!queueTargets.some(target=>targetId(target)===targetId(interleave.home)))interleave=null;
-    if(!cycleInterleaveEnabled||giantEnabled)interleaveCycle=null;
-    if(!giantEnabled||!interleaveEnabled||giantSingle&&!queueTargets.some(target=>targetId(target)===targetId(giantSingle)))giantSingle=null;
-    if(!giantEnabled||interleaveEnabled)giantCooldown=null;
-    if(!giantEnabled)giantNode=null;
+    interleaveEnabled=!giantEnabled&&sort?.interleave===true;
+    if(!interleaveEnabled||interleave&&!queueTargets.some(target=>targetId(target)===targetId(interleave.home)))interleave=null;
+    if(!giantEnabled)giantCooldown=null;
   }
   function queuedSpotChoices(save,now){
     const env=environment();
@@ -970,7 +931,7 @@
       const prediction=M.predict(save,home.target.key);
       if(home.decision.mode==='spot'&&prediction?.cool>0&&prediction.left!==0){
         const guest=interleave.guest&&chooseTarget(save,now,{only:interleave.guest});
-        const next=guest||chooseTarget(save,now,{after:{...home.target,priority:M.queuePriority(home.target.key,home.decision)}})||chooseTarget(save,now,{wildOnly:true});
+        const next=guest||chooseTarget(save,now,{after:{...home.target,priority:M.queuePriority(home.target.key,home.decision)}});
         if(next?.decision.mode==='wild'){
           interleave.guest=next.target;
           return next;
@@ -1149,32 +1110,7 @@
     if(spotCycle)return scanSpotCycle(save,now,group);
     const waitForGroup=group&&group!==groupReleased;
     let freshRoute=false;
-    if(giantEnabled&&interleaveEnabled&&giantSingle&&!waitForGroup&&giantUnlocked(save)){
-      const fixedChoice=chooseTarget(save,now,{limit:1});
-      if(fixedChoice){
-        nextReview=now+jitter(3500,0.8,1.45);
-        groupReleased=null;
-        startJob(save,fixedChoice.target.key,fixedChoice.target.variant,fixedChoice.decision,true,group,false);
-        return;
-      }
-      const home=chooseTarget(save,now,{only:giantSingle});
-      if(home&&home.decision.mode==='spot'){
-        const prediction=M.predict(save,home.target.key);
-        if(prediction?.left!==0&&prediction?.cool>0){
-          giantFillStep(save,now,prediction.cool,'巨人洞窟补单点冷却');
-          return;
-        }
-        giantSingle=null;
-        giantNode=null;
-        nextReview=now+jitter(3500,0.8,1.45);
-        groupReleased=null;
-        startJob(save,home.target.key,home.target.variant,home.decision,true,group,prediction?.left!==0);
-        return;
-      }
-      giantSingle=null;
-      giantNode=null;
-    }
-    if((giantCooldown||(giantEnabled&&!interleaveEnabled))&&!waitForGroup&&giantUnlocked(save)){
+    if((giantCooldown||giantEnabled)&&!waitForGroup&&giantUnlocked(save)){
       const {readyToRoll,coolingSpots}=queuedSpotChoices(save,now);
       if(readyToRoll.length||coolingSpots.length){
         const fixedChoice=chooseTarget(save,now,{limit:1});
@@ -1229,73 +1165,6 @@
       }
       giantCooldown=null;
       giantNode=null;
-    }
-    if(!giantEnabled&&cycleInterleaveEnabled&&!waitForGroup){
-      const {readyToRoll,coolingSpots}=queuedSpotChoices(save,now);
-      if(readyToRoll.length||coolingSpots.length){
-        const fixedChoice=chooseTarget(save,now,{limit:1});
-        if(fixedChoice){
-          nextReview=now+jitter(3500,0.8,1.45);
-          groupReleased=null;
-          startJob(save,fixedChoice.target.key,fixedChoice.target.variant,fixedChoice.decision,true,group,false);
-          return;
-        }
-        interleaveCycle=interleaveCycle||{phase:'roll',rolled:new Set(),guest:null};
-        const pickup=readyToRoll.find(x=>x.prediction?.left===0);
-        if(pickup){
-          interleaveCycle.guest=null;
-          nextReview=now+jitter(3500,0.8,1.45);
-          groupReleased=null;
-          startJob(save,pickup.target.key,pickup.target.variant,pickup.decision,true,group,false);
-          return;
-        }
-        if(interleaveCycle.phase==='fill'){
-          if(coolingSpots.length){
-            const guestChoice=(interleaveCycle.guest&&chooseTarget(save,now,{only:interleaveCycle.guest}))||chooseTarget(save,now,{wildOnly:true});
-            if(guestChoice?.decision.mode==='wild'){
-              interleaveCycle.guest=guestChoice.target;
-              nextReview=now+jitter(3500,0.8,1.45);
-              groupReleased=null;
-              startJob(save,guestChoice.target.key,guestChoice.target.variant,guestChoice.decision,true,group,true);
-              return;
-            }
-          }else{
-            interleaveCycle.phase='roll';
-            interleaveCycle.rolled.clear();
-            interleaveCycle.guest=null;
-          }
-        }
-        if(interleaveCycle.phase==='roll'){
-          const unrolled=readyToRoll.filter(x=>!interleaveCycle.rolled.has(x.target.key));
-          if(unrolled.length){
-            const nextSpot=unrolled[0];
-            nextReview=now+jitter(3500,0.8,1.45);
-            groupReleased=null;
-            startJob(save,nextSpot.target.key,nextSpot.target.variant,nextSpot.decision,true,group,true);
-            return;
-          }
-          if(coolingSpots.length){
-            interleaveCycle.phase='fill';
-            const guestChoice=chooseTarget(save,now,{wildOnly:true});
-            if(guestChoice?.decision.mode==='wild'){
-              interleaveCycle.guest=guestChoice.target;
-              nextReview=now+jitter(3500,0.8,1.45);
-              groupReleased=null;
-              startJob(save,guestChoice.target.key,guestChoice.target.variant,guestChoice.decision,true,group,true);
-              return;
-            }
-          }else if(readyToRoll.length){
-            interleaveCycle.rolled.clear();
-            const nextSpot=readyToRoll[0];
-            nextReview=now+jitter(3500,0.8,1.45);
-            groupReleased=null;
-            startJob(save,nextSpot.target.key,nextSpot.target.variant,nextSpot.decision,true,group,true);
-            return;
-          }
-        }
-      }else{
-        interleaveCycle=null;
-      }
     }
     let choice=chooseTarget(save,now,{limit:waitForGroup?2:interleave?1:3});
     if(!choice&&!waitForGroup&&interleave){
@@ -1483,17 +1352,8 @@
         nextScan=0;
         scanQueue();
       }else{
-        const wasGuest=isInterleaveGuest(job);
-        const prevHome=interleave?.home;
         queueTargets=parseTargets(request.targets);
         setQueueOptions(request);
-        if(wasGuest&&giantEnabled){
-          const save=read();
-          if(save?.adv&&!save.adv.battle&&!save.adv.pending&&!save.adv.zone){
-            if(interleaveEnabled&&prevHome)giantSingle=prevHome;
-            clearJob();
-          }
-        }
         if(!queueTargets.length)stopQueue('队列已清空');
         else {nextScan=nextReview=0;scanQueue();}
       }

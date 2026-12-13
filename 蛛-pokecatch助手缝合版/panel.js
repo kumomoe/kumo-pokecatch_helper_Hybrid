@@ -3,11 +3,11 @@
   const byId = id => document.getElementById(id);
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarning813Confirmed';
+  const riskWarningKey='megaRiskWarning812Confirmed';
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes813Confirmed';
+  const releaseNotesKey='megaReleaseNotes812Confirmed';
   let releaseConfirmed=false;
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
@@ -70,7 +70,7 @@
   let cardsFingerprint='';
   let busy=false;
   let targets=[];
-  let queueSort={interleave:false,cycleInterleave:false,giant:false,weather:false,shiny:false,direction:''};
+  let queueSort={interleave:false,giant:false,weather:false,shiny:false,direction:''};
   let overviewSort={col:'default',dir:'asc'};
   let dragTarget='';
   let renderedEntries=[];
@@ -657,8 +657,8 @@
   for(const button of sortButtons)button.onclick=()=>{
     const mode=button.dataset.queueSort;
     if(mode==='asc')queueSort={...queueSort,direction:mode===queueSort.direction?'':mode};
-    else if(mode==='interleave')queueSort={...queueSort,interleave:!queueSort.interleave,cycleInterleave:false};
-    else if(mode==='cycleInterleave')queueSort={...queueSort,cycleInterleave:!queueSort.cycleInterleave,interleave:false};
+    else if(mode==='interleave')queueSort={...queueSort,interleave:!queueSort.interleave,giant:false};
+    else if(mode==='giant')queueSort={...queueSort,giant:!queueSort.giant,interleave:false};
     else queueSort={...queueSort,[mode]:!queueSort[mode]};
     editTargets(targets);
   };
@@ -699,9 +699,9 @@
     return Array.isArray(data)?data.filter(target=>names.has(target?.key)&&canQueue(target.key)&&Object.hasOwn(variantLabel,target.variant)):[];
   }
   function storedSort(data){
-    const cycleInterleave=data?.cycleInterleave===true;
-    return {interleave:!cycleInterleave&&data?.interleave===true,cycleInterleave,giant:data?.giant===true,
-      weather:data?.weather===true,shiny:data?.shiny===true,direction:data?.direction==='asc'?'asc':''};
+    const giant=data?.giant===true;
+    return {interleave:!giant&&data?.interleave===true,giant,weather:data?.weather===true,shiny:data?.shiny===true,
+      direction:data?.direction==='asc'?'asc':''};
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area!=='local')return;
