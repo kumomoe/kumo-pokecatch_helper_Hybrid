@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.12-缝合版</title><link rel="stylesheet" href="panel.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v8.13-缝合版</title><link rel="stylesheet" href="panel.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -25,13 +25,15 @@
   <div class="batch-actions">
     <div class="batch-main">
       <button id="start-all" class="primary">开刷</button><button id="select-both" title="加入所有可入队目标尚未取得的普通和异色版本">全部</button><button id="select-all">全选当前列表</button><button id="clear-selection">清空</button>
-      <button class="btn-has-tip" data-queue-sort="interleave" aria-pressed="false"><span>穿插</span><span class="info-tip" data-tip="定点判定进入 15 场冷却时，自动穿插刷取队列中下一项可刷的野外 Mega 石，满 15 场并清完当轮目标草丛后切回判定。" aria-hidden="true">ⓘ</span></button>
-      <button id="start-spots" class="btn-has-tip" type="button"><span>判定循环</span><span class="info-tip tip-right" data-tip="一键轮刷 6 个地点判定型 Mega 石。轮到时自动补队，判空即切下一点，判中先拾取；全部冷却时自动补足 15 场战斗（同时开启「巨人」则改去巨人洞窟补足 15 场）。" aria-hidden="true">ⓘ</span></button>
-      <button class="btn-has-tip" data-queue-sort="giant" aria-pressed="false"><span>巨人</span><span class="info-tip tip-right" data-tip="冷却补战开关（与穿插互斥）。队列选入多个判定点或与「判定循环」同开时：先把所有可踩判定点完整走一圈，再去合众「巨人洞窟」刷到所有判定点全部冷却完毕，再重新走下一圈循环。" aria-hidden="true">ⓘ</span></button>
+      <button id="start-spots" class="btn-has-tip" type="button"><span>判定循环</span><span class="info-tip tip-right" data-tip="一键轮刷 6 个地点判定型 Mega 石。轮到时自动补队，判空即切下一点，判中先拾取；全部冷却时自动补足 15 场战斗（同时开启「巨人」则改去巨人洞窟补足全员冷却）。" aria-hidden="true">ⓘ</span></button>
     </div>
-    <div class="queue-sort" role="group" aria-label="队列排序">
+    <div class="queue-sort" role="group" aria-label="队列排序与补战模式">
       <button data-queue-sort="weather" aria-pressed="false">天气优先</button>
       <button data-queue-sort="shiny" aria-pressed="false">异色优先</button><button data-queue-sort="asc" aria-pressed="false" aria-label="剩余次数从少到多">次数↑</button>
+      <span class="queue-sep" aria-hidden="true"></span>
+      <button class="btn-has-tip" data-queue-sort="interleave" aria-pressed="false"><span>单点穿插</span><span class="info-tip" data-tip="自选队列开关（与整圈穿插互斥）。踩完 1 个定点进入 15 场冷却后，立刻去刷队列里可刷的野外击败补足 15 场（清完当轮草丛后切回该定点）。同时开启「巨人」则改为去巨人洞窟补足这 15 场。" aria-hidden="true">ⓘ</span></button>
+      <button class="btn-has-tip" data-queue-sort="cycleInterleave" aria-pressed="false"><span>整圈穿插</span><span class="info-tip tip-right" data-tip="自选队列开关（与单点穿插互斥）。先把队列里所有就绪定点完整踩完一圈，全员进入冷却后，再去刷队列里的野外击败补到全员冷却清零（清完当轮草丛后开下一圈）。同时开启「巨人」则改为去巨人洞窟补足全员冷却。" aria-hidden="true">ⓘ</span></button>
+      <button class="btn-has-tip" data-queue-sort="giant" aria-pressed="false"><span>巨人</span><span class="info-tip tip-right" data-tip="巨人洞窟补足开关（可独立开启，也可覆盖单点穿插、整圈穿插与判定循环）。开启后，冷却补战统一改为前往合众「巨人洞窟」刷满，不再使用野外击败补足。" aria-hidden="true">ⓘ</span></button>
     </div>
   </div>
   <details id="queue-details"><summary id="queue-count">已勾选 0 项</summary><ol id="queue-order" aria-label="刷取优先级"></ol></details>
@@ -152,7 +154,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v8.12</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v8.13</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -189,10 +191,11 @@
           <li><strong>刷多个</strong> 勾选目标后点「开刷」。「全选当前列表」勾选当前筛选下显示的版本。「全部」将可入队目标尚未获得的普通和异色版本都加入队列。「清空」清除勾选。</li>
           <li><strong>排优先级</strong> 位于第二排。已开放的限时事件优先；其余目标可启用「天气优先」「异色优先」「次数↑」，也可在「已勾选」列表里拖动或用箭头调整顺序。暂时不可刷和等待目标版本的条目会留在队列里。</li>
           <li><strong>自动确认获得</strong> 默认开启。游戏标签页可见时，会自动确认 Mega 石获得弹窗和路闪捕获后的「继续」弹窗。关闭后，队列会等你手动确认再继续。</li>
-          <li><strong>穿插 ⓘ</strong> 普通队列开关（与「巨人」互斥）。定点判定进入 15 场冷却时，自动穿插刷取队列中下一项可刷的野外 Mega 石，满 15 场并清完当轮目标草丛后切回判定。</li>
-          <li><strong>判定循环 ⓘ</strong> 一键轮刷耿鬼、电龙、艾路雷朵等 6 个地点判定类 Mega 石。轮到时缺少必需队员且仓库有可用成员会自动补齐；判空即切下一点，判中先拾取。全部地点都在冷却时自动补足 15 场战斗，够了就回去判定。</li>
-          <li><strong>巨人 ⓘ</strong> 冷却补战开关（与「穿插」互斥）。单开「巨人」且队列选入多个判定点，或与「判定循环」同时开启时：先把所有可踩的判定点完整走一圈（如 A→B→C→D），再去合众「巨人洞窟」一直刷到所有判定点全部冷却完毕，再重新开始下一圈循环（运行期间可随时开关）。</li>
-          <li><strong>暂停与继续</strong> 悬停在「穿插」「判定循环」「巨人」的 ⓘ 上可随时查看说明。收起悬浮面板后，队列仍可在可见的游戏标签页里运行。刷新游戏页会结束本次任务，勾选设置保留。需要立刻结束时点「停止刷取」。</li>
+          <li><strong>单点穿插 ⓘ</strong> 自选队列开关（与「整圈穿插」互斥）。踩完 1 个定点进入 15 场冷却后，立刻去刷队列里可刷的野外击败补足 15 场，清完当轮草丛后切回该定点。</li>
+          <li><strong>整圈穿插 ⓘ</strong> 自选队列开关（与「单点穿插」互斥）。先把队列里所有就绪定点完整踩完一圈（如 A→B→C），全员进入冷却后再去刷队列里的野外击败补到全员冷却清零，清完当轮草丛后开启下一圈。</li>
+          <li><strong>判定循环 ⓘ</strong> 一键轮刷耿鬼、电龙、艾路雷朵等 6 个地点判定类 Mega 石。轮到时缺少必需队员且仓库有可用成员会自动补齐；判空即切下一点，判中先拾取。</li>
+          <li><strong>巨人 ⓘ</strong> 巨人洞窟补足开关（可独立开启，也可同时覆盖「单点穿插」「整圈穿插」与「判定循环」）。开启后，冷却补战统一改为前往合众「巨人洞窟」刷满（单点穿插+巨人补 15 场单点，整圈/单开/判定循环+巨人补全员冷却），运行期间可随时开关。</li>
+          <li><strong>暂停与继续</strong> 悬停在各开关的 ⓘ 上可随时查看说明。收起悬浮面板后，队列仍可在可见的游戏标签页里运行。刷新游戏页会结束本次任务，勾选设置保留。需要立刻结束时点「停止刷取」。</li>
         </ul>
       </div>
     </details>
@@ -279,9 +282,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">8.12 更新公告</h2>
+  <h2 id="release-notes-title">8.13 更新公告</h2>
   <ol>
-    <li>Mega 石「总览」新增右侧「总计」列（普通与异色剩余数值相加）并支持点击升降序排序，同时左移普通/异色列使布局更紧凑。</li>
+    <li>Mega 石自动刷拆分「单点穿插 ⓘ」与「整圈穿插 ⓘ」（二选一互斥），并将「巨人 ⓘ」升级为独立补足覆盖开关：开启巨人后可覆盖单点穿插、整圈穿插与判定循环，统一使用巨人洞窟补足冷却。</li>
+    <li>Mega 石「总览」新增右侧可排序「总计」列，并支持点击表头按分层优先级升降序排序。</li>
     <li>悬浮面板支持右上角自由拖动移动与右下角自由缩放大小（双击移动把手恢复默认）。</li>
     <li>新增云端自动更新模块，支持自动检测新版本与一键安装升级。</li>
     <li>Mega 石「巨人 ⓘ」升级为整圈判定循环；限时事件已有满编队伍时自动跳过一键优化直接挑战。</li>

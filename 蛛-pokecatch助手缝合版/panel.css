@@ -87,6 +87,7 @@ button.farm:disabled,button.primary:disabled{background:#dedede75;color:#404040;
 .batch-main,.queue-sort,.card-variants{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
 .batch-actions button{flex:none;white-space:nowrap}
 .queue-sort{border-top:1px solid var(--glass-line);padding-top:5px;gap:5px}
+.queue-sep{width:1px;height:16px;background:var(--glass-line);margin:0 1px;flex:none}
 .btn-has-tip{display:inline-flex;align-items:center;gap:2px;position:relative}
 .info-tip{display:inline-flex;align-items:center;justify-content:center;font-size:11px;line-height:1;opacity:.76;position:relative}
 .btn-has-tip:hover .info-tip,.btn-has-tip:focus-visible .info-tip{opacity:1}
