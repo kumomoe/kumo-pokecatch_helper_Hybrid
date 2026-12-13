@@ -11,10 +11,10 @@
     <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道" title="地下通道"><span aria-hidden="true">⛏</span></button>
     <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
     <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英模拟（随时失效）" title="传说精英模拟（随时失效）"><span aria-hidden="true">模</span></button>
-    <button id="toggle-coyote" class="module-shortcut" type="button" aria-expanded="false" aria-controls="coyote-module" aria-label="郊狼联动" title="郊狼联动"><span class="coyote-icon" aria-hidden="true"></span></button>
     <button id="toggle-spiky" class="module-shortcut" type="button" aria-expanded="false" aria-controls="spiky-module" aria-label="刺刺耳预测" title="刺刺耳预测"><span class="spiky-pichu-icon" aria-hidden="true"></span></button>
     <button id="toggle-craft" class="module-shortcut" type="button" aria-expanded="false" aria-controls="craft-module" aria-label="宝石自动合成" title="宝石自动合成"><span aria-hidden="true">合</span></button>
     <button id="toggle-sell" class="module-shortcut" type="button" aria-expanded="false" aria-controls="sell-module" aria-label="道具自动售卖" title="道具自动售卖"><span aria-hidden="true">卖</span></button>
+    <button id="toggle-coyote" class="module-shortcut coyote-shortcut" type="button" aria-expanded="false" aria-controls="coyote-module" aria-label="郊狼联动" title="郊狼联动"><img class="coyote-logo" src="icons/coyote-gold.png" alt=""></button>
     <button id="toggle-update" class="module-shortcut update-shortcut" type="button" aria-expanded="false" aria-controls="update-module" aria-label="检查更新" title="检查更新"><svg class="update-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.36-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.36 6.36L21 16"/><path d="M21 21v-5h-5"/></svg></button>
     <button id="toggle-help" class="module-shortcut help-shortcut" type="button" aria-expanded="false" aria-controls="help-module" aria-label="使用指南" title="使用指南"><span class="compass-icon" aria-hidden="true"></span></button>
   </nav>
@@ -152,7 +152,7 @@
     </fieldset>
     <section class="coyote-head">
       <div class="coyote-actions">
-        <button id="connect" type="button"><span id="coyote-button-spinner" class="coyote-spinner" aria-hidden="true" hidden></span><span id="coyote-connect-label">连接蓝牙</span></button><button id="coyote-app" type="button">手机扫码 / ID</button><button id="coyote-obs" type="button">添加到 OBS</button>
+        <button id="connect" type="button"><span id="coyote-button-spinner" class="coyote-spinner" aria-hidden="true" hidden></span><span id="coyote-connect-label">连接设备</span></button>
         <button id="arm" type="button" class="primary" disabled>启动输出</button><button id="test-coyote" type="button" disabled>测试输出</button><button id="stop-coyote" type="button" hidden>停止并断开</button>
       </div>
       <div class="coyote-meter-row">
@@ -209,31 +209,6 @@
       <button id="coyote-diagnostics-clear" type="button">清空诊断</button>
     </details>
   </div>
-  <dialog id="coyote-app-dialog" aria-labelledby="coyote-app-title">
-    <h3 id="coyote-app-title">DG-Lab App 连接</h3>
-    <p>启动压缩包内的「启动郊狼手机连接.cmd」，让手机和电脑接入同一局域网。</p>
-    <div class="coyote-app-controls">
-      <button id="coyote-app-qr" type="button">生成扫码配对码</button>
-      <input id="coyote-app-id" type="text" aria-label="客户端 ID" placeholder="填写已配对的客户端 ID" autocomplete="off" spellcheck="false" maxlength="36">
-      <button id="coyote-app-join" type="button">连接 ID</button>
-    </div>
-    <div id="coyote-app-code" hidden>
-      <label for="coyote-app-address">手机连接地址</label><select id="coyote-app-address"></select>
-      <canvas id="coyote-app-image" aria-label="DG-Lab 配对二维码"></canvas>
-      <p>客户端 ID <code id="coyote-app-session"></code></p>
-    </div>
-    <p id="coyote-app-status" role="status"></p>
-    <button id="coyote-app-close" type="button">关闭</button>
-  </dialog>
-  <dialog id="coyote-obs-dialog" aria-labelledby="obs-title">
-    <header><h3 id="obs-title">添加到 OBS</h3><button id="obs-close" type="button" aria-label="关闭">×</button></header>
-    <div id="obs-preview" class="obs-preview"><div class="coyote-meter"><div><strong id="obs-range">5–10</strong><small>MAX 100</small><small id="obs-state">已暂停</small></div></div></div>
-    <label for="obs-theme">选择主题</label><select id="obs-theme"><option value="classic">经典圆盘进度条</option><option value="compact">紧凑数值</option></select>
-    <label class="obs-switch"><span>深色模式</span><input id="obs-dark" type="checkbox" role="switch"></label>
-    <label for="obs-url">用此地址添加 OBS 浏览器源</label>
-    <div class="obs-link"><input id="obs-url" readonly><button id="obs-copy" type="button">复制地址</button></div>
-    <p id="obs-status" role="status"></p>
-  </dialog>
 </section>
 <section id="spiky-module" class="module-content" hidden aria-labelledby="spiky-title">
   <header class="module-header"><h2 id="spiky-title">刺刺耳预测</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
@@ -455,7 +430,7 @@
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-socket.js"></script><script src="coyote-obs.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
+<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
 </body></html>
 
 

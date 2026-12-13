@@ -24,7 +24,7 @@
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const limits=[0,0];
   let config=model.defaultScript, visible=false, previous, lastRead=0, ready=false;
-  let device, writer, notification, disconnectHandler, attention, remote;
+  let device, writer, notification, disconnectHandler, attention;
   let armed=false, playing=false, manualOutput=false, pairing=false, reading=false, closing=false;
   let generation=0, nextOutput=0, releaseLock=null, wildCursor=null;
   let reconnectAfter=0;
@@ -61,20 +61,15 @@
   function buttons(){
     const state=playing?'输出中':armed&&ready?'已启用':'已暂停';
     by('coyote-meter-state').textContent=state;
-    const connected=(!!writer&&device?.gatt.connected===true)||remote?.connected===true;
-    const outputReady=connected&&(!remote||remote.ready);
+    const connected=!!writer&&device?.gatt.connected===true;
     const connecting=!connected&&!closing&&pairing;
     by('coyote-button-spinner').hidden=!connecting;
     by('coyote-connect-label').textContent=connecting?'连接中…':'连接设备';
     status.dataset.linked=String(connected);
-    obs.update(rangeText(),state);
-    pair.disabled=closing||connected||!!remote||pairing||!navigator.bluetooth;
-    by('coyote-app').disabled=closing||!!device||pairing&&!remote;
-    by('coyote-app-qr').disabled=closing||!!remote||pairing;
-    by('coyote-app-join').disabled=closing||!!remote||pairing;
-    enable.disabled=!outputReady||armed||!ready||closing||!hasConditions();
-    test.disabled=!visible||document.hidden||!outputReady||closing||playing;
-    stop.hidden=!device&&!remote&&!armed;
+    pair.disabled=closing||connected||pairing||!navigator.bluetooth;
+    enable.disabled=!connected||armed||!ready||closing||!hasConditions();
+    test.disabled=!visible||document.hidden||!connected||closing||playing;
+    stop.hidden=!device&&!armed;
   }
   function entry(message){
     const line=document.createElement('li');
@@ -104,16 +99,14 @@
     if(closing)return;
     closing=true;
     clearArm(message);
-    const link=device, target=writer, socket=remote;
+    const link=device, target=writer;
     device=null;
     writer=null;
-    remote=null;
     link?.removeEventListener('gattserverdisconnected',disconnectHandler);
     disconnectHandler=null;
     detachNotification();
     attention?.(false);
     try{
-      if(socket)socket.close();
       if(target&&link?.gatt.connected){
         try{await deadline(writePacket(target,model.packet(null,0,0,true)),180,'断开前归零写入超时。');}
         catch(error){logConnection('断开前归零未确认',error);}
@@ -122,7 +115,7 @@
       disconnectGatt(link);
       unlock();
       closing=false;
-      if(link||socket)logConnection(message||'连接已释放');
+      if(link)logConnection(message||'连接已释放');
       if(message)status.textContent=message;
       buttons();
     }
@@ -145,7 +138,7 @@
   }
   async function play(name,manual=false){
     const now=performance.now();
-    if(!visible||document.hidden||closing||(!writer&&!remote?.ready)||playing||
+    if(!visible||document.hidden||closing||!writer||playing||
       (!manual&&(!armed||!ready||now<nextOutput)))return;
     if(device&&!device.gatt.connected){void close('蓝牙已断开，请重新连接。');return;}
     const strength=manual?base:base+Math.floor(Math.random()*(Math.min(random,model.maxStrength-base)+1));
@@ -159,19 +152,6 @@
     buttons();
     if(!manual)nextOutput=now+1000*(delayMin+Math.random()*(delayMax-delayMin));
     const token=generation, target=writer;
-    if(remote){
-      try{
-        await remote.play(current);
-        if(generation===token)entry(name+' · 手机连接输出完成');
-      }catch(error){
-        if(generation===token)void close(error.message||'手机连接输出失败。');
-      }finally{
-        playing=false;
-        manualOutput=false;
-        buttons();
-      }
-      return;
-    }
     limits[0]=current.channel.includes('A')?current.strength:0;
     limits[1]=current.channel.includes('B')?current.strengthB:0;
     const allowed=()=>visible&&!document.hidden&&(manual||armed&&ready)&&generation===token&&writer===target&&device?.gatt.connected;
@@ -287,7 +267,7 @@
     }catch(error){status.textContent=error.message;}
   };
   pair.onclick=async()=>{
-    if(pairing||closing||device||remote)return;
+    if(pairing||closing||device)return;
     pairing=true;
     status.textContent='等待选择蓝牙设备…';
     buttons();
@@ -385,88 +365,9 @@
       }
     }finally{pairing=false;buttons();}
   };
-  const appDialog=by('coyote-app-dialog'), appStatus=by('coyote-app-status');
-  const appAddresses=by('coyote-app-address');
-  let appSession;
-  function showAppCode(){
-    const address=appAddresses.value;
-    if(!address||!appSession)return;
-    const qr=window.qrcode(0,'M');
-    qr.addData('https://www.dungeon-lab.com/app-download.php#DGLAB-SOCKET#ws://'+address+':8922/dglab_ws/'+appSession.id);
-    qr.make();
-    const canvas=by('coyote-app-image'), size=qr.getModuleCount(), scale=4;
-    canvas.width=canvas.height=(size+8)*scale;
-    const context=canvas.getContext('2d');
-    context.fillStyle='#fff';
-    context.fillRect(0,0,canvas.width,canvas.height);
-    context.fillStyle='#000';
-    for(let row=0;row<size;row++){
-      for(let column=0;column<size;column++){
-        if(qr.isDark(row,column))context.fillRect((column+4)*scale,(row+4)*scale,scale,scale);
-      }
-    }
-  }
-  appAddresses.onchange=showAppCode;
-  by('coyote-app').onclick=()=>{if(!appDialog.open)appDialog.showModal();};
-  by('coyote-app-close').onclick=()=>appDialog.close();
-  async function connectApp(id){
-    if(!visible||remote||device||pairing||closing)return;
-    pairing=true;
-    appSession=null;
-    by('coyote-app-code').hidden=true;
-    appStatus.textContent='正在连接本机服务…';
-    logConnection('打开手机端 WebSocket 连接');
-    buttons();
-    try{
-      if(!await reserve())throw Error('已有另一个面板占用连接。');
-      if(!visible){unlock();return;}
-      const link=window.SpiderCoyoteSocket.open(id,update=>{
-        if(remote!==link)return;
-        if(update.error||update.closed){
-          const message=update.error||'手机连接服务已断开。请确认本地服务正在运行。';
-          appStatus.textContent=message;
-          logConnection(message,Error(message));
-          by('coyote-app-code').hidden=true;
-          void close(message);
-          return;
-        }
-        if(update.session){
-          appSession=update.session;
-          by('coyote-app-session').textContent=appSession.id;
-          appAddresses.replaceChildren(...appSession.addresses.map(address=>new Option(address,address)));
-          by('coyote-app-code').hidden=!!id||!appSession.addresses.length;
-          if(!id&&appSession.addresses.length)showAppCode();
-          appStatus.textContent=appSession.addresses.length||id?'等待手机配对…':'未找到可供手机连接的局域网地址。';
-        }
-        if(update.connected===true){
-          status.textContent=update.ready?'手机设备已连接。当前仍是预览模式。':'手机已配对，正在等待设备同步强度上限。';
-          if(appStatus.textContent!==status.textContent)logConnection(status.textContent);
-          appStatus.textContent=status.textContent;
-        }else if(update.connected===false){
-          status.textContent='等待手机扫码连接。';
-          if(armed||playing)void close('手机设备已断开。');
-        }
-        buttons();
-      });
-      remote=link;
-    }catch(error){
-      unlock();
-      appStatus.textContent=error.message;
-      logConnection('手机连接失败',error);
-    }finally{pairing=false;buttons();}
-  }
-  by('coyote-app-qr').onclick=()=>void connectApp('');
-  by('coyote-app-join').onclick=()=>{
-    const id=by('coyote-app-id').value.trim();
-    if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)){
-      appStatus.textContent='请输入本地服务生成的客户端 ID。';
-      return;
-    }
-    void connectApp(id);
-  };
   test.onclick=()=>void play('测试输出',true);
   enable.onclick=()=>{
-    if((!writer&&!remote?.ready)||!ready||closing||!hasConditions())return;
+    if(!writer||!ready||closing||!hasConditions())return;
     previous=null;
     armed=true;
     status.textContent='本次联动已启用，请保持郊狼模块打开。';
@@ -493,7 +394,7 @@
     return Number.isFinite(number)?Math.min(max,Math.max(min,number)):fallback;
   };
   let base=5,random=5,ratio=1,channelB=false,delayMin=5,delayMax=10;
-  const obs=window.SpiderCoyoteOBS.setup();
+  const meterEl=by('coyote-range').closest('.coyote-meter');
   const rangeText=()=>base+'–'+Math.min(model.maxStrength,base+random);
   const input=(id)=>by('coyote-'+id);
   const waves={
@@ -547,11 +448,16 @@
     }catch(error){status.textContent=error.message;}
   };
   function display(){
+    const high=Math.min(model.maxStrength,base+random);
     by('coyote-range').textContent=rangeText();
+    if(meterEl){
+      meterEl.style.setProperty('--base-deg',(base/model.maxStrength*360).toFixed(1)+'deg');
+      meterEl.style.setProperty('--high-deg',(high/model.maxStrength*360).toFixed(1)+'deg');
+    }
     input('strength-track').style.setProperty('--lo',base/model.maxStrength*100+'%');
-    input('strength-track').style.setProperty('--hi',Math.min(model.maxStrength,base+random)/model.maxStrength*100+'%');
+    input('strength-track').style.setProperty('--hi',high/model.maxStrength*100+'%');
     input('strength-low').value=base;
-    input('strength-high').value=Math.min(model.maxStrength,base+random);
+    input('strength-high').value=high;
     by('coyote-strength-hint').textContent='当前强度范围为 '+rangeText()+'，触发间隔 '+delayMin+'–'+delayMax+' 秒。';
     input('base').value=base; input('random').value=random; input('ratio').value=ratio;
     input('ratio').disabled=!channelB;
@@ -672,11 +578,8 @@
     if(value)void poll();
     else{
       ready=false;
-      obs.hide();
-      if(appDialog.open)appDialog.close();
-      if(device||remote||armed)void close('郊狼模块已收起，输出已停止。');
+      if(device||armed)void close('郊狼模块已收起，输出已停止。');
     }
-    obs.setVisible(value);
   }};
   }
   window.SpiderCoyoteControl={setup};
