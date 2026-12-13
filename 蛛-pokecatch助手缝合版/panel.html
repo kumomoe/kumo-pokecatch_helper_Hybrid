@@ -149,16 +149,28 @@
   <div class="casino-scroll coyote-scroll">
     <section class="coyote-head">
       <div class="coyote-meter-row">
-        <div class="coyote-meter" id="coyote-meter-a" data-active="false">
-          <div><span class="coyote-meter-ch">A</span><strong id="coyote-range-a">—</strong><small id="coyote-meter-state-a">已关闭</small></div>
+        <div class="coyote-gauge-unit coyote-gauge-a">
+          <div class="coyote-meter" id="coyote-meter-a" data-active="false">
+            <div><span class="coyote-meter-ch">A</span><strong id="coyote-range-a">—</strong><small id="coyote-meter-state-a">已关闭</small></div>
+          </div>
+          <div class="coyote-live" id="coyote-live-wrap-a" data-state="idle">
+            <span class="coyote-live-label">实时</span>
+            <strong id="coyote-live-a">0</strong>
+          </div>
         </div>
         <div class="coyote-device">
           <div class="coyote-device-title"><strong>Coyote 3.0</strong><span class="coyote-badge" id="coyote-channel-badge">未开启通道</span></div>
           <p id="device-state" role="status">未连接</p>
           <p id="hunt-state">等待读取游戏挑战。</p>
         </div>
-        <div class="coyote-meter" id="coyote-meter-b" data-active="false">
-          <div><span class="coyote-meter-ch">B</span><strong id="coyote-range-b">—</strong><small id="coyote-meter-state-b">已关闭</small></div>
+        <div class="coyote-gauge-unit coyote-gauge-b">
+          <div class="coyote-live" id="coyote-live-wrap-b" data-state="idle">
+            <span class="coyote-live-label">实时</span>
+            <strong id="coyote-live-b">0</strong>
+          </div>
+          <div class="coyote-meter" id="coyote-meter-b" data-active="false">
+            <div><span class="coyote-meter-ch">B</span><strong id="coyote-range-b">—</strong><small id="coyote-meter-state-b">已关闭</small></div>
+          </div>
         </div>
       </div>
       <div class="coyote-actions">

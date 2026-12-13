@@ -24,6 +24,7 @@
   const notifyId='0000150b-0000-1000-8000-00805f9b34fb';
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const limits=[0,0];
+  const liveStrength=[0,0];
   const CHANNELS=['A','B'];
   const PROFILES=['A','B','AB'];
   const chKey=id=>id.toLowerCase();
@@ -95,7 +96,24 @@
     const hi=Math.min(model.maxStrength,amb+p.base+p.random);
     return {amb,lo,hi};
   }
+  function setLiveStrength(a,b){
+    liveStrength[0]=Math.max(0,Math.round(Number(a)||0));
+    liveStrength[1]=Math.max(0,Math.round(Number(b)||0));
+    updateLiveMeters();
+  }
+  function updateLiveMeters(){
+    for(const [i,ch] of CHANNELS.entries()){
+      const k=chKey(ch);
+      const val=liveStrength[i];
+      const el=by('coyote-live-'+k);
+      const wrap=by('coyote-live-wrap-'+k);
+      if(!el||!wrap)continue;
+      el.textContent=String(val);
+      wrap.dataset.state=val<=0?'idle':playing?'burst':'ambient';
+    }
+  }
   function updateMeters(){
+    updateLiveMeters();
     const onA=isChannelActive('A'), onB=isChannelActive('B');
     by('coyote-channel-badge').textContent=syncStrength?'A / B 同步':onA&&onB?'A / B 通道':onA?'仅 A 通道':onB?'仅 B 通道':'未开启通道';
     for(const ch of CHANNELS){
@@ -144,6 +162,7 @@
   function stopAmbientLoop(zero=true){
     ambientLoopToken++;
     ambientRunning=false;
+    if(zero)setLiveStrength(0,0);
     if(remote){
       if(zero)remote.stopAmbient();
       else remote.stopOutput();
@@ -174,18 +193,22 @@
       return;
     }
     const cur=makeAmbientConfig();
+    const ambA=cur.A.enabled?cur.A.strength:0;
+    const ambB=cur.B.enabled?cur.B.strength:0;
     if(remote){
       ambientRunning=true;
+      setLiveStrength(remote.limits?Math.min(ambA,remote.limits[0]):ambA,remote.limits?Math.min(ambB,remote.limits[1]):ambB);
       remote.startAmbient(cur);
       buttons();
       return;
     }
     const token=++ambientLoopToken;
     ambientRunning=true;
+    setLiveStrength(ambA,ambB);
     buttons();
     const target=writer;
-    limits[0]=cur.A.enabled?cur.A.strength:0;
-    limits[1]=cur.B.enabled?cur.B.strength:0;
+    limits[0]=ambA;
+    limits[1]=ambB;
     (async()=>{
       try{
         await deadline(writePacket(target,model.packet(cur,0,1,true)),1200,'常驻强度写入超时。');
@@ -256,6 +279,7 @@
       disconnectGatt(link);
       unlock();
       closing=false;
+      setLiveStrength(0,0);
       if(link||socket)logConnection(message||'连接已释放');
       if(message)status.textContent=message;
       buttons();
@@ -274,6 +298,7 @@
     const value=event.target.value;
     if(value.byteLength<4||value.getUint8(0)!==0xb1)return;
     const seq=value.getUint8(1), a=value.getUint8(2), b=value.getUint8(3);
+    setLiveStrength(a,b);
     if(playing&&(a>limits[0]||b>limits[1])){void close('设备强度偏离本次设置，已停止并断开。');return;}
     if(seq===1&&attention)attention(a===limits[0]&&b===limits[1]);
   }
@@ -321,6 +346,9 @@
     stopAmbientLoop(false);
     playing=true;
     manualOutput=manual;
+    const liveA=remote?.limits?Math.min(strengthA,remote.limits[0]):strengthA;
+    const liveB=remote?.limits?Math.min(strengthB,remote.limits[1]):strengthB;
+    setLiveStrength(liveA,liveB);
     buttons();
     const token=generation, target=writer;
     if(remote){
@@ -333,7 +361,10 @@
         playing=false;
         manualOutput=false;
         if(armed&&hasActiveAmbient())syncAmbient();
-        else remote?.stopOutput();
+        else{
+          setLiveStrength(0,0);
+          remote?.stopOutput();
+        }
         buttons();
       }
       return;
@@ -385,6 +416,7 @@
       playing=false;
       manualOutput=false;
       if(armed&&hasActiveAmbient())syncAmbient();
+      else setLiveStrength(0,0);
       buttons();
     }
   }
@@ -590,6 +622,9 @@
           qrStatus.textContent='请使用手机 DG-Lab App 扫描上方二维码配对…';
           logConnection('官方中转二维码已生成');
         }
+        if(update.current){
+          setLiveStrength(update.current[0],update.current[1]);
+        }
         if(update.connected===true){
           const lim=update.limits?`（上限 A:${update.limits[0]} / B:${update.limits[1]}）`:'';
           status.textContent=update.ready?'官方 App 已连接'+lim+'。当前仍是预览模式。':'官方 App 已扫码，正在同步设备强度上限…';
@@ -608,6 +643,7 @@
           remote=null;
           unlock();
           stopAmbientLoop(false);
+          setLiveStrength(0,0);
           if(armed)clearArm('官方 App 连接已断开。');
           else status.textContent='官方 App 连接已断开。';
         }

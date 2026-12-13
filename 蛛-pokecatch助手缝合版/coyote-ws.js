@@ -95,9 +95,9 @@
       } else if (data.type === 'msg' && typeof data.message === 'string') {
         const m = /^strength-(\d{1,3})\+(\d{1,3})\+(\d{1,3})\+(\d{1,3})$/.exec(data.message);
         if (m) {
-          const [, , , la, lb] = m.map(Number);
+          const [, curA, curB, la, lb] = m.map(Number);
           limits = [la, lb];
-          notify({ connected: linked, ready: linked && !!limits, limits });
+          notify({ connected: linked, ready: linked && !!limits, limits, current: [curA, curB] });
         }
       } else if (data.type === 'error') {
         notify({ error: data.message || '中转服务器返回错误。' });
