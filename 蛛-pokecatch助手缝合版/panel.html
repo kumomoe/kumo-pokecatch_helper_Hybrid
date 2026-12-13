@@ -25,14 +25,13 @@
   <div class="batch-actions">
     <div class="batch-main">
       <button id="start-all" class="primary">开刷</button><button id="select-both" title="加入所有可入队目标尚未取得的普通和异色版本">全部</button><button id="select-all">全选当前列表</button><button id="clear-selection">清空</button>
-    </div>
-    <div class="queue-sort" role="group" aria-label="队列排序与补战模式">
-      <button data-queue-sort="weather" aria-pressed="false">天气优先</button>
-      <button data-queue-sort="shiny" aria-pressed="false">异色优先</button><button data-queue-sort="asc" aria-pressed="false" aria-label="剩余次数从少到多">次数↑</button>
-      <span class="queue-sep" aria-hidden="true"></span>
       <button class="btn-has-tip" data-queue-sort="interleave" aria-pressed="false"><span>单点穿插</span><span class="info-tip" data-tip="自选队列开关（与整圈穿插互斥）。踩完 1 个定点进入 15 场冷却后，立刻去刷队列里可刷的野外击败补足 15 场（清完当轮草丛后切回该定点）。同时开启「巨人」则改为去巨人洞窟补足这 15 场。" aria-hidden="true">ⓘ</span></button>
       <button class="btn-has-tip" data-queue-sort="cycleInterleave" aria-pressed="false"><span>整圈穿插</span><span class="info-tip tip-right" data-tip="自选队列开关（与单点穿插互斥）。先把队列里所有就绪定点完整踩完一圈，全员进入冷却后，再去刷队列里的野外击败补到全员冷却清零（清完当轮草丛后开下一圈）。同时开启「巨人」则改为去巨人洞窟补足全员冷却。" aria-hidden="true">ⓘ</span></button>
       <button class="btn-has-tip" data-queue-sort="giant" aria-pressed="false"><span>巨人</span><span class="info-tip tip-right" data-tip="巨人洞窟补足开关（可独立开启，也可覆盖单点穿插与整圈穿插）。开启后，冷却补战统一改为前往合众「巨人洞窟」刷满，不再使用野外击败补足。" aria-hidden="true">ⓘ</span></button>
+    </div>
+    <div class="queue-sort" role="group" aria-label="队列排序">
+      <button data-queue-sort="weather" aria-pressed="false">天气优先</button>
+      <button data-queue-sort="shiny" aria-pressed="false">异色优先</button><button data-queue-sort="asc" aria-pressed="false" aria-label="剩余次数从少到多">次数↑</button>
     </div>
   </div>
   <details id="queue-details"><summary id="queue-count">已勾选 0 项</summary><ol id="queue-order" aria-label="刷取优先级"></ol></details>
