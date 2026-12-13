@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.0-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.1-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -10,7 +10,7 @@
     <button id="toggle-casino" class="module-shortcut" type="button" aria-expanded="false" aria-controls="casino-module" aria-label="游戏城预测" title="游戏城预测"><span aria-hidden="true">7</span></button>
     <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道" title="地下通道"><span aria-hidden="true">⛏</span></button>
     <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
-    <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英模拟（随时失效）" title="传说精英模拟（随时失效）"><span aria-hidden="true">模</span></button>
+    <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英联盟模拟" title="传说精英联盟模拟"><span aria-hidden="true">模</span></button>
     <button id="toggle-spiky" class="module-shortcut" type="button" aria-expanded="false" aria-controls="spiky-module" aria-label="刺刺耳预测" title="刺刺耳预测"><span class="spiky-pichu-icon" aria-hidden="true"></span></button>
     <button id="toggle-craft" class="module-shortcut" type="button" aria-expanded="false" aria-controls="craft-module" aria-label="宝石自动合成" title="宝石自动合成"><span aria-hidden="true">合</span></button>
     <button id="toggle-sell" class="module-shortcut" type="button" aria-expanded="false" aria-controls="sell-module" aria-label="道具自动售卖" title="道具自动售卖"><span aria-hidden="true">卖</span></button>
@@ -98,7 +98,6 @@
       <label>筛选宝可梦<input id="block-search" type="search" placeholder="名称或图鉴编号" autocomplete="off"></label>
       <label>选择宝可梦<select id="block-mon"></select></label>
       <label>接受降低的能力<select id="block-hate"></select></label>
-      <label>口味匹配<select id="block-mode"><option value="hate" selected>只要求讨厌项合适</option><option value="exact">喜欢和讨厌都匹配</option></select></label>
       <label>预测颗数<input id="block-count" type="number" min="1" max="500" value="50" required></label>
       <div class="block-actions">
         <button class="primary" type="submit">预测这只</button>
@@ -109,35 +108,91 @@
   </div>
 </section>
 <section id="elite-module" class="module-content" hidden aria-labelledby="elite-title">
-  <header class="module-header"><h2 id="elite-title">传说精英模拟（随时失效）</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
-  <div class="casino-scroll">
-    <p class="elite-explanation">使用 Ranni 配队站原版引擎。在站点的浏览器页面内计算，只传入配队所需的宝可梦资料。</p>
-    <p class="elite-explanation">此模拟模块原生网页为 <a href="https://ranni0225.github.io/some-random-bugs/" target="_blank" rel="noopener noreferrer">https://ranni0225.github.io/some-random-bugs/</a>，作者：<strong>Shiao Quranni0225</strong></p>
-    <div id="elite-launch">
-      <button id="elite-load" type="button">加载原站引擎</button>
+  <header class="module-header"><h2 id="elite-title">传说精英联盟模拟</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div class="casino-scroll elite-scroll">
+    <div class="elite-intro">
+      <p class="elite-explanation">使用 Ranni 配队站原版引擎（<a href="https://ranni0225.github.io/some-random-bugs/" target="_blank" rel="noopener noreferrer">原站链接</a> · 作者 <strong>Shiao Quranni0225</strong>），在站点页面内计算，仅传入配队所需资料。</p>
+      <p id="elite-source" hidden></p>
+    </div>
+    <div id="elite-launch" class="elite-card">
+      <button id="elite-load" class="primary" type="button">加载原站引擎</button>
       <strong>加载引擎瞬间需科学上网，后续断开即可</strong>
     </div>
-    <form id="elite-form" class="block-form" hidden>
-      <label>传说挑战<select id="elite-boss" required></select></label>
-      <label>难度<select id="elite-tier" required>
-        <option value="1">精英 I</option><option value="2">精英 II</option><option value="3">精英 III</option>
-        <option value="4">精英 IV</option><option value="5">精英 V</option><option value="6">✦ 异色</option>
-      </select></label>
-      <label>复测场数<select id="elite-runs"><option value="100">100 场</option><option value="300" selected>300 场</option><option value="1000">1000 场</option></select></label>
-      <fieldset id="elite-exclusions">
-        <legend>禁用宝可梦</legend>
-        <div class="elite-exclusion-tools">
-          <input id="elite-exclusion-search" type="search" placeholder="搜索名字或图鉴编号" aria-label="搜索禁用宝可梦" autocomplete="off">
-          <button id="elite-exclusion-refresh" type="button">刷新仓库</button>
-        </div>
-        <p id="elite-exclusion-count" role="status"></p>
-        <div id="elite-exclusion-list" aria-label="选择不参与配队的宝可梦"></div>
-      </fieldset>
-      <div class="block-actions"><button class="primary" type="submit">读取仓库并模拟配队</button></div>
-    </form>
-    <p id="elite-source"></p>
     <p id="elite-status" role="status"></p>
-    <div id="elite-result" aria-live="polite"></div>
+    <form id="elite-form" class="elite-form" hidden>
+      <div class="elite-mode-tabs" role="tablist" aria-label="模拟模式">
+        <button type="button" class="elite-mode-tab" data-mode="legend_elite" aria-pressed="true">传说精英</button>
+        <button type="button" class="elite-mode-tab" data-mode="league_elite" aria-pressed="false">精英联盟</button>
+        <span class="elite-mode-divider" aria-hidden="true"></span>
+        <button type="button" class="elite-mode-tab" data-mode="world_boss" aria-pressed="false">世界首领</button>
+        <button type="button" class="elite-mode-tab" data-mode="raid" aria-pressed="false">今日团体战</button>
+        <button type="button" class="elite-mode-tab" data-mode="mega_raid" aria-pressed="false">传说团体战</button>
+        <button type="button" class="elite-mode-tab" data-mode="candy" aria-pressed="false">糖果工厂</button>
+        <button type="button" class="elite-mode-tab" data-mode="bloc" aria-pressed="false">宝可方块首领</button>
+      </div>
+      <div class="elite-main">
+        <div class="elite-card elite-config-card">
+          <div id="elite-raid-quick" class="elite-raid-quick" hidden></div>
+          <p id="elite-wb-note" class="elite-wb-note" hidden>阿尔宙斯 #493 一阶段破盾战：自动从仓库分配 3 队 × 6 只不重复主力，精确求解每日与 3 日总伤（无需复测场数）。</p>
+          <div class="elite-grid">
+            <label data-modes="legend_elite">传说挑战<select id="elite-boss"></select></label>
+            <label data-modes="legend_elite">难度<select id="elite-tier">
+              <option value="1">精英 I</option><option value="2">精英 II</option><option value="3">精英 III</option>
+              <option value="4">精英 IV</option><option value="5">精英 V</option><option value="6">✦ 异色</option>
+            </select></label>
+
+            <label data-modes="league_elite" hidden>联盟地区<select id="elite-league-region"></select></label>
+            <label data-modes="league_elite" hidden>难度<select id="elite-league-tier">
+              <option value="1">精英 I</option><option value="2">精英 II</option><option value="3">精英 III</option>
+              <option value="4">精英 IV</option><option value="5">精英 V</option>
+            </select></label>
+
+            <label data-modes="mega_raid" hidden>传说团体战<select id="elite-mega-boss"></select></label>
+            <label data-modes="mega_raid" hidden>难度<select id="elite-mega-tier">
+              <option value="1">精英 I</option><option value="2">精英 II</option><option value="3">精英 III</option>
+              <option value="4">精英 IV</option><option value="5">精英 V</option><option value="6">✦ 异色</option>
+            </select></label>
+
+            <label data-modes="raid" hidden>团战类型<select id="elite-raid-sub">
+              <option value="shiny">每日异色团战</option><option value="fete15">庆典御三家团战</option>
+            </select></label>
+            <label data-modes="raid" hidden>首领属性<select id="elite-raid-type"></select></label>
+            <label data-modes="raid" hidden>团战首领<select id="elite-raid-boss"></select></label>
+            <label data-modes="raid" hidden>时段<select id="elite-raid-night">
+              <option value="0">白天</option><option value="1">夜间</option>
+            </select></label>
+
+            <label data-modes="candy" hidden>属性日<select id="elite-candy-type"></select></label>
+            <label data-modes="candy" hidden>目标上限层<select id="elite-candy-floor">
+              <option value="80">80 层</option><option value="100">100 层</option>
+              <option value="120" selected>120 层</option><option value="150">150 层</option>
+            </select></label>
+
+            <label data-modes="bloc" hidden>方块首领<select id="elite-bloc-boss"></select></label>
+            <label data-modes="bloc" hidden>今日口味<select id="elite-bloc-taste"></select></label>
+          </div>
+          <div class="elite-action-row">
+            <div class="elite-left-col">
+              <label data-modes="legend_elite league_elite mega_raid raid candy bloc">复测场数<select id="elite-runs">
+                <option value="100">100 场</option><option value="300" selected>300 场</option><option value="1000">1000 场</option>
+              </select></label>
+              <button id="elite-submit" class="primary" type="submit">模拟配队</button>
+            </div>
+            <details id="elite-exclusions-wrap" class="elite-exclusions-wrap">
+              <summary><span>禁用宝可梦</span><span id="elite-exclusion-count" role="status">尚未读取</span></summary>
+              <fieldset id="elite-exclusions">
+                <div class="elite-exclusion-tools">
+                  <input id="elite-exclusion-search" type="search" placeholder="搜索名字或编号" aria-label="搜索禁用宝可梦" autocomplete="off">
+                  <button id="elite-exclusion-refresh" type="button">刷新</button>
+                </div>
+                <div id="elite-exclusion-list" aria-label="选择不参与配队的宝可梦"></div>
+              </fieldset>
+            </details>
+          </div>
+        </div>
+        <div id="elite-result" aria-live="polite"></div>
+      </div>
+    </form>
   </div>
 </section>
 <section id="coyote-module" class="module-content" hidden aria-labelledby="coyote-title">
@@ -513,7 +568,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v9.0</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v9.1</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -669,13 +724,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">9.0 更新公告</h2>
+  <h2 id="release-notes-title">9.1 更新公告</h2>
   <ol>
-    <li>全新重磅新增「郊狼联动（DG-Lab Coyote 3.0）」模块：支持蓝牙直连与官方 App 扫码直连双通道（无需任何中转软件），可监听神兽捕捉失败、Mega 限时失败与野怪捕捉失败自动触发。</li>
-    <li>郊狼模块支持 A / B 独立双通道控制（强度与波形均可独立设置），并提供「AB 同步」独立面板与独立存档（关闭同步后无损还原 A/B 原配置），首次安装默认关闭通道与触发条件。</li>
-    <li>郊狼模块支持「常驻电击 + 一键开火式 +1–+100 叠加惩罚增量」，顶部采用左 A 右 B 双圆环仪表盘，旁侧实时显眼显示硬件/App 当前输出强度。</li>
-    <li>包含本体最新改动：宝可方块预测移除「提升能力」并默认仅匹配讨厌项；Mega 石「总览」保持清爽三列布局。</li>
-    <li>完整保留宝石自动合成（合）、道具自动售卖（卖）、Mega 石穿插与巨人补足、悬浮面板自由拖放缩放及云端一键更新功能。</li>
+    <li>模拟模块更名为「传说精英联盟模拟」，全面接入 Ranni 原站 7 大配队模式：传说精英、精英联盟、世界首领、今日团体战（含今日团闪一键快选）、传说团体战、糖果工厂与宝可方块首领，并重构为左侧竖排导航栏 + 紧凑双列配置区布局。</li>
+    <li>宝可方块预测模块移除已冗余的「口味匹配」下拉框，统一按「接受降低的能力」快速筛选。</li>
+    <li>保留 9.0 全部功能：郊狼 3.0 联动模块（蓝牙/官方 App 扫码双通道、A/B 独立通道与 AB 同步）、宝石自动合成（合）、道具自动售卖（卖）、Mega 石穿插与巨人补足、悬浮面板拖放缩放及云端一键更新。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

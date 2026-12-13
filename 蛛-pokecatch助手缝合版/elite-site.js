@@ -18,9 +18,116 @@
       json('game_data.json'),json('reachability_battles.json')
     ]);
     const gameData=utils.indexGameData(raw);
-    const fights=(reach.legend_fights||[]).filter(fight=>fight.elite_template);
+    const legendFights=(reach.legend_fights||[]).filter(fight=>fight.elite_template);
+    const megaZoneFights=reach.mega_zone_fights||[];
     const workerPool=new worker.EngineWorkerPool(1,{gameDataBytes:worker.buildSlimEngineDataBytes(raw)});
-    return {modes,box,engine,gameData,fights,reach,workerPool,meta:raw.meta};
+    return {modes,box,engine,gameData,legendFights,megaZoneFights,reach,workerPool,meta:raw.meta};
+  }
+
+  function buildListPayload({modes,gameData,legendFights,megaZoneFights,reach,meta}){
+    const key=fight=>fight.zone_id+':'+fight.foe_id;
+    const chroma=fight=>modes.isLegendChromaCapable(gameData,fight);
+    const clean=desc=>modes.stripLegendZoneTag?modes.stripLegendZoneTag(desc):desc;
+    const regionOrder=Array.isArray(reach.region_order)&&reach.region_order.length
+      ?reach.region_order:Object.keys(reach.regions||{});
+    const leagueRegions=regionOrder.filter(reg=>reach.regions?.[reg]?.elite_rooms?.length).map(reg=>({
+      key:reg,
+      name:reach.regions[reg].name_zh||modes.REGION_LABELS_ZH?.[reg]||reg,
+      rooms:reach.regions[reg].elite_rooms.length
+    }));
+    const types=(modes.ALL_TYPES||[]).map(t=>({key:t,name:modes.TYPE_LABELS_ZH?.[t]||t}));
+    const raidPools={shiny:{},fete15:{}};
+    for(const sub of ['shiny','fete15']){
+      for(const t of modes.ALL_TYPES||[]){
+        raidPools[sub][t]=(modes.getRaidBossesForType(gameData,t,sub)||[]).map(sp=>({
+          id:sp.id,name:sp.name_zh||'#'+sp.id
+        }));
+      }
+    }
+    const blocBosses=(modes.getBlocBossIds(gameData)||[]).map(id=>({
+      id,name:gameData.pokemonById.get(id)?.name_zh||'#'+id
+    }));
+    const blocTastes=Object.entries(modes.TASTE_LABELS_ZH||{}).map(([k,name])=>({key:k,name}));
+    const defCfg=modes.getDefaultModeConfig(gameData)||{};
+    return {
+      version:meta?.version,
+      build:meta?.build,
+      legendBosses:legendFights.map(fight=>({key:key(fight),name:clean(fight.desc),region:fight.region,chroma:chroma(fight)})),
+      leagueRegions,
+      megaZoneBosses:megaZoneFights.map(fight=>({key:key(fight),name:clean(fight.desc),region:fight.region||'kalos',chroma:chroma(fight)})),
+      types,
+      raidPools,
+      blocBosses,
+      blocTastes,
+      defaultBlocTaste:defCfg.blocTaste||'atk'
+    };
+  }
+
+  function resolveRunTarget(options,{modes,gameData,legendFights,megaZoneFights,reach}){
+    const key=fight=>fight.zone_id+':'+fight.foe_id;
+    const chroma=fight=>modes.isLegendChromaCapable(gameData,fight);
+    const mode=options?.mode||'legend_elite';
+    const baseCfg=modes.getDefaultModeConfig(gameData);
+    const runs=Number(options?.runs)||300;
+    if(mode!=='world_boss'&&![100,300,1000].includes(runs))throw Error('请选择有效的复测场数。');
+
+    if(mode==='legend_elite'){
+      const fight=legendFights.find(item=>key(item)===options?.boss);
+      const tier=Number(options?.tier);
+      if(!fight||!Number.isInteger(tier)||tier<1||tier>(chroma(fight)?6:5))throw Error('这个首领没有所选档位。');
+      const cfgSnapshot={...baseCfg,legendEliteKey:key(fight),legendEliteTier:tier};
+      return {mode,runs,cfgSnapshot,modeCtx:modes.resolveModeContext('legend_elite',cfgSnapshot,gameData,reach),zoneId:fight.zone_id};
+    }
+    if(mode==='league_elite'){
+      const region=String(options?.region||'');
+      const tier=Number(options?.tier);
+      if(!reach.regions?.[region]?.elite_rooms?.length)throw Error('所选地区暂无精英联盟数据。');
+      if(!Number.isInteger(tier)||tier<1||tier>5)throw Error('请选择有效的精英联盟难度（I–V）。');
+      const cfgSnapshot={...baseCfg,eliteLeagueRegion:region,eliteLeagueTier:tier};
+      return {mode,runs,cfgSnapshot,modeCtx:modes.resolveModeContext('league_elite',cfgSnapshot,gameData,reach)};
+    }
+    if(mode==='mega_raid'){
+      const fight=megaZoneFights.find(item=>key(item)===options?.boss);
+      const tier=Number(options?.tier);
+      if(!fight||!Number.isInteger(tier)||tier<1||tier>(chroma(fight)?6:5))throw Error('这个传说团体战没有所选档位。');
+      const cfgSnapshot={...baseCfg,megaSubMode:'mega_zone',megaZoneKey:key(fight),megaZoneTier:tier};
+      return {mode,runs,cfgSnapshot,modeCtx:modes.resolveModeContext('mega_raid',cfgSnapshot,gameData,reach),zoneId:fight.zone_id};
+    }
+    if(mode==='raid'){
+      const subMode=options?.raidSubMode==='fete15'?'fete15':'shiny';
+      const raidType=(modes.ALL_TYPES||[]).includes(options?.raidType)?options.raidType:'water';
+      const raidBossId=Number(options?.raidBossId)||0;
+      const raidNight=Boolean(options?.raidNight);
+      const cfgSnapshot={...baseCfg,raidSubMode:subMode,raidType,raidBossId,raidNight};
+      return {mode,runs,cfgSnapshot,modeCtx:modes.resolveModeContext('raid',cfgSnapshot,gameData,reach)};
+    }
+    if(mode==='world_boss'){
+      const cfgSnapshot={...baseCfg,rtSubMode:'world_boss'};
+      return {mode,runs:1,cfgSnapshot,modeCtx:modes.resolveModeContext('realtime_boss',cfgSnapshot,gameData,reach)};
+    }
+    if(mode==='candy'){
+      const candyType=(modes.ALL_TYPES||[]).includes(options?.candyType)?options.candyType:'dragon';
+      const candyMaxFloor=Math.max(50,Math.min(300,Math.floor(Number(options?.candyMaxFloor)||120)));
+      const cfgSnapshot={...baseCfg,candyType,candyMaxFloor};
+      return {mode,runs,cfgSnapshot,modeCtx:modes.resolveModeContext('candy',cfgSnapshot,gameData,reach)};
+    }
+    if(mode==='bloc'){
+      const blocBossId=Number(options?.blocBossId)||143;
+      const blocTaste=modes.TASTE_LABELS_ZH?.[options?.blocTaste]?options.blocTaste:(baseCfg.blocTaste||'atk');
+      const cfgSnapshot={...baseCfg,rtSubMode:'bloc',blocBossId,blocTaste};
+      return {mode,runs,cfgSnapshot,modeCtx:modes.resolveModeContext('realtime_boss',cfgSnapshot,gameData,reach)};
+    }
+    throw Error('暂不支持所选模拟模式。');
+  }
+
+  function formatTeam(roster,gameData){
+    return roster.map(mon=>({
+      boxIndex:/^box-\d+$/.test(mon.boxUid)?Number(mon.boxUid.slice(4)):null,
+      id:mon.id,
+      name:gameData.pokemonById.get(mon.id)?.name_zh||'#'+mon.id,
+      level:mon.level,rank:mon.rank,shiny:mon.shiny,
+      ban:(mon.ban||[]).map(move=>gameData.moves?.[move]?.name_zh||move)
+    }));
   }
 
   window.addEventListener('message',async event=>{
@@ -32,19 +139,13 @@
     if(op==='run')active=true;
     try {
       assets??=load().catch(error=>{assets=null;throw error;});
-      const {modes,box,engine,gameData,fights,reach,workerPool,meta}=await assets;
-      const key=fight=>fight.zone_id+':'+fight.foe_id;
-      const chroma=fight=>modes.isLegendChromaCapable(gameData,fight);
+      const loaded=await assets;
+      const {box,engine,gameData,workerPool}=loaded;
       if(op==='list'){
-        reply({result:{version:meta?.version,build:meta?.build,bosses:fights.map(fight=>({
-          key:key(fight),name:fight.desc,region:fight.region,chroma:chroma(fight)
-        }))}});
+        reply({result:buildListPayload(loaded)});
         return;
       }
-      const fight=fights.find(item=>key(item)===options?.boss);
-      const tier=Number(options?.tier),runs=Number(options?.runs);
-      if(!fight||!Number.isInteger(tier)||tier<1||tier>(chroma(fight)?6:5))throw Error('这个首领没有所选档位。');
-      if(![100,300,1000].includes(runs))throw Error('请选择有效的复测场数。');
+      const {mode,runs,cfgSnapshot,modeCtx,zoneId}=resolveRunTarget(options,loaded);
       const importedBox=(options?.mons||[]).map((mon,index)=>({
         id:mon.id,uid:'box-'+index,level:mon.level,rank:mon.rank,shiny:mon.shiny,taste:mon.taste
       }));
@@ -53,8 +154,7 @@
         simRuns:runs,explicitEmpty:true
       },gameData);
       if(!customState.importedBox.length)throw Error('模拟站数据库没有识别到仓库中的宝可梦。');
-      const cfgSnapshot={...modes.getDefaultModeConfig(gameData),legendEliteKey:key(fight),legendEliteTier:tier};
-      const modeCtx=modes.resolveModeContext('legend_elite',cfgSnapshot,gameData,reach);
+
       const groupOf=uid=>options.groups?.[Number(uid.slice(4))]??uid;
       const removed=new Set();
       let search, valid=false;
@@ -74,21 +174,45 @@
         if(!conflict){valid=true;break;}
       }
       if(!valid)throw Error('模拟器无法为多个形态找到互斥的阵容。');
-      reply({progress:'已找到推荐阵容，正在复测胜率…'});
-      const result=await engine.runCustomSimulation({
-        customState:{...customState,roster:search.roster},modeCtx,cfgSnapshot,gameData,workerPool
-      });
-      const winRate=result.sim?.win_rate;
-      if(typeof winRate!=='number'||winRate<0||winRate>1)throw Error('模拟站没有返回有效胜率。');
-      const team=search.roster.map(mon=>({
-        boxIndex:/^box-\d+$/.test(mon.boxUid)?Number(mon.boxUid.slice(4)):null,
-        id:mon.id,
-        name:gameData.pokemonById.get(mon.id)?.name_zh||'#'+mon.id,
-        level:mon.level,rank:mon.rank,shiny:mon.shiny,
-        ban:mon.ban.map(move=>gameData.moves?.[move]?.name_zh||move)
-      }));
+
+      let sim=search.bundle?.sim||null;
+      if(mode!=='world_boss'){
+        reply({progress:'已找到推荐阵容，正在复测结果…'});
+        const result=await engine.runCustomSimulation({
+          customState:{...customState,roster:search.roster},modeCtx,cfgSnapshot,gameData,workerPool,skipBanCheck:true
+        });
+        sim=result.sim||sim;
+      }
+      if(!sim)throw Error('模拟站没有返回有效模拟结果。');
+
+      const team=formatTeam(search.roster,gameData);
+      const summary={mode,runs:sim.runs??runs};
+      if(mode==='world_boss'){
+        summary.dailyExpectedDamage=sim.dailyExpectedDamage;
+        summary.threeDayExpectedDamage=sim.threeDayExpectedDamage;
+        summary.minShieldPct=sim.minShieldPct;
+        summary.waves=(sim.teams||[]).map(wave=>({
+          sumPower:wave.sumPower,
+          durationS:wave.durationS,
+          expectedDamage:wave.expectedDamage,
+          capped80:!!wave.capped80
+        }));
+      }else if(mode==='candy'){
+        summary.avgFloor=sim.avg_floor;
+        summary.maxFloor=sim.max_floor;
+        summary.milestones=sim.milestones||null;
+      }else if(mode==='bloc'){
+        summary.avgProgressSteps=sim.avg_progress_steps;
+        summary.avgTotalDamage=sim.avg_total_damage??sim.avg_damage;
+      }else{
+        if(typeof sim.win_rate!=='number'||sim.win_rate<0||sim.win_rate>1)throw Error('模拟站没有返回有效胜率。');
+        summary.winRate=sim.win_rate;
+        summary.avgSurvivors=sim.avg_survivors;
+        summary.avgRounds=sim.avg_rounds;
+      }
+
       reply({result:{
-        title:modeCtx.title,team,winRate,runs:result.sim.runs??runs,
+        title:modeCtx.title,mode,zoneId:zoneId||null,team,summary,
         count:customState.importedBox.length,omitted:importedBox.length-customState.importedBox.length
       }});
     }catch(error){

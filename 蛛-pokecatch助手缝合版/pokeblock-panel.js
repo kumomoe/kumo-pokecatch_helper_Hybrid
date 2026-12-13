@@ -10,7 +10,6 @@
     const search=byId('block-search');
     const pokemon=byId('block-mon');
     const hate=byId('block-hate');
-    const mode=byId('block-mode');
     const count=byId('block-count');
     const scan=byId('block-scan');
     let roster=[];
@@ -116,7 +115,7 @@
       results.replaceChildren(element('p','计算中…'));
       try {
         const data=await send('mega-pokeblock',{options:{
-          op,uid:pokemon.value,like:'',hates:hate.value?[hate.value]:[],mode:mode.value,count:Number(count.value)
+          op,uid:pokemon.value,like:'',hates:hate.value?[hate.value]:[],mode:'hate',count:Number(count.value)
         }});
         if(!data||data.error) {
           results.replaceChildren(element('p',data?.error||'暂未读到游戏数据。'));
