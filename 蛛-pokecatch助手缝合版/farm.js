@@ -1841,8 +1841,8 @@
       routes:[{ch:72,stepName:'Grotte Parsemille',zhCh:'喷射徽章',zhStep:'吹寄洞穴'}],
       check:s=>{const have=Math.floor(Number(s.items?.['axew-fang'])||0);const done=!!s.adv?.gifts?.['axew-nest']||have>=10;return {have:done?Math.max(have,10):have,need:10,done,prereqOk:true,prereqHint:''};}},
     {key:'zygarde-cell',name:'基格尔德细胞',boss:'基格尔德',region:'kalos',need:100,rate:'5%',
-      note:'卡洛斯任意草丛（需拥有哲尔尼亚斯与伊裴尔塔尔）',
-      routes:[{ch:85,stepName:'Route 4',zhCh:'密阿雷市',zhStep:'4号道路'},{ch:84,stepName:'Forêt de Neuvartault',zhCh:'虫徽章',zhStep:'白檀森林'}],
+      note:'卡洛斯任意野外战 5% 掉落（需拥有哲尔尼亚斯与伊裴尔塔尔）',
+      routes:[{ch:92,stepName:'Hôtel Désolation',zhCh:'超能徽章',zhStep:'荒废旅馆'},{ch:84,stepName:'Route 22',zhCh:'虫徽章',zhStep:'22号道路'}],
       check:s=>{const have=Math.floor(Number(s.items?.['zygarde-cell'])||0);const done=have>=100||!!s.dex?.[718]?.caught;const ok=!!s.dex?.[716]?.caught&&!!s.dex?.[717]?.caught;return {have:done?Math.max(have,100):have,need:100,done,prereqOk:ok,prereqHint:ok?'':'需先拥有哲尔尼亚斯与伊裴尔塔尔'};}}
   ];
   function bestRouteForQuest(save,item){
@@ -1962,12 +1962,27 @@
     const now=Date.now();
     if(now<cooldown)return;
     if(!on('adventure')||save.adv.chapter!==chapter.i||loopRun.restart){
-      if(on('adventure')&&save.adv.chapter===chapter.i&&!loopRun.restart){}
-      else{
-        retryChapter(chapter,false);
-        if(on('adventure')&&save.adv.chapter===chapter.i&&Number(save.adv.node||0)===0)loopRun.restart=false;
+      const needRestart=!!loopRun.restart&&save.adv.chapter===chapter.i;
+      if(!selectChapter(chapter))return;
+      const restartBtn=visible('.mp-restart[data-restart="'+chapter.i+'"]');
+      const enterBtn=visible('.mp-go[data-go="'+chapter.i+'"]');
+      if(needRestart&&restartBtn){
+        if(click(restartBtn,'重开目标章节',1500))loopRun.restart=false;
         return;
       }
+      if(!needRestart&&enterBtn){
+        if(click(enterBtn,'进入目标章节',1200))loopRun.restart=false;
+        return;
+      }
+      if(restartBtn){
+        if(click(restartBtn,'重开目标章节',1500))loopRun.restart=false;
+        return;
+      }
+      if(enterBtn){
+        if(click(enterBtn,'进入目标章节',1200))loopRun.restart=false;
+        return;
+      }
+      return;
     }
     if(save.adv.battle||save.adv.pending||visible('.dexcard-modal')){
       clickAdvance(loopExecution.message);
