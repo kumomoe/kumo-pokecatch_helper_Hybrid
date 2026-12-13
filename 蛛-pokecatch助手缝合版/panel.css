@@ -388,7 +388,11 @@ body.embedded .raid-strip{padding-right:70px}
   border-radius:9px;background:#ffffff66;padding:4px 8px;color:var(--ink);font-size:13px}
 .sell-toolbar button{flex:none;padding:4px 8px;font-size:12.5px}
 .sell-action-bar{margin-bottom:6px}
-.sell-action-bar button{width:100%;padding:7px 12px;font-size:13.5px}
+.sell-action-bar button{width:100%;padding:8px 12px;font-size:13.5px}
+#sell-start{background:linear-gradient(145deg,#2a8a60,#1d6947);color:#fff;border-color:#18583b;font-weight:700;
+  box-shadow:inset 0 1px #ffffff44,0 2px 7px #1d694744}
+#sell-start:hover:not(:disabled){background:linear-gradient(145deg,#30996b,#217852)}
+#sell-start:disabled{background:linear-gradient(145deg,#8fb8a6,#78a290);color:#ffffffdd;border-color:#6d9483;opacity:.78;box-shadow:none}
 .sell-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px;border-top:1px solid var(--glass-line)}
 .sell-row:first-of-type{border-top:0}
 .sell-row.is-selected{background:#ffffff44;border-radius:8px}
