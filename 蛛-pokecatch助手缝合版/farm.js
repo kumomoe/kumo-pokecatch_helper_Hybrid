@@ -545,7 +545,7 @@
           message='判定已计入 · 本圈继续踩点或进巨人洞窟补全员冷却';
           return;
         }
-        if(cycleInterleaveEnabled){
+        if(cycleInterleaveEnabled&&(!interleaveCycle||interleaveCycle.phase!=='fill'||chooseTarget(save,Date.now(),{wildOnly:true}))){
           interleaveCycle=interleaveCycle||{phase:'roll',rolled:new Set(),guest:null};
           interleaveCycle.rolled.add(job.key);
           clearJob();
