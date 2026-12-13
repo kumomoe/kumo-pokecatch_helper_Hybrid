@@ -73,9 +73,9 @@
       return;
     }
     const teamScreen = document.querySelector('#screen-team');
-    const pcGrid = teamScreen?.querySelector('#pc-grid');
-    if (!teamScreen || !pcGrid) return;
-    if (pcBar?.isConnected && pcBar.nextElementSibling === pcGrid) {
+    const sticky = teamScreen?.querySelector('.pc-sticky');
+    if (!teamScreen || !sticky) return;
+    if (pcBar?.isConnected && pcBar.parentElement === sticky) {
       updatePcBarButtons();
       return;
     }
@@ -95,7 +95,7 @@
       });
       bar.append(btn);
     }
-    pcGrid.before(bar);
+    sticky.append(bar);
     pcBar = bar;
     updatePcBarButtons();
   }

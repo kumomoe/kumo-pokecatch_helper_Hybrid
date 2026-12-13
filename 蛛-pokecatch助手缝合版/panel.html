@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.00-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.01-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -637,7 +637,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v10.00</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v10.01</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -802,10 +802,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.00 更新公告</h2>
+  <h2 id="release-notes-title">10.01 更新公告</h2>
   <ol>
-    <li>新增「筛」原生筛选增强模块（位于郊狼上方，模块内仅留总开关，开启后直接融入游戏原生界面）：支持交换页显示未列出精灵、收藏并自动置顶、关都～卡洛斯各地区筛选；支持队伍电脑（PC）页快捷筛选「五阶未吃方块」与「闪光mega」（含未装 Mega 石的闪光预备役）。</li>
-    <li>完整保留「糖」自动喂糖（按库存/性价比两套算法）、「循」定点循环与 11 种 Boss 任务道具规划、「传说精英联盟模拟」全 6 模式一键应用、郊狼 3.0 联动、宝石自动合成（合）、道具自动售卖（卖）及云端一键更新功能。</li>
+    <li>修复队伍电脑（PC）页点选游戏原生筛选时，自定义筛选按钮条被撑高导致箱子错位的问题（改为内置到原生吸顶筛选栏 `.pc-sticky` 内部）。</li>
+    <li>完整保留「筛」原生筛选增强（交换页收藏置顶/未列出精灵/地区筛选 + PC 五阶未吃方块/闪光mega）、「糖」自动喂糖、「循」定点循环与 Boss 任务道具规划、「传说精英联盟模拟」全 6 模式一键应用、郊狼 3.0 联动、合/卖及云端一键更新功能。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
