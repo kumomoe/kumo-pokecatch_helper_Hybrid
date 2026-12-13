@@ -325,7 +325,7 @@
     const maxSteps = Math.max(1, Math.min(20, Math.floor(opts.maxSteps || 3)));
     const like = opts.like && META[opts.like] ? opts.like : '';
     const hates = arr(opts.hates).filter((k) => !!META[k]);
-    const mode = opts.mode === 'hate' ? 'hate' : 'exact';
+    const mode = opts.mode === 'exact' ? 'exact' : 'hate';
     const onlyUnopened = !!opts.onlyUnopened;
     const out = [];
     for (const m of arr(mons)) {

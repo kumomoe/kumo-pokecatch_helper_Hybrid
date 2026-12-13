@@ -1000,10 +1000,9 @@
     if(options?.op==='roster')return {
       mons:owned.map(mon=>({...monName(mon),tasteRevision:JSON.stringify([mon.td,mon.taste])})),inventory:model.inventory(input),stats:model.ORDER.map(key=>model.META[key])
     };
-    const like=options?.like;
-    if(!model.ORDER.includes(like))return {error:'请选择要提升的能力。'};
-    const hates=Array.isArray(options.hates)?options.hates.filter(key=>model.ORDER.includes(key)&&key!==like):[];
-    const rule={like,hates,mode:options.mode==='hate'?'hate':'exact'};
+    const like=model.ORDER.includes(options?.like)?options.like:'';
+    const hates=Array.isArray(options.hates)?options.hates.filter(key=>model.ORDER.includes(key)&&(!like||key!==like)):[];
+    const rule={like,hates,mode:options.mode==='exact'?'exact':'hate'};
     const prediction=row=>({step:row.step,taste:model.formatTaste(row.taste)});
     if(options.op==='scan'){
       const found=model.scanRoster(input,owned,{...rule,maxSteps:options.count,onlyUnopened:options.onlyUnopened===true});
@@ -1013,11 +1012,14 @@
     if(!mon)return {error:'请先选择宝可梦。'};
     const limit=Math.max(1,Math.min(500,Math.floor(Number(options.count)||50)));
     const {rows,hits}=model.findMatches(input,mon,rule,limit,20);
-    const {direct,bestBp,bestExact,bestFewRainbow}=model.comparePlans(input,mon,like,hates,limit);
     const plan=item=>item&&({rainbow:item.rainbow,color:item.color,bp:item.totalBp,milestones:item.milestones});
+    const plans=like?(()=>{
+      const {direct,bestBp,bestExact,bestFewRainbow}=model.comparePlans(input,mon,like,hates,limit);
+      return [plan(direct),plan(bestBp),plan(bestExact),plan(bestFewRainbow)];
+    })():[];
     return {current:model.formatTaste(mon.taste),used:Math.max(0,Math.floor(Number(mon.td)||0)),
       inventory:model.inventory(input),rows:rows.map(prediction),hits:hits.map(prediction),
-      plans:[plan(direct),plan(bestBp),plan(bestExact),plan(bestFewRainbow)]};
+      plans};
   }
   let eliteRoster=null;
   function eliteBox(){
