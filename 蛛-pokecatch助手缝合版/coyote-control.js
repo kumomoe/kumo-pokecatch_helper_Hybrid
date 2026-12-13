@@ -89,6 +89,12 @@
     }finally{clearTimeout(timer);}
   }
 
+  function outputBounds(p){
+    const amb=p.ambientEnabled?p.ambientStrength:0;
+    const lo=Math.min(model.maxStrength,amb+p.base);
+    const hi=Math.min(model.maxStrength,amb+p.base+p.random);
+    return {amb,lo,hi};
+  }
   function updateMeters(){
     const onA=isChannelActive('A'), onB=isChannelActive('B');
     by('coyote-channel-badge').textContent=syncStrength?'A / B 同步':onA&&onB?'A / B 通道':onA?'仅 A 通道':onB?'仅 B 通道':'未开启通道';
@@ -106,10 +112,10 @@
         meter.style.setProperty('--high-deg','0deg');
       }else{
         const s=effectiveStrength(ch);
-        const hi=Math.min(model.maxStrength,s.base+s.random);
-        rangeEl.textContent=s.base+'–'+hi;
+        const {lo,hi}=outputBounds(s);
+        rangeEl.textContent=lo===hi?String(lo):lo+'–'+hi;
         stateEl.textContent=playing?'输出中':armed&&ready?(isAmbientActive(ch)?'常驻中':'已启用'):'已暂停';
-        meter.style.setProperty('--base-deg',(s.base/model.maxStrength*360).toFixed(1)+'deg');
+        meter.style.setProperty('--base-deg',(lo/model.maxStrength*360).toFixed(1)+'deg');
         meter.style.setProperty('--high-deg',(hi/model.maxStrength*360).toFixed(1)+'deg');
       }
     }
@@ -272,7 +278,8 @@
     if(seq===1&&attention)attention(a===limits[0]&&b===limits[1]);
   }
   function rollFromProfile(p,manual){
-    return manual?p.base:p.base+Math.floor(Math.random()*(Math.min(p.random,model.maxStrength-p.base)+1));
+    const {lo,hi}=outputBounds(p);
+    return manual?lo:lo+Math.floor(Math.random()*(hi-lo+1));
   }
   function formatStrengthSummary(sA,sB){
     const parts=[];
@@ -783,14 +790,20 @@
   function renderStrengthControls(id){
     const k=chKey(id);
     const p=profiles[id];
-    const high=Math.min(model.maxStrength,p.base+p.random);
-    input('strength-track-'+k).style.setProperty('--lo',p.base/model.maxStrength*100+'%');
-    input('strength-track-'+k).style.setProperty('--hi',high/model.maxStrength*100+'%');
+    const incHigh=Math.min(model.maxStrength,p.base+p.random);
+    const {amb,lo,hi}=outputBounds(p);
+    const span=model.maxStrength-1;
+    input('strength-track-'+k).style.setProperty('--lo',(p.base-1)/span*100+'%');
+    input('strength-track-'+k).style.setProperty('--hi',(incHigh-1)/span*100+'%');
     input('strength-low-'+k).value=p.base;
-    input('strength-high-'+k).value=high;
+    input('strength-high-'+k).value=incHigh;
     input('base-'+k).value=p.base;
     input('random-'+k).value=p.random;
-    input('strength-hint-'+k).textContent='当前惩罚强度范围为 '+rangeTextOf(p)+(p.ambientEnabled?'，平时常驻强度 '+p.ambientStrength:'')+'。';
+    const incText=p.base===incHigh?'+'+p.base:'+'+p.base+'–+'+incHigh;
+    const outText=lo===hi?String(lo):lo+'–'+hi;
+    input('strength-hint-'+k).textContent=p.ambientEnabled
+      ?'常驻 '+amb+' + 惩罚增量 '+incText+' → 实际输出 '+outText+'（上限 '+model.maxStrength+'）。'
+      :'触发惩罚增量 '+incText+'（实际输出 '+outText+'）。';
 
     input('ambient-'+k).setAttribute('aria-pressed',String(p.ambientEnabled));
     input('ambient-'+k).textContent=p.ambientEnabled?'已开启':'已关闭';
@@ -837,11 +850,11 @@
 
   function changeStrength(id,field,value,save=true){
     const p=profiles[id];
-    if(field==='base')p.base=Math.round(limit(value,0,model.maxStrength,5));
+    if(field==='base')p.base=Math.round(limit(value,1,model.maxStrength,5));
     if(field==='random')p.random=Math.round(limit(value,0,model.maxStrength,5));
     if(field==='strength-low'){
       const max=Math.min(model.maxStrength,p.base+p.random);
-      p.base=Math.round(limit(value,0,max,p.base));
+      p.base=Math.round(limit(value,1,max,p.base));
       p.random=max-p.base;
     }
     if(field==='strength-high'){
@@ -970,7 +983,7 @@
   function loadProfileData(id,raw,fallbackWave,defaultEnabled){
     const p=profiles[id];
     p.enabled=typeof raw?.enabled==='boolean'?raw.enabled:defaultEnabled;
-    p.base=Math.round(limit(raw?.base,0,model.maxStrength,5));
+    p.base=Math.round(limit(raw?.base,1,model.maxStrength,5));
     p.random=Math.round(limit(raw?.random,0,model.maxStrength,5));
     p.ambientEnabled=raw?.ambientEnabled===true;
     p.ambientStrength=Math.round(limit(raw?.ambientStrength,0,model.maxStrength,3));

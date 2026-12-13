@@ -218,16 +218,16 @@
           </div>
 
           <div class="coyote-subblock">
-            <div class="coyote-subhead"><strong>惩罚强度（捕捉失败触发）</strong></div>
+            <div class="coyote-subhead"><strong>惩罚增量（捕捉失败触发，+1–+100）</strong></div>
             <div class="coyote-range-track coyote-strength-range" id="coyote-strength-track-ab">
-              <input id="coyote-strength-low-ab" type="range" min="0" max="100" value="5" aria-label="AB 同步最低强度">
-              <input id="coyote-strength-high-ab" type="range" min="0" max="100" value="10" aria-label="AB 同步最高强度">
+              <input id="coyote-strength-low-ab" type="range" min="1" max="100" value="5" aria-label="AB 同步最低惩罚增量">
+              <input id="coyote-strength-high-ab" type="range" min="1" max="100" value="10" aria-label="AB 同步最高惩罚增量">
             </div>
             <div class="coyote-pair-grid">
-              <label class="coyote-field" for="coyote-base-ab"><span>基础强度</span><input id="coyote-base-ab" type="number" min="0" max="100" value="5"></label>
-              <label class="coyote-field" for="coyote-random-ab"><span>随机增量</span><input id="coyote-random-ab" type="number" min="0" max="100" value="5"></label>
+              <label class="coyote-field" for="coyote-base-ab"><span>基础增量 (+)</span><input id="coyote-base-ab" type="number" min="1" max="100" value="5"></label>
+              <label class="coyote-field" for="coyote-random-ab"><span>随机增量 (+)</span><input id="coyote-random-ab" type="number" min="0" max="100" value="5"></label>
             </div>
-            <p id="coyote-strength-hint-ab" class="coyote-note">当前惩罚强度范围为 5–10。</p>
+            <p id="coyote-strength-hint-ab" class="coyote-note">触发惩罚增量 +5–+10（实际输出 5–10）。</p>
           </div>
         </div>
       </div>
@@ -257,16 +257,16 @@
             </div>
 
             <div class="coyote-subblock">
-              <div class="coyote-subhead"><strong>惩罚强度（捕捉失败触发）</strong></div>
+              <div class="coyote-subhead"><strong>惩罚增量（捕捉失败触发，+1–+100）</strong></div>
               <div class="coyote-range-track coyote-strength-range" id="coyote-strength-track-a">
-                <input id="coyote-strength-low-a" type="range" min="0" max="100" value="5" aria-label="A 通道最低强度">
-                <input id="coyote-strength-high-a" type="range" min="0" max="100" value="10" aria-label="A 通道最高强度">
+                <input id="coyote-strength-low-a" type="range" min="1" max="100" value="5" aria-label="A 通道最低惩罚增量">
+                <input id="coyote-strength-high-a" type="range" min="1" max="100" value="10" aria-label="A 通道最高惩罚增量">
               </div>
               <div class="coyote-pair-grid">
-                <label class="coyote-field" for="coyote-base-a"><span>基础强度</span><input id="coyote-base-a" type="number" min="0" max="100" value="5"></label>
-                <label class="coyote-field" for="coyote-random-a"><span>随机增量</span><input id="coyote-random-a" type="number" min="0" max="100" value="5"></label>
+                <label class="coyote-field" for="coyote-base-a"><span>基础增量 (+)</span><input id="coyote-base-a" type="number" min="1" max="100" value="5"></label>
+                <label class="coyote-field" for="coyote-random-a"><span>随机增量 (+)</span><input id="coyote-random-a" type="number" min="0" max="100" value="5"></label>
               </div>
-              <p id="coyote-strength-hint-a" class="coyote-note">当前惩罚强度范围为 5–10。</p>
+              <p id="coyote-strength-hint-a" class="coyote-note">触发惩罚增量 +5–+10（实际输出 5–10）。</p>
             </div>
           </div>
         </div>
@@ -295,16 +295,16 @@
             </div>
 
             <div class="coyote-subblock">
-              <div class="coyote-subhead"><strong>惩罚强度（捕捉失败触发）</strong></div>
+              <div class="coyote-subhead"><strong>惩罚增量（捕捉失败触发，+1–+100）</strong></div>
               <div class="coyote-range-track coyote-strength-range" id="coyote-strength-track-b">
-                <input id="coyote-strength-low-b" type="range" min="0" max="100" value="5" aria-label="B 通道最低强度">
-                <input id="coyote-strength-high-b" type="range" min="0" max="100" value="10" aria-label="B 通道最高强度">
+                <input id="coyote-strength-low-b" type="range" min="1" max="100" value="5" aria-label="B 通道最低惩罚增量">
+                <input id="coyote-strength-high-b" type="range" min="1" max="100" value="10" aria-label="B 通道最高惩罚增量">
               </div>
               <div class="coyote-pair-grid">
-                <label class="coyote-field" for="coyote-base-b"><span>基础强度</span><input id="coyote-base-b" type="number" min="0" max="100" value="5"></label>
-                <label class="coyote-field" for="coyote-random-b"><span>随机增量</span><input id="coyote-random-b" type="number" min="0" max="100" value="5"></label>
+                <label class="coyote-field" for="coyote-base-b"><span>基础增量 (+)</span><input id="coyote-base-b" type="number" min="1" max="100" value="5"></label>
+                <label class="coyote-field" for="coyote-random-b"><span>随机增量 (+)</span><input id="coyote-random-b" type="number" min="0" max="100" value="5"></label>
               </div>
-              <p id="coyote-strength-hint-b" class="coyote-note">当前惩罚强度范围为 5–10。</p>
+              <p id="coyote-strength-hint-b" class="coyote-note">触发惩罚增量 +5–+10（实际输出 5–10）。</p>
             </div>
           </div>
         </div>
