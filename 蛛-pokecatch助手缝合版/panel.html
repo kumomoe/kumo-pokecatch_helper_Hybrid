@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.1-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v9.2-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -568,7 +568,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v9.1</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v9.2</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -724,11 +724,12 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">9.1 更新公告</h2>
+  <h2 id="release-notes-title">9.2 更新公告</h2>
   <ol>
-    <li>模拟模块更名为「传说精英联盟模拟」，全面接入 Ranni 原站 7 大配队模式：传说精英、精英联盟、世界首领、今日团体战（含今日团闪一键快选）、传说团体战、糖果工厂与宝可方块首领，并重构为左侧竖排导航栏 + 紧凑双列配置区布局。</li>
-    <li>宝可方块预测模块移除已冗余的「口味匹配」下拉框，统一按「接受降低的能力」快速筛选。</li>
-    <li>保留 9.0 全部功能：郊狼 3.0 联动模块（蓝牙/官方 App 扫码双通道、A/B 独立通道与 AB 同步）、宝石自动合成（合）、道具自动售卖（卖）、Mega 石穿插与巨人补足、悬浮面板拖放缩放及云端一键更新。</li>
+    <li>适配游戏最新 v0.6.233 版本（同步朋友狩猎区雷暴野外出没表并更新基准构建号，修复红条「野外出没数据与插件规则不同」提示）。</li>
+    <li>「传说精英联盟模拟」支持 Ranni 原站 7 大配队模式（传说精英、精英联盟、世界首领、今日团体战、传说团体战、糖果工厂、宝可方块首领）与左侧竖排导航布局。</li>
+    <li>宝可方块预测移除已冗余的「口味匹配」下拉框，统一按「接受降低的能力」快速筛选。</li>
+    <li>完整保留郊狼 3.0 联动模块、宝石自动合成（合）、道具自动售卖（卖）、Mega 石穿插与巨人补足、悬浮面板拖放缩放及云端一键更新功能。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
