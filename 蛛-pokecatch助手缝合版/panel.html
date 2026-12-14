@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.08-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.09-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -670,7 +670,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v10.08</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v10.09</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -699,23 +699,24 @@
   <header class="module-header"><h2 id="help-title">使用指南</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll help-scroll" tabindex="0" role="region" aria-label="模块说明">
     <details class="help-section" name="help-guides">
-      <summary>Mega 石自动刷 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <summary>Mega 石自动刷（蛛） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <p>卡片显示获取条件、推荐地点和下一颗的版本。「总览」可同时查看普通和异色的剩余进度。0 表示已获得或待领取，— 表示目前无法确认次数。</p>
         <ul>
           <li><strong>刷一颗</strong> 在目标卡片上点「一键刷取」。</li>
-          <li><strong>刷多个</strong> 勾选目标后点「开刷」。「全选当前列表」勾选当前筛选下显示的版本。「全部」将可入队目标尚未获得的普通和异色版本都加入队列。「清空」清除勾选。</li>
+          <li><strong>刷多个</strong> 勾选目标后点「开刷」。「全选当前」勾选当前筛选下显示的版本。「全部」将可入队目标尚未获得的普通和异色版本都加入队列。「清空」清除勾选。</li>
           <li><strong>排优先级</strong> 位于第二排。已开放的限时事件优先；其余目标可启用「天气优先」「异色优先」「次数↑」，也可在「已勾选」列表里拖动或用箭头调整顺序。暂时不可刷和等待目标版本的条目会留在队列里。</li>
           <li><strong>自动确认获得</strong> 默认开启。游戏标签页可见时，会自动确认 Mega 石获得弹窗和路闪捕获后的「继续」弹窗。关闭后，队列会等你手动确认再继续。</li>
           <li><strong>单点穿插 ⓘ</strong> 自选队列开关（与「整圈穿插」互斥）。踩完 1 个定点进入 15 场冷却后，立刻去刷队列里可刷的野外击败补足 15 场，清完当轮草丛后切回该定点。</li>
           <li><strong>整圈穿插 ⓘ</strong> 自选队列开关（与「单点穿插」互斥）。先把队列里所有就绪定点完整踩完一圈（如 A→B→C），全员进入冷却后再去刷队列里的野外击败补到全员冷却清零，清完当轮草丛后开启下一圈。</li>
-          <li><strong>巨人 ⓘ</strong> 巨人洞窟补足开关（可独立开启，也可同时覆盖「单点穿插」与「整圈穿插」）。开启后，冷却补战统一改为前往合众「巨人洞窟」刷满（单点穿插+巨人补 15 场单点，整圈穿插/单开巨人补全员冷却），运行期间可随时开关。</li>
-          <li><strong>暂停与继续</strong> 悬停在各开关的 ⓘ 上可随时查看说明。收起悬浮面板后，队列仍可在可见的游戏标签页里运行。刷新游戏页会结束本次任务，勾选设置保留。需要立刻结束时点「停止刷取」。</li>
+          <li><strong>巨人 ⓘ</strong> 巨人洞窟补足开关（可独立开启，也可同时覆盖「单点穿插」与「整圈穿插」）。开启后，冷却补战统一改为前往合众「巨人洞窟」刷满，运行期间可随时开关。</li>
+          <li><strong>自动优化 ⓘ</strong> 默认开启。开启时，限时 Mega 团体战若专属队伍不满 6 只，会自动点击游戏内「一键优化」补齐后再挑战（满 6 只直接开打）；关闭后不再触碰配队弹窗，直接用你当前配置的队伍挑战。</li>
+          <li><strong>限时事件防顶替</strong> 当目标普通章节正挂有限时超级团体战时，进普通章节会自动先切回「章节」页签再进入/重开。</li>
         </ul>
       </div>
     </details>
     <details class="help-section" name="help-guides">
-      <summary>游戏城预测 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <summary>游戏城预测（7） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
           <li><strong>看预测</strong> 设定预算和预测转数后，可比较六个倍率的预计代币、最佳停手点和预算计划。「明细倍率」用于查看对应倍率的逐转结果。</li>
@@ -725,36 +726,34 @@
       </div>
     </details>
     <details class="help-section" name="help-guides">
-      <summary>地下通道 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <summary>地下通道（⛏） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
-          <li><strong>计算当前栏位</strong> 根据当前各栏位的通道安排队伍，避免同一只宝可梦被分到多个栏位。算完后，在「栏位出发计划」点「应用队伍」，即可套用队伍和起始层。随后到游戏里点「出发」。</li>
-          <li><strong>计算各通道推荐</strong> 按通道类型分别配队，每种最多推荐两队，供以后遇到对应通道时参考。不同通道的推荐可能用到同一只宝可梦。</li>
-          <li><strong>排除远古幽暗</strong> 开启后，两项计算都会跳过远古和幽暗通道。已出发的探险和历史记录仍可查看。</li>
-          <li><strong>150层开始</strong> 默认开启，两项配队都只从第 150 层起步模拟。尚未解锁 150 层时，可关闭开关，按已解锁的起点计算。</li>
-          <li><strong>高速模拟与结果</strong> 配队默认在独立沙盒中高速运行（不改动游戏主页面、配队逻辑不变，若沙盒不可用会自动回退主页面）。计算时可看进度、用时或点「停止计算」，结束后工具栏保留「已用时」。「预计到达楼层」是最终队伍模拟 12 趟的平均值，晶洞数量也是估算。探险进度、待领取奖励、化石异色预测和挖矿记录在下方查看。</li>
+          <li><strong>多核并行计算与计算核心</strong> 内置多核 Web Worker 沙盒并行池，在后台真正多线程运行游戏原生模拟引擎，不卡游戏画面。第一排「计算核心」支持选择 <strong>全部（默认）/ 75% / 50% / 25%</strong>，按本机 CPU 核心数动态调度线程（手机或低配设备可适当调低比例）。</li>
+          <li><strong>快速 / 精准模式</strong> 分段开关支持一键切换：「快速」精简搜索轮次与复测样本（约 10 秒级出结果）；「精准」保留完整原版参数与 12 趟复测，零精度损失且享受多核加速。</li>
+          <li><strong>传说至尊优先 ⓘ</strong> 默认开启，优先追求传说与至尊晶洞的期望产出；关闭后按所有品质晶洞的综合总期望价值与推进层数排序，更适合弱队稳定吃收益。</li>
+          <li><strong>150层开始与起步层保护</strong> 默认从第 150 层起步模拟；关闭后自动从已解锁起步层择优，且内置防出门暴毙保护（至少稳推 5 层且无 0 奖励暴毙才采用更高起点）。</li>
+          <li><strong>排除远古幽暗</strong> 开启后跳过难度高、收益低的远古与幽暗通道。下方同步展示探险进度、待领取奖励、化石异色预测和历史挖矿记录。</li>
         </ul>
       </div>
     </details>
     <details class="help-section" name="help-guides">
-      <summary>宝可方块预测 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <summary>宝可方块预测（▧） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
-          <li><strong>预测这只</strong> 按名称或图鉴编号找到精灵，选择想提升的能力、可接受降低的能力及口味匹配方式，再设定预测颗数。结果会列出后续彩虹方块的口味，并比较直接喂彩色方块与先用彩虹方块的 BP 成本。</li>
-          <li><strong>扫描全盒</strong> 按相同口味条件查找匹配的精灵，每只最多查看接下来 20 颗彩虹方块。喂食在游戏内手动完成。</li>
+          <li><strong>预测这只</strong> 按名称或图鉴编号找到精灵，选择可接受降低的能力并设定预测颗数，列出后续彩虹方块的口味命中位置。</li>
+          <li><strong>扫描全盒</strong> 按所选可接受降低的能力批量扫描全盒精灵（支持仅扫描未吃过方块的个体），每只最多查看接下来 20 颗彩虹方块。</li>
         </ul>
       </div>
     </details>
     <details class="help-section" name="help-guides">
-      <summary>传说精英模拟 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <summary>传说精英联盟模拟（模） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
-          <li><strong>开始配队</strong> 点左侧「模」，再点「加载原站引擎」。加载后选择首领和难度，支持精英 I–V，开放异色挑战的首领还可以选择「✦ 异色」。</li>
-          <li><strong>选择复测场数</strong> 可选 100、300 或 1,000 场，默认 300 场。场数越多，估算胜率通常越稳定，计算时间也会更长。</li>
-          <li><strong>禁用宝可梦</strong> 可按名字或图鉴编号搜索，多选后自动置顶。设置按仓库个体保存在本地，被勾选的个体会从下一次配队中排除。仓库有变化时可点「刷新仓库」。</li>
-          <li><strong>Mega 与普通形态</strong> 可解除 Mega 的精灵会同时按两种形态参选。例如，5 阶 Mega 班基拉斯也会以同等级、同阶数的普通班基拉斯参与计算。同一个体最多上场一次。</li>
-          <li><strong>查看和应用推荐</strong> 点「读取仓库并模拟配队」，查看推荐队员、禁用招式和样本胜率。「一键应用」会先解除阵容所需精灵的 Mega，再替换对应首领的专属队伍。禁用招式和发起挑战在游戏里手动操作。</li>
-          <li><strong>引擎连接</strong> 加载原站引擎的瞬间需科学上网，加载完成后断开即可。原生网页为 Ranni 配队站（作者：Shiao Quranni0225）；模拟在浏览器内计算，只向引擎传入配队所需的宝可梦资料。</li>
+          <li><strong>7 大模拟模式</strong> 接入 Ranni 配队站原版引擎（作者：Shiao Quranni0225），支持 <strong>传说精英、精英联盟、世界首领（阿尔宙斯正式战）、传说团体战、糖果工厂（自动识别当日属性日）、宝可方块首领（自动识别当日首领与口味）、对战塔（单层模拟 / 全盒接力冲层）</strong>。</li>
+          <li><strong>自动采集闪图鉴与全部个体</strong> 自动读取当前仓库/队伍中的全部宝可梦（含闪光神兽、等级、阶数、宝可方块口味）及 6 大地区的闪光图鉴加成；可解除 Mega 的精灵会同时以 Mega 与普通形态参选。</li>
+          <li><strong>忽略挖矿开关</strong> 全模式生效。开启后会将正在地下通道挖矿的宝可梦一并纳入模拟计算（结果表会标注「挖矿中」，应用队伍前需先从矿洞领回）。</li>
+          <li><strong>禁用宝可梦与一键应用</strong> 支持搜索并勾选不参选的个体；除对战塔外，其余 6 个模式均支持「一键应用」直接替换游戏内对应专属队伍（必要时自动解除 Mega）。加载原站引擎瞬间需科学上网，加载完成后即可断开。</li>
         </ul>
       </div>
     </details>
@@ -769,11 +768,39 @@
       </div>
     </details>
     <details class="help-section" name="help-guides">
-      <summary>宝石自动合成与道具售卖 <span class="help-arrow" aria-hidden="true"></span></summary>
+      <summary>宝石合成（合）与道具售卖（卖） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
           <li><strong>宝石自动合成（合）</strong> 支持「常见 → 少见」「少见 → 稀有」一键批量合成及自选宝石/次数合成，点击后会先弹出确认明细，确认后再在游戏内自动点击完成。</li>
           <li><strong>道具自动售卖（卖）</strong> 读取背包中所有可售道具，支持多选、单品自定义数量或点「全部」，点击「开始售卖」后自动切至商店出售页逐项卖出。</li>
+        </ul>
+      </div>
+    </details>
+    <details class="help-section" name="help-guides">
+      <summary>定点循环与 Boss 任务道具（循） <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <ul>
+          <li><strong>自定义定点循环</strong> 自由选择地区、章节与目标草丛节点，刷完指定草丛后自动重开章节反复循环，跳过后续无用训练家与节点。</li>
+          <li><strong>Boss 任务道具自动规划</strong> 汇总 11 种 Boss 前置任务道具的实时进度（包含断牙 0/10、灵魂 0/108、基格尔德细胞 0/100 等特殊道具），支持多选目标，自动规划并合并最优路线循环刷取（基格尔德细胞自动走卡洛斯「超能徽章 → 荒废旅馆」高效草丛线）。</li>
+        </ul>
+      </div>
+    </details>
+    <details class="help-section" name="help-guides">
+      <summary>自动喂糖（糖） <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <ul>
+          <li><strong>两套最优算法</strong> 自动列出未满 100 级的待培养宝可梦，支持切换 <strong>「按库存最优」</strong>（结合当前经验糖果与神奇糖果库存算出最省糖果的升满方案）与 <strong>「按性价比最优」</strong>（默认阈值 400 万经验/神奇糖果，低于阈值用经验糖果、达到阈值起用神奇糖果直冲 100 级）。</li>
+          <li><strong>一键批量喂食</strong> 点击喂食前会弹出清晰的明细确认框，确认后调用游戏原生接口分批快速喂糖并自动存档，期间可随时停止。</li>
+        </ul>
+      </div>
+    </details>
+    <details class="help-section" name="help-guides">
+      <summary>原生筛选增强（筛） <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <ul>
+          <li><strong>融入原生界面</strong> 模块面板内仅保留功能开关，开启后直接增强游戏原生页面，不占用额外悬浮空间。</li>
+          <li><strong>交换页面增强</strong> 在原生交换页注入关都至卡洛斯地区筛选栏、未列出精灵快捷面板，以及 `★ / ☆` 收藏与收藏置顶功能。</li>
+          <li><strong>队伍电脑（PC）增强</strong> 在原生吸顶筛选栏内新增 <strong>「五阶未吃方块」</strong> 与 <strong>「闪光mega」</strong>（含所有闪光 Mega 成品及未装进化石的闪光进化链预备役）快捷筛选按钮，兼容游戏原生所有筛选与排序。</li>
         </ul>
       </div>
     </details>
@@ -783,7 +810,7 @@
         <ul>
           <li><strong>双模式连接</strong> 支持浏览器 Web Bluetooth 蓝牙直连 Coyote 3.0，也支持直接生成二维码使用手机官方 DG-Lab App Socket 控制扫码连接（无需额外中转软件）。</li>
           <li><strong>独立双通道与 AB 同步</strong> 首次安装默认关闭 A/B 通道与全部触发条件。强度与波形均支持 A/B 通道独立开关与独立配置；开启「AB 同步」后切换为独立同步面板并单独存档，关闭同步后无损还原 A/B 各自设置。</li>
-          <li><strong>常驻电击与一键开火增量</strong> 开启常驻电击后平时维持常驻强度，捕捉失败时在常驻基础上叠加 +1–+100 惩罚增量（播完自动切回常驻）；顶部左 A 右 B 双圆环仪表盘与旁侧显眼数字实时同步硬件/App 输出强度。</li>
+          <li><strong>常驻电击与惩罚增量</strong> 开启常驻电击后平时维持常驻强度，捕捉失败时在常驻基础上叠加 +1–+100 惩罚增量（播完自动切回常驻）；顶部左 A 右 B 双圆环仪表盘与旁侧数字实时同步输出强度。</li>
         </ul>
       </div>
     </details>
@@ -835,10 +862,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.08 更新公告</h2>
+  <h2 id="release-notes-title">10.09 更新公告</h2>
   <ol>
-    <li>地下通道「传说至尊优先」开关补充 ⓘ 悬浮说明，悬停即可查看开启/关闭时的收益排序规则。</li>
-    <li>完整保留地下通道多核并行池（计算核心比例自选）、快速/精准分段切换、起步层安全校验及全部模块功能。</li>
+    <li>全面更新插件内「使用指南」，补全「循」定点循环与 Boss 任务道具、「糖」自动喂糖、「筛」原生筛选增强，以及地下通道多核并行/计算核心/传说至尊优先、模拟模块对战塔/忽略挖矿、Mega 石自动优化开关等全部最新功能说明。</li>
+    <li>补充 GitHub 仓库首页 README 功能简介与安装更新指引。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
