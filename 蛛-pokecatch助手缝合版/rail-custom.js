@@ -151,6 +151,7 @@
 
     function startPointerDrag(key, btn, ev) {
       if (ev.button !== 0 || editMod.hidden || !HIDEABLE_KEYS.has(key)) return;
+      ev.preventDefault();
       const startX = ev.clientX;
       const startY = ev.clientY;
       const btnRect = btn.getBoundingClientRect();
@@ -251,6 +252,9 @@
     for (const k of HIDEABLE_KEYS) {
       const btn = buttonByKey.get(k);
       if (!btn) continue;
+      btn.setAttribute('draggable', 'false');
+      for (const img of btn.querySelectorAll('img')) img.setAttribute('draggable', 'false');
+      btn.addEventListener('dragstart', ev => { if (!editMod.hidden) ev.preventDefault(); });
       btn.addEventListener('pointerdown', ev => startPointerDrag(k, btn, ev));
       btn.addEventListener('click', ev => {
         if (btn.dataset.justDragged) {

@@ -124,7 +124,7 @@ body.embedded .module-workspace{flex:1}
 .module-rail{display:flex;flex-direction:column;align-items:center;align-self:stretch;gap:7px;overflow-y:auto;scrollbar-width:none}
 .module-shortcut{box-sizing:border-box;flex:none;height:44px;width:44px;display:grid;place-items:center;padding:0;
   border-radius:12px;font-size:22px;font-weight:750;line-height:1}
-.module-shortcut img{display:block;width:30px;height:30px}
+.module-shortcut img{display:block;width:30px;height:30px;pointer-events:none;user-select:none;-webkit-user-drag:none}
 .module-shortcut:hover{background:#f1f1f1d9}
 .module-rail .module-shortcut[aria-expanded=true]{
   color:#fff;background:linear-gradient(150deg,#666,#464646);border-color:#484848;
@@ -596,7 +596,7 @@ body.embedded .raid-strip{padding-right:70px}
 .rail-chip-icon img{width:18px;height:18px;display:block;object-fit:contain}
 .rail-chip-icon .spiky-pichu-icon{width:19px;height:19px}
 #rail-edit-status:empty{display:none}
-.module-rail.is-rail-editing .module-shortcut:not(#toggle-rail-edit):not(#toggle-update):not(#toggle-help){cursor:grab;border-style:dashed;border-color:#64748b}
+.module-rail.is-rail-editing .module-shortcut:not(#toggle-rail-edit):not(#toggle-update):not(#toggle-help){cursor:grab;border-style:dashed;border-color:#64748b;touch-action:none;user-select:none}
 .module-rail.is-rail-editing .module-shortcut:not(#toggle-rail-edit):not(#toggle-update):not(#toggle-help):active{cursor:grabbing}
 .module-shortcut.is-dragging{opacity:.24;transform:scale(.92)}
 .rail-drag-ghost{position:fixed;z-index:9999;pointer-events:none;box-shadow:0 10px 26px rgba(15,23,42,.28);border-color:#2a8a60;background:#ffffffeb;transition:box-shadow .15s,border-color .15s,background .15s,opacity .15s}
