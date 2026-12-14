@@ -341,12 +341,10 @@ body.embedded .raid-strip{padding-right:70px}
 #elite-module .elite-grid label,#candy-module .elite-grid label,#elite-module .elite-left-col label:not(.elite-mining-toggle){min-width:0;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:6px;min-height:32px;box-sizing:border-box;padding:3px 5px 3px 8px;border:1px solid var(--glass-rim);border-radius:9px;background:rgba(255,255,255,.78);font-size:11.5px;font-weight:600;color:var(--ink);white-space:nowrap}
 .elite-grid label[hidden],.elite-left-col label[hidden]{display:none}
 #elite-module .elite-grid select,#candy-module .elite-grid select,#elite-module .elite-grid input,#candy-module .elite-grid input,#elite-module .elite-left-col select{flex:1;min-width:0;width:auto;box-sizing:border-box;border:1px solid var(--glass-line);border-radius:7px;padding:3px 6px;font-size:11.5px;font-weight:500;color:var(--ink);background:rgba(255,255,255,.92);text-overflow:ellipsis}
-.elite-toggle-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}
-.elite-toggle-row[hidden]{display:none}
-.elite-toggle-row.is-single{grid-template-columns:1fr}
 .elite-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;align-items:start}
-.elite-action-row.is-simple{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
+.elite-action-row.is-simple,.elite-action-row.is-single-col{grid-template-columns:1fr;align-items:center}
 .elite-left-col,.elite-right-col{min-width:0;display:flex;flex-direction:column;gap:6px}
+.elite-left-col[hidden]{display:none}
 .elite-mining-toggle,.elite-left-col label.elite-mining-toggle{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:5px;min-height:32px;box-sizing:border-box;padding:4px 8px;border:1px solid var(--glass-rim);border-radius:9px;background:rgba(255,255,255,.78);font-size:11.5px;font-weight:600;color:var(--ink);cursor:pointer;user-select:none;white-space:nowrap}
 .elite-mining-toggle>span{white-space:nowrap;flex:none}
 .elite-toggle-label{display:inline-flex;align-items:center;gap:3px}

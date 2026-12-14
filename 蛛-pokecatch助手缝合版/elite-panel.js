@@ -10,7 +10,7 @@
     const form=byId('elite-form'),load=byId('elite-load'),launch=byId('elite-launch'),status=byId('elite-status');
     const result=byId('elite-result');
     const grid=byId('elite-grid'),dailyInfo=byId('elite-daily-info'),actionRow=byId('elite-action-row');
-    const toggleRow=byId('elite-toggle-row');
+    const leftCol=byId('elite-left-col');
     const boss=byId('elite-boss'),tier=byId('elite-tier');
     const leagueRegion=byId('elite-league-region'),leagueTier=byId('elite-league-tier');
     const megaBoss=byId('elite-mega-boss'),megaTier=byId('elite-mega-tier');
@@ -21,9 +21,7 @@
     const towerTheme2=byId('elite-tower-theme2'),towerTheme2Label=byId('elite-tower-theme2-label');
     const runs=byId('elite-runs'),runsLabel=byId('elite-runs-label');
     const ignoreMining=byId('elite-ignore-mining');
-    const includeUnmega=byId('elite-include-unmega');
     const hideCleared=byId('elite-hide-cleared'),hideClearedWrap=byId('elite-hide-cleared-wrap');
-    const autoUnmega=byId('elite-auto-unmega'),autoUnmegaWrap=byId('elite-auto-unmega-wrap');
     const submitRow=byId('elite-submit-row'),applyBtn=byId('elite-apply-btn');
     const exclusionsWrap=byId('elite-exclusions-wrap');
     const search=byId('elite-exclusion-search'),refresh=byId('elite-exclusion-refresh');
@@ -32,9 +30,7 @@
     const modeFields=[...form.querySelectorAll('[data-modes]')];
     const exclusionKey='spiderEliteExclusions';
     const ignoreMiningKey='spiderEliteIgnoreMining';
-    const includeUnmegaKey='spiderEliteIncludeUnmega';
     const hideClearedKey='spiderEliteHideCleared';
-    const autoUnmegaKey='spiderEliteAutoUnmega';
     const excluded=new Set();
     let activeMode='legend_elite';
     let catalog=null;
@@ -43,14 +39,12 @@
     let daily={candy:null,bloc:null};
     let dailyRetryTimer=null;
     let choices=[], rosterBusy=false, simulating=false;
-    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,includeUnmegaKey,hideClearedKey,autoUnmegaKey]).then(data=>{
+    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
       }
       ignoreMining.checked=!!data[ignoreMiningKey];
-      includeUnmega.checked=data[includeUnmegaKey]!==false;
       hideCleared.checked=!!data[hideClearedKey];
-      autoUnmega.checked=!!data[autoUnmegaKey];
     }).catch(()=>{});
     let frame;
     const pending=new Map();
@@ -221,12 +215,12 @@
       exclusionsWrap.hidden=isSimple;
       actionRow.classList.toggle('is-simple',isSimple);
       runsLabel.hidden=isSimple||isTowerClimb;
+      const leftHidden=runsLabel.hidden&&hideClearedWrap.hidden;
+      leftCol.hidden=leftHidden;
+      actionRow.classList.toggle('is-single-col',leftHidden);
       const isTower=activeMode==='tower';
       applyBtn.hidden=isTower;
       submitRow.classList.toggle('is-single',isTower);
-      const visibleToggles=(hideClearedWrap.hidden?0:1)+(autoUnmegaWrap.hidden?0:1);
-      toggleRow.hidden=visibleToggles===0;
-      toggleRow.classList.toggle('is-single',visibleToggles===1);
       renderDailyInfo();
     }
 
@@ -268,7 +262,7 @@
 
     async function readBox(){
       await saved;
-      const box=await send('mega-elite-box',{options:{includeMining:ignoreMining.checked,includeUnmega:includeUnmega.checked}});
+      const box=await send('mega-elite-box',{options:{includeMining:ignoreMining.checked}});
       if(!box?.mons?.length)throw Error(box?.error||'请打开游戏页，确认队伍或仓库有宝可梦。');
       if(box.daily){
         if(box.daily.candy?.type)daily.candy=box.daily.candy;
@@ -313,27 +307,19 @@
       void chrome.storage.local.set({[ignoreMiningKey]:ignoreMining.checked}).catch(()=>{});
       void refreshChoices();
     };
-    includeUnmega.onchange=()=>{
-      void chrome.storage.local.set({[includeUnmegaKey]:includeUnmega.checked}).catch(()=>{});
-      void refreshChoices();
-    };
     hideCleared.onchange=()=>{
       void chrome.storage.local.set({[hideClearedKey]:hideCleared.checked}).catch(()=>{});
       rebuildClearedDropdowns();
     };
-    autoUnmega.onchange=()=>{
-      void chrome.storage.local.set({[autoUnmegaKey]:autoUnmega.checked}).catch(()=>{});
-    };
     applyBtn.onclick=async()=>{
       if(!pendingApply||simulating)return;
-      const job={...pendingApply,autoUnmega:autoUnmega.checked};
+      const job=pendingApply;
       applyBtn.disabled=true;
       try{
         const applied=await send('mega-elite-apply',{options:job});
         if(!applied?.applied)throw Error(applied?.error||'应用队伍失败，请重试。');
         applyBtn.textContent='已应用';
         status.textContent='已将 '+applied.count+' 只宝可梦按推荐顺序放入'+(applied.label||'专属队伍')+'。'+
-          (applied.reverted?'其中 '+applied.reverted+' 只已解除 Mega。':'')+
           (applied.opened?'':'可在游戏对应界面查看已应用的配队。');
       }catch(error){
         status.textContent=error.message;
@@ -436,7 +422,7 @@
       }
       card.append(buildTeamTable(value.team,box,indices));
 
-      card.append(node('p',(isTowerClimb?'对战塔全盒自动接力。':includeUnmega.checked?'已考虑可解除 Mega 的普通形态。':'仅按仓库当前形态模拟。')+'搜索候选 '+value.count+' 项'+(value.omitted?' · 模拟站暂未收录 '+value.omitted+' 项':'')+(ignoreMining.checked?' · 已含挖矿中宝可梦':'')+'。','elite-result-note'));
+      card.append(node('p',(isTowerClimb?'对战塔全盒自动接力。':'')+'搜索候选 '+value.count+' 项'+(value.omitted?' · 模拟站暂未收录 '+value.omitted+' 项':'')+(ignoreMining.checked?' · 已含挖矿中宝可梦':'')+'。','elite-result-note'));
 
       if(value.mode!=='tower'){
         const maxSlots=value.mode==='bloc'?10:6;
@@ -540,7 +526,7 @@
           if(!groupMap.has(key))groupMap.set(key,groupMap.size);
           return groupMap.get(key);
         });
-        const value=await request('run',{...options,includeUnmega:includeUnmega.checked,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
+        const value=await request('run',{...options,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
         renderResult(value,box,indices);
         status.textContent='';
       }catch(error){

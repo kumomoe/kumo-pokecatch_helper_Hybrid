@@ -123,18 +123,37 @@
       own[+!!spotPending]=true;
       yield {left:0,pick:key,shiny:!!spotPending,unit};
     }
+    const raidRule = raids[key];
+    const raidPity = raidRule && raidRule.gem == null ? D.mega.chapter.PITY : null;
+    const savedDry = save.mega?.dry?.[key];
+    const dry = raidRule ? {
+      n: savedDry ? Math.max(0, Math.floor(Number(savedDry.n) || 0)) : start,
+      s: savedDry ? Math.max(0, Math.floor(Number(savedDry.s) || 0)) : Math.floor(start * D.mega.chapter.SHINY)
+    } : null;
     for (let offset=0; offset<6000; offset++) {
       if(own.every(Boolean))return;
       const k = start+offset;
-      if (roll(save,tag,k,channel)>=rate) continue;
-      if (raids[key]) {
-        const shiny=!!raids[key].shiny||roll(save,tag,k,0)<D.mega.chapter.SHINY;
+      if (raidRule) {
+        const shiny=!!raidRule.shiny||own[0]||roll(save,tag,k,0)<D.mega.chapter.SHINY;
+        let chance=rate;
+        if(raidPity){
+          const v=(shiny?dry.s:dry.n)+1;
+          const from=shiny?raidPity.SHINY_FROM:raidPity.FROM;
+          const step=shiny?raidPity.SHINY_STEP:raidPity.STEP;
+          chance=Math.min(1,rate+Math.max(0,v-from)*step);
+        }
+        const hit=roll(save,tag,k,channel)<chance;
         if(!own[+shiny]){
-          own[+shiny]=true;
-          yield {left:offset+1,pick:key,shiny,unit};
+          if(shiny)dry.s=hit?0:dry.s+1;
+          else dry.n=hit?0:dry.n+1;
+          if(hit){
+            own[+shiny]=true;
+            yield {left:offset+1,pick:key,shiny,unit};
+          }
         }
         continue;
       }
+      if (roll(save,tag,k,channel)>=rate) continue;
       const eligible=pool?.filter(id=>!stock.get(id).every(Boolean));
       const pick=pool?eligible[Math.floor(roll(save,tag,k,pickChannel)*eligible.length)]:key;
       const balance = stock.get(pick);
@@ -249,7 +268,12 @@
     if (!entries.length) return null;
     let ticket=weatherRoll(slot+'|ch'+chapter.i)*entries.reduce((sum,[,weight])=>sum+weight,0);
     const main=entries.find(([,weight])=>(ticket-=weight)<=0)?.[0]||entries[0][0];
-    return [main,...(D.weather.TRANSLATE[main]||[])].find(k=>target[k]&&!(night&&D.weather.TYPES[k]))||null;
+    let w=[main,...(D.weather.TRANSLATE[main]||[])].find(k=>target[k]&&!(night&&D.weather.TYPES[k]))||null;
+    const calm={storm:'rain',blizzard:'snow'};
+    if(w&&w in calm&&raid&&raid.when===w&&raid.at.includes(node.n)&&!(raid.shiny&&R.found(save,raid.key,true))&&chapter.i<=(save.adv?.unlocked??-1)){
+      w=calm[w];
+    }
+    return w;
   }
   function matchConditions(candidate,condition,save,now) {
     if (!condition) return true;

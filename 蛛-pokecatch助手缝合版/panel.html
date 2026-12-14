@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.43-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.53-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -179,24 +179,14 @@
             <label data-modes="tower" id="elite-tower-theme1-label" hidden>主题属性 1<select id="elite-tower-theme1"></select></label>
             <label data-modes="tower" id="elite-tower-theme2-label" hidden>主题属性 2<select id="elite-tower-theme2"></select></label>
           </div>
-          <div class="elite-toggle-row" id="elite-toggle-row">
-            <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-hide-cleared-wrap" data-modes="legend_elite league_elite mega_raid">
-              <span>隐藏已挑战过的精英</span>
-              <input id="elite-hide-cleared" type="checkbox" role="switch">
-            </label>
-            <label class="elite-mining-toggle btn-has-tip elite-auto-unmega-wrap" id="elite-auto-unmega-wrap" data-modes="legend_elite league_elite world_boss mega_raid candy bloc">
-              <span class="elite-toggle-label">自动拆掉mega<span class="info-tip tip-right" data-tip="默认关闭。开启后，若推荐配队里有需要拆掉 Mega 石的宝可梦，点「一键应用」会自动跳转到对应精灵页面拆掉 Mega 石后再应用组队。" aria-hidden="true">ⓘ</span></span>
-              <input id="elite-auto-unmega" type="checkbox" role="switch">
-            </label>
-          </div>
           <div class="elite-action-row" id="elite-action-row">
-            <div class="elite-left-col">
+            <div class="elite-left-col" id="elite-left-col">
               <label id="elite-runs-label">复测场数<select id="elite-runs">
                 <option value="100">100 场</option><option value="300" selected>300 场</option><option value="1000">1000 场</option>
               </select></label>
-              <label class="elite-mining-toggle btn-has-tip" id="elite-unmega-wrap">
-                <span class="elite-toggle-label">包含未mega形态<span class="info-tip" data-tip="开启（默认）：可解除 Mega 的宝可梦会同时以 Mega 与未 Mega 普通形态参与模拟，一键应用时自动解除；关闭：仅按仓库当前形态模拟，不考虑解除 Mega。" aria-hidden="true">ⓘ</span></span>
-                <input id="elite-include-unmega" type="checkbox" role="switch" checked>
+              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-hide-cleared-wrap" data-modes="legend_elite league_elite mega_raid">
+                <span>隐藏已挑战过的精英</span>
+                <input id="elite-hide-cleared" type="checkbox" role="switch">
               </label>
             </div>
             <div class="elite-right-col">
@@ -727,7 +717,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v10.43</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v10.53</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -808,9 +798,9 @@
       <div class="help-copy">
         <ul>
           <li><strong>7 大模拟模式</strong> 接入 Ranni 配队站原版引擎（作者：Shiao Quranni0225），支持 <strong>传说精英、精英联盟、世界首领（阿尔宙斯正式战）、传说团体战、糖果工厂（自动识别当日属性日）、宝可方块首领（自动识别当日首领与口味）、对战塔（单层模拟 / 全盒接力冲层）</strong>。</li>
-          <li><strong>自动采集闪图鉴与全部个体</strong> 自动读取当前仓库/队伍中的全部宝可梦（含闪光神兽、等级、阶数、宝可方块口味）及 6 大地区的闪光图鉴加成；可解除 Mega 的精灵会同时以 Mega 与普通形态参选。</li>
+          <li><strong>自动采集闪图鉴与全部个体</strong> 自动读取当前仓库/队伍中的全部宝可梦（含闪光神兽、等级、阶数、宝可方块口味）及 6 大地区的闪光图鉴加成，按当前仓库形态直接模拟。</li>
           <li><strong>忽略挖矿开关</strong> 全模式生效。开启后会将正在地下通道挖矿的宝可梦一并纳入模拟计算（结果表会标注「挖矿中」，应用队伍前需先从矿洞领回）。</li>
-          <li><strong>禁用宝可梦与一键应用</strong> 支持搜索并勾选不参选的个体；除对战塔外，其余 6 个模式均支持「一键应用」直接替换游戏内对应专属队伍（必要时自动解除 Mega）。加载原站引擎瞬间需科学上网，加载完成后即可断开。</li>
+          <li><strong>禁用宝可梦与一键应用</strong> 支持搜索并勾选不参选的个体；除对战塔外，其余 6 个模式均支持「一键应用」直接替换游戏内对应专属队伍。加载原站引擎瞬间需科学上网，加载完成后即可断开。</li>
         </ul>
       </div>
     </details>
@@ -919,10 +909,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.43 更新公告</h2>
+  <h2 id="release-notes-title">10.53 更新公告</h2>
   <ol>
-    <li>「原生筛选增强」新增 6 项队伍电脑（PC）筛选独立开关：开启总开关后可按需分别显示或隐藏每一项筛选按钮并实时生效。</li>
-    <li>「自动喂糖」配置栏全面紧凑化：「计算方式」「用糖偏好」升级为横排胶囊样式，搜索栏后新增可同时叠加勾选的「仅看已升阶」「仅看闪光」「仅看神兽」三项快捷筛选。</li>
+    <li>全面适配游戏最新版本 v0.6.24（app.9f5e9f1437.js）：Mega 石预测引擎同步接入章节限时 Mega 团本「递增保底机制」（普通石 30 场起每场 +2%、异色石 5 场起每场 +10%）与「已有普通石后必出异色首领」规则，天气预测同步适配非团本期间雷暴/暴风雪降级逻辑。</li>
+    <li>因游戏已移除「取回 Mega 石」，彻底删除模拟模块的「包含未mega形态」与「自动拆掉mega」功能及开关，统一只按仓库当前实际形态模拟与应用，配置区收拢为更简洁的 3×2 布局。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

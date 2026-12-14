@@ -1235,7 +1235,6 @@
     const regions=['kanto','johto','hoenn','sinnoh','unova','kalos'];
     const bonus=Object.fromEntries(regions.map(region=>[region,Number(game.shinyDex?.(region)?.bonus)||0]));
     const includeMining=!!options?.includeMining;
-    const includeUnmega=options?.includeUnmega!==false;
     const seenUids=new Set();
     const pool=[];
     for(const mon of save.mons){
@@ -1253,13 +1252,7 @@
         }
       }
     }
-    const roster=pool.flatMap(({mon,mining})=>{
-      const mega=NS.Mega?.byMega?.[mon.id];
-      const base=mega&&NS.FORMS?.baseOf?.(mon.id);
-      const current={mon,id:mon.id,mining};
-      return includeUnmega&&base&&base!==mon.id&&game.DEX[base]&&typeof NS.Mega?.unmega==='function'&&!NS.Mega.unwhy?.(mon)
-        ?[current,{mon,id:base,mining}]:[current];
-    });
+    const roster=pool.map(({mon,mining})=>({mon,id:mon.id,mining}));
     const mons=roster.map(({mon,id,mining})=>({
       id,level:mon.level,rank:Number(game.rankOf?.(mon)??mon.rank)||0,shiny:!!mon.shiny,mining,
       taste:mon.taste?{h:mon.taste.h,up:mon.taste.up,n:mon.taste.n}:null
@@ -1293,7 +1286,7 @@
   async function applyEliteTeam(options){
     const game=NS.Game, save=game.S;
     if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页应用队伍。'};
-    const {rosterId,slots,mode='legend_elite',zoneId,region,autoUnmega=false}=options||{};
+    const {rosterId,slots,mode='legend_elite',zoneId,region}=options||{};
     let target=null, maxSize=6, checkZone=null, zone=null, label='专属队伍', checkElite=false;
     if(mode==='legend_elite'||mode==='mega_raid'||mode==='world_boss'){
       const zid=mode==='world_boss'?493:zoneId;
@@ -1335,7 +1328,7 @@
     if(miningNames.length){
       return {error:'推荐阵容包含正在挖矿的宝可梦（'+miningNames.join('、')+'），请先从矿洞领回后再一键应用。'};
     }
-    const team=[], revert=[];
+    const team=[];
     for(const slot of slots){
       const entry=Number.isInteger(slot?.index)?eliteRoster.entries[slot.index]:null;
       const uid=entry?.uid;
@@ -1343,46 +1336,13 @@
       if(!mon||entry.id!==slot.id||mon.id!==entry.from||!!mon.shiny!==slot.shiny||team.includes(uid)){
         return {error:'推荐的宝可梦已发生变动，请重新模拟。'};
       }
-      const normal=entry.from!==entry.id;
-      if(normal&&(typeof NS.Mega?.unmega!=='function'||NS.Mega.unwhy?.(mon))){
-        return {error:'推荐精灵当前无法解除 Mega，请重新模拟。'};
-      }
-      const targetForm=normal?{...mon,id:entry.id}:mon;
-      if((checkZone&&game.can(targetForm,'zone',checkZone))||game.holdsOne(team,targetForm)){
+      if((checkZone&&game.can(mon,'zone',checkZone))||game.holdsOne(team,mon)){
         return {error:'推荐阵容中有宝可梦无法加入该模式的队伍。'};
       }
-      if(normal)revert.push(entry);
       team.push(uid);
     }
-    if(checkElite&&typeof game.eliteTeam==='function'&&!revert.length&&game.eliteTeam(team).length!==team.length){
+    if(checkElite&&typeof game.eliteTeam==='function'&&game.eliteTeam(team).length!==team.length){
       return {error:'推荐阵容不符合精英联盟上阵规则，请重新模拟。'};
-    }
-    if(revert.length&&!autoUnmega){
-      const names=revert.map(e=>(e.shiny?'异色 ':'')+(game.DEX?.[e.from]?.name||e.name||('#'+e.from)));
-      return {error:'推荐阵容需先拆掉 Mega 石（'+names.join('、')+'），请手动拆石或开启「自动拆掉mega」后再一键应用。'};
-    }
-    let reverted=0;
-    for(const entry of revert){
-      try{
-        if(typeof NS.UI?.monDetail==='function'){
-          NS.UI.monDetail(entry.uid,[entry.uid]);
-          await new Promise(resolve=>setTimeout(resolve,120));
-        }
-      }catch{}
-      if(NS.Mega.unmega(entry.uid)?.to!==entry.id){
-        return {error:'解除 Mega 失败，队伍未应用。'+(reverted?'已有 '+reverted+' 只切回普通形态。':'')};
-      }
-      reverted++;
-      try{
-        NS.App?.refresh?.();
-        await new Promise(resolve=>setTimeout(resolve,90));
-      }catch{}
-    }
-    if(reverted){
-      try{
-        if(typeof NS.UI?.closeModal==='function')NS.UI.closeModal();
-        else document.querySelector('.modal.open .modal-close, .md-ov .md-close, #mon-detail-modal .modal-close')?.click();
-      }catch{}
     }
     const previous=[...target];
     target.splice(0,target.length,...team);
@@ -1401,7 +1361,7 @@
         if(button&&!button.disabled&&button.getClientRects().length){button.click();opened=true;}
       }catch{}
     }
-    return {applied:true,count:team.length,opened,reverted,label};
+    return {applied:true,count:team.length,opened,label};
   }
   function spikyPichu(){
     const game=NS.Game,save=game.S,config=NS.CONFIG?.PENSION?.SPIKY_PICHU;
