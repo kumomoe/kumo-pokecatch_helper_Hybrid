@@ -403,17 +403,19 @@
   // UG_TRY bringing the most there on the search's others too; legendary and Supreme geodes count first, or within UG_NEAR
   // of as many, the geodes' worth, then floors (ugMore). From there it plays all UG_SURE. A team's Pokémon go strongest
   // first: the order hardly matters, as they fight one at a time.
-  const UG_CANDS = 10, UG_FLOOR = 0.6, UG_SEEDS = 12, UG_KEEP = 3, UG_ROUNDS = 3, UG_SWAPS = 6, UG_STEP = 0.01;
-  const UG_NUMS = 3, UG_FINAL = 4, UG_TRY = 2, UG_SURE = 12;
-  // The simulations a search takes, about, and with a team's start floor, for the progress bar
-  const UG_PICK = UG_SEEDS + 3 * UG_KEEP * (UG_NUMS - 1) + UG_ROUNDS * 3 * UG_SWAPS + (UG_FINAL + UG_FINAL / 2) * UG_NUMS;
-  const ugOne = (starts) => UG_PICK + starts.length - 1 + UG_TRY * (UG_NUMS - 1) + UG_SURE - UG_NUMS;
+  const UG_FLOOR = 0.6, UG_STEP = 0.01;
+  const UG_PRESETS = {
+    fast: { cands: 8, seeds: 6, keep: 2, rounds: 2, swaps: 4, nums: 2, final: 2, tryStarts: 1, sure: 6, twoWayRedo: false },
+    precise: { cands: 10, seeds: 12, keep: 3, rounds: 3, swaps: 6, nums: 3, final: 4, tryStarts: 2, sure: 12, twoWayRedo: true },
+  };
+  const ugPresetOf = (fastMode) => (fastMode ? UG_PRESETS.fast : UG_PRESETS.precise);
+  const ugOne = (starts, P) => {
+    const pick = P.seeds + 3 * P.keep * (P.nums - 1) + P.rounds * 3 * P.swaps + (P.final + Math.max(1, Math.floor(P.final / 2))) * P.nums;
+    return pick + starts.length - 1 + P.tryStarts * (P.nums - 1) + Math.max(0, P.sure - P.nums);
+  };
   const ugResults = { plan: null, recommend: null };
   let ugJob = null, ugCompleted = null;
-  // The sample runs a team is played on: UG_SURE seeds of the panel's own for the game day, a search's first UG_NUMS.
-  // The numbers ahead are no better (an expedition's seed is the server's secret, drawn as it leaves), and these stay
-  // the same all day, so the floors played carry over from one working out to the next (ugMemo).
-  const ugSeeds = (day) => Array.from({ length: UG_SURE }, (_, k) => `cc.${day}.${k}`);
+  const ugSeeds = (day, sure = UG_PRESETS.precise.sure) => Array.from({ length: sure }, (_, k) => `cc.${day}.${k}`);
   // A team's floors in a tunnel from a start floor on a sample run, whatever order its Pokémon go in (the game's
   // simulate gets as deep in any), kept for the game day by what sets them: each one's species, level and rank
   let ugMemo = { day: null, map: new Map() };
@@ -455,10 +457,13 @@
   async function ugPrepareSandbox(job) {
     try {
       const saveJson = JSON.stringify(NS.Game.S);
-      const res = await ugSbCall('pc-ch:s', { saveJson }, 20000);
+      const res = await ugSbCall('pc-ch:s', { saveJson }, 25000);
       job.useSandbox = !!res?.ok;
+      job.workers = job.useSandbox ? Math.max(1, Number(res?.workers) || 1) : 0;
+      job.sbErrors = 0;
     } catch {
       job.useSandbox = false;
+      job.workers = 0;
     }
   }
   const UG_SLICE_MS = 12, UG_CONCURRENCY = 8;
@@ -482,11 +487,12 @@
       if (ugBreatheQ.length === 1) ugBreatheCh.port2.postMessage(null);
     });
   };
-  async function ugRunPool(items, fn, job, limit = UG_CONCURRENCY) {
+  async function ugRunPool(items, fn, job, limit) {
     if (!items.length) return [];
+    const effLimit = limit || (job?.useSandbox ? Math.max(4, (job.workers || 1) * 2) : UG_CONCURRENCY);
     const out = new Array(items.length);
     let nextIdx = 0;
-    const workers = Math.min(limit, items.length);
+    const workers = Math.min(effLimit, items.length);
     await Promise.all(Array.from({ length: workers }, async () => {
       while (nextIdx < items.length) {
         if (job?.stop) throw new Error('stopped');
@@ -506,9 +512,14 @@
       const at = Date.now();
       let floors = null;
       if (job.useSandbox) {
-        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: n }, 15000);
-        if (res?.ok && Number.isFinite(res.floors)) floors = Math.max(0, Math.floor(res.floors));
-        else job.useSandbox = false;
+        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: n }, 20000);
+        if (res?.ok && Number.isFinite(res.floors)) {
+          floors = Math.max(0, Math.floor(res.floors));
+          job.sbErrors = 0;
+        } else if (++job.sbErrors >= 3) {
+          job.useSandbox = false;
+          job.workers = 0;
+        }
       }
       if (floors === null) {
         await ugBreathe();
@@ -536,9 +547,9 @@
   // Kyurem or Black Kyurem)
   const ugCanGo = (ps) => ps.every((p, i) => !NS.Game.holdsOne(ps.slice(0, i).map((q) => q.mon.uid), p.mon));
   async function ugTunnel(th, pool, starts, nums, job) {
+    const P = job.preset;
     const firstStart = starts[0];
     const score = (p) => p.power * p.fit[th], power = (p) => p.power;
-    // Each three's floors by sample run, by its uids; and the threes searches found, which later searches start from
     const played = new Map(), found = [];
     const three = (ps) => {
       const key = ps.map((p) => p.mon.uid).sort().join('|');
@@ -547,40 +558,34 @@
     };
     const on = async (x, n) => { if (!x.by.has(n)) x.by.set(n, await ugSim(x.ps.map((p) => p.mon), th, firstStart, n, job)); return x.by.get(n); };
     const mean = (x, ns) => ugMean(ns.map((n) => x.by.get(n)));
-    // Of some threes, the UG_KEEP deepest on the first of some sample runs, played on the others too: the deepest on
-    // average, of two as deep the deeper on the first
     const deepest = async (list, ns) => {
       const few = [...new Set(list)];
       await ugRunPool(few, (x) => on(x, ns[0]), job);
-      few.sort((a, b) => b.by.get(ns[0]) - a.by.get(ns[0])).splice(UG_KEEP);
+      few.sort((a, b) => b.by.get(ns[0]) - a.by.get(ns[0])).splice(P.keep);
       const restTasks = [];
       for (const x of few) for (const n of ns.slice(1)) restTasks.push([x, n]);
       await ugRunPool(restTasks, ([x, n]) => on(x, n), job);
       return few.sort((a, b) => mean(b, ns) - mean(a, ns) || b.by.get(ns[0]) - a.by.get(ns[0]))[0] || null;
     };
-    // The three going deepest on the sample runs among the Pokémon a set of uids leaves
-    const look = nums.slice(0, UG_NUMS);
+    const look = nums.slice(0, P.nums);
     const pick = async (taken, ns = look) => {
-      const free = pool.filter((p) => !taken.has(p.mon.uid)), top = (list, f) => [...list].sort((a, b) => f(b) - f(a)).slice(0, UG_CANDS);
+      const free = pool.filter((p) => !taken.has(p.mon.uid)), top = (list, f) => [...list].sort((a, b) => f(b) - f(a)).slice(0, P.cands);
       const floor = UG_FLOOR * Math.max(0, ...free.map(power)), sum = (f) => (ps) => ps.reduce((s, p) => s + f(p), 0);
       const cands = ugField([...new Set([...top(free, power), ...top(free.filter((p) => p.power >= floor), score)])]);
-      // It starts from the threes found before and those already played on the first sample run that these Pokémon
-      // make, and the UG_SEEDS new threes of the candidates strongest by either measure
       const seeds = [...new Set([...found, ...played.values()])].filter((x) => x.ps.every((p) => !taken.has(p.mon.uid)) && (found.includes(x) || x.by.has(ns[0])));
       const swapByFit = [...cands].sort((a, b) => score(b) - score(a));
       const swapByPower = [...cands].sort((a, b) => power(b) - power(a));
       const swapOrder = [...new Set(swapByFit.flatMap((p, i) => [p, swapByPower[i]]))];
       const seen = new Set(seeds), all = ugThrees(cands).filter(ugCanGo);
       const byScore = [...all].sort((a, b) => sum(score)(b) - sum(score)(a)), byPower = [...all].sort((a, b) => sum(power)(b) - sum(power)(a));
-      for (let i = 0, fresh = 0; fresh < UG_SEEDS && i < all.length; i++) {
+      for (let i = 0, fresh = 0; fresh < P.seeds && i < all.length; i++) {
         for (const ps of [byScore[i], byPower[i]]) {
-          const x = fresh < UG_SEEDS && three(ps);
+          const x = fresh < P.seeds && three(ps);
           if (x && !seen.has(x)) { seen.add(x); seeds.push(x); fresh++; }
         }
       }
       let cur = await deepest(seeds, ns);
-      // Try up to six legal replacements per position, interleaving type fit and raw strength.
-      for (let r = 0; cur && r < UG_ROUNDS; r++) {
+      for (let r = 0; cur && r < P.rounds; r++) {
         const next = [];
         for (let i = 0; i < 3; i++) {
           let tried = 0;
@@ -589,48 +594,42 @@
             const ps = cur.ps.map((q, j) => (j === i ? p : q));
             if (!ugCanGo(ps)) continue;
             next.push(three(ps));
-            if (++tried === UG_SWAPS) break;
+            if (++tried === P.swaps) break;
           }
         }
         const won = await deepest(next, ns);
         if (!won || mean(won, ns) <= mean(cur, ns) * (1 + UG_STEP)) break;
         cur = won;
       }
-      // Then the UG_FINAL deepest threes of the Pokémon free on as many sample runs again, and the deeper half of them
-      // on as many more
       const close = [...played.values()].filter((x) => x.ps.every((p) => !taken.has(p.mon.uid)) && ns.every((n) => x.by.has(n)))
-        .sort((a, b) => mean(b, ns) - mean(a, ns)).slice(0, UG_FINAL);
-      const more = nums.slice(0, 2 * UG_NUMS), most = nums.slice(0, 3 * UG_NUMS);
+        .sort((a, b) => mean(b, ns) - mean(a, ns)).slice(0, P.final);
+      const more = nums.slice(0, Math.min(nums.length, 2 * P.nums)), most = nums.slice(0, Math.min(nums.length, 3 * P.nums));
       const moreTasks = [];
       for (const x of close) for (const n of more) moreTasks.push([x, n]);
       await ugRunPool(moreTasks, ([x, n]) => on(x, n), job);
-      const last = close.sort((a, b) => mean(b, more) - mean(a, more) || mean(b, ns) - mean(a, ns)).slice(0, UG_FINAL / 2);
+      const last = close.sort((a, b) => mean(b, more) - mean(a, more) || mean(b, ns) - mean(a, ns)).slice(0, Math.max(1, Math.floor(P.final / 2)));
       const mostTasks = [];
       for (const x of last) for (const n of most) mostTasks.push([x, n]);
       await ugRunPool(mostTasks, ([x, n]) => on(x, n), job);
       if (last.length) cur = last.sort((a, b) => mean(b, most) - mean(a, most) || mean(b, more) - mean(a, more))[0];
       if (cur && !found.includes(cur)) found.push(cur);
-      // With the runs it was played on, the first ones: its start floor plays the rest
       return cur && { ps: [...cur.ps].sort((a, b) => b.power - a.power), at: nums.filter((n) => cur.by.has(n)).map((n) => cur.by.get(n)) };
     };
-    // A three found, from the start floor you have opened bringing the most on average on the search's runs, then
-    // played from there on all of them: each deeper start on the first run, the UG_TRY bringing the most there on the
-    // search's others too
     const team = async (x) => {
       const mons = x.ps.map((p) => p.mon), gain = (s, at) => {
         const all = at.map((r) => ugGain(s, r)), mean = (k) => ugMean(all.map((g) => g[k]));
         return { legend: mean('legend'), geodes: mean('geodes'), floors: mean('floors') };
       };
-      let best = { start: firstStart, at: x.at.slice(0, UG_NUMS) };
+      let best = { start: firstStart, at: x.at.slice(0, P.nums) };
       best.gain = gain(firstStart, best.at);
       const tried = [];
       for (const s of starts.slice(1)) {
         const r = await ugSim(mons, th, s, look[0], job);
-        if (r < s) break;   // it falls on the floor it starts on: deeper starts are no better
+        if (r < s) break;
         tried.push({ start: s, at: [r], gain: gain(s, [r]) });
       }
       tried.sort((a, b) => ugMore(b.gain, a.gain) - ugMore(a.gain, b.gain));
-      const topTried = tried.slice(0, UG_TRY);
+      const topTried = tried.slice(0, P.tryStarts);
       const tryTasks = [];
       for (const c of topTried) for (const [i, n] of look.slice(1).entries()) tryTasks.push([c, i, n]);
       const tryRes = await ugRunPool(tryTasks, ([c, , n]) => ugSim(mons, th, c.start, n, job), job);
@@ -648,24 +647,23 @@
     const first = await pick(new Set()), second = first && await pick(new Set(first.ps.map((p) => p.mon.uid)));
     const teams = [];
     for (const x of [first, second].filter(Boolean)) teams.push(await team(x));
-    // The one bringing more first: the first search may pass the second over on its first UG_NUMS runs, and on all
-    // the sample runs it may bring more
     teams.sort((a, b) => b.value - a.value);
-    // With the search itself and the start floor's pick, for the order's teams
     return { teams, pick, team };
   }
   const ugAllowedTheme = (theme, excludeDeep) => !excludeDeep || (theme !== 'ancient' && theme !== 'dark');
-  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150;
+  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode;
   async function ugFindTeams(st, job, show = () => {}) {
     const planning = job.mode === 'plan';
     const {scope}=job;
+    const P = ugPresetOf(scope.fastMode);
+    job.preset = P;
     const bays = planning ? ugBays(st).filter(b => b.next && ugAllowedTheme(b.next, scope.excludeDeep)) : [];
     const themes = st.C.THEMES.map(x => x.key).filter(key => ugAllowedTheme(key, scope.excludeDeep)
       && (!planning || bays.some(b => b.next === key)));
     const pool = ugPool(st), starts = scope.start150 ? [UG_FIXED_START] : ugStarts(st);
     const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope };
     if (pool.length < 3) return out;
-    const one = ugOne(starts), per = 2 * one, seeds = ugSeeds(st.day);
+    const one = ugOne(starts, P), per = 2 * one, seeds = ugSeeds(st.day, P.sure);
     job.total = themes.length * per + bays.length * one;
     job.memo = ugMemoOf(st.day);
     await ugPrepareSandbox(job);
@@ -722,14 +720,14 @@
     // bringing the most, when they bring more than the team picked (a free bay picked with none, always). They choose in
     // turn. Compare the bay order and its reverse to give both ends first choice, then keep the better plan.
     // The same tunnel and set of unavailable Pokémon are searched only once.
-    const chosen = best?.picks || [], one = ugOne(starts), redo = chosen.filter((x) => x.k !== 0);
+    const chosen = best?.picks || [], one = ugOne(starts, job.preset), redo = chosen.filter((x) => x.k !== 0);
     const key = (ms) => ms.map((m) => m.uid).sort().join('|'), found = new Map();
     const find = (th, taken) => {
       const id = `${th}|${[...taken].sort().join(',')}`;
       if (!found.has(id)) found.set(id, (async () => { const s = searches.get(th), got = await s?.pick(taken); return got ? s.team(got) : null; })());
       return found.get(id);
     };
-    const turns = redo.length > 1 ? [redo, [...redo].reverse()] : redo.length ? [redo] : [];
+    const turns = job.preset.twoWayRedo && redo.length > 1 ? [redo, [...redo].reverse()] : redo.length ? [redo] : [];
     let sent = null;
     for (const [n, turn] of turns.entries()) {
       const alt = new Map(chosen.map((x) => [x, { ...x }]));
@@ -1084,7 +1082,8 @@
     return {day:st.day,left:st.left,perDay:st.perDay,best:st.best,bays:summaries,plans,unplanned:live.more,teams,active,fossils,log,notice,
       partial:!!recommendations?.partial,stale:!!best&&(best.day!==st.day||live.since)||!!recommendations&&recommendations.day!==st.day,
       planCalculated:!!best,start150Locked,elapsedMs:!start150Locked&&ugMatches(ugCompleted,scope)?ugCompleted.elapsedMs:null,
-      startedAt:ugJob?.startedAt??null,progress:ugJob?Math.max(0,Math.min(99,Math.round(100*ugJob.done/Math.max(1,ugJob.total)))):null};
+      startedAt:ugJob?.startedAt??null,workers:ugJob?.workers??0,runningFast:ugJob?!!ugJob.scope?.fastMode:null,
+      progress:ugJob?Math.max(0,Math.min(99,Math.round(100*ugJob.done/Math.max(1,ugJob.total)))):null};
   }
   function todayRaidShinies(){
     const raids=NS.Raids;
@@ -1518,7 +1517,7 @@
       else{
         monitor();
         if(op==='stop'&&ugJob)ugJob.stop=true;
-        const scope={excludeDeep:event.data.excludeDeep===true,start150:event.data.start150!==false};
+        const scope={excludeDeep:event.data.excludeDeep===true,start150:event.data.start150!==false,fastMode:event.data.fastMode!==false};
         if((op==='plan'||op==='recommend')&&ugOpen())void startSearch(op,scope);
         if(op==='apply'){
           const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;

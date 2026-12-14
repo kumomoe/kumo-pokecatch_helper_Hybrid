@@ -107,8 +107,8 @@
       (async()=>{
         try{
           await ensureSandbox();
-          await sbCall({type:'sync',saveJson:msg.saveJson},15000);
-          window.postMessage({type:'pc-ch:sr',id:msg.id,ok:true},location.origin);
+          const syncRes=await sbCall({type:'sync',saveJson:msg.saveJson},15000);
+          window.postMessage({type:'pc-ch:sr',id:msg.id,ok:true,workers:syncRes?.workers||1},location.origin);
         }catch(err){
           window.postMessage({type:'pc-ch:sr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
         }
@@ -140,7 +140,7 @@
       const timeout=setTimeout(()=>settle({error:localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),op==='candy-feed'?60000:1400);
       pending.set(id,settle);
       window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,day:request.day,excludeDeep:request.excludeDeep===true,
-        start150:request.start150!==false,options:localRead?request.options:undefined},location.origin);
+        start150:request.start150!==false,fastMode:request.fastMode!==false,options:localRead?request.options:undefined},location.origin);
     });
   };
 })();

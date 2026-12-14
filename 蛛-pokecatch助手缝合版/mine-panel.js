@@ -4,9 +4,9 @@
   const module=byId('mine-module'),results=byId('mine-results'),status=byId('mine-status');
   const planButton=byId('mine-plan'),stopButton=byId('mine-stop'),progress=byId('mine-progress');
   const recommendButton=byId('mine-recommend');
-  const excludeButton=byId('mine-exclude'),startButton=byId('mine-start-150');
+  const excludeButton=byId('mine-exclude'),startButton=byId('mine-start-150'),fastButton=byId('mine-fast-mode');
   const progressRow=byId('mine-progress-row'),percent=byId('mine-percent'),elapsed=byId('mine-elapsed');
-  const excludeKey='mineExcludeDeep',startKey='mineStart150';
+  const excludeKey='mineExcludeDeep',startKey='mineStart150',fastKey='mineFastMode';
   const completedTime=byId('mine-completed-time'),finished=byId('mine-finished');
   const tiers=['常见','少见','罕见','传说','至尊'];
   const types={normal:'一般',fire:'火',water:'水',grass:'草',electric:'电',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',
@@ -49,7 +49,7 @@
     ...geodes(group.geodes,true)
   ];
   function setup(send){
-    let request=0,reading=false,stamp='',selectedDay='',excludeDeep=false,start150=true,settingsReady=false;
+    let request=0,reading=false,stamp='',selectedDay='',excludeDeep=false,start150=true,fastMode=true,settingsReady=false;
     let startedAt=null,clock=null;
     function showTime(element,milliseconds){
       const seconds=Math.floor(Math.max(0,milliseconds)/1000);
@@ -73,20 +73,26 @@
         showElapsed();
       }
     }
-    const settings=chrome.storage.local.get([excludeKey,startKey]).then(data=>{
+    const syncFastButton=()=>{
+      fastButton.setAttribute('aria-pressed',String(fastMode));
+      fastButton.textContent=fastMode?'模式：快速':'模式：精准';
+    };
+    const settings=chrome.storage.local.get([excludeKey,startKey,fastKey]).then(data=>{
       excludeDeep=data[excludeKey]===true;
       start150=data[startKey]!==false;
+      fastMode=data[fastKey]!==false;
     }).catch(()=>{}).finally(()=>{
       settingsReady=true;
       excludeButton.setAttribute('aria-pressed',String(excludeDeep));
       startButton.setAttribute('aria-pressed',String(start150));
+      syncFastButton();
       if(!module.hidden)void perform('status');
     });
     function updateButtons(data){
       const running=data?.progress!=null;
       recommendButton.disabled=running||!data||!!data.error||!!data.start150Locked;
       planButton.disabled=recommendButton.disabled||!data?.left;
-      excludeButton.disabled=startButton.disabled=running;
+      excludeButton.disabled=startButton.disabled=fastButton.disabled=running;
     }
     function render(data){
       updateButtons(data);
@@ -98,9 +104,10 @@
         results.replaceChildren();
         return;
       }
-      status.textContent=[data.start150Locked?'尚未解锁第 150 层起点。关闭「150层开始」可按已解锁的起点计算。':'',
-        data.notice,data.stale?'探险状态已变，建议重新计算。':'',data.partial?'显示已计算的部分结果。':''].filter(Boolean).join(' ');
       const running=data.progress!=null;
+      const runModeNote=running?(data.workers>1?data.workers+' 核并行计算中（'+(data.runningFast?'快速':'精准')+'模式）':(data.runningFast?'快速':'精准')+'模式计算中…'):'';
+      status.textContent=[data.start150Locked?'尚未解锁第 150 层起点。关闭「150层开始」可按已解锁的起点计算。':'',
+        runModeNote,data.notice,data.stale?'探险状态已变，建议重新计算。':'',data.partial?'显示已计算的部分结果。':''].filter(Boolean).join(' ');
       stopButton.hidden=progressRow.hidden=!running;
       setClock(running?data.startedAt:null);
       completedTime.hidden=running||!Number.isFinite(data.elapsedMs);
@@ -188,9 +195,9 @@
       const ticket=++request;
       reading=true;
       const starting=op==='plan'||op==='recommend';
-      if(starting)planButton.disabled=recommendButton.disabled=excludeButton.disabled=startButton.disabled=true;
+      if(starting)planButton.disabled=recommendButton.disabled=excludeButton.disabled=startButton.disabled=fastButton.disabled=true;
       let response;
-      try{response=await send('mega-mine-'+(op==='filter'?'status':op),{day:selectedDay,excludeDeep,start150,...data});}
+      try{response=await send('mega-mine-'+(op==='filter'?'status':op),{day:selectedDay,excludeDeep,start150,fastMode,...data});}
       finally{if(ticket===request)reading=false;}
       if(ticket!==request||module.hidden)return;
       const value=JSON.stringify(response);
@@ -212,6 +219,13 @@
       start150=!start150;
       startButton.setAttribute('aria-pressed',String(start150));
       void chrome.storage.local.set({[startKey]:start150}).catch(()=>{});
+      stamp='';
+      void perform('filter');
+    };
+    fastButton.onclick=()=>{
+      fastMode=!fastMode;
+      syncFastButton();
+      void chrome.storage.local.set({[fastKey]:fastMode}).catch(()=>{});
       stamp='';
       void perform('filter');
     };
