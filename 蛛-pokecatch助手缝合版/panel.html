@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.33-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.43-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -645,12 +645,14 @@
           <option value="save-exp">节省经验糖果</option>
           <option value="exp-only">仅用经验糖果</option>
         </select></label>
-        <label id="candy-rare-wrap" hidden>每颗神奇糖果折合 XP<input id="candy-rare-xp" type="number" min="1" step="100000" placeholder="4000000"></label>
+        <label id="candy-rare-wrap" hidden>神奇糖果 XP<input id="candy-rare-xp" type="number" min="1" step="100000" placeholder="4000000"></label>
       </div>
       <p id="candy-mode-note" class="candy-mode-note"></p>
       <div class="candy-filter-row">
-        <input id="candy-search" type="search" placeholder="搜索宝可梦名字或编号" autocomplete="off">
+        <input id="candy-search" type="search" placeholder="搜索名字/编号" autocomplete="off">
         <label class="candy-check-inline"><input id="candy-ranked-only" type="checkbox" checked><span>仅看已升阶</span></label>
+        <label class="candy-check-inline"><input id="candy-shiny-only" type="checkbox"><span>仅看闪光</span></label>
+        <label class="candy-check-inline"><input id="candy-legend-only" type="checkbox"><span>仅看神兽</span></label>
         <button id="candy-refresh" type="button">刷新</button>
       </div>
     </div>
@@ -673,10 +675,21 @@
     <label class="elite-card filter-switch-card">
       <div class="filter-switch-info">
         <strong>队伍电脑（PC）页面筛选</strong>
-        <small>在电脑箱子上方加入「五阶无性格」「闪光mega」「已升阶未满级」「已有性格」「可升阶精灵」「已升阶无性格」快捷筛选与实时数量统计。</small>
+        <small>在电脑箱子上方加入快捷筛选按钮与实时数量统计，下方可独立控制每一项的显示与隐藏。</small>
       </div>
       <input id="filter-pc-toggle" type="checkbox" class="filter-toggle" checked>
     </label>
+    <div id="filter-pc-subcard" class="elite-card filter-sub-card">
+      <div class="filter-sub-title">电脑筛选独立开关</div>
+      <div class="filter-sub-grid">
+        <label class="filter-sub-item"><span>五阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="rank5-no-block" checked></label>
+        <label class="filter-sub-item"><span>闪光mega</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="shiny-mega" checked></label>
+        <label class="filter-sub-item"><span>已升阶未满级</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ranked-under-100" checked></label>
+        <label class="filter-sub-item"><span>已有性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="has-nature" checked></label>
+        <label class="filter-sub-item"><span>可升阶精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="rankable" checked></label>
+        <label class="filter-sub-item"><span>已升阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ranked-no-nature" checked></label>
+      </div>
+    </div>
     <p id="filter-status" class="loop-status" role="status"></p>
   </div>
 </section>
@@ -714,7 +727,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v10.33</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v10.43</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -906,10 +919,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.33 更新公告</h2>
+  <h2 id="release-notes-title">10.43 更新公告</h2>
   <ol>
-    <li>「原生筛选增强」队伍电脑（PC）筛选条升级：原「五阶未吃方块」更名为「五阶无性格」，新增「已升阶未满级」「已有性格」「可升阶精灵（自动计入低阶宝石 3 合 1 等效库存）」「已升阶无性格」四项快捷筛选。</li>
-    <li>全部 6 个 PC 快捷筛选按钮均新增实时数量角标，自适应深浅色主题并与原生搜索/属性/地区筛选无缝联动。</li>
+    <li>「原生筛选增强」新增 6 项队伍电脑（PC）筛选独立开关：开启总开关后可按需分别显示或隐藏每一项筛选按钮并实时生效。</li>
+    <li>「自动喂糖」配置栏全面紧凑化：「计算方式」「用糖偏好」升级为横排胶囊样式，搜索栏后新增可同时叠加勾选的「仅看已升阶」「仅看闪光」「仅看神兽」三项快捷筛选。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

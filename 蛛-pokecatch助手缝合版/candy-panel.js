@@ -15,6 +15,8 @@
     pref: 'spiderCandyPref',
     rareXp: 'spiderCandyRareXp',
     rankedOnly: 'spiderCandyRankedOnly',
+    shinyOnly: 'spiderCandyShinyOnly',
+    legendOnly: 'spiderCandyLegendOnly',
   };
   const numFmt = new Intl.NumberFormat('zh-CN');
 
@@ -30,6 +32,8 @@
     const modeNote = byId('candy-mode-note');
     const searchInput = byId('candy-search');
     const rankedOnlyCb = byId('candy-ranked-only');
+    const shinyOnlyCb = byId('candy-shiny-only');
+    const legendOnlyCb = byId('candy-legend-only');
     const refreshBtn = byId('candy-refresh');
     const summaryEl = byId('candy-summary');
     const statusEl = byId('candy-status');
@@ -44,6 +48,8 @@
     let candyPref = 'save-rare';
     let rareCandyXpValue = 0;
     let rankedOnly = true;
+    let shinyOnly = false;
+    let legendOnly = false;
     let latest = null;
     let signature = '';
     let loading = false;
@@ -58,12 +64,16 @@
       const rv = Number(localStorage.getItem(STORAGE_KEYS.rareXp));
       if (Number.isSafeInteger(rv) && rv > 0) rareCandyXpValue = rv;
       if (localStorage.getItem(STORAGE_KEYS.rankedOnly) === '0') rankedOnly = false;
+      if (localStorage.getItem(STORAGE_KEYS.shinyOnly) === '1') shinyOnly = true;
+      if (localStorage.getItem(STORAGE_KEYS.legendOnly) === '1') legendOnly = true;
     } catch {}
 
     modeSel.value = candyMode;
     prefSel.value = candyPref;
     rareInput.value = rareCandyXpValue || '';
     rankedOnlyCb.checked = rankedOnly;
+    shinyOnlyCb.checked = shinyOnly;
+    legendOnlyCb.checked = legendOnly;
 
     function node(tag, text, className) {
       const el = document.createElement(tag);
@@ -274,6 +284,8 @@
       prefSel.disabled = disabled;
       rareInput.disabled = disabled;
       rankedOnlyCb.disabled = disabled;
+      shinyOnlyCb.disabled = disabled;
+      legendOnlyCb.disabled = disabled;
       refreshBtn.disabled = disabled;
       for (const btn of listEl.querySelectorAll('.candy-feed-btn')) btn.disabled = disabled;
       for (const btn of listEl.querySelectorAll('.candy-stop-btn')) btn.hidden = !disabled;
@@ -288,12 +300,12 @@
       }
       const query = searchInput.value.trim().toLowerCase();
       const filtered = latest.mons
-        .filter(m => (!rankedOnly || m.rank > 0))
+        .filter(m => (!rankedOnly || m.rank > 0) && (!shinyOnly || m.shiny) && (!legendOnly || m.legendary))
         .filter(m => !query || m.name.toLowerCase().includes(query) || String(m.id) === query)
         .sort((a, b) => (b.rank - a.rank) || (b.level - a.level) || (a.id - b.id));
       summaryEl.textContent = `${filtered.length} 只待培养（未满 100 级）· 每份方案独立核对当前库存`;
       if (!filtered.length) {
-        listEl.replaceChildren(node('p', rankedOnly ? '目前没有已升阶但未满 100 级的宝可梦。' : '没有符合条件的未满级宝可梦。', 'loop-plan-empty'));
+        listEl.replaceChildren(node('p', '没有符合当前筛选条件的未满级宝可梦。', 'loop-plan-empty'));
         return;
       }
       const rareValue = rareCandyXpValue || DEFAULT_RARE_CANDY_XP;
@@ -419,6 +431,16 @@
     rankedOnlyCb.onchange = () => {
       rankedOnly = rankedOnlyCb.checked;
       try { localStorage.setItem(STORAGE_KEYS.rankedOnly, rankedOnly ? '1' : '0'); } catch {}
+      renderMons();
+    };
+    shinyOnlyCb.onchange = () => {
+      shinyOnly = shinyOnlyCb.checked;
+      try { localStorage.setItem(STORAGE_KEYS.shinyOnly, shinyOnly ? '1' : '0'); } catch {}
+      renderMons();
+    };
+    legendOnlyCb.onchange = () => {
+      legendOnly = legendOnlyCb.checked;
+      try { localStorage.setItem(STORAGE_KEYS.legendOnly, legendOnly ? '1' : '0'); } catch {}
       renderMons();
     };
     searchInput.oninput = () => renderMons();

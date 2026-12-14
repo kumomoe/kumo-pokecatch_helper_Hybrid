@@ -1535,15 +1535,19 @@
     for(const k of expKeys)values[k]=game.expCandyXp(k);
     const items={};
     for(const k of [...expKeys,'rare-candy'])items[k]=Math.max(0,Math.floor(Number(game.itemCount?.(k)??save.items?.[k])||0));
-    const mons=(save.mons||[]).filter(m=>m&&typeof m.uid==='string'&&Number(m.level||0)<maxLv).map(m=>({
-      uid:m.uid,
-      id:m.id,
-      name:game.DEX?.[m.id]?.name||('#'+m.id),
-      shiny:!!m.shiny,
-      level:Math.max(1,Math.floor(Number(m.level)||1)),
-      xp:Math.max(0,Number(m.xp)||0),
-      rank:Math.max(0,Math.floor(Number(game.rankOf?.(m)??m.rank)||0))
-    }));
+    const mons=(save.mons||[]).filter(m=>m&&typeof m.uid==='string'&&Number(m.level||0)<maxLv).map(m=>{
+      const dex=game.DEX?.[m.id];
+      return {
+        uid:m.uid,
+        id:m.id,
+        name:dex?.name||('#'+m.id),
+        shiny:!!m.shiny,
+        legendary:!!(dex?.legendary||dex?.mythical),
+        level:Math.max(1,Math.floor(Number(m.level)||1)),
+        xp:Math.max(0,Number(m.xp)||0),
+        rank:Math.max(0,Math.floor(Number(game.rankOf?.(m)??m.rank)||0))
+      };
+    });
     return {xp,values,items,mons,busy:candyFeedBusy};
   }
   async function candyFeed(options){

@@ -5,6 +5,7 @@
   const PC_FILTER_KEY = 'spiderPcFilter';
   const PEN_FILTER_KEY = 'spiderPenFilter';
   const PC_ENABLED_KEY = 'spiderPcFilterEnabled';
+  const PC_ITEMS_KEY = 'spiderPcFilterItems';
   const TRADE_ENABLED_KEY = 'spiderTradeFilterEnabled';
   const TRADE_REGION_KEY = 'spiderTradeRegion';
   const REGIONS = [
@@ -22,6 +23,7 @@
   const writing = new Set();
   let tradeEnabled = true;
   let pcEnabled = true;
+  let pcFilterItems = {};
   let tradeRegion = '';
   let pcFilter = '';
   let penFilter = '';
@@ -82,14 +84,19 @@
     if (!pcBar) return;
     const isPen = pcBar.dataset.context === 'pension';
     const current = isPen ? penFilter : pcFilter;
+    let visibleCount = 0;
     for (const btn of pcBar.querySelectorAll('.spider-pc-filter-btn')) {
       const key = btn.dataset.filter;
+      const hidden = !isPen && pcFilterItems[key] === false;
+      btn.hidden = hidden;
+      if (!hidden) visibleCount++;
       btn.setAttribute('aria-pressed', String(key === current));
       const badge = btn.querySelector('.spider-pc-count');
       if (badge && Object.prototype.hasOwnProperty.call(pcCounts, key)) {
         badge.textContent = String(pcCounts[key]);
       }
     }
+    pcBar.hidden = !isPen && visibleCount === 0;
   }
 
   function ensurePcFilterBar() {
@@ -388,6 +395,7 @@
       const saved = await chrome.storage.local.get(null);
       if (saved[TRADE_ENABLED_KEY] === false) tradeEnabled = false;
       if (saved[PC_ENABLED_KEY] === false) pcEnabled = false;
+      if (saved[PC_ITEMS_KEY] && typeof saved[PC_ITEMS_KEY] === 'object') pcFilterItems = saved[PC_ITEMS_KEY];
       if (typeof saved[TRADE_REGION_KEY] === 'string' && REGION_BY_KEY[saved[TRADE_REGION_KEY]]) {
         tradeRegion = saved[TRADE_REGION_KEY];
       }
@@ -411,6 +419,14 @@
       for (const [key, change] of Object.entries(changes)) {
         if (key === TRADE_ENABLED_KEY) { tradeEnabled = change.newValue !== false; dirty = true; }
         else if (key === PC_ENABLED_KEY) { pcEnabled = change.newValue !== false; if (!pcEnabled) { syncPcFilterToPage(''); syncPenFilterToPage(''); } dirty = true; }
+        else if (key === PC_ITEMS_KEY) {
+          pcFilterItems = change.newValue && typeof change.newValue === 'object' ? change.newValue : {};
+          if (pcFilter && pcFilterItems[pcFilter] === false) {
+            syncPcFilterToPage('');
+            void chrome.storage.local.set({ [PC_FILTER_KEY]: '' }).catch(() => {});
+          }
+          updatePcBarButtons();
+        }
         else if (key === TRADE_REGION_KEY) { tradeRegion = REGION_BY_KEY[change.newValue] ? change.newValue : ''; dirty = true; }
         else if (key === PC_FILTER_KEY) { syncPcFilterToPage(change.newValue || ''); }
         else if (key === PEN_FILTER_KEY) { syncPenFilterToPage(change.newValue || ''); }
