@@ -112,7 +112,7 @@ button.farm:disabled,button.primary:disabled{background:#dedede75;color:#404040;
 .hatch-meter progress::-webkit-progress-bar{background:#0002;border-radius:5px}
 .hatch-meter progress::-webkit-progress-value{background:currentColor;border-radius:5px}
 .hatch-meter progress::-moz-progress-bar{background:currentColor;border-radius:5px}
-.batch-actions button{padding:4px 7px;font-size:12.5px;line-height:1.25}
+.batch-actions button{padding:4px 6px;font-size:12px;line-height:1.25}
 body.embedded{width:100%;height:100dvh;min-height:330px;display:flex;flex-direction:column;
   background:linear-gradient(150deg,#e8e8e8de,#d8d8d8bd)}
 body.embedded main{flex:1;min-height:105px;max-height:none}

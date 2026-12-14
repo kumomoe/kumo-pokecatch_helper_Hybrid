@@ -3,11 +3,11 @@
   const byId = id => document.getElementById(id);
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarning1005Confirmed';
+  const riskWarningKey='megaRiskWarning1006Confirmed';
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes1005Confirmed';
+  const releaseNotesKey='megaReleaseNotes1006Confirmed';
   let releaseConfirmed=false;
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
@@ -44,6 +44,18 @@
     try{await chrome.storage.local.set({megaAutoConfirmReward:rewardSwitch.checked});}
     catch{rewardSwitch.checked=!rewardSwitch.checked;}
     finally{rewardSwitch.disabled=false;}
+  };
+  const autoOptimizeBtn=byId('auto-optimize-raid');
+  let autoOptimizeRaid=true;
+  autoOptimizeBtn.onclick=async()=>{
+    const next=!autoOptimizeRaid;
+    autoOptimizeRaid=next;
+    autoOptimizeBtn.setAttribute('aria-pressed',String(next));
+    try{await chrome.storage.local.set({megaAutoOptimizeRaid:next});}
+    catch{
+      autoOptimizeRaid=!next;
+      autoOptimizeBtn.setAttribute('aria-pressed',String(autoOptimizeRaid));
+    }
   };
   const sortButtons=document.querySelectorAll('[data-queue-sort]');
   const domain = /^https:\/\/pokecatch-online\.(app|pages\.dev|netlify\.app)\//;
@@ -725,13 +737,17 @@
       renderBuildWarning();
     }
     if(changes.megaAutoConfirmReward)rewardSwitch.checked=changes.megaAutoConfirmReward.newValue!==false;
+    if(changes.megaAutoOptimizeRaid){
+      autoOptimizeRaid=changes.megaAutoOptimizeRaid.newValue!==false;
+      autoOptimizeBtn.setAttribute('aria-pressed',String(autoOptimizeRaid));
+    }
     if(!(changes.megaBatchTargets||changes.megaQueueSort))return;
     if(changes.megaBatchTargets)targets=storedTargets(changes.megaBatchTargets.newValue);
     if(changes.megaQueueSort)queueSort=storedSort(changes.megaQueueSort.newValue);
     render();
   });
   async function init(){
-    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward',verifiedBuildKey,riskWarningKey,releaseNotesKey]);
+    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid',verifiedBuildKey,riskWarningKey,releaseNotesKey]);
     riskConfirmed=data[riskWarningKey]===true;
     releaseConfirmed=data[releaseNotesKey]===true;
     if(!riskConfirmed)riskWarning.showModal();
@@ -739,6 +755,8 @@
     verifiedBuild=data[verifiedBuildKey]||null;
     rewardSwitch.checked=data.megaAutoConfirmReward!==false;
     rewardSwitch.disabled=false;
+    autoOptimizeRaid=data.megaAutoOptimizeRaid!==false;
+    autoOptimizeBtn.setAttribute('aria-pressed',String(autoOptimizeRaid));
     targets=storedTargets(data.megaBatchTargets);
     queueSort=storedSort(data.megaQueueSort);
     if(Array.isArray(data.megaBatchTargets)&&targets.length!==data.megaBatchTargets.length){

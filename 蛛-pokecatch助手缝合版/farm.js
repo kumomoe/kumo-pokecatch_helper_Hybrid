@@ -111,6 +111,7 @@
   const acknowledgedRewards=new WeakSet();
   const captureContinueLabels=new Set(['continuer','continue','continuar','fortfahren','weiter','继续','繼續','계속','続ける','続行']);
   let autoConfirmReward=false;
+  let autoOptimizeRaid=true;
   function jitter(ms,minRatio=0.85,maxRatio=1.4){
     const base=Math.max(0,Number(ms)||0);
     if(!base)return 0;
@@ -149,12 +150,18 @@
     observer.observe(document.body,{childList:true,subtree:true});
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
-    if(area!=='local'||!changes.megaAutoConfirmReward)return;
-    autoConfirmReward=changes.megaAutoConfirmReward.newValue!==false;
-    rewardPending();
+    if(area!=='local')return;
+    if(changes.megaAutoConfirmReward){
+      autoConfirmReward=changes.megaAutoConfirmReward.newValue!==false;
+      rewardPending();
+    }
+    if(changes.megaAutoOptimizeRaid){
+      autoOptimizeRaid=changes.megaAutoOptimizeRaid.newValue!==false;
+    }
   });
-  void chrome.storage.local.get('megaAutoConfirmReward').then(data=>{
+  void chrome.storage.local.get(['megaAutoConfirmReward','megaAutoOptimizeRaid']).then(data=>{
     autoConfirmReward=data.megaAutoConfirmReward!==false;
+    autoOptimizeRaid=data.megaAutoOptimizeRaid!==false;
     rewardPending();
   },()=>{});
   document.addEventListener('visibilitychange',()=>{
@@ -493,10 +500,14 @@
       return;
     }
     if(raid){
-      if(job.teamEditor&&!prepareRaidTeam(zone))return;
+      if(autoOptimizeRaid&&job.teamEditor&&!prepareRaidTeam(zone))return;
       if(!selectChapter(chapter))return;
       const enter=visible('.mr-act .mp-go[data-zone="'+zone+'"]');
       if(enter){
+        if(!autoOptimizeRaid){
+          click(enter,'挑战目标 Mega 战',1500);
+          return;
+        }
         if(!job.teamOptimized&&hasFullRaidTeam(save,zone))job.teamOptimized=true;
         if(job.teamOptimized||prepareRaidTeam(zone))click(enter,'挑战目标 Mega 战',1500);
         return;

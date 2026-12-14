@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.05-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.06-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -30,10 +30,11 @@
 <section class="batch" aria-label="刷取队列">
   <div class="batch-actions">
     <div class="batch-main">
-      <button id="start-all" class="primary">开刷</button><button id="select-both" title="加入所有可入队目标尚未取得的普通和异色版本">全部</button><button id="select-all">全选当前列表</button><button id="clear-selection">清空</button>
+      <button id="start-all" class="primary">开刷</button><button id="select-both" title="加入所有可入队目标尚未取得的普通和异色版本">全部</button><button id="select-all">全选当前</button><button id="clear-selection">清空</button>
       <button class="btn-has-tip" data-queue-sort="interleave" aria-pressed="false"><span>单点穿插</span><span class="info-tip" data-tip="自选队列开关（与整圈穿插互斥）。踩完 1 个定点进入 15 场冷却后，立刻去刷队列里可刷的野外击败补足 15 场（清完当轮草丛后切回该定点）。同时开启「巨人」则改为去巨人洞窟补足这 15 场。" aria-hidden="true">ⓘ</span></button>
       <button class="btn-has-tip" data-queue-sort="cycleInterleave" aria-pressed="false"><span>整圈穿插</span><span class="info-tip tip-right" data-tip="自选队列开关（与单点穿插互斥）。先把队列里所有就绪定点完整踩完一圈，全员进入冷却后，再去刷队列里的野外击败补到全员冷却清零（清完当轮草丛后开下一圈）。同时开启「巨人」则改为去巨人洞窟补足全员冷却。" aria-hidden="true">ⓘ</span></button>
       <button class="btn-has-tip" data-queue-sort="giant" aria-pressed="false"><span>巨人</span><span class="info-tip tip-right" data-tip="巨人洞窟补足开关（可独立开启，也可覆盖单点穿插与整圈穿插）。开启后，冷却补战统一改为前往合众「巨人洞窟」刷满，不再使用野外击败补足。" aria-hidden="true">ⓘ</span></button>
+      <button id="auto-optimize-raid" class="btn-has-tip" type="button" aria-pressed="true"><span>自动优化</span><span class="info-tip tip-right" data-tip="限时 Mega 团体战自动配队开关（默认开启）。开启时，若该限时战专属队伍不满 6 只会自动点游戏内「一键优化」补齐后再挑战；关闭后不再触碰配队弹窗，直接用你当前配置的队伍挑战。" aria-hidden="true">ⓘ</span></button>
     </div>
     <div class="queue-sort" role="group" aria-label="队列排序">
       <button data-queue-sort="weather" aria-pressed="false">天气优先</button>
@@ -668,7 +669,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v10.05</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v10.06</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -833,10 +834,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.05 更新公告</h2>
+  <h2 id="release-notes-title">10.06 更新公告</h2>
   <ol>
-    <li>地下通道顶部布局优化：将「排除远古幽暗」「150层开始」与「快速 / 精准」分段双选切换条整理到第二排，更直观清晰。</li>
-    <li>地下通道新增「计算核心」占用比例下拉菜单（默认「全部」，可选 75% / 50% / 25%），自动按设备 CPU 核心数比例动态调度多核 Web Worker 并行池。</li>
+    <li>Mega 石自动刷新增「自动优化 ⓘ」开关（默认开启，位于「巨人 ⓘ」后）：开启时限时团体战仅在不满 6 只时自动点击一键优化，关闭后完全不触碰配队弹窗，直接用当前配置队伍挑战。</li>
+    <li>将「全选当前列表」精简为「全选当前」，确保第一排按钮紧凑单行展示。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
