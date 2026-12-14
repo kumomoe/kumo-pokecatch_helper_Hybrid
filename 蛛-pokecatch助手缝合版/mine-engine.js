@@ -1216,12 +1216,22 @@
       if(b?.boss&&b?.taste)bloc={day:b.day||'',boss:Number(b.boss),taste:String(b.taste),name:game.DEX?.[b.boss]?.name||''};
       else void NS.BlocBoss?.loadDay?.();
     }catch{}
-    return {mons,bonus,rosterId,choices,daily:{candy,bloc}};
+    const clearedElite={};
+    for(const [zid,rec] of Object.entries(save.elite||{})){
+      const best=Number(NS.LegendZones?.eliteBest?.(Number(zid))??rec?.t)||0;
+      if(best>0)clearedElite[String(zid)]=best;
+    }
+    const clearedLeague={};
+    for(const [reg,rec] of Object.entries(save.eliteLeague||{})){
+      const best=Number(rec?.t)||0;
+      if(best>0)clearedLeague[reg]=best;
+    }
+    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague}};
   }
-  function applyEliteTeam(options){
+  async function applyEliteTeam(options){
     const game=NS.Game, save=game.S;
     if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页应用队伍。'};
-    const {rosterId,slots,mode='legend_elite',zoneId,region}=options||{};
+    const {rosterId,slots,mode='legend_elite',zoneId,region,autoUnmega=false}=options||{};
     let target=null, maxSize=6, checkZone=null, zone=null, label='专属队伍', checkElite=false;
     if(mode==='legend_elite'||mode==='mega_raid'||mode==='world_boss'){
       const zid=mode==='world_boss'?493:zoneId;
@@ -1285,12 +1295,32 @@
     if(checkElite&&typeof game.eliteTeam==='function'&&!revert.length&&game.eliteTeam(team).length!==team.length){
       return {error:'推荐阵容不符合精英联盟上阵规则，请重新模拟。'};
     }
+    if(revert.length&&!autoUnmega){
+      const names=revert.map(e=>(e.shiny?'异色 ':'')+(game.DEX?.[e.from]?.name||e.name||('#'+e.from)));
+      return {error:'推荐阵容需先拆掉 Mega 石（'+names.join('、')+'），请手动拆石或开启「自动拆掉mega」后再一键应用。'};
+    }
     let reverted=0;
     for(const entry of revert){
+      try{
+        if(typeof NS.UI?.monDetail==='function'){
+          NS.UI.monDetail(entry.uid,[entry.uid]);
+          await new Promise(resolve=>setTimeout(resolve,120));
+        }
+      }catch{}
       if(NS.Mega.unmega(entry.uid)?.to!==entry.id){
         return {error:'解除 Mega 失败，队伍未应用。'+(reverted?'已有 '+reverted+' 只切回普通形态。':'')};
       }
       reverted++;
+      try{
+        NS.App?.refresh?.();
+        await new Promise(resolve=>setTimeout(resolve,90));
+      }catch{}
+    }
+    if(reverted){
+      try{
+        if(typeof NS.UI?.closeModal==='function')NS.UI.closeModal();
+        else document.querySelector('.modal.open .modal-close, .md-ov .md-close, #mon-detail-modal .modal-close')?.click();
+      }catch{}
     }
     const previous=[...target];
     target.splice(0,target.length,...team);
@@ -1528,14 +1558,65 @@
     }
     return result;
   }
-  const operations=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop']);
+  function moveLabel(key){
+    const mv=NS?.Game?.MOVES?.[key]||NS?.MOVES?.[key];
+    const raw=mv?.name||key;
+    try{const tr=NS?._t?.(raw);return tr&&tr!==raw?tr:raw;}catch{return raw;}
+  }
+  function banList(){
+    const game=NS?.Game,save=game?.S;
+    if(!game||!Array.isArray(save?.mons))return {error:'等待游戏载入仓库。'};
+    const seen=new Set();
+    const mons=[];
+    const push=(mon,where)=>{
+      if(!mon||!Array.isArray(mon.ban)||!mon.ban.length)return;
+      if(mon.uid){if(seen.has(mon.uid))return;seen.add(mon.uid);}
+      const dex=game.DEX?.[mon.id];
+      const rank=Number(game.rankOf?.(mon)??mon.rank)||0;
+      mons.push({
+        uid:mon.uid||'',
+        id:Number(mon.id)||0,
+        name:dex?.name||('#'+mon.id),
+        shiny:!!mon.shiny,
+        level:Number(mon.level)||1,
+        rank,
+        where,
+        bans:mon.ban.map(k=>({key:String(k),name:moveLabel(String(k))}))
+      });
+    };
+    for(const m of save.mons)push(m,'box');
+    for(const p of save.pension?.mons||[])push(p?.mon,'pension');
+    for(const s of save.under?.slots||[])for(const m of s?.mons||[])push(m,'mining');
+    mons.sort((a,b)=>(b.shiny-a.shiny)||(b.rank-a.rank)||(b.level-a.level)||(a.id-b.id));
+    return {total:mons.length,mons};
+  }
+  function banOpen(options){
+    const uid=String(options?.uid||'');
+    if(!uid)return {error:'缺少宝可梦标识。'};
+    const game=NS?.Game;
+    if(!game?.getMon?.(uid))return {error:'该宝可梦目前不在仓库（可能在培育屋或挖矿中），请先领回后再查看。'};
+    if(typeof NS?.UI?.monDetail!=='function')return {error:'当前游戏界面暂不支持直接打开详情页。'};
+    try{
+      NS.UI.monDetail(uid,[uid]);
+      return {opened:true};
+    }catch(e){
+      return {error:'打开精灵详情失败：'+String(e?.message||e)};
+    }
+  }
+  const operations=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,day,options}=event.data||{};
     if(type!=='pc-ch:r' || typeof id!=='string'||!operations.has(op))return;
-    if(op==='candy-feed'){
+    if(op==='candy-feed'||op==='elite-apply'){
       (async()=>{
-        const data=nativeReady()?await candyFeed(options):{error:'暂未读到游戏运行数据，请刷新游戏页。'};
+        let data;
+        try{
+          if(!nativeReady())data={error:'暂未读到游戏运行数据，请刷新游戏页。'};
+          else data=op==='candy-feed'?await candyFeed(options):await applyEliteTeam(options);
+        }catch{
+          data={error:op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':'喂糖失败，请刷新重试。'};
+        }
         window.postMessage({type:'pc-ch:d',id,data},location.origin);
       })();
       return;
@@ -1546,7 +1627,8 @@
       else if(op==='candy-stop'){candyFeedCancelled=true;data={cancelled:true};}
       else if(!nativeReady())data={error:'暂未读到游戏运行数据，请刷新游戏页。'};
       else if(op==='candy-state')data=candyState();
-      else if(op==='elite-apply')data=applyEliteTeam(options);
+      else if(op==='ban-list')data=banList();
+      else if(op==='ban-open')data=banOpen(options);
       else if(op==='spiky-pichu')data=spikyPichu();
       else if(op==='coyote-status'){
         watchWildCaptures();

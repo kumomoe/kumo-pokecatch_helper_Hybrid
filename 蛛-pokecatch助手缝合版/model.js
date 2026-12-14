@@ -327,6 +327,27 @@
       (rule.team.some(id=>!road.some(uid=>species(members.get(uid))===id))||road.some(uid=>excluded.has(species(members.get(uid)))));
     return {swaps,roadNeedsHeal};
   }
+  const weatherForecastCache=new Map();
+  let weatherForecastSlot=-1;
+  function nextWeatherWindow(key,candidates,rule,mode,save,now){
+    const slot=Math.floor(now/R.hour);
+    if(slot!==weatherForecastSlot){weatherForecastSlot=slot;weatherForecastCache.clear();}
+    const cacheKey=key+'|'+mode+'|'+(rule.when||'')+'|'+candidates.map(c=>c.i+':'+c.n).join(',');
+    if(weatherForecastCache.has(cacheKey))return weatherForecastCache.get(cacheKey);
+    let found=null;
+    const maxHours=168;
+    for(let h=1;h<=maxHours;h++){
+      const t=(slot+h)*R.hour;
+      let ok=candidates.filter(route=>matchConditions(route,rule.when,save,t));
+      if(ok.length&&mode==='wild'){
+        if(key==='pinsirite') ok=ok.filter(route=>route.n!=='Safari des Amis');
+        ok=ok.filter(route=>wildScore(route,rule,save,t).odds>0);
+      }
+      if(ok.length){found=t;break;}
+    }
+    weatherForecastCache.set(cacheKey,found);
+    return found;
+  }
   function decide(save,key,now,dom={},variant=null,{skipFixed=false,autoSpotTeam=false,cycleSpot=false}={}) {
     if (!save?.adv) return {reason:'等待游戏存档'};
     const done=variant?!!R.found(save,key,variant==='shiny'):complete(save,key);
@@ -360,7 +381,11 @@
           if(key==='pinsirite') allowed=allowed.filter(route=>route.n!=='Safari des Amis');
           allowed=allowed.map(route=>wildScore(route,rule,save,now)).filter(route=>route.odds>0);
         }
-        if (!allowed.length) return {reason:rule.when?'目标地点需要 '+(wx[rule.when]||rule.when):'当前出没池没有已验证的目标路段'};
+        if (!allowed.length){
+          const next=nextWeatherWindow(key,candidates,rule,mode,save,now);
+          const nextLabel=rule.when?'下次'+(wx[rule.when]||rule.when):'下次检查';
+          return {reason:rule.when?'目标地点需要 '+(wx[rule.when]||rule.when):'当前出没池没有已验证的目标路段',...(next?{next,nextLabel}:{})};
+        }
       }
       const target=[...allowed].sort((a,b)=>(b.efficiency||0)-(a.efficiency||0)||a.i-b.i)[0];
       const location=region[D.chapters[target.i].r]+' · '+target.n;

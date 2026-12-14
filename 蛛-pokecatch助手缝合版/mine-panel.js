@@ -135,7 +135,7 @@
         const card=row('栏位 '+(plan.bay+1)+' · '+plan.theme,plan.occupied?'归来后可用':plan.ready?'当前可用':'暂不可用');
         if(plan.team.length){
           card.append(create('p',nameTeam(plan.team)),chips(preview(plan)));
-          const button=create('button',plan.applied?'已应用':plan.floorPending?'等待同步起始层':'应用队伍');
+          const button=create('button',plan.applied?'已应用':plan.floorPending?'等待同步起始层':'应用队伍','mine-apply-btn');
           button.type='button';
           button.disabled=!plan.ready||plan.applied||plan.floorPending||running;
           button.onclick=()=>void perform('apply',{bay:plan.bay});
