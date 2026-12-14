@@ -193,7 +193,7 @@ body.embedded .casino-scroll{flex:1;max-height:none}
 .mine-mode-seg{display:inline-flex;align-items:center;padding:2px;border:1px solid var(--glass-rim);border-radius:14px;background:rgba(255,255,255,.55);gap:2px}
 .mine-mode-seg button{border:0;border-radius:11px;padding:3px 9px;font-size:12.5px;background:transparent;color:var(--muted);box-shadow:none}
 .mine-mode-seg button[aria-pressed=true]{color:#fff;background:#505050;font-weight:700}
-.mine-core-select{padding:4px 8px;font-size:13px;border:1px solid var(--glass-rim);border-radius:14px;background:linear-gradient(145deg,var(--glass-top),var(--glass-bottom));color:var(--ink);cursor:pointer;font-family:inherit}
+.mine-core-select{padding:4px 10px;font-size:13px;font-weight:600;line-height:1.3;border:1px solid var(--glass-rim);border-radius:16px;background:linear-gradient(145deg,var(--glass-top),var(--glass-bottom));box-shadow:inset 0 1px 1px var(--glass-inset),0 2px 6px #0001;color:var(--ink);cursor:pointer;font-family:inherit}
 .mine-core-select:disabled{opacity:.55;cursor:default}
 .mine-progress-row{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:12px;font-variant-numeric:tabular-nums}
 .mine-progress-row progress{flex:1;min-width:0;margin:0;accent-color:#565656}

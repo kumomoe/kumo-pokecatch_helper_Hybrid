@@ -325,11 +325,9 @@
   // A start floor brings more than another: more legendary and Supreme geodes, but within UG_NEAR of as many, geodes worth
   // more (a hair more of the first is not worth far fewer geodes), then more floors
   const UG_NEAR = 0.05;
-  const ugMore = (a, b) => (Math.abs(a.legend - b.legend) >= UG_NEAR ? a.legend > b.legend : a.geodes !== b.geodes ? a.geodes > b.geodes : a.floors > b.floors);
-  // A team's worth to the bays' plan, which adds it up over the bays: its legendary and Supreme geodes before anything
-  // else, then its geodes, then (below any geode) the floors it clears, as the rest of the loot comes with depth
+  const ugMore = (a, b, legendPriority = true) => (legendPriority && Math.abs(a.legend - b.legend) >= UG_NEAR ? a.legend > b.legend : a.geodes !== b.geodes ? a.geodes > b.geodes : a.floors > b.floors);
   const UG_LEGEND = 1e12, UG_GEODE = 1e4;
-  const ugValue = (g) => g.legend * UG_LEGEND + g.geodes * UG_GEODE + g.floors;
+  const ugValue = (g, legendPriority = true) => (legendPriority ? g.legend * UG_LEGEND : 0) + g.geodes * UG_GEODE + g.floors;
   // The loot of floors from..to added up as the game pays it out
   function ugTally(floors, to) {
     const sum = { money: 0, shards: 0, items: {}, geodes: [0, 0, 0, 0, 0], fossils: [], plates: [] };
@@ -622,13 +620,15 @@
       };
       let best = { start: firstStart, at: x.at.slice(0, P.nums) };
       best.gain = gain(firstStart, best.at);
+      const legendPri = job.scope?.legendPriority !== false;
       const tried = [];
+      const minAdvance = 5;
       for (const s of starts.slice(1)) {
         const r = await ugSim(mons, th, s, look[0], job);
-        if (r < s) break;
+        if (r < s + minAdvance - 1) break;
         tried.push({ start: s, at: [r], gain: gain(s, [r]) });
       }
-      tried.sort((a, b) => ugMore(b.gain, a.gain) - ugMore(a.gain, b.gain));
+      tried.sort((a, b) => ugMore(b.gain, a.gain, legendPri) - ugMore(a.gain, b.gain, legendPri));
       const topTried = tried.slice(0, P.tryStarts);
       const tryTasks = [];
       for (const c of topTried) for (const [i, n] of look.slice(1).entries()) tryTasks.push([c, i, n]);
@@ -636,13 +636,14 @@
       for (let i = 0; i < tryTasks.length; i++) tryTasks[i][0].at.push(tryRes[i]);
       for (const c of topTried) {
         c.gain = gain(c.start, c.at);
-        if (ugMore(c.gain, best.gain)) best = c;
+        const safe = c.at.every((r) => r >= c.start) && c.gain.floors >= minAdvance;
+        if (safe && ugMore(c.gain, best.gain, legendPri)) best = c;
       }
       const at = best.start === firstStart ? [...x.at] : [...best.at];
       const remNums = nums.slice(at.length);
       const remVals = await ugRunPool(remNums, (n) => ugSim(mons, th, best.start, n, job), job);
       for (const v of remVals) at.push(v);
-      return { mons, start: best.start, nums, at, floors: Math.round(ugMean(at)), value: ugValue(gain(best.start, at)) };
+      return { mons, start: best.start, nums, at, floors: Math.round(ugMean(at)), value: ugValue(gain(best.start, at), legendPri) };
     };
     const first = await pick(new Set()), second = first && await pick(new Set(first.ps.map((p) => p.mon.uid)));
     const teams = [];
@@ -651,7 +652,7 @@
     return { teams, pick, team };
   }
   const ugAllowedTheme = (theme, excludeDeep) => !excludeDeep || (theme !== 'ancient' && theme !== 'dark');
-  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode;
+  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false);
   async function ugFindTeams(st, job, show = () => {}) {
     const planning = job.mode === 'plan';
     const {scope}=job;
@@ -1518,7 +1519,7 @@
         monitor();
         if(op==='stop'&&ugJob)ugJob.stop=true;
         const corePct=[100,75,50,25].includes(Number(event.data.corePct))?Number(event.data.corePct):100;
-        const scope={excludeDeep:event.data.excludeDeep===true,start150:event.data.start150!==false,fastMode:event.data.fastMode!==false,corePct};
+        const scope={excludeDeep:event.data.excludeDeep===true,start150:event.data.start150!==false,fastMode:event.data.fastMode!==false,legendPriority:event.data.legendPriority!==false,corePct};
         if((op==='plan'||op==='recommend')&&ugOpen())void startSearch(op,scope);
         if(op==='apply'){
           const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;

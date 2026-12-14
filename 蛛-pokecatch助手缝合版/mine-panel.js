@@ -4,9 +4,9 @@
   const module=byId('mine-module'),results=byId('mine-results'),status=byId('mine-status');
   const planButton=byId('mine-plan'),stopButton=byId('mine-stop'),progress=byId('mine-progress');
   const recommendButton=byId('mine-recommend');
-  const excludeButton=byId('mine-exclude'),startButton=byId('mine-start-150'),fastBtn=byId('mine-mode-fast'),preciseBtn=byId('mine-mode-precise'),coreSelect=byId('mine-core-pct');
+  const excludeButton=byId('mine-exclude'),startButton=byId('mine-start-150'),fastBtn=byId('mine-mode-fast'),preciseBtn=byId('mine-mode-precise'),legendButton=byId('mine-legend-priority'),coreSelect=byId('mine-core-pct');
   const progressRow=byId('mine-progress-row'),percent=byId('mine-percent'),elapsed=byId('mine-elapsed');
-  const excludeKey='mineExcludeDeep',startKey='mineStart150',fastKey='mineFastMode',coreKey='mineCorePct';
+  const excludeKey='mineExcludeDeep',startKey='mineStart150',fastKey='mineFastMode',legendKey='mineLegendPriority',coreKey='mineCorePct';
   const completedTime=byId('mine-completed-time'),finished=byId('mine-finished');
   const tiers=['常见','少见','罕见','传说','至尊'];
   const types={normal:'一般',fire:'火',water:'水',grass:'草',electric:'电',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',
@@ -49,7 +49,7 @@
     ...geodes(group.geodes,true)
   ];
   function setup(send){
-    let request=0,reading=false,stamp='',selectedDay='',excludeDeep=false,start150=true,fastMode=true,corePct=100,settingsReady=false;
+    let request=0,reading=false,stamp='',selectedDay='',excludeDeep=false,start150=true,fastMode=true,legendPriority=true,corePct=100,settingsReady=false;
     let startedAt=null,clock=null;
     function showTime(element,milliseconds){
       const seconds=Math.floor(Math.max(0,milliseconds)/1000);
@@ -78,15 +78,17 @@
       preciseBtn.setAttribute('aria-pressed',String(!fastMode));
     };
     const validCorePct=v=>[100,75,50,25].includes(Number(v))?Number(v):100;
-    const settings=chrome.storage.local.get([excludeKey,startKey,fastKey,coreKey]).then(data=>{
+    const settings=chrome.storage.local.get([excludeKey,startKey,fastKey,legendKey,coreKey]).then(data=>{
       excludeDeep=data[excludeKey]===true;
       start150=data[startKey]!==false;
       fastMode=data[fastKey]!==false;
+      legendPriority=data[legendKey]!==false;
       corePct=validCorePct(data[coreKey]);
     }).catch(()=>{}).finally(()=>{
       settingsReady=true;
       excludeButton.setAttribute('aria-pressed',String(excludeDeep));
       startButton.setAttribute('aria-pressed',String(start150));
+      legendButton.setAttribute('aria-pressed',String(legendPriority));
       syncFastButton();
       coreSelect.value=String(corePct);
       if(!module.hidden)void perform('status');
@@ -95,7 +97,7 @@
       const running=data?.progress!=null;
       recommendButton.disabled=running||!data||!!data.error||!!data.start150Locked;
       planButton.disabled=recommendButton.disabled||!data?.left;
-      excludeButton.disabled=startButton.disabled=fastBtn.disabled=preciseBtn.disabled=coreSelect.disabled=running;
+      excludeButton.disabled=startButton.disabled=fastBtn.disabled=preciseBtn.disabled=legendButton.disabled=coreSelect.disabled=running;
     }
     function render(data){
       updateButtons(data);
@@ -198,9 +200,9 @@
       const ticket=++request;
       reading=true;
       const starting=op==='plan'||op==='recommend';
-      if(starting)planButton.disabled=recommendButton.disabled=excludeButton.disabled=startButton.disabled=fastBtn.disabled=preciseBtn.disabled=coreSelect.disabled=true;
+      if(starting)planButton.disabled=recommendButton.disabled=excludeButton.disabled=startButton.disabled=fastBtn.disabled=preciseBtn.disabled=legendButton.disabled=coreSelect.disabled=true;
       let response;
-      try{response=await send('mega-mine-'+(op==='filter'?'status':op),{day:selectedDay,excludeDeep,start150,fastMode,corePct,...data});}
+      try{response=await send('mega-mine-'+(op==='filter'?'status':op),{day:selectedDay,excludeDeep,start150,fastMode,legendPriority,corePct,...data});}
       finally{if(ticket===request)reading=false;}
       if(ticket!==request||module.hidden)return;
       const value=JSON.stringify(response);
@@ -235,6 +237,13 @@
     };
     fastBtn.onclick=()=>setFastMode(true);
     preciseBtn.onclick=()=>setFastMode(false);
+    legendButton.onclick=()=>{
+      legendPriority=!legendPriority;
+      legendButton.setAttribute('aria-pressed',String(legendPriority));
+      void chrome.storage.local.set({[legendKey]:legendPriority}).catch(()=>{});
+      stamp='';
+      void perform('filter');
+    };
     coreSelect.onchange=()=>{
       corePct=validCorePct(coreSelect.value);
       coreSelect.value=String(corePct);
