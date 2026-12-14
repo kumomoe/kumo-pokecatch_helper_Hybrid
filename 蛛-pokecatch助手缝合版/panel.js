@@ -3,11 +3,11 @@
   const byId = id => document.getElementById(id);
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarning1023Confirmed';
+  const riskWarningKey='megaRiskWarning1033Confirmed';
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes1023Confirmed';
+  const releaseNotesKey='megaReleaseNotes1033Confirmed';
   let releaseConfirmed=false;
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());

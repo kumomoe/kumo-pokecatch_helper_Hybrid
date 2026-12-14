@@ -53,8 +53,19 @@
     return id >= reg[2] && id <= reg[3];
   }
 
+  const PC_FILTERS = [
+    ['rank5-no-block', '五阶无性格'],
+    ['shiny-mega', '闪光mega'],
+    ['ranked-under-100', '已升阶未满级'],
+    ['has-nature', '已有性格'],
+    ['rankable', '可升阶精灵'],
+    ['ranked-no-nature', '已升阶无性格'],
+  ];
+  const PC_FILTER_KEYS = new Set(PC_FILTERS.map(f => f[0]));
+  let pcCounts = {};
+
   function syncPcFilterToPage(next) {
-    pcFilter = ['rank5-no-block', 'shiny-mega'].includes(next) ? next : '';
+    pcFilter = PC_FILTER_KEYS.has(next) ? next : '';
     try { localStorage.setItem(PC_FILTER_KEY, pcFilter); } catch {}
     document.dispatchEvent(new CustomEvent('spider-pc-filter-change'));
     updatePcBarButtons();
@@ -72,7 +83,12 @@
     const isPen = pcBar.dataset.context === 'pension';
     const current = isPen ? penFilter : pcFilter;
     for (const btn of pcBar.querySelectorAll('.spider-pc-filter-btn')) {
-      btn.setAttribute('aria-pressed', String(btn.dataset.filter === current));
+      const key = btn.dataset.filter;
+      btn.setAttribute('aria-pressed', String(key === current));
+      const badge = btn.querySelector('.spider-pc-count');
+      if (badge && Object.prototype.hasOwnProperty.call(pcCounts, key)) {
+        badge.textContent = String(pcCounts[key]);
+      }
     }
   }
 
@@ -116,12 +132,17 @@
       });
       bar.append(btn);
     } else {
-      for (const [key, label] of [['rank5-no-block', '五阶未吃方块'], ['shiny-mega', '闪光mega']]) {
+      for (const [key, label] of PC_FILTERS) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'spider-pc-filter-btn';
         btn.dataset.filter = key;
-        btn.textContent = label;
+        const txt = document.createElement('span');
+        txt.textContent = label;
+        const badge = document.createElement('span');
+        badge.className = 'spider-pc-count';
+        badge.textContent = Object.prototype.hasOwnProperty.call(pcCounts, key) ? String(pcCounts[key]) : '0';
+        btn.append(txt, badge);
         btn.addEventListener('click', () => {
           const next = pcFilter === key ? '' : key;
           syncPcFilterToPage(next);
@@ -133,6 +154,7 @@
     sticky.append(bar);
     pcBar = bar;
     updatePcBarButtons();
+    if (!isPen) document.dispatchEvent(new CustomEvent('spider-pc-filter-counts-request'));
   }
 
   function syncFromGame() {
@@ -402,6 +424,12 @@
       if (dirty) schedule();
     });
 
+    document.addEventListener('spider-pc-filter-counts', event => {
+      if (event.detail && typeof event.detail === 'object') {
+        pcCounts = event.detail;
+        updatePcBarButtons();
+      }
+    });
     document.addEventListener('input', event => {
       if (!event.isComposing && event.target?.matches?.(receiveSearchSelector)) schedule();
     }, true);

@@ -107,7 +107,10 @@ button.pc-shiny-favorite-star:focus-visible {
   margin: 6px 0;
 }
 .spider-pc-filter-btn {
-  padding: 5px 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
   border: 1px solid var(--line, #7b8799);
   border-radius: 999px;
   background: var(--panel, #1e293b);
@@ -120,6 +123,24 @@ button.pc-shiny-favorite-star:focus-visible {
   background: #1d6947;
   color: #fff;
   border-color: #18583b;
+}
+.spider-pc-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  background: rgba(128, 128, 128, 0.18);
+  color: inherit;
+}
+.spider-pc-filter-btn[aria-pressed="true"] .spider-pc-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
 }
 .spider-pc-has-tip {
   display: inline-flex;

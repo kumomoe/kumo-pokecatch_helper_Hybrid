@@ -116,6 +116,37 @@
     for(const [fk,n] of counts.entries())if(n>=2)dups.add(fk);
     return dups;
   }
+  function hasNature(mon){
+    const t=mon&&mon.taste;
+    if(!t||!t.h)return false;
+    if(t.up&&typeof t.up==='object')return Object.values(t.up).some(v=>Number(v)>0);
+    return true;
+  }
+  function effectiveGemStock(gems,type,tier,fuseCount,fuseTop){
+    const raw=g=>Math.max(0,Math.floor(Number(gems?.[type+':'+g])||0));
+    const target=Math.max(0,Math.min(4,Math.floor(Number(tier)||0)));
+    if(target===0||target>fuseTop)return raw(target);
+    let acc=raw(0);
+    for(let g=1;g<=target;g++)acc=raw(g)+Math.floor(acc/fuseCount);
+    return acc;
+  }
+  function canRankUp(api,mon,rank){
+    if((Number(mon?.level)||0)<100||rank<1||rank>4)return false;
+    const keys=api?.Underground?.gemKeys?.(Number(mon.id));
+    if(!Array.isArray(keys)||!keys.length)return false;
+    const tier=Number(String(keys[0]).split(':')[1]);
+    if(!Number.isInteger(tier)||tier<0)return false;
+    const types=[...new Set(keys.map(k=>String(k).split(':')[0]).filter(Boolean))];
+    if(!types.length)return false;
+    const gems=api?.Game?.S?.under?.gems||{};
+    const fuseCount=Math.max(1,Number(api?.CONFIG?.UNDERGROUND?.GEM_FUSE)||3);
+    const fuseTop=Number.isFinite(Number(api?.CONFIG?.UNDERGROUND?.GEM_FUSE_TOP))?Number(api.CONFIG.UNDERGROUND.GEM_FUSE_TOP):2;
+    let total=0;
+    for(const type of types)total+=effectiveGemStock(gems,type,tier,fuseCount,fuseTop);
+    return total>=rank+1;
+  }
+  const PC_FILTER_MODES=new Set(['rank5-no-block','shiny-mega','ranked-under-100','has-nature','rankable','ranked-no-nature']);
+  let lastPcCountsSig='', lastPcCounts=null;
   function installPcGridFilter(api){
     if(!api||typeof api.VGrid!=='function')return;
     const original=api.VGrid;
@@ -142,7 +173,31 @@
         try{mode=localStorage.getItem(isPen?'spiderPenFilter':'spiderPcFilter')||'';}catch{}
         lastArgs=Array.prototype.slice.call(arguments);
         indices=[];
-        filterActive=Array.isArray(rows)&&(isPen?(mode==='shiny-dup-family'):(mode==='rank5-no-block'||mode==='shiny-mega'));
+        filterActive=Array.isArray(rows)&&(isPen?(mode==='shiny-dup-family'):PC_FILTER_MODES.has(mode));
+        if(!isPen&&Array.isArray(rows)){
+          const game=api.Game;
+          const megaSet=getMegaFamilySet(api);
+          const counts={'rank5-no-block':0,'shiny-mega':0,'ranked-under-100':0,'has-nature':0,'rankable':0,'ranked-no-nature':0};
+          for(const row of rows){
+            const mon=row&&row.m;
+            if(!mon)continue;
+            const rank=Number(game?.rankOf?.(mon)??mon.rank)||0;
+            const level=Number(mon.level)||0;
+            const nat=hasNature(mon);
+            if(rank>=5&&!nat)counts['rank5-no-block']++;
+            if(mon.shiny&&megaSet.has(Number(mon.id)))counts['shiny-mega']++;
+            if(rank>0&&level<100)counts['ranked-under-100']++;
+            if(nat)counts['has-nature']++;
+            if(canRankUp(api,mon,rank))counts['rankable']++;
+            if(rank>0&&!nat)counts['ranked-no-nature']++;
+          }
+          const sig=JSON.stringify(counts);
+          lastPcCounts=counts;
+          if(sig!==lastPcCountsSig){
+            lastPcCountsSig=sig;
+            document.dispatchEvent(new CustomEvent('spider-pc-filter-counts',{detail:counts}));
+          }
+        }
         if(!filterActive)return set.apply(grid,arguments);
         const game=api.Game;
         const megaSet=!isPen&&mode==='shiny-mega'?getMegaFamilySet(api):null;
@@ -158,9 +213,13 @@
             match=!!mon.shiny&&dupFamilies.has(getFamilyKey(api,mon.id));
           }else{
             const rank=Number(game?.rankOf?.(mon)??mon.rank)||0;
-            match=mode==='rank5-no-block'
-              ?(rank>=5&&!mon.taste?.h)
-              :(!!mon.shiny&&megaSet.has(Number(mon.id)));
+            const level=Number(mon.level)||0;
+            if(mode==='rank5-no-block')match=rank>=5&&!hasNature(mon);
+            else if(mode==='shiny-mega')match=!!mon.shiny&&megaSet.has(Number(mon.id));
+            else if(mode==='ranked-under-100')match=rank>0&&level<100;
+            else if(mode==='has-nature')match=hasNature(mon);
+            else if(mode==='rankable')match=canRankUp(api,mon,rank);
+            else if(mode==='ranked-no-nature')match=rank>0&&!hasNature(mon);
           }
           if(match){indices.push(idx);filtered.push(row);}
         });
@@ -182,6 +241,9 @@
       Object.defineProperties(api.VGrid,Object.fromEntries(Object.entries(Object.getOwnPropertyDescriptors(original)).filter(([k])=>!['name','length','prototype','caller','arguments'].includes(k))));
     }catch{}
     let timer=0;
+    document.addEventListener('spider-pc-filter-counts-request',()=>{
+      if(lastPcCounts)document.dispatchEvent(new CustomEvent('spider-pc-filter-counts',{detail:lastPcCounts}));
+    });
     document.addEventListener('spider-pc-filter-change',()=>{
       clearTimeout(timer);
       const refresh=()=>{
