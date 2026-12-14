@@ -1173,6 +1173,7 @@
     const regions=['kanto','johto','hoenn','sinnoh','unova','kalos'];
     const bonus=Object.fromEntries(regions.map(region=>[region,Number(game.shinyDex?.(region)?.bonus)||0]));
     const includeMining=!!options?.includeMining;
+    const includeUnmega=options?.includeUnmega!==false;
     const seenUids=new Set();
     const pool=[];
     for(const mon of save.mons){
@@ -1194,7 +1195,7 @@
       const mega=NS.Mega?.byMega?.[mon.id];
       const base=mega&&NS.FORMS?.baseOf?.(mon.id);
       const current={mon,id:mon.id,mining};
-      return base&&base!==mon.id&&game.DEX[base]&&typeof NS.Mega?.unmega==='function'&&!NS.Mega.unwhy?.(mon)
+      return includeUnmega&&base&&base!==mon.id&&game.DEX[base]&&typeof NS.Mega?.unmega==='function'&&!NS.Mega.unwhy?.(mon)
         ?[current,{mon,id:base,mining}]:[current];
     });
     const mons=roster.map(({mon,id,mining})=>({

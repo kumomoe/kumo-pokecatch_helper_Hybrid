@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.11-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.12-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -183,7 +183,10 @@
               <label id="elite-runs-label">复测场数<select id="elite-runs">
                 <option value="100">100 场</option><option value="300" selected>300 场</option><option value="1000">1000 场</option>
               </select></label>
-              <button id="elite-submit" class="primary" type="submit">模拟配队</button>
+              <label class="elite-mining-toggle btn-has-tip" id="elite-unmega-wrap">
+                <span class="elite-toggle-label">包含未mega形态<span class="info-tip" data-tip="开启（默认）：可解除 Mega 的宝可梦会同时以 Mega 与未 Mega 普通形态参与模拟，一键应用时自动解除；关闭：仅按仓库当前形态模拟，不考虑解除 Mega。" aria-hidden="true">ⓘ</span></span>
+                <input id="elite-include-unmega" type="checkbox" role="switch" checked>
+              </label>
             </div>
             <div class="elite-right-col">
               <div class="elite-mining-wrap" id="elite-mining-wrap">
@@ -206,6 +209,7 @@
             </div>
           </div>
         </div>
+        <button id="elite-submit" class="primary" type="submit">模拟配队</button>
         <div id="elite-result" aria-live="polite"></div>
       </div>
     </form>
@@ -670,7 +674,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v10.11</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v10.12</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -862,10 +866,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.11 更新公告</h2>
+  <h2 id="release-notes-title">10.12 更新公告</h2>
   <ol>
-    <li>修复「整圈穿插 / 单点穿插 + 巨人」补冷却期间，带特殊天气条件的定点（如大雾恰雷姆、雷暴电龙等）因优先级为 1 且未校验冷却而强行中断巨人洞窟、在 CD 未满时就提前跑去定点的问题。</li>
-    <li>优化野外目标草丛结束后的切回地图重开速度（如蜥蜴王 Route 101 路段），减少被游戏自动前进拖进后续路段的情况。</li>
+    <li>「传说精英联盟模拟」全部 7 个模式的「模拟配队」按钮统一拉长移至配置卡片正下方，操作更醒目顺手。</li>
+    <li>原按钮位置新增「包含未mega形态 ⓘ」开关（全模式生效，默认开启）：开启时同时考虑可解除 Mega 的普通形态，关闭后仅按仓库当前形态模拟。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

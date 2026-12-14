@@ -148,7 +148,8 @@
       }));
       const customState=box.normalizeCustomState({
         importedBox,allyShinyBonus:0,allyShinyBonusByRegion:options?.bonus,
-        simRuns:runs,explicitEmpty:true
+        simRuns:runs,explicitEmpty:true,
+        autoTeamAllowUnequipMega:options?.includeUnmega!==false
       },gameData);
       if(!customState.importedBox.length)throw Error('模拟站数据库没有识别到仓库中的宝可梦。');
 

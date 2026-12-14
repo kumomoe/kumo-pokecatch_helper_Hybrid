@@ -20,6 +20,7 @@
     const towerTheme2=byId('elite-tower-theme2'),towerTheme2Label=byId('elite-tower-theme2-label');
     const runs=byId('elite-runs'),runsLabel=byId('elite-runs-label');
     const ignoreMining=byId('elite-ignore-mining'),miningCaption=byId('elite-mining-caption');
+    const includeUnmega=byId('elite-include-unmega');
     const exclusionsWrap=byId('elite-exclusions-wrap');
     const search=byId('elite-exclusion-search'),refresh=byId('elite-exclusion-refresh');
     const list=byId('elite-exclusion-list'),count=byId('elite-exclusion-count'),exclusions=byId('elite-exclusions');
@@ -27,17 +28,19 @@
     const modeFields=[...form.querySelectorAll('[data-modes]')];
     const exclusionKey='spiderEliteExclusions';
     const ignoreMiningKey='spiderEliteIgnoreMining';
+    const includeUnmegaKey='spiderEliteIncludeUnmega';
     const excluded=new Set();
     let activeMode='legend_elite';
     let catalog=null;
     let daily={candy:null,bloc:null};
     let dailyRetryTimer=null;
     let choices=[], rosterBusy=false, simulating=false;
-    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey]).then(data=>{
+    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,includeUnmegaKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
       }
       ignoreMining.checked=!!data[ignoreMiningKey];
+      includeUnmega.checked=data[includeUnmegaKey]!==false;
     }).catch(()=>{});
     let frame;
     const pending=new Map();
@@ -172,7 +175,7 @@
 
     async function readBox(){
       await saved;
-      const box=await send('mega-elite-box',{options:{includeMining:ignoreMining.checked}});
+      const box=await send('mega-elite-box',{options:{includeMining:ignoreMining.checked,includeUnmega:includeUnmega.checked}});
       if(!box?.mons?.length)throw Error(box?.error||'请打开游戏页，确认队伍或仓库有宝可梦。');
       if(box.daily){
         if(box.daily.candy?.type)daily.candy=box.daily.candy;
@@ -211,6 +214,10 @@
     refresh.onclick=()=>void refreshChoices();
     ignoreMining.onchange=()=>{
       void chrome.storage.local.set({[ignoreMiningKey]:ignoreMining.checked}).catch(()=>{});
+      void refreshChoices();
+    };
+    includeUnmega.onchange=()=>{
+      void chrome.storage.local.set({[includeUnmegaKey]:includeUnmega.checked}).catch(()=>{});
       void refreshChoices();
     };
     towerSubmode.onchange=()=>syncVisibility();
@@ -309,7 +316,7 @@
       }
       card.append(buildTeamTable(value.team,box,indices));
 
-      card.append(node('p',(isTowerClimb?'对战塔全盒自动接力。':'已考虑可解除 Mega 的普通形态。')+'搜索候选 '+value.count+' 项'+(value.omitted?' · 模拟站暂未收录 '+value.omitted+' 项':'')+(ignoreMining.checked?' · 已含挖矿中宝可梦':'')+'。','elite-result-note'));
+      card.append(node('p',(isTowerClimb?'对战塔全盒自动接力。':includeUnmega.checked?'已考虑可解除 Mega 的普通形态。':'仅按仓库当前形态模拟。')+'搜索候选 '+value.count+' 项'+(value.omitted?' · 模拟站暂未收录 '+value.omitted+' 项':'')+(ignoreMining.checked?' · 已含挖矿中宝可梦':'')+'。','elite-result-note'));
 
       if(value.mode!=='tower'){
         const maxSlots=value.mode==='bloc'?10:6;
@@ -432,7 +439,7 @@
           if(!groupMap.has(key))groupMap.set(key,groupMap.size);
           return groupMap.get(key);
         });
-        const value=await request('run',{...options,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
+        const value=await request('run',{...options,includeUnmega:includeUnmega.checked,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
         renderResult(value,box,indices);
         status.textContent='原站引擎已完成计算';
       }catch(error){
