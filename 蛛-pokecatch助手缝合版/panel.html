@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.10-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.11-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -670,7 +670,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v10.10</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v10.11</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -862,10 +862,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.10 更新公告</h2>
+  <h2 id="release-notes-title">10.11 更新公告</h2>
   <ol>
-    <li>「筛」原生筛选增强区分队伍电脑（PC）与培育屋：队伍电脑保留「五阶未吃方块」「闪光mega」；培育屋页面移除这两项并替换为「异色重复精灵 ⓘ」。</li>
-    <li>「异色重复精灵 ⓘ」按进化家族统计仓库、培育屋及矿洞中的全部异色个体（例如同时持有闪光皮卡丘与闪光雷丘时，两只都会被筛出）。</li>
+    <li>修复「整圈穿插 / 单点穿插 + 巨人」补冷却期间，带特殊天气条件的定点（如大雾恰雷姆、雷暴电龙等）因优先级为 1 且未校验冷却而强行中断巨人洞窟、在 CD 未满时就提前跑去定点的问题。</li>
+    <li>优化野外目标草丛结束后的切回地图重开速度（如蜥蜴王 Route 101 路段），减少被游戏自动前进拖进后续路段的情况。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

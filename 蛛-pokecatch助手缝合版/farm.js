@@ -590,7 +590,7 @@
         return;
       }
       const button=tab('map')||visible('#side-chapter,#chapter-btn');
-      click(button,'目标路段结算，准备重开');
+      click(button,'目标路段结算，准备重开',350);
       job.restart=true;
       return;
     }
@@ -794,7 +794,8 @@
       const priority=effectivePriority(job.priority);
       if(job.queued&&!job.cycle&&now>=nextReview&&priority>0&&!save.adv.zone){
         nextReview=now+jitter(3500,0.8,1.45);
-        const higher=chooseTarget(save,now,(isInterleaveGuest(job)||(giantEnabled&&(giantCooldown||giantSingle))||(cycleInterleaveEnabled&&interleaveCycle))?{limit:1}:{limit:priority,current:job});
+        const inFiller=isInterleaveGuest(job)||(giantEnabled&&(giantCooldown||giantSingle))||(cycleInterleaveEnabled&&interleaveCycle);
+        const higher=chooseTarget(save,now,inFiller?{limit:1,skipSpots:true}:{limit:priority,current:job,skipCoolingSpots:true});
         if(higher){
           clearJob();
           startJob(save,higher.target.key,higher.target.variant,higher.decision,true,group);
@@ -897,7 +898,7 @@
     }
     return [...unique.values()];
   }
-  function chooseTarget(save,now,{limit=3,current=null,after=null,only=null,wildOnly=false}={}){
+  function chooseTarget(save,now,{limit=3,current=null,after=null,only=null,wildOnly=false,skipSpots=false,skipCoolingSpots=false}={}){
     const env=environment();
     const compatible=gameLoaded();
     const ordered=R.orderQueue(queueTargets,queueSort,({key,variant})=>{
@@ -917,11 +918,13 @@
       const decision=check(save,target.key,now,env,target.variant,{compatible,queued:true});
       if(!decision.ready)continue;
       if(wildOnly&&decision.mode!=='wild')continue;
+      if(skipSpots&&decision.mode==='spot')continue;
       const priority=effectivePriority(M.queuePriority(target.key,decision));
       if(after&&(decision.mode!=='wild'||priority<afterPriority||priority===afterPriority&&index<=afterIndex))continue;
       if(priority>limit||priority===limit&&index>=beforeIndex)continue;
       if(best&&(priority>best.priority||priority===best.priority&&priority!==0))continue;
       const prediction=decision.mode==='fixed'?null:M.predict(save,target.key);
+      if(skipCoolingSpots&&decision.mode==='spot'&&prediction?.cool>0&&prediction?.left!==0)continue;
       if(queueNextVariant(save,target.key,now,decision,prediction)!==target.variant)continue;
       const wins=prediction?.pick===target.key&&Number.isFinite(prediction.left)?prediction.left:Infinity;
       if(best&&priority===best.priority){
@@ -1163,7 +1166,7 @@
     const waitForGroup=group&&group!==groupReleased;
     let freshRoute=false;
     if(giantEnabled&&interleaveEnabled&&giantSingle&&!waitForGroup&&giantUnlocked(save)){
-      const fixedChoice=chooseTarget(save,now,{limit:1});
+      const fixedChoice=chooseTarget(save,now,{limit:1,skipSpots:true});
       if(fixedChoice){
         nextReview=now+jitter(3500,0.8,1.45);
         groupReleased=null;
@@ -1190,7 +1193,7 @@
     if((giantCooldown||(giantEnabled&&!interleaveEnabled))&&!waitForGroup&&giantUnlocked(save)){
       const {readyToRoll,coolingSpots}=queuedSpotChoices(save,now);
       if(readyToRoll.length||coolingSpots.length){
-        const fixedChoice=chooseTarget(save,now,{limit:1});
+        const fixedChoice=chooseTarget(save,now,{limit:1,skipSpots:true});
         if(fixedChoice){
           nextReview=now+jitter(3500,0.8,1.45);
           groupReleased=null;
@@ -1246,7 +1249,7 @@
     if(!giantEnabled&&cycleInterleaveEnabled&&!waitForGroup){
       const {readyToRoll,coolingSpots}=queuedSpotChoices(save,now);
       if(readyToRoll.length||coolingSpots.length){
-        const fixedChoice=chooseTarget(save,now,{limit:1});
+        const fixedChoice=chooseTarget(save,now,{limit:1,skipSpots:true});
         if(fixedChoice){
           nextReview=now+jitter(3500,0.8,1.45);
           groupReleased=null;
@@ -1310,7 +1313,7 @@
         interleaveCycle=null;
       }
     }
-    let choice=chooseTarget(save,now,{limit:waitForGroup?2:interleave?1:3});
+    let choice=chooseTarget(save,now,{limit:waitForGroup?2:interleave?1:3,skipCoolingSpots:giantEnabled||cycleInterleaveEnabled||waitForGroup});
     if(!choice&&!waitForGroup&&interleave){
       choice=nextInterleaveTarget(save,now);
       freshRoute=!!choice;
