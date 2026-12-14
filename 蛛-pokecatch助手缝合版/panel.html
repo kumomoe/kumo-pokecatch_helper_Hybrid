@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.02-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.03-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -131,6 +131,7 @@
         <button type="button" class="elite-mode-tab" data-mode="mega_raid" aria-pressed="false">传说团体战</button>
         <button type="button" class="elite-mode-tab" data-mode="candy" aria-pressed="false">糖果工厂</button>
         <button type="button" class="elite-mode-tab" data-mode="bloc" aria-pressed="false">宝可方块首领</button>
+        <button type="button" class="elite-mode-tab" data-mode="tower" aria-pressed="false">对战塔</button>
       </div>
       <div class="elite-main">
         <div class="elite-card elite-config-card">
@@ -153,6 +154,15 @@
               <option value="1">精英 I</option><option value="2">精英 II</option><option value="3">精英 III</option>
               <option value="4">精英 IV</option><option value="5">精英 V</option><option value="6">✦ 异色</option>
             </select></label>
+
+            <label data-modes="tower" hidden>模拟方式<select id="elite-tower-submode">
+              <option value="single" selected>单层模拟</option>
+              <option value="climb">全盒接力冲层</option>
+            </select></label>
+            <label data-modes="tower" id="elite-tower-floor-label" hidden>目标层数<input id="elite-tower-floor" type="number" min="1" max="250" value="80"></label>
+            <label data-modes="tower" id="elite-tower-maxfloor-label" hidden>冲层上限<input id="elite-tower-maxfloor" type="number" min="10" max="250" value="200"></label>
+            <label data-modes="tower" id="elite-tower-theme1-label" hidden>主题属性 1<select id="elite-tower-theme1"></select></label>
+            <label data-modes="tower" id="elite-tower-theme2-label" hidden>主题属性 2<select id="elite-tower-theme2"></select></label>
           </div>
           <div class="elite-action-row" id="elite-action-row">
             <div class="elite-left-col">
@@ -161,16 +171,25 @@
               </select></label>
               <button id="elite-submit" class="primary" type="submit">模拟配队</button>
             </div>
-            <details id="elite-exclusions-wrap" class="elite-exclusions-wrap">
-              <summary><span>禁用宝可梦</span><span id="elite-exclusion-count" role="status">尚未读取</span></summary>
-              <fieldset id="elite-exclusions">
-                <div class="elite-exclusion-tools">
-                  <input id="elite-exclusion-search" type="search" placeholder="搜索名字或编号" aria-label="搜索禁用宝可梦" autocomplete="off">
-                  <button id="elite-exclusion-refresh" type="button">刷新</button>
-                </div>
-                <div id="elite-exclusion-list" aria-label="选择不参与配队的宝可梦"></div>
-              </fieldset>
-            </details>
+            <div class="elite-right-col">
+              <div class="elite-mining-wrap" id="elite-mining-wrap">
+                <span class="elite-mining-caption" id="elite-mining-caption">矿洞精灵</span>
+                <label class="elite-mining-toggle" title="开启后将正在地下矿洞挖矿的宝可梦一并纳入模拟计算">
+                  <span>忽略挖矿</span>
+                  <input id="elite-ignore-mining" type="checkbox" role="switch">
+                </label>
+              </div>
+              <details id="elite-exclusions-wrap" class="elite-exclusions-wrap">
+                <summary><span>禁用宝可梦</span><span id="elite-exclusion-count" role="status">已禁用 0 只</span></summary>
+                <fieldset id="elite-exclusions">
+                  <div class="elite-exclusion-tools">
+                    <input id="elite-exclusion-search" type="search" placeholder="搜索名字或编号" aria-label="搜索禁用宝可梦" autocomplete="off">
+                    <button id="elite-exclusion-refresh" type="button">刷新</button>
+                  </div>
+                  <div id="elite-exclusion-list" aria-label="选择不参与配队的宝可梦"></div>
+                </fieldset>
+              </details>
+            </div>
           </div>
         </div>
         <div id="elite-result" aria-live="polite"></div>
@@ -637,7 +656,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v10.02</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v10.03</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -802,10 +821,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.02 更新公告</h2>
+  <h2 id="release-notes-title">10.03 更新公告</h2>
   <ol>
-    <li>调整顶部规则变动/版本未适配红字提示文案，提醒优先自行更新插件后再排查反馈。</li>
-    <li>完整保留「筛」原生筛选增强（交换页收藏置顶/未列出精灵/地区筛选 + PC 五阶未吃方块/闪光mega）、「糖」自动喂糖、「循」定点循环与 Boss 任务道具规划、「传说精英联盟模拟」全 6 模式一键应用、郊狼 3.0 联动、合/卖及云端一键更新功能。</li>
+    <li>「传说精英联盟模拟」新增「忽略挖矿」开关（全模式生效，开启后将矿洞挖矿中的宝可梦一并纳入模拟）、优化「禁用宝可梦」为单行扁平样式并与「模拟配队」按钮齐平。</li>
+    <li>「传说精英联盟模拟」左侧新增「对战塔」标签，支持调用 Ranni 原站引擎进行单层模拟与全盒接力冲层模拟。</li>
+    <li>修复当目标章节当前挂有限时「超级团体战」时，自动刷 Mega 石（定点判定/野外击败）与「循」定点循环不会自动切回「章节」页签导致进入失败的问题。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

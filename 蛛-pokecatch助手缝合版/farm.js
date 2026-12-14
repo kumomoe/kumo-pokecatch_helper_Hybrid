@@ -320,6 +320,8 @@
   }
   function retryChapter(chapter,routeRestart){
     if(!selectChapter(chapter))return false;
+    const chapterTab=visible('.mp-det [data-ch-tab="chapter"]:not(.on)');
+    if(chapterTab){click(chapterTab,'切换回普通章节',600);return false;}
     const restart=visible('.mp-restart[data-restart="'+chapter.i+'"]');
     const enter=visible('.mp-go[data-go="'+chapter.i+'"]');
     if(routeRestart&&restart){
@@ -1964,6 +1966,8 @@
     if(!on('adventure')||save.adv.chapter!==chapter.i||loopRun.restart){
       const needRestart=!!loopRun.restart&&save.adv.chapter===chapter.i;
       if(!selectChapter(chapter))return;
+      const chapterTab=visible('.mp-det [data-ch-tab="chapter"]:not(.on)');
+      if(chapterTab){click(chapterTab,'切换回普通章节',600);return;}
       const restartBtn=visible('.mp-restart[data-restart="'+chapter.i+'"]');
       const enterBtn=visible('.mp-go[data-go="'+chapter.i+'"]');
       if(needRestart&&restartBtn){

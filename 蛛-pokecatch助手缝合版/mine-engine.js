@@ -1129,25 +1129,43 @@
       plans};
   }
   let eliteRoster=null;
-  function eliteBox(){
+  function eliteBox(options){
     const game=NS?.Game,save=game?.S;
     if(!Array.isArray(save?.mons)||!game.DEX)return {error:'等待游戏载入仓库。'};
     const regions=['kanto','johto','hoenn','sinnoh','unova','kalos'];
     const bonus=Object.fromEntries(regions.map(region=>[region,Number(game.shinyDex?.(region)?.bonus)||0]));
-    const roster=save.mons.filter(mon=>Number.isInteger(mon.id)&&game.DEX[mon.id]).flatMap(mon=>{
+    const includeMining=!!options?.includeMining;
+    const seenUids=new Set();
+    const pool=[];
+    for(const mon of save.mons){
+      if(!mon||!Number.isInteger(mon.id)||!game.DEX[mon.id])continue;
+      if(mon.uid)seenUids.add(mon.uid);
+      pool.push({mon,mining:false});
+    }
+    if(includeMining){
+      for(const slot of save.under?.slots||[]){
+        for(const mon of slot?.mons||[]){
+          if(!mon||!Number.isInteger(mon.id)||!game.DEX[mon.id])continue;
+          if(mon.uid&&seenUids.has(mon.uid))continue;
+          if(mon.uid)seenUids.add(mon.uid);
+          pool.push({mon,mining:true});
+        }
+      }
+    }
+    const roster=pool.flatMap(({mon,mining})=>{
       const mega=NS.Mega?.byMega?.[mon.id];
       const base=mega&&NS.FORMS?.baseOf?.(mon.id);
-      const current={mon,id:mon.id};
+      const current={mon,id:mon.id,mining};
       return base&&base!==mon.id&&game.DEX[base]&&typeof NS.Mega?.unmega==='function'&&!NS.Mega.unwhy?.(mon)
-        ?[current,{mon,id:base}]:[current];
+        ?[current,{mon,id:base,mining}]:[current];
     });
-    const mons=roster.map(({mon,id})=>({
-      id,level:mon.level,rank:Number(game.rankOf?.(mon)??mon.rank)||0,shiny:!!mon.shiny,
+    const mons=roster.map(({mon,id,mining})=>({
+      id,level:mon.level,rank:Number(game.rankOf?.(mon)??mon.rank)||0,shiny:!!mon.shiny,mining,
       taste:mon.taste?{h:mon.taste.h,up:mon.taste.up,n:mon.taste.n}:null
     }));
     const rosterId=crypto.randomUUID();
-    eliteRoster={rosterId,trainer:trainerKey(),entries:roster.map(({mon,id})=>({uid:mon.uid,from:mon.id,id}))};
-    const choices=roster.map(({mon,id})=>({key:mon.uid,name:game.DEX[id].name||'#'+id}));
+    eliteRoster={rosterId,trainer:trainerKey(),entries:roster.map(({mon,id,mining})=>({uid:mon.uid,from:mon.id,id,mining,name:game.DEX[id]?.name||'#'+id}))};
+    const choices=roster.map(({mon,id,mining})=>({key:mon.uid,name:game.DEX[id].name||'#'+id,mining}));
     let candy=null, bloc=null;
     try{
       const c=NS.CandyRun?.today?.();
@@ -1197,6 +1215,14 @@
     if(!eliteRoster||rosterId!==eliteRoster.rosterId||eliteRoster.trainer!==trainerKey()||
       !Array.isArray(slots)||!slots.length||slots.length>maxSize){
       return {error:'仓库快照已失效，请重新模拟。'};
+    }
+    const miningNames=[];
+    for(const slot of slots){
+      const entry=Number.isInteger(slot?.index)?eliteRoster.entries[slot.index]:null;
+      if(entry?.mining)miningNames.push((slot.shiny?'异色 ':'')+(entry.name||'#'+slot.id));
+    }
+    if(miningNames.length){
+      return {error:'推荐阵容包含正在挖矿的宝可梦（'+miningNames.join('、')+'），请先从矿洞领回后再一键应用。'};
     }
     const team=[], revert=[];
     for(const slot of slots){
@@ -1477,7 +1503,7 @@
     }
     let data;
     try{
-      if(op==='elite-box')data=eliteBox();
+      if(op==='elite-box')data=eliteBox(options);
       else if(op==='candy-stop'){candyFeedCancelled=true;data={cancelled:true};}
       else if(!nativeReady())data={error:'暂未读到游戏运行数据，请刷新游戏页。'};
       else if(op==='candy-state')data=candyState();

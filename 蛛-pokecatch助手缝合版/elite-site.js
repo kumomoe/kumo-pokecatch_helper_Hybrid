@@ -60,7 +60,8 @@
     const mode=options?.mode||'legend_elite';
     const baseCfg=modes.getDefaultModeConfig(gameData);
     const runs=Number(options?.runs)||300;
-    if(mode!=='candy'&&mode!=='bloc'&&![100,300,1000].includes(runs))throw Error('请选择有效的复测场数。');
+    const isTowerClimb=mode==='tower'&&options?.towerSubMode==='climb';
+    if(mode!=='candy'&&mode!=='bloc'&&!isTowerClimb&&![100,300,1000].includes(runs))throw Error('请选择有效的复测场数。');
 
     if(mode==='legend_elite'){
       const fight=legendFights.find(item=>key(item)===options?.boss);
@@ -103,6 +104,16 @@
       const cfgSnapshot={...baseCfg,rtSubMode:'bloc',blocBossId,blocTaste};
       return {mode,runs:100,cfgSnapshot,modeCtx:modes.resolveModeContext('realtime_boss',cfgSnapshot,gameData,reach)};
     }
+    if(mode==='tower'){
+      const towerSubMode=options?.towerSubMode==='climb'?'climb':'single';
+      const towerFloor=Math.max(1,Math.min(250,Math.round(Number(options?.towerFloor)||80)));
+      const towerMaxFloor=Math.max(10,Math.min(250,Math.round(Number(options?.towerMaxFloor)||200)));
+      const allTypes=modes.ALL_TYPES||[];
+      const towerTheme1=allTypes.includes(options?.towerTheme1)?options.towerTheme1:'dragon';
+      const towerTheme2=allTypes.includes(options?.towerTheme2)?options.towerTheme2:'ice';
+      const cfgSnapshot={...baseCfg,towerSubMode,towerFloor,towerTheme1,towerTheme2,towerMaxFloor};
+      return {mode:'tower',towerSubMode,runs:towerSubMode==='climb'?80:runs,cfgSnapshot,modeCtx:modes.resolveModeContext('tower',cfgSnapshot,gameData,reach)};
+    }
     throw Error('暂不支持所选模拟模式。');
   }
 
@@ -131,7 +142,7 @@
         reply({result:buildListPayload(loaded)});
         return;
       }
-      const {mode,runs,cfgSnapshot,modeCtx,zoneId}=resolveRunTarget(options,loaded);
+      const {mode,towerSubMode,runs,cfgSnapshot,modeCtx,zoneId}=resolveRunTarget(options,loaded);
       const importedBox=(options?.mons||[]).map((mon,index)=>({
         id:mon.id,uid:'box-'+index,level:mon.level,rank:mon.rank,shiny:mon.shiny,taste:mon.taste
       }));
@@ -141,9 +152,39 @@
       },gameData);
       if(!customState.importedBox.length)throw Error('模拟站数据库没有识别到仓库中的宝可梦。');
 
+      const isTowerClimb=mode==='tower'&&towerSubMode==='climb';
+      let search, sim;
+      if(isTowerClimb){
+        search=await engine.autoBuildTeamFromBox({
+          customState,modeCtx,cfgSnapshot,gameData,workerPool,onProgress:message=>reply({progress:message})
+        });
+        sim=search.bundle?.sim||null;
+        if(!sim){
+          reply({progress:'正在复测对战塔全盒冲层结果…'});
+          const result=await engine.runCustomSimulation({
+            customState:{...customState,roster:search.roster,towerBans:search.towerBans||{}},modeCtx,cfgSnapshot,gameData,workerPool,skipBanCheck:true
+          });
+          sim=result.sim||null;
+        }
+        if(!sim)throw Error('模拟站没有返回有效模拟结果。');
+        const bannedOnly=(search.roster||[]).filter(mon=>Array.isArray(mon.ban)&&mon.ban.length>0);
+        const displayRoster=bannedOnly.length?bannedOnly:(search.roster||[]).slice(0,12);
+        const team=formatTeam(displayRoster,gameData);
+        const summary={
+          mode:'tower',towerSubMode:'climb',runs:sim.runs??runs,
+          avgFloor:sim.avg_floor,maxFloor:sim.max_floor,milestones:sim.milestones||null,
+          fullBoxCount:(search.roster||[]).length,bannedCount:bannedOnly.length
+        };
+        reply({result:{
+          title:modeCtx.title,mode:'tower',towerSubMode:'climb',zoneId:null,region:null,team,summary,
+          count:customState.importedBox.length,omitted:importedBox.length-customState.importedBox.length
+        }});
+        return;
+      }
+
       const groupOf=uid=>options.groups?.[Number(uid.slice(4))]??uid;
       const removed=new Set();
-      let search, valid=false;
+      let valid=false;
       for(let attempt=0;attempt<7;attempt++){
         search=await engine.autoBuildTeamFromBox({
           customState:{...customState,importedBox:customState.importedBox.filter(mon=>!removed.has(mon.uid))},
@@ -161,7 +202,7 @@
       }
       if(!valid)throw Error('模拟器无法为多个形态找到互斥的阵容。');
 
-      let sim=search.bundle?.sim||null;
+      sim=search.bundle?.sim||null;
       reply({progress:'已找到推荐阵容，正在复测结果…'});
       const result=await engine.runCustomSimulation({
         customState:{...customState,roster:search.roster},modeCtx,cfgSnapshot,gameData,workerPool,skipBanCheck:true
@@ -170,7 +211,7 @@
       if(!sim)throw Error('模拟站没有返回有效模拟结果。');
 
       const team=formatTeam(search.roster,gameData);
-      const summary={mode,runs:sim.runs??runs};
+      const summary={mode,towerSubMode:towerSubMode||null,runs:sim.runs??runs};
       if(mode==='candy'){
         summary.avgFloor=sim.avg_floor;
         summary.maxFloor=sim.max_floor;
