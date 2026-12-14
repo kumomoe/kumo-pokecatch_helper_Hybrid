@@ -130,7 +130,7 @@
       tip.className = 'spider-pc-tip';
       tip.textContent = 'ⓘ';
       tip.setAttribute('aria-hidden', 'true');
-      tip.dataset.tip = '按进化家族统计：筛选出你持有 2 只及以上异色个体的整个进化家族（例如同时拥有闪光皮卡丘与闪光雷丘时，两只都会被筛出）';
+      tip.dataset.tip = '按进化家族统计：筛选出你持有 2 只及以上异色个体的整个进化家族（自动隐藏已收藏个体，同家族未收藏个体仍会显示）';
       btn.append(txt, tip);
       btn.addEventListener('click', () => {
         const next = penFilter === 'shiny-dup-family' ? '' : 'shiny-dup-family';

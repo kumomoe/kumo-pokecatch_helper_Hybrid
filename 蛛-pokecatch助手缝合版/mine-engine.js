@@ -210,7 +210,7 @@
           const idx=monIndex++;
           let match=false;
           if(isPen){
-            match=!!mon.shiny&&dupFamilies.has(getFamilyKey(api,mon.id));
+            match=!!mon.shiny&&!mon.fav&&dupFamilies.has(getFamilyKey(api,mon.id));
           }else{
             const rank=Number(game?.rankOf?.(mon)??mon.rank)||0;
             const level=Number(mon.level)||0;
@@ -1348,6 +1348,7 @@
     target.splice(0,target.length,...team);
     try{game.save();}
     catch(error){target.splice(0,target.length,...previous);throw error;}
+    try{NS.App?.refresh?.();}catch{}
     let opened=false;
     if(mode==='legend_elite'&&zone){
       try{
@@ -1359,6 +1360,11 @@
           button=findTeam();
         }
         if(button&&!button.disabled&&button.getClientRects().length){button.click();opened=true;}
+      }catch{}
+    }else if(mode==='mega_raid'&&checkZone){
+      try{
+        const btn=document.querySelector('[data-mr-team="'+checkZone+'"]');
+        if(btn&&!btn.disabled&&btn.getClientRects().length){btn.click();opened=true;}
       }catch{}
     }
     return {applied:true,count:team.length,opened,label};

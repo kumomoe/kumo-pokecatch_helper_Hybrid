@@ -24,7 +24,7 @@
   function matchesPrediction(prediction,key,variant){
     return prediction?.pick===key&&Number.isFinite(prediction.left)&&(prediction.shiny?'shiny':'normal')===variant;
   }
-  const build = 'app.9f5e9f1437.js';
+  const build = 'app.be599d53c2.js';
   const weather = {rain:'下雨',storm:'雷暴',gale:'狂风',snow:'下雪',blizzard:'暴风雪'};
   function chance(key, slot) {
     let n = 2166136261;

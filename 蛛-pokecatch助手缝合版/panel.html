@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.63-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.64-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -717,7 +717,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v10.63</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v10.64</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -909,9 +909,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.63 更新公告</h2>
+  <h2 id="release-notes-title">10.64 更新公告</h2>
   <ol>
-    <li>「Mega 石自动刷」底层新增限时事件自动抢占与原路返回机制：队列运行期间一旦有勾选的限时 Mega 团本开放，即使你正在抓神兽、打精英或刷异色神兽，也会自动记录当前神兽区域与难度 → 退到关都第 1 章脱身 → 去打限时 Mega 团本 → 打完拿石或限时结束后自动原路返回继续打原来的神兽。</li>
+    <li>适配游戏热更 v0.6.244（app.be599d53c2.js）：同步最新章节 Mega 团本保底步长（普通/异色均为每场 +1%），校验全部通过。</li>
+    <li>修复「传说团体战（Mega 团本）」一键应用：写入专属队伍后立即刷新游戏界面并自动打开团本配队窗，同时彻底关闭模拟站解除 Mega 形态候选。</li>
+    <li>「原生筛选增强」培育屋「异色重复精灵」筛选优化：自动隐藏已收藏个体，不影响同家族未收藏个体显示。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
