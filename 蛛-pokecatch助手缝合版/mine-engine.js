@@ -1629,7 +1629,19 @@
       return {error:'打开精灵详情失败：'+String(e?.message||e)};
     }
   }
-  const operations=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open']);
+  function zoneEnter(options){
+    const id=Number(options?.id), tier=Math.max(0,Math.floor(Number(options?.tier)||0));
+    if(!Number.isSafeInteger(id)||id<=0)return {error:'无效的区域编号'};
+    if(typeof NS?.Screens?.adventure?.goZone!=='function')return {error:'游戏区域入口尚未就绪'};
+    try{
+      const ok=!!NS.Screens.adventure.goZone(id,tier);
+      if(ok)try{NS.App?.show?.('adventure');}catch{}
+      return {entered:ok,error:ok?null:'目标神兽区域当前无法进入'};
+    }catch(e){
+      return {error:'返回原区域失败：'+String(e?.message||e)};
+    }
+  }
+  const operations=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,day,options}=event.data||{};
@@ -1655,6 +1667,7 @@
       else if(op==='candy-state')data=candyState();
       else if(op==='ban-list')data=banList();
       else if(op==='ban-open')data=banOpen(options);
+      else if(op==='zone-enter')data=zoneEnter(options);
       else if(op==='spiky-pichu')data=spikyPichu();
       else if(op==='coyote-status'){
         watchWildCaptures();

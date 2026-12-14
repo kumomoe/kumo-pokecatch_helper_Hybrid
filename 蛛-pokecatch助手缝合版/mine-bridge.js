@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const pending=new Map();
-  const ops=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open']);
+  const ops=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','zone-enter']);
 
   // ---- Isolated MV3 sandbox engine for high-speed Underground.simulate() ----
   const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;

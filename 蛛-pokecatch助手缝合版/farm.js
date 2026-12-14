@@ -112,6 +112,8 @@
   const captureContinueLabels=new Set(['continuer','continue','continuar','fortfahren','weiter','继续','繼續','계속','続ける','続行']);
   let autoConfirmReward=false;
   let autoOptimizeRaid=true;
+  let preemptReturn=null;
+  let preemptReturning=false;
   function jitter(ms,minRatio=0.85,maxRatio=1.4){
     const base=Math.max(0,Number(ms)||0);
     if(!base)return 0;
@@ -265,6 +267,8 @@
     queueAccount=null;
     interleave=null;
     interleaveCycle=null;
+    preemptReturn=null;
+    preemptReturning=false;
     giantCooldown=null;
     giantSingle=null;
     giantNode=null;
@@ -828,6 +832,11 @@
       const decision=check(save,job.key,now,environment(),job.variant,{queued:job.queued,cycle:job.cycle});
       decision.prediction=M.predict(save,job.key);
       const rolledHere=job.cycle&&job.mode==='spot'&&job.target.i===save.adv.chapter&&spotAttempts(save,job.key)>job.spotStart;
+      if(job.queued&&job.mode==='raid'&&!decision.ready&&save.adv.zone?.mch===job.key&&!save.adv.battle&&!save.adv.pending){
+        job.exit=completedExit(save.adv.zone,'限时 Mega 已结束 · 退出团本');
+        exitCompletedZone(save,now,job.exit);
+        return;
+      }
       if(job.queued&&!decision.ready&&!rolledHere&&['wild','spot','raid','nursery','geode','pusher','weekly','tower'].includes(job.mode)
         &&!save.adv.battle&&!save.adv.pending&&!save.adv.zone&&!save.adv.tower){
         return stop('暂时跳过 '+names.get(job.key)+' · '+decision.reason);
@@ -1158,10 +1167,55 @@
       queueExit=null;
     }
     const remaining=queueTargets.filter(target=>missing(save,target));
-    if(!remaining.length)return stopQueue('队列已完成');
     if(save.adv.zone||save.adv.event||save.adv.league||save.adv.tower||visible('.dexcard-modal,dialog[open]')){
+      if(remaining.length&&save.adv.zone&&!raidKeyOf(save.adv.zone)&&!save.adv.event&&!save.adv.league&&!save.adv.tower&&!visible('.dexcard-modal,dialog[open]')){
+        const urgent=chooseTarget(save,now,{limit:1,skipSpots:true});
+        if(urgent?.decision?.mode==='raid'){
+          if(!preemptReturn){
+            preemptReturn={
+              id:Number(save.adv.zone.id),
+              tier:save.adv.zone.chroma?6:(Number(save.adv.zone.elite)||0),
+              foe:Number(save.adv.zone.foe)||0
+            };
+          }
+          queueExit=completedExit(save.adv.zone,'限时 Mega 开放 · 退出原区域');
+          exitCompletedZone(save,now,queueExit);
+          nextScan=now+jitter(750);
+          return;
+        }
+      }
       message='队列等待游戏结算';nextScan=now+jitter(1500);return;
     }
+    if(preemptReturn){
+      const nextRaid=remaining.length?chooseTarget(save,now,{limit:1,skipSpots:true}):null;
+      if(nextRaid?.decision?.mode==='raid'){
+        nextReview=now+jitter(3500,0.8,1.45);
+        groupReleased=null;
+        startJob(save,nextRaid.target.key,nextRaid.target.variant,nextRaid.decision,true,group,false);
+        return;
+      }
+      if(!preemptReturning&&typeof window.MegaMineRequest==='function'){
+        const back=preemptReturn;
+        const doneAll=!remaining.length;
+        preemptReturning=true;
+        message='限时 Mega 已完成 · 正在返回原神兽战';
+        void window.MegaMineRequest('zone-enter',{options:{id:back.id,tier:back.tier}}).then(res=>{
+          preemptReturning=false;
+          preemptReturn=null;
+          if(doneAll)stopQueue(res?.entered?'队列已完成 · 已返回原神兽战':'队列已完成 · 返回原区域失败');
+          else message=res?.entered?'已返回原神兽战 · 队列继续待命':('返回原区域失败：'+(res?.error||'请手动进入'));
+        }).catch(()=>{
+          preemptReturning=false;
+          preemptReturn=null;
+          if(doneAll)stopQueue('队列已完成');
+        });
+        nextScan=now+jitter(1500);
+        return;
+      }
+      nextScan=now+jitter(750);
+      return;
+    }
+    if(!remaining.length)return stopQueue('队列已完成');
     if(spotCycle)return scanSpotCycle(save,now,group);
     const waitForGroup=group&&group!==groupReleased;
     let freshRoute=false;
