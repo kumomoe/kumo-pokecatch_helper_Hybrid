@@ -3,11 +3,11 @@
   const byId = id => document.getElementById(id);
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarning1001Confirmed';
+  const riskWarningKey='megaRiskWarning1002Confirmed';
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes1001Confirmed';
+  const releaseNotesKey='megaReleaseNotes1002Confirmed';
   let releaseConfirmed=false;
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
@@ -636,7 +636,7 @@
       return buildLabels[key]+(reason?'（'+reason+'）':'');
     });
     byId('build-note').textContent=verifying?'正在本地校验…':verifyError||
-      (checked?'规则已变动：'+failed.join('、')+'，请等待插件更新':'当前游戏版本未适配，可能出错');
+      (checked?'规则已变动：'+failed.join('、')+'，自己先更新再问怎么回事！':'当前游戏版本未适配，可能出错，自己先更新再问怎么回事！');
     byId('verify-build').disabled=verifying;
   }
   byId('verify-build').onclick=()=>{void runVerify(false);};
