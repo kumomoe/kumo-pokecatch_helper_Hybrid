@@ -222,9 +222,10 @@
   const taskQueue = [];
   let localQueue = Promise.resolve();
 
-  function targetWorkerCount() {
-    const cores = Number(globalThis.navigator?.hardwareConcurrency) || 4;
-    return Math.max(2, Math.min(6, Math.floor(cores * 0.75) || 2));
+  function targetWorkerCount(corePct) {
+    const cores = Math.max(1, Number(globalThis.navigator?.hardwareConcurrency) || 4);
+    const pct = [100, 75, 50, 25].includes(Number(corePct)) ? Number(corePct) : 100;
+    return Math.max(1, Math.min(cores, Math.round((cores * pct) / 100)));
   }
 
   function callWorker(slot, payload, timeoutMs) {
@@ -262,7 +263,7 @@
     }
   }
 
-  function spawnPool() {
+  function spawnPool(corePct) {
     if (typeof Worker !== 'function' || typeof Blob !== 'function' || typeof URL?.createObjectURL !== 'function') {
       return false;
     }
@@ -271,7 +272,7 @@
     const code = '(' + workerEntry.toString() + ')(' + JSON.stringify(factorySrc) + ');';
     const blob = new Blob([code], { type: 'application/javascript' });
     workerBlobUrl = URL.createObjectURL(blob);
-    const count = targetWorkerCount();
+    const count = targetWorkerCount(corePct);
     try {
       for (let i = 0; i < count; i++) {
         const worker = new Worker(workerBlobUrl);
@@ -346,13 +347,14 @@
     const reply = (ok, data, error) => port.postMessage({ id, ok, data, error });
     if (type === 'boot') {
       try {
-        if (usePool && workers.length && msg.bundle && msg.bundle === poolBundle) {
+        const wantCount = targetWorkerCount(msg.corePct);
+        if (usePool && workers.length === wantCount && msg.bundle && msg.bundle === poolBundle) {
           reply(true, { bundle: poolBundle, workers: workers.length });
           return;
         }
-        if (spawnPool()) {
+        if (spawnPool(msg.corePct)) {
           try {
-            await Promise.all(workers.map((slot) => callWorker(slot, { type: 'boot', src: msg.src, bundle: msg.bundle }, 25000)));
+            await Promise.all(workers.map((slot) => callWorker(slot, { type: 'boot', src: msg.src, bundle: msg.bundle }, 30000)));
             poolBundle = msg.bundle || '';
             usePool = true;
             reply(true, { bundle: poolBundle, workers: workers.length });

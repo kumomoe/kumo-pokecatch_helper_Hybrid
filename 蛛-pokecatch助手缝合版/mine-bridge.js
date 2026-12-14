@@ -5,7 +5,7 @@
 
   // ---- Isolated MV3 sandbox engine for high-speed Underground.simulate() ----
   const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
-  let sbFrame=null,sbPort=null,sbBooting=null,sbBundle='',sbSeq=0;
+  let sbFrame=null,sbPort=null,sbBooting=null,sbBundle='',sbCorePct=0,sbSeq=0;
   const sbPending=new Map();
 
   function activeBundleUrl(){
@@ -76,12 +76,13 @@
     });
   }
 
-  async function ensureSandbox(){
+  async function ensureSandbox(corePct=100){
     const appUrl=activeBundleUrl();
     const m=BUNDLE_RE.exec(appUrl);
     if(!appUrl||!m)throw new Error('bundle not found');
     const bundle=m[1];
-    if(sbPort&&sbBundle===bundle)return true;
+    const pct=[100,75,50,25].includes(Number(corePct))?Number(corePct):100;
+    if(sbPort&&sbBundle===bundle&&sbCorePct===pct)return true;
     if(sbBooting)return sbBooting;
     sbBooting=(async()=>{
       const res=await fetch(appUrl,{credentials:'same-origin'});
@@ -89,8 +90,9 @@
       const src=await res.text();
       if(!/\bget Game\(\)\{/.test(src))throw new Error('invalid bundle');
       await openSandbox();
-      await sbCall({type:'boot',src,bundle},30000);
+      await sbCall({type:'boot',src,bundle,corePct:pct},35000);
       sbBundle=bundle;
+      sbCorePct=pct;
       return true;
     })().finally(()=>{sbBooting=null;});
     return sbBooting;
@@ -106,7 +108,7 @@
     if(msg.type==='pc-ch:s'){
       (async()=>{
         try{
-          await ensureSandbox();
+          await ensureSandbox(msg.corePct);
           const syncRes=await sbCall({type:'sync',saveJson:msg.saveJson},15000);
           window.postMessage({type:'pc-ch:sr',id:msg.id,ok:true,workers:syncRes?.workers||1},location.origin);
         }catch(err){
@@ -140,7 +142,7 @@
       const timeout=setTimeout(()=>settle({error:localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),op==='candy-feed'?60000:1400);
       pending.set(id,settle);
       window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,day:request.day,excludeDeep:request.excludeDeep===true,
-        start150:request.start150!==false,fastMode:request.fastMode!==false,options:localRead?request.options:undefined},location.origin);
+        start150:request.start150!==false,fastMode:request.fastMode!==false,corePct:request.corePct,options:localRead?request.options:undefined},location.origin);
     });
   };
 })();

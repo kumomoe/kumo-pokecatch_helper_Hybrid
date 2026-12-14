@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.04-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.05-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -79,11 +79,22 @@
     <div class="mine-tools">
       <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
       <button id="mine-recommend" class="primary" type="button" disabled>计算各通道推荐</button>
+      <button id="mine-stop" type="button" hidden>停止计算</button>
+      <span id="mine-completed-time" class="mine-timer" hidden>已用时 <time id="mine-finished">00:00</time></span>
+    </div>
+    <div class="mine-options">
       <button id="mine-exclude" type="button" aria-pressed="false" disabled>排除远古幽暗</button>
       <button id="mine-start-150" type="button" aria-pressed="true" disabled>150层开始</button>
-      <button id="mine-fast-mode" type="button" aria-pressed="true" disabled title="快速：多核并行约 10–20 秒；精准：完整原版参数 + 多核并行">模式：快速</button>
-      <span id="mine-completed-time" class="mine-timer" hidden>已用时 <time id="mine-finished">00:00</time></span>
-      <button id="mine-stop" type="button" hidden>停止计算</button>
+      <div class="mine-mode-seg" role="group" aria-label="计算模式">
+        <button id="mine-mode-fast" type="button" aria-pressed="true" disabled title="精简搜索轮次，速度更快">快速</button>
+        <button id="mine-mode-precise" type="button" aria-pressed="false" disabled title="完整原版参数，精度无损">精准</button>
+      </div>
+      <select id="mine-core-pct" class="mine-core-select" aria-label="计算核心占用比例" disabled>
+        <option value="100" selected>计算核心：全部</option>
+        <option value="75">计算核心：75%</option>
+        <option value="50">计算核心：50%</option>
+        <option value="25">计算核心：25%</option>
+      </select>
     </div>
     <div id="mine-progress-row" class="mine-progress-row" hidden>
       <progress id="mine-progress" max="100" aria-label="配队模拟进度"></progress>
@@ -657,7 +668,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v10.04</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v10.05</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -822,10 +833,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.04 更新公告</h2>
+  <h2 id="release-notes-title">10.05 更新公告</h2>
   <ol>
-    <li>地下通道模拟引擎升级为「多核 Web Worker 并行池」（按设备核心数自动开 2–6 核后台并行，不卡游戏画面，并修复偶发超时永久降级主线程的问题）。</li>
-    <li>地下通道新增「模式：快速 / 模式：精准」一键切换（自动记忆）：快速模式大幅压缩模拟耗时，精准模式完整保留原版全部搜索与复测参数并享受多核并行提速。</li>
+    <li>地下通道顶部布局优化：将「排除远古幽暗」「150层开始」与「快速 / 精准」分段双选切换条整理到第二排，更直观清晰。</li>
+    <li>地下通道新增「计算核心」占用比例下拉菜单（默认「全部」，可选 75% / 50% / 25%），自动按设备 CPU 核心数比例动态调度多核 Web Worker 并行池。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
