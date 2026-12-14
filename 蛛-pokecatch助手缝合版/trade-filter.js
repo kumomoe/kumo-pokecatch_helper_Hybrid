@@ -3,6 +3,7 @@
 
   const FAV_PREFIX = 'shiny-favorite:';
   const PC_FILTER_KEY = 'spiderPcFilter';
+  const PEN_FILTER_KEY = 'spiderPenFilter';
   const PC_ENABLED_KEY = 'spiderPcFilterEnabled';
   const TRADE_ENABLED_KEY = 'spiderTradeFilterEnabled';
   const TRADE_REGION_KEY = 'spiderTradeRegion';
@@ -23,6 +24,7 @@
   let pcEnabled = true;
   let tradeRegion = '';
   let pcFilter = '';
+  let penFilter = '';
   let tradeRoot = null;
   let scheduled = false;
   let showMissing = false;
@@ -58,10 +60,19 @@
     updatePcBarButtons();
   }
 
+  function syncPenFilterToPage(next) {
+    penFilter = next === 'shiny-dup-family' ? 'shiny-dup-family' : '';
+    try { localStorage.setItem(PEN_FILTER_KEY, penFilter); } catch {}
+    document.dispatchEvent(new CustomEvent('spider-pc-filter-change'));
+    updatePcBarButtons();
+  }
+
   function updatePcBarButtons() {
     if (!pcBar) return;
+    const isPen = pcBar.dataset.context === 'pension';
+    const current = isPen ? penFilter : pcFilter;
     for (const btn of pcBar.querySelectorAll('.spider-pc-filter-btn')) {
-      btn.setAttribute('aria-pressed', String(btn.dataset.filter === pcFilter));
+      btn.setAttribute('aria-pressed', String(btn.dataset.filter === current));
     }
   }
 
@@ -70,30 +81,54 @@
       pcBar?.remove();
       pcBar = null;
       if (pcFilter) syncPcFilterToPage('');
+      if (penFilter) syncPenFilterToPage('');
       return;
     }
-    const teamScreen = document.querySelector('#screen-team');
-    const sticky = teamScreen?.querySelector('.pc-sticky');
-    if (!teamScreen || !sticky) return;
-    if (pcBar?.isConnected && pcBar.parentElement === sticky) {
+    const sticky = document.querySelector('.pc-sticky');
+    if (!sticky) return;
+    const isPen = sticky.nextElementSibling?.id === 'pen-grid' || !!sticky.closest('#screen-pension');
+    const context = isPen ? 'pension' : 'pc';
+    if (pcBar?.isConnected && pcBar.parentElement === sticky && pcBar.dataset.context === context) {
       updatePcBarButtons();
       return;
     }
     pcBar?.remove();
     const bar = document.createElement('div');
     bar.className = 'spider-pc-filter-bar';
-    for (const [key, label] of [['rank5-no-block', '五阶未吃方块'], ['shiny-mega', '闪光mega']]) {
+    bar.dataset.context = context;
+    if (isPen) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'spider-pc-filter-btn';
-      btn.dataset.filter = key;
-      btn.textContent = label;
+      btn.className = 'spider-pc-filter-btn spider-pc-has-tip';
+      btn.dataset.filter = 'shiny-dup-family';
+      const txt = document.createElement('span');
+      txt.textContent = '异色重复精灵';
+      const tip = document.createElement('span');
+      tip.className = 'spider-pc-tip';
+      tip.textContent = 'ⓘ';
+      tip.setAttribute('aria-hidden', 'true');
+      tip.dataset.tip = '按进化家族统计：筛选出你持有 2 只及以上异色个体的整个进化家族（例如同时拥有闪光皮卡丘与闪光雷丘时，两只都会被筛出）';
+      btn.append(txt, tip);
       btn.addEventListener('click', () => {
-        const next = pcFilter === key ? '' : key;
-        syncPcFilterToPage(next);
-        void chrome.storage.local.set({ [PC_FILTER_KEY]: next }).catch(() => {});
+        const next = penFilter === 'shiny-dup-family' ? '' : 'shiny-dup-family';
+        syncPenFilterToPage(next);
+        void chrome.storage.local.set({ [PEN_FILTER_KEY]: next }).catch(() => {});
       });
       bar.append(btn);
+    } else {
+      for (const [key, label] of [['rank5-no-block', '五阶未吃方块'], ['shiny-mega', '闪光mega']]) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'spider-pc-filter-btn';
+        btn.dataset.filter = key;
+        btn.textContent = label;
+        btn.addEventListener('click', () => {
+          const next = pcFilter === key ? '' : key;
+          syncPcFilterToPage(next);
+          void chrome.storage.local.set({ [PC_FILTER_KEY]: next }).catch(() => {});
+        });
+        bar.append(btn);
+      }
     }
     sticky.append(bar);
     pcBar = bar;
@@ -334,10 +369,14 @@
       if (typeof saved[TRADE_REGION_KEY] === 'string' && REGION_BY_KEY[saved[TRADE_REGION_KEY]]) {
         tradeRegion = saved[TRADE_REGION_KEY];
       }
-      if (!pcEnabled) syncPcFilterToPage('');
-      else if (typeof saved[PC_FILTER_KEY] === 'string') syncPcFilterToPage(saved[PC_FILTER_KEY]);
-      else {
-        try { syncPcFilterToPage(localStorage.getItem(PC_FILTER_KEY) || ''); } catch {}
+      if (!pcEnabled) {
+        syncPcFilterToPage('');
+        syncPenFilterToPage('');
+      } else {
+        if (typeof saved[PC_FILTER_KEY] === 'string') syncPcFilterToPage(saved[PC_FILTER_KEY]);
+        else { try { syncPcFilterToPage(localStorage.getItem(PC_FILTER_KEY) || ''); } catch {} }
+        if (typeof saved[PEN_FILTER_KEY] === 'string') syncPenFilterToPage(saved[PEN_FILTER_KEY]);
+        else { try { syncPenFilterToPage(localStorage.getItem(PEN_FILTER_KEY) || ''); } catch {} }
       }
       for (const [key, value] of Object.entries(saved)) {
         if (key.startsWith(FAV_PREFIX) && value === true) starred.add(key.slice(FAV_PREFIX.length));
@@ -349,9 +388,10 @@
       let dirty = false;
       for (const [key, change] of Object.entries(changes)) {
         if (key === TRADE_ENABLED_KEY) { tradeEnabled = change.newValue !== false; dirty = true; }
-        else if (key === PC_ENABLED_KEY) { pcEnabled = change.newValue !== false; if (!pcEnabled) syncPcFilterToPage(''); dirty = true; }
+        else if (key === PC_ENABLED_KEY) { pcEnabled = change.newValue !== false; if (!pcEnabled) { syncPcFilterToPage(''); syncPenFilterToPage(''); } dirty = true; }
         else if (key === TRADE_REGION_KEY) { tradeRegion = REGION_BY_KEY[change.newValue] ? change.newValue : ''; dirty = true; }
         else if (key === PC_FILTER_KEY) { syncPcFilterToPage(change.newValue || ''); }
+        else if (key === PEN_FILTER_KEY) { syncPenFilterToPage(change.newValue || ''); }
         else if (key.startsWith(FAV_PREFIX)) {
           const id = key.slice(FAV_PREFIX.length);
           if (change.newValue === true) starred.add(id);

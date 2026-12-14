@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.09-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.10-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -670,7 +670,7 @@
   <div class="casino-scroll">
     <section class="casino-block update-card">
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v10.09</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">v10.10</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -800,7 +800,7 @@
         <ul>
           <li><strong>融入原生界面</strong> 模块面板内仅保留功能开关，开启后直接增强游戏原生页面，不占用额外悬浮空间。</li>
           <li><strong>交换页面增强</strong> 在原生交换页注入关都至卡洛斯地区筛选栏、未列出精灵快捷面板，以及 `★ / ☆` 收藏与收藏置顶功能。</li>
-          <li><strong>队伍电脑（PC）增强</strong> 在原生吸顶筛选栏内新增 <strong>「五阶未吃方块」</strong> 与 <strong>「闪光mega」</strong>（含所有闪光 Mega 成品及未装进化石的闪光进化链预备役）快捷筛选按钮，兼容游戏原生所有筛选与排序。</li>
+          <li><strong>队伍电脑（PC）与培育屋增强</strong> 在队伍电脑页原生吸顶筛选栏新增 <strong>「五阶未吃方块」</strong> 与 <strong>「闪光mega」</strong>；在培育屋页自动切换为 <strong>「异色重复精灵 ⓘ」</strong>，按进化家族统计并筛出持有 2 只及以上异色个体的整个家族（如闪光皮卡丘与闪光雷丘会一并筛出）。</li>
         </ul>
       </div>
     </details>
@@ -862,10 +862,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.09 更新公告</h2>
+  <h2 id="release-notes-title">10.10 更新公告</h2>
   <ol>
-    <li>全面更新插件内「使用指南」，补全「循」定点循环与 Boss 任务道具、「糖」自动喂糖、「筛」原生筛选增强，以及地下通道多核并行/计算核心/传说至尊优先、模拟模块对战塔/忽略挖矿、Mega 石自动优化开关等全部最新功能说明。</li>
-    <li>补充 GitHub 仓库首页 README 功能简介与安装更新指引。</li>
+    <li>「筛」原生筛选增强区分队伍电脑（PC）与培育屋：队伍电脑保留「五阶未吃方块」「闪光mega」；培育屋页面移除这两项并替换为「异色重复精灵 ⓘ」。</li>
+    <li>「异色重复精灵 ⓘ」按进化家族统计仓库、培育屋及矿洞中的全部异色个体（例如同时持有闪光皮卡丘与闪光雷丘时，两只都会被筛出）。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

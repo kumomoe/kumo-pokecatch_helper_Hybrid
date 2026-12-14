@@ -85,6 +85,37 @@
     pcMegaFamily=set;
     return set;
   }
+  function getFamilyKey(api,rawId){
+    const raw=Number(rawId);
+    if(!raw)return 0;
+    const base=Number(api?.FORMS?.baseOf?.(raw)||0)||(raw>=70000?Math.floor((raw-70000)/10):raw>=10000?Math.floor(raw/100):raw);
+    try{
+      const fam=api?.Game?.famIds?.(base);
+      if(Array.isArray(fam)&&fam.length){
+        let min=base;
+        for(const id of fam){const n=Number(id);if(n>0&&n<min)min=n;}
+        return min;
+      }
+    }catch{}
+    return base;
+  }
+  function getShinyDupFamilySet(api){
+    const counts=new Map();
+    const seenUids=new Set();
+    const save=api?.Game?.S;
+    const add=mon=>{
+      if(!mon||!mon.shiny)return;
+      if(mon.uid){if(seenUids.has(mon.uid))return;seenUids.add(mon.uid);}
+      const fk=getFamilyKey(api,mon.id);
+      if(fk)counts.set(fk,(counts.get(fk)||0)+1);
+    };
+    for(const m of save?.mons||[])add(m);
+    for(const p of save?.pension?.mons||[])add(p?.mon);
+    for(const s of save?.under?.slots||[])for(const m of s?.mons||[])add(m);
+    const dups=new Set();
+    for(const [fk,n] of counts.entries())if(n>=2)dups.add(fk);
+    return dups;
+  }
   function installPcGridFilter(api){
     if(!api||typeof api.VGrid!=='function')return;
     const original=api.VGrid;
@@ -92,7 +123,8 @@
     api.VGrid=function(element){
       const grid=original.apply(this,arguments);
       const id=element&&element.id;
-      if(id!=='pc-grid')return grid;
+      if(id!=='pc-grid'&&id!=='pen-grid')return grid;
+      const isPen=id==='pen-grid';
       const set=grid.set,pin=grid.pin,rect=grid.rect,nearest=grid.nearest,offset=grid.offset,cells=grid.cells;
       let lastArgs=null,indices=[],filterActive=false;
       const toOriginal=index=>!filterActive||index==null||index<0?index:(indices[index]??-1);
@@ -107,23 +139,29 @@
       };
       grid.set=function(rows){
         let mode='';
-        try{mode=localStorage.getItem('spiderPcFilter')||'';}catch{}
+        try{mode=localStorage.getItem(isPen?'spiderPenFilter':'spiderPcFilter')||'';}catch{}
         lastArgs=Array.prototype.slice.call(arguments);
         indices=[];
-        filterActive=Array.isArray(rows)&&(mode==='rank5-no-block'||mode==='shiny-mega');
+        filterActive=Array.isArray(rows)&&(isPen?(mode==='shiny-dup-family'):(mode==='rank5-no-block'||mode==='shiny-mega'));
         if(!filterActive)return set.apply(grid,arguments);
         const game=api.Game;
-        const megaSet=mode==='shiny-mega'?getMegaFamilySet(api):null;
+        const megaSet=!isPen&&mode==='shiny-mega'?getMegaFamilySet(api):null;
+        const dupFamilies=isPen&&mode==='shiny-dup-family'?getShinyDupFamilySet(api):null;
         let monIndex=0;
         const filtered=[];
         rows.forEach(row=>{
           const mon=row&&row.m;
           if(!mon)return;
           const idx=monIndex++;
-          const rank=Number(game?.rankOf?.(mon)??mon.rank)||0;
-          const match=mode==='rank5-no-block'
-            ?(rank>=5&&!mon.taste?.h)
-            :(!!mon.shiny&&megaSet.has(Number(mon.id)));
+          let match=false;
+          if(isPen){
+            match=!!mon.shiny&&dupFamilies.has(getFamilyKey(api,mon.id));
+          }else{
+            const rank=Number(game?.rankOf?.(mon)??mon.rank)||0;
+            match=mode==='rank5-no-block'
+              ?(rank>=5&&!mon.taste?.h)
+              :(!!mon.shiny&&megaSet.has(Number(mon.id)));
+          }
           if(match){indices.push(idx);filtered.push(row);}
         });
         const args=lastArgs.slice();
