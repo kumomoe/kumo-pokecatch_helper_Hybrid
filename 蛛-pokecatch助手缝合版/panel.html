@@ -211,6 +211,7 @@
           <button id="elite-submit" class="primary" type="submit">模拟配队</button>
           <button id="elite-apply-btn" class="primary" type="button" disabled>一键应用</button>
         </div>
+        <p id="elite-apply-msg" class="elite-apply-msg" role="status" hidden></p>
         <div id="elite-result" aria-live="polite"></div>
       </div>
     </form>
@@ -909,11 +910,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.64 更新公告</h2>
+  <h2 id="release-notes-title">10.65 更新公告</h2>
   <ol>
-    <li>适配游戏热更 v0.6.244（app.be599d53c2.js）：同步最新章节 Mega 团本保底步长（普通/异色均为每场 +1%），校验全部通过。</li>
-    <li>修复「传说团体战（Mega 团本）」一键应用：写入专属队伍后立即刷新游戏界面并自动打开团本配队窗，同时彻底关闭模拟站解除 Mega 形态候选。</li>
-    <li>「原生筛选增强」培育屋「异色重复精灵」筛选优化：自动隐藏已收藏个体，不影响同家族未收藏个体显示。</li>
+    <li>修复模拟模块全部 6 个支持标签页（传说精英 / 精英联盟 / 传说团体战 / 世界首领 / 糖果工厂 / 宝可方块首领）的「一键应用」：写入队伍后自动跳转到对应游戏界面并打开配队窗，并修复传说精英在排行榜子页时打不开配队窗的问题。</li>
+    <li>模拟模块新增按钮下方即时状态提示，并修复后台每日活动重试覆盖仓库快照导致的失效问题。</li>
+    <li>适配游戏最新构建 v0.6.247（app.f62bce8f30.js），并修复限时 Mega 战结束后自动返回原神兽战的桥接调用。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

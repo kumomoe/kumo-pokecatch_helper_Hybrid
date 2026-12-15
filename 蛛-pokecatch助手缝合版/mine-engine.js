@@ -1336,8 +1336,12 @@
       if(!mon||entry.id!==slot.id||mon.id!==entry.from||!!mon.shiny!==slot.shiny||team.includes(uid)){
         return {error:'推荐的宝可梦已发生变动，请重新模拟。'};
       }
-      if((checkZone&&game.can(mon,'zone',checkZone))||game.holdsOne(team,mon)){
-        return {error:'推荐阵容中有宝可梦无法加入该模式的队伍。'};
+      if(checkZone){
+        const why=game.can(mon,'zone',checkZone);
+        if(why)return {error:'推荐阵容中有宝可梦无法加入该区域队伍：'+String(why)};
+      }
+      if(game.holdsOne(team,mon)){
+        return {error:'推荐阵容中存在重复个体或同队互斥（如多只 Mega）宝可梦，请重新模拟。'};
       }
       team.push(uid);
     }
@@ -1349,22 +1353,55 @@
     try{game.save();}
     catch(error){target.splice(0,target.length,...previous);throw error;}
     try{NS.App?.refresh?.();}catch{}
+    const clickVisible=sel=>{
+      const btn=document.querySelector(sel);
+      if(btn&&!btn.disabled&&btn.getClientRects().length){btn.click();return true;}
+      return false;
+    };
     let opened=false;
     if(mode==='legend_elite'&&zone){
       try{
         NS.Screens?.map?.open?.(zone.region,'Z'+checkZone);
-        const findTeam=()=>document.querySelector('#screen-map.active .mp-det [data-lz-team="'+checkZone+'"]');
-        let button=findTeam();
-        if(!button?.getClientRects().length){
+        const sel='#screen-map.active .mp-det [data-lz-team="'+checkZone+'"]';
+        if(!document.querySelector(sel)?.getClientRects().length){
           document.querySelector('#screen-map.active .mp-row[data-ch="Z'+checkZone+'"]')?.click();
-          button=findTeam();
         }
-        if(button&&!button.disabled&&button.getClientRects().length){button.click();opened=true;}
+        if(!document.querySelector(sel)?.getClientRects().length){
+          document.querySelector('#screen-map.active .mp-det [data-lz-view="zone"]')?.click();
+        }
+        opened=clickVisible(sel);
+      }catch{}
+    }else if(mode==='league_elite'&&region){
+      try{
+        NS.Screens?.map?.open?.(region,'L');
+        const sel='#screen-map.active .mp-det [data-lg-team="'+region+'"]';
+        if(!document.querySelector(sel)?.getClientRects().length){
+          document.querySelector('#screen-map.active .mp-row[data-ch="L"]')?.click();
+        }
+        if(!document.querySelector(sel)?.getClientRects().length){
+          document.querySelector('#screen-map.active .mp-det [data-lg-view="elite"]')?.click();
+        }
+        opened=clickVisible(sel);
       }catch{}
     }else if(mode==='mega_raid'&&checkZone){
       try{
-        const btn=document.querySelector('[data-mr-team="'+checkZone+'"]');
-        if(btn&&!btn.disabled&&btn.getClientRects().length){btn.click();opened=true;}
+        NS.Screens?.raid?.open?.('mega');
+        opened=clickVisible('[data-mr-team="'+checkZone+'"]');
+      }catch{}
+    }else if(mode==='world_boss'){
+      try{
+        NS.Screens?.raid?.open?.('wb');
+        opened=clickVisible('[data-wbz-team]');
+      }catch{}
+    }else if(mode==='candy'){
+      try{
+        NS.Screens?.raid?.open?.('candy');
+        opened=clickVisible('[data-cr-team]');
+      }catch{}
+    }else if(mode==='bloc'){
+      try{
+        NS.Screens?.raid?.open?.('bloc');
+        opened=clickVisible('[data-bb-team]');
       }catch{}
     }
     return {applied:true,count:team.length,opened,label};

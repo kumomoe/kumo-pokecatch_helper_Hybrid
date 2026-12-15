@@ -22,7 +22,7 @@
     const runs=byId('elite-runs'),runsLabel=byId('elite-runs-label');
     const ignoreMining=byId('elite-ignore-mining');
     const hideCleared=byId('elite-hide-cleared'),hideClearedWrap=byId('elite-hide-cleared-wrap');
-    const submitRow=byId('elite-submit-row'),applyBtn=byId('elite-apply-btn');
+    const submitRow=byId('elite-submit-row'),applyBtn=byId('elite-apply-btn'),applyMsg=byId('elite-apply-msg');
     const exclusionsWrap=byId('elite-exclusions-wrap');
     const search=byId('elite-exclusion-search'),refresh=byId('elite-exclusion-refresh');
     const list=byId('elite-exclusion-list'),count=byId('elite-exclusion-count'),exclusions=byId('elite-exclusions');
@@ -56,11 +56,19 @@
       return el;
     }
 
+    function setApplyMsg(text,tone=''){
+      if(!applyMsg)return;
+      applyMsg.textContent=text||'';
+      applyMsg.hidden=!text;
+      applyMsg.dataset.tone=tone||'';
+    }
+
     function resetApplyBtn(){
       pendingApply=null;
       applyBtn.textContent='一键应用';
       applyBtn.disabled=true;
       applyBtn.title='请先点击「模拟配队」生成推荐阵容';
+      setApplyMsg('');
     }
 
     function bossBestTier(item){
@@ -286,10 +294,11 @@
     }
 
     async function refreshChoices(allowRetry=true){
-      if(rosterBusy||simulating)return;
+      if(rosterBusy||simulating||(!allowRetry&&pendingApply))return;
       rosterBusy=true;
       exclusions.disabled=true;
       result.replaceChildren();
+      resetApplyBtn();
       count.textContent='正在读取仓库…';
       try{
         await readBox();
@@ -315,14 +324,20 @@
       if(!pendingApply||simulating)return;
       const job=pendingApply;
       applyBtn.disabled=true;
+      applyBtn.textContent='应用中…';
+      setApplyMsg('正在写入游戏队伍…');
       try{
         const applied=await send('mega-elite-apply',{options:job});
         if(!applied?.applied)throw Error(applied?.error||'应用队伍失败，请重试。');
         applyBtn.textContent='已应用';
-        status.textContent='已将 '+applied.count+' 只宝可梦按推荐顺序放入'+(applied.label||'专属队伍')+'。'+
+        const okText='已将 '+applied.count+' 只宝可梦按推荐顺序放入'+(applied.label||'专属队伍')+'。'+
           (applied.opened?'':'可在游戏对应界面查看已应用的配队。');
+        status.textContent=okText;
+        setApplyMsg(okText,'ok');
       }catch(error){
         status.textContent=error.message;
+        setApplyMsg(error.message,'err');
+        applyBtn.textContent='一键应用';
         applyBtn.disabled=false;
       }
     };
@@ -507,6 +522,7 @@
     form.onsubmit=async event=>{
       event.preventDefault();
       if(rosterBusy||simulating)return;
+      clearTimeout(dailyRetryTimer);
       simulating=true;
       const controls=[...form.querySelectorAll('button,select,input,fieldset')];
       controls.forEach(el=>{el.disabled=true;});

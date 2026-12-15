@@ -1199,7 +1199,7 @@
         const doneAll=!remaining.length;
         preemptReturning=true;
         message='限时 Mega 已完成 · 正在返回原神兽战';
-        void window.MegaMineRequest('zone-enter',{options:{id:back.id,tier:back.tier}}).then(res=>{
+        void window.MegaMineRequest({type:'mega-zone-enter',options:{id:back.id,tier:back.tier}},true).then(res=>{
           preemptReturning=false;
           preemptReturn=null;
           if(doneAll)stopQueue(res?.entered?'队列已完成 · 已返回原神兽战':'队列已完成 · 返回原区域失败');
