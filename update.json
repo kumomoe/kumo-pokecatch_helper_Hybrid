@@ -1,12 +1,12 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "11.33",
-  "tag": "v11.33",
-  "zipPath": "releases/kumo-pokecatch-v11.33.zip",
-  "zipName": "蛛-v11.33-缝合版.zip",
-  "sha256": "b14141f3df9334e47ebb7b7e3c7f77a96b74ef67fd92073b04fbb4b4aae6e641",
-  "releasedAt": "2026-12-16T15:33:11.941Z",
+  "version": "11.34",
+  "tag": "v11.34",
+  "zipPath": "releases/kumo-pokecatch-v11.34.zip",
+  "zipName": "蛛-v11.34-缝合版.zip",
+  "sha256": "eeb6ea66131549bc7ba2654f7b4a61c79c5b8b4fcded497e7e3121e053693f67",
+  "releasedAt": "2026-12-16T15:47:01.008Z",
   "changelog": [
-    "修复 Mega 自动刷定点判定自动换队时反复清空仓库搜索词导致死循环、无法将目标精灵（如艾路雷朵）换入队伍的问题，同时防止异色/收藏筛选按钮被重复点击复原。"
+    "修复模拟模块「传说精英」开启「隐藏已有闪光」（及一键扫荡）时，把闪光 Mega / 原始回归形态（如闪光原始盖欧卡）误算作已拥有普通闪光神兽导致隐藏的问题。"
   ]
 }

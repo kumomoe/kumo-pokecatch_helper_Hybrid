@@ -1330,9 +1330,12 @@
       const ownedShiny=new Set();
       for(const m of allOwnedMons(save)){
         if(!m?.shiny)continue;
-        ownedShiny.add(Number(m.id));
-        const base=NS.FORMS?.baseOf?.(m.id);
-        if(base)ownedShiny.add(Number(base));
+        const mid=Number(m.id);
+        ownedShiny.add(mid);
+        if(mid<70000){
+          const base=NS.FORMS?.baseOf?.(mid);
+          if(base)ownedShiny.add(Number(base));
+        }
       }
       const allZones=[...(NS.LegendZones?.ZONES||[]),...(NS.LegendZones?.ROAM_ZONES||[]),...(NS.LegendZones?.MEGA_ZONES||[])];
       for(const z of allZones){
