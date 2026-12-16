@@ -23,6 +23,7 @@
     const ignoreMining=byId('elite-ignore-mining');
     const hideCleared=byId('elite-hide-cleared'),hideClearedWrap=byId('elite-hide-cleared-wrap');
     const hideTiers=byId('elite-hide-tiers');
+    const autoBanToggle=byId('elite-auto-ban');
     const submitRow=byId('elite-submit-row'),applyBtn=byId('elite-apply-btn'),applyMsg=byId('elite-apply-msg');
     const autoGoWrap=byId('elite-autogo-wrap'),autoGoBtn=byId('elite-autogo-btn');
     const autoGoRateBtns=[...document.querySelectorAll('[data-autogo-rate]')];
@@ -45,6 +46,7 @@
     const activeModeKey='spiderEliteActiveMode';
     const sweepRateKey='spiderEliteSweepRate';
     const runsKey='spiderEliteRuns';
+    const autoBanKey='spiderEliteAutoBan';
     const isFloating=new URLSearchParams(location.search).has('floating');
     const excluded=new Set();
     const sweepSelectedLegends=new Set();
@@ -58,7 +60,7 @@
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
     let searchTimer=null;
-    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey]).then(data=>{
+    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
       }
@@ -72,6 +74,7 @@
       hideCleared.checked=!!data[hideClearedKey];
       if(hideTiers)hideTiers.checked=!!data[hideTiersKey];
       if(sweepCatchShiny)sweepCatchShiny.checked=!!data[sweepCatchShinyKey];
+      if(autoBanToggle)autoBanToggle.checked=!!data[autoBanKey];
       if(typeof data[activeModeKey]==='string'&&modeTabs.some(t=>t.dataset.mode===data[activeModeKey])){
         activeMode=data[activeModeKey];
       }
@@ -544,10 +547,12 @@
       applyBtn.textContent='应用中…';
       setApplyMsg('正在写入游戏队伍…');
       try{
-        const applied=await send('mega-elite-apply',{options:job});
+        const useAutoBan=!!autoBanToggle?.checked&&(job.mode==='legend_elite'||job.mode==='league_elite');
+        const applied=await send('mega-elite-apply',{options:{...job,autoBan:useAutoBan,manualRestore:false}});
         if(!applied?.applied)throw Error(applied?.error||'应用队伍失败，请重试。');
         applyBtn.textContent='已应用';
-        const okText='已将 '+applied.count+' 只宝可梦按推荐顺序放入'+(applied.label||'专属队伍')+'。'+
+        const banNote=applied.autoBanCount?'已自动同步 '+applied.autoBanCount+' 只宝可梦的推荐禁招，挑战结束后自动复原。':'';
+        const okText='已将 '+applied.count+' 只宝可梦按推荐顺序放入'+(applied.label||'专属队伍')+'。'+banNote+
           (applied.opened?'':'可在游戏对应界面查看已应用的配队。');
         status.textContent=okText;
         setApplyMsg(okText,'ok');
@@ -650,7 +655,7 @@
 
       if(value.mode!=='tower'){
         const maxSlots=value.mode==='bloc'?10:6;
-        const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny}));
+        const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny,banKeys:Array.isArray(mon.banKeys)?mon.banKeys:[]}));
         const matched=slots.length>0&&slots.length<=maxSlots&&new Set(slots.map(slot=>box.choices?.[slot.index]?.key??slot.index)).size===slots.length
           &&slots.every(slot=>Number.isInteger(slot.index)&&box.mons[slot.index]?.id===slot.id&&box.mons[slot.index].shiny===slot.shiny);
         if(matched){
@@ -701,7 +706,10 @@
     boss.onchange=()=>updateChromaTier(boss,tier,catalog?.legendBosses);
     leagueRegion.onchange=()=>updateLeagueTier();
     megaBoss.onchange=()=>updateChromaTier(megaBoss,megaTier,catalog?.megaZoneBosses);
-    form.addEventListener('change',()=>{result.replaceChildren();resetApplyBtn();});
+    form.addEventListener('change',event=>{
+      if(event.target===autoBanToggle)return;
+      result.replaceChildren();resetApplyBtn();
+    });
 
     function collectOptions(){
       const base={mode:activeMode,runs:Number(runs.value)||300};
@@ -780,6 +788,11 @@
       sweepCatchShiny.onchange=()=>{
         updateSweepHint();
         void chrome.storage.local.set({[sweepCatchShinyKey]:sweepCatchShiny.checked}).catch(()=>{});
+      };
+    }
+    if(autoBanToggle){
+      autoBanToggle.onchange=()=>{
+        void chrome.storage.local.set({[autoBanKey]:autoBanToggle.checked}).catch(()=>{});
       };
     }
     if(sweepLegendAll){
@@ -867,8 +880,8 @@
             setApplyMsg(`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} < ${Math.round(autoGoThreshold*100)}%，跳过后续档位`);
             return {skip:true};
           }
-          const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny}));
-          const applied=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,mode:value.mode,zoneId:value.zoneId,region:value.region,silent:true}});
+          const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny,banKeys:Array.isArray(mon.banKeys)?mon.banKeys:[]}));
+          const applied=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,mode:value.mode,zoneId:value.zoneId,region:value.region,silent:true,autoBan:!!autoBanToggle?.checked,manualRestore:true}});
           if(!applied?.applied){
             skippedCount++;
             setApplyMsg(`${progressPrefix} · 配队失败：${applied?.error||'跳过'}`,'err');
@@ -1022,8 +1035,12 @@
                 if(autoGoStop)break;
                 const t=readyNow[i];
                 const posText=`[${doneKeys.size+1}/${pendingPool.length}]`;
-                if(t.kind==='legend')await runOneLegend(t.entry,posText);
-                else await runOneLeague(t.entry,posText);
+                try{
+                  if(t.kind==='legend')await runOneLegend(t.entry,posText);
+                  else await runOneLeague(t.entry,posText);
+                }finally{
+                  if(autoBanToggle?.checked)await send('mega-elite-restore-bans').catch(()=>{});
+                }
                 doneKeys.add(t.kind+':'+(t.zid||t.key));
               }
               continue;
@@ -1045,6 +1062,7 @@
           status.textContent=err.message;
           setApplyMsg(err.message,'err');
         }finally{
+          if(autoBanToggle?.checked)await send('mega-elite-restore-bans').catch(()=>{});
           autoGoRunning=false;
           autoGoStop=false;
           simulating=false;

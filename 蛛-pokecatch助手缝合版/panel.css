@@ -547,6 +547,8 @@ body.embedded .raid-strip{padding-right:134px}
 .elite-ban-alert{padding:6px 8px;border-radius:10px;border:1px solid rgba(220,38,38,.28);background:rgba(254,226,226,.55);color:#991b1b;font-size:11.5px;line-height:1.35;display:flex;flex-direction:column;gap:2px}
 .elite-ban-alert-title{font-weight:700}
 .elite-ban-alert-body{color:#7f1d1d}
+.elite-info-ico{font-style:normal;font-size:11px;opacity:.7;margin-left:1px}
+.ban-recommend-note{margin:4px 0 2px;padding:6px 9px;border-radius:10px;border:1px solid rgba(217,119,6,.3);background:rgba(254,243,199,.65);color:#92400e;font-size:11.5px;line-height:1.4;font-weight:600}
 .elite-metrics{display:flex;flex-wrap:wrap;gap:6px}
 .elite-metric{padding:4px 9px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(30,41,59,.08);color:var(--ink)}
 .elite-metric.is-accent{background:rgba(22,128,61,.14);color:#14532d}

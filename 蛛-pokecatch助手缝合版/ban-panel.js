@@ -152,14 +152,14 @@
       }
     };
 
-    const bindBanMove = (btn, moveKey, moveLabel) => {
+    const bindBanStatus = (btn, statusType, statusLabel) => {
       if (!btn) return;
       btn.onclick = async () => {
         if (busy) return;
         busy = true;
         setActionsDisabled(true);
         try {
-          const res = await send('mega-ban-stun-spore', { options: { moveKey } });
+          const res = await send('mega-ban-stun-spore', { options: { statusType } });
           if (res?.error) {
             statusEl.textContent = res.error;
           } else {
@@ -167,11 +167,11 @@
             mons = Array.isArray(r2?.mons) ? r2.mons : [];
             render();
             const extra = [];
-            if (res.already) extra.push('另有 ' + res.already + ' 只已禁用');
-            if (res.skippedOnly) extra.push(res.skippedOnly + ' 只仅学会' + moveLabel + '无法禁用');
+            if (res.already) extra.push('另有 ' + res.already + ' 项已禁用');
+            if (res.skippedOnly) extra.push(res.skippedOnly + ' 只仅剩该类招式无法全禁');
             statusEl.textContent = res.affected
-              ? '已为 ' + res.affected + ' 只会' + moveLabel + '的宝可梦禁用「' + moveLabel + '」' + (extra.length ? '（' + extra.join('，') + '）' : '') + '。'
-              : (extra.length ? '未新增禁用：' + extra.join('，') + '。' : '仓库中没有学会' + moveLabel + '的宝可梦。');
+              ? '已为 ' + res.affected + ' 只宝可梦禁用 ' + (res.affectedMoves || res.affected) + ' 项' + statusLabel + (extra.length ? '（' + extra.join('，') + '）' : '') + '。'
+              : (extra.length ? '未新增禁用：' + extra.join('，') + '。' : '仓库中没有可禁用的' + statusLabel + '。');
           }
         } finally {
           busy = false;
@@ -179,9 +179,9 @@
         }
       };
     };
-    bindBanMove(stunSporeBtn, 'stun-spore', '麻痹粉');
-    bindBanMove(poisonPowderBtn, 'poison-powder', '毒粉');
-    bindBanMove(confuseRayBtn, 'confuse-ray', '奇异之光');
+    bindBanStatus(stunSporeBtn, 'paralysis', '麻痹变化技能');
+    bindBanStatus(poisonPowderBtn, 'poison', '中毒变化技能');
+    bindBanStatus(confuseRayBtn, 'confusion', '混乱变化技能');
 
     searchEl.oninput = () => render();
     refreshBtn.onclick = () => void refresh();

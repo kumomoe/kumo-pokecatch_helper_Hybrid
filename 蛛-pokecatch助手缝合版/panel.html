@@ -209,6 +209,10 @@
                 <span>捕捉异色</span>
                 <input id="elite-sweep-catch-shiny" type="checkbox" role="switch">
               </label>
+              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-auto-ban-wrap" data-modes="legend_elite league_elite sweep" title="开启后，一键应用配队或一键扫荡出发时，自动禁用推荐的变化技；BOSS 击败或挑战结束后自动复原之前的技能禁用状态">
+                <span>自动禁技能 <i class="elite-info-ico" aria-hidden="true">ⓘ</i></span>
+                <input id="elite-auto-ban" type="checkbox" role="switch">
+              </label>
             </div>
             <div class="elite-right-col">
               <label class="elite-mining-toggle" title="开启后将正在地下矿洞挖矿的宝可梦一并纳入模拟计算">
@@ -858,10 +862,11 @@
     </div>
     <div class="ban-quick-actions">
       <button id="ban-clear-all" type="button">一键打开所有已禁用技能</button>
-      <button id="ban-stun-spore" type="button">一键禁用所有麻痹粉</button>
-      <button id="ban-poison-powder" type="button">一键禁用所有毒粉</button>
-      <button id="ban-confuse-ray" type="button">一键禁用所有奇异之光</button>
+      <button id="ban-stun-spore" type="button">一键禁用所有麻痹变化技能</button>
+      <button id="ban-poison-powder" type="button">一键禁用所有中毒变化技能</button>
+      <button id="ban-confuse-ray" type="button">一键禁用所有混乱变化技能</button>
     </div>
+    <p class="ban-recommend-note">不建议自行禁用，模拟模块一键应用后会自行禁用所需技能，攻克完毕后复原初始状态</p>
     <p id="ban-status" class="loop-status" role="status">正在读取禁用技能精灵…</p>
     <div id="ban-detail" class="ban-detail" hidden></div>
     <div id="ban-list" class="ban-grid"></div>
@@ -1090,10 +1095,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.35 更新公告</h2>
+  <h2 id="release-notes-title">11.45 更新公告</h2>
   <ol>
-    <li>优化模拟配队结果表格 UI：大幅压缩行高与间距，「等级/阶数」改为单行紧凑显示（如 Lv.100·5阶）不再折行。</li>
-    <li>还原原站最高胜率禁用招式提醒：在结果表格上方新增红色「⚡ 变化技优化提醒」（含胜率前后对比与需禁招式清单），表格内禁用招式红字加粗高亮。</li>
+    <li>模拟模块「传说精英 / 精英联盟 / 一键扫荡」新增「自动禁技能 ⓘ」开关：开启后一键应用或扫荡出发时自动按原站推荐方案禁用变化技，击败、中途退出、切换其他战斗或刷新页面后自动原样复原初始技能状态。</li>
+    <li>技能禁用模块升级为按状态分类批量禁用所有无伤害变化技：「一键禁用所有麻痹变化技能」「一键禁用所有中毒变化技能」「一键禁用所有混乱变化技能」，并在按钮下方新增使用提示。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

@@ -1273,6 +1273,75 @@
       plans};
   }
   let eliteRoster=null;
+  const ELITE_TEMP_BANS_KEY='spiderEliteTempBans';
+  let eliteTempBanTimer=0;
+  function readEliteTempBans(){
+    try{
+      const raw=localStorage.getItem(ELITE_TEMP_BANS_KEY);
+      if(!raw)return null;
+      const obj=JSON.parse(raw);
+      return obj&&Array.isArray(obj.entries)?obj:null;
+    }catch{return null;}
+  }
+  function writeEliteTempBans(snap){
+    try{
+      if(snap)localStorage.setItem(ELITE_TEMP_BANS_KEY,JSON.stringify(snap));
+      else localStorage.removeItem(ELITE_TEMP_BANS_KEY);
+    }catch{}
+  }
+  function restoreEliteTempBans(){
+    clearInterval(eliteTempBanTimer);
+    eliteTempBanTimer=0;
+    const snap=readEliteTempBans();
+    if(!snap)return {restored:0};
+    const game=NS?.Game,save=game?.S;
+    if(!game||!Array.isArray(save?.mons))return {restored:0};
+    const byUid=new Map();
+    for(const m of allOwnedMons(save))if(m?.uid)byUid.set(m.uid,m);
+    let restored=0;
+    for(const item of snap.entries){
+      const mon=item?.uid?byUid.get(item.uid):null;
+      if(!mon)continue;
+      if(Array.isArray(item.prevBan)&&item.prevBan.length)mon.ban=[...item.prevBan];
+      else delete mon.ban;
+      restored++;
+    }
+    writeEliteTempBans(null);
+    if(restored){
+      try{game.save();}catch{}
+      try{NS.App?.refresh?.();}catch{}
+    }
+    return {restored};
+  }
+  function watchEliteTempBans(){
+    clearInterval(eliteTempBanTimer);
+    eliteTempBanTimer=setInterval(()=>{
+      const snap=readEliteTempBans();
+      if(!snap||snap.manualRestore){clearInterval(eliteTempBanTimer);eliteTempBanTimer=0;return;}
+      const adv=NS?.Game?.S?.adv;
+      if(!adv)return;
+      const inTarget=snap.mode==='league_elite'
+        ?!!(adv.league&&(!snap.region||adv.league.reg===snap.region))
+        :!!(adv.zone&&(!snap.zoneId||Number(adv.zone.id)===Number(snap.zoneId)));
+      if(inTarget){
+        if(!snap.started){snap.started=true;writeEliteTempBans(snap);}
+        return;
+      }
+      if(snap.started){
+        restoreEliteTempBans();
+        return;
+      }
+      const inOtherFight=!!(adv.zone||adv.league||adv.event||adv.tower||adv.battle);
+      if(inOtherFight){
+        restoreEliteTempBans();
+      }
+    },1200);
+  }
+  setTimeout(()=>{
+    const snap=readEliteTempBans();
+    const adv=NS?.Game?.S?.adv;
+    if(snap&&adv&&!adv.zone&&!adv.league&&!adv.battle&&!adv.pending)restoreEliteTempBans();
+  },2500);
   function eliteBox(options){
     const game=NS?.Game,save=game?.S;
     if(!Array.isArray(save?.mons)||!game.DEX)return {error:'等待游戏载入仓库。'};
@@ -1367,7 +1436,7 @@
   async function applyEliteTeam(options){
     const game=NS.Game, save=game.S;
     if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页应用队伍。'};
-    const {rosterId,slots,mode='legend_elite',zoneId,region,silent=false}=options||{};
+    const {rosterId,slots,mode='legend_elite',zoneId,region,silent=false,autoBan=false,manualRestore=false}=options||{};
     let target=null, maxSize=6, checkZone=null, zone=null, label='专属队伍', checkElite=false;
     if(mode==='legend_elite'||mode==='mega_raid'||mode==='world_boss'){
       const zid=mode==='world_boss'?493:zoneId;
@@ -1431,6 +1500,36 @@
     }
     const previous=[...target];
     target.splice(0,target.length,...team);
+    let autoBanCount=0;
+    if(autoBan&&(mode==='legend_elite'||mode==='league_elite')){
+      restoreEliteTempBans();
+      const entries=[];
+      const dex=game.DEX||NS.DEX||{};
+      for(let i=0;i<slots.length;i++){
+        const uid=team[i];
+        const mon=save.mons.find(item=>item.uid===uid);
+        if(!mon)continue;
+        const desired=Array.isArray(slots[i]?.banKeys)?[...new Set(slots[i].banKeys.map(String).filter(Boolean))]:[];
+        const curBan=Array.isArray(mon.ban)?mon.ban.map(String):[];
+        const same=desired.length===curBan.length&&desired.every((k,idx)=>k===curBan[idx]);
+        if(same)continue;
+        const baseId=NS.FORMS?.baseOf?.(mon.id);
+        const sp=dex[mon.id]||(baseId?dex[baseId]:null);
+        const learn=Array.isArray(sp?.learn)?sp.learn:[];
+        const lv=Number(mon.level)||1;
+        const learned=learn.filter(e=>Array.isArray(e)&&Number(e[0])<=lv&&e[1]);
+        const validBan=learned.length?desired.filter(k=>learned.some(e=>e[1]===k)):desired;
+        if(learned.length&&validBan.length&&!learned.some(e=>!validBan.includes(e[1])))continue;
+        entries.push({uid:mon.uid,prevBan:curBan.length?[...curBan]:null});
+        if(validBan.length)mon.ban=validBan;
+        else delete mon.ban;
+        autoBanCount++;
+      }
+      if(entries.length){
+        writeEliteTempBans({mode,zoneId:checkZone||0,region:region||'',manualRestore:!!manualRestore,started:false,entries});
+        if(!manualRestore)watchEliteTempBans();
+      }
+    }
     try{game.save();}
     catch(error){target.splice(0,target.length,...previous);throw error;}
     try{NS.App?.refresh?.();}catch{}
@@ -1440,7 +1539,7 @@
       return false;
     };
     let opened=false;
-    if(silent)return {applied:true,count:team.length,opened:false,label};
+    if(silent)return {applied:true,count:team.length,opened:false,label,autoBanCount};
     if(mode==='legend_elite'&&zone){
       try{
         NS.Screens?.map?.open?.(zone.region,'Z'+checkZone);
@@ -1486,7 +1585,7 @@
         opened=clickVisible('[data-bb-team]');
       }catch{}
     }
-    return {applied:true,count:team.length,opened,label};
+    return {applied:true,count:team.length,opened,label,autoBanCount};
   }
   function spikyPichu(){
     const game=NS.Game,save=game.S,config=NS.CONFIG?.PENSION?.SPIKY_PICHU;
@@ -1809,7 +1908,68 @@
     }
     return {affected,already,skippedOnly};
   }
+  function banStatusMovesAll(statusType){
+    const fallback={
+      paralysis:['stun-spore','thunder-wave','glare'],
+      poison:['poison-powder','poison-gas','toxic'],
+      confusion:['confuse-ray','supersonic','sweet-kiss']
+    };
+    const game=NS?.Game,save=game?.S;
+    if(!game||!Array.isArray(save?.mons))return {error:'等待游戏载入仓库。'};
+    if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页操作。'};
+    const movesDb=NS.MOVES||game.MOVES||{};
+    const statusDb=NS.Status?.MOVES||null;
+    const targetMoves=new Set();
+    if(statusDb&&typeof statusDb==='object'){
+      for(const [mKey,info] of Object.entries(statusDb)){
+        if(!Array.isArray(info)||info[0]!==statusType)continue;
+        const mv=movesDb[mKey];
+        if(mv&&(Number(mv.power)>0||(mv.cat&&mv.cat!=='status')))continue;
+        targetMoves.add(mKey);
+      }
+    }
+    if(!targetMoves.size){
+      for(const mKey of (fallback[statusType]||[]))targetMoves.add(mKey);
+    }
+    let affected=0,affectedMoves=0,already=0,skippedOnly=0;
+    const dex=game.DEX||NS.DEX||{};
+    for(const m of allOwnedMons(save)){
+      const baseId=NS.FORMS?.baseOf?.(m.id);
+      const sp=dex[m.id]||(baseId?dex[baseId]:null);
+      const learn=Array.isArray(sp?.learn)?sp.learn:[];
+      const lv=Number(m.level)||1;
+      const learned=learn.filter(entry=>Array.isArray(entry)&&Number(entry[0])<=lv&&entry[1]);
+      const matching=[...new Set(learned.map(entry=>entry[1]).filter(k=>targetMoves.has(k)))];
+      if(!matching.length)continue;
+      const curBan=Array.isArray(m.ban)?[...m.ban]:[];
+      let addedHere=0;
+      let blockedHere=false;
+      for(const k of matching){
+        if(curBan.includes(k)){already++;continue;}
+        const candidate=[...curBan,k];
+        if(!learned.some(entry=>!candidate.includes(entry[1]))){
+          blockedHere=true;
+          continue;
+        }
+        curBan.push(k);
+        addedHere++;
+      }
+      if(addedHere){
+        m.ban=curBan;
+        affected++;
+        affectedMoves+=addedHere;
+      }else if(blockedHere){
+        skippedOnly++;
+      }
+    }
+    if(affected){
+      try{game.save();}catch{}
+      try{NS.App?.refresh?.();}catch{}
+    }
+    return {affected,affectedMoves,already,skippedOnly};
+  }
   function banStunSpore(options){
+    if(options?.statusType)return banStatusMovesAll(String(options.statusType));
     return banMoveAll(options?.moveKey||'stun-spore');
   }
   function craftRankCheck(){
@@ -1949,7 +2109,7 @@
     const active=!!(adv.zone||adv.league||adv.battle||adv.pending);
     return {inBattle:active,zoneId:adv.zone?.id||0,leagueReg:adv.league?.reg||''};
   }
-  const operations=new Set(['status','plan','recommend','stop','apply','apply-preset','raid-shinies','pokeblock','elite-box','elite-apply','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
+  const operations=new Set(['status','plan','recommend','stop','apply','apply-preset','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,day,options}=event.data||{};
@@ -1981,6 +2141,7 @@
       else if(op==='eat-berry')data=eatBerryForFam(options);
       else if(op==='elite-start-battle')data=eliteStartBattle(options);
       else if(op==='elite-battle-state')data=eliteBattleState();
+      else if(op==='elite-restore-bans')data=restoreEliteTempBans();
       else if(op==='zone-enter')data=zoneEnter(options);
       else if(op==='spiky-pichu')data=spikyPichu();
       else if(op==='coyote-status'){

@@ -122,7 +122,8 @@
       id:mon.id,
       name:gameData.pokemonById.get(mon.id)?.name_zh||'#'+mon.id,
       level:mon.level,rank:mon.rank,shiny:mon.shiny,
-      ban:(mon.ban||[]).map(move=>gameData.moves?.[move]?.name_zh||move)
+      ban:(mon.ban||[]).map(move=>gameData.moves?.[move]?.name_zh||move),
+      banKeys:Array.isArray(mon.ban)?[...mon.ban]:[]
     }));
   }
 
