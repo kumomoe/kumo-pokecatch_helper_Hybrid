@@ -1317,13 +1317,15 @@
       if(best>0)clearedElite[String(zid)]=best;
     }
     try{
+      const ownedShiny=new Set();
+      for(const m of allOwnedMons(save))if(m?.shiny)ownedShiny.add(Number(m.id));
       const allZones=[...(NS.LegendZones?.ZONES||[]),...(NS.LegendZones?.ROAM_ZONES||[]),...(NS.LegendZones?.MEGA_ZONES||[])];
       for(const z of allZones){
         const zid=Number(z?.id);
         if(!zid)continue;
         const foe=Number(NS.LegendZones?.eliteFoe?.(z)||z.foe||zid);
         const stage=Number(NS.LegendZones?.chromaStage?.(z))||0;
-        const hasShiny=stage>=2||!!save.seenShiny?.[foe]||!!save.seenShiny?.[zid]||(typeof save.dex?.[foe]==='object'&&!!save.dex[foe]?.s);
+        const hasShiny=stage>=2||!!save.dex?.[foe]?.shiny||!!save.dex?.[zid]?.shiny||ownedShiny.has(foe)||ownedShiny.has(zid);
         if(hasShiny)shinyCaught[String(zid)]=true;
       }
     }catch{}
@@ -1754,24 +1756,29 @@
     const game=NS?.Game,save=game?.S;
     if(!game||!Array.isArray(save?.mons))return {error:'等待游戏载入仓库。'};
     if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页操作。'};
-    let affected=0,already=0;
+    let affected=0,already=0,skippedOnly=0;
+    const dex=game.DEX||NS.DEX||{};
     for(const m of allOwnedMons(save)){
-      let knows=false;
-      try{
-        const all=game.learnAllOf?.(m.id)||game.learnOf?.(m)||[];
-        knows=all.some(entry=>(Array.isArray(entry)?entry[1]:entry?.key||entry)==='stun-spore');
-      }catch{}
+      const baseId=NS.FORMS?.baseOf?.(m.id);
+      const sp=dex[m.id]||(baseId?dex[baseId]:null);
+      const learn=Array.isArray(sp?.learn)?sp.learn:[];
+      const lv=Number(m.level)||1;
+      const learned=learn.filter(entry=>Array.isArray(entry)&&Number(entry[0])<=lv&&entry[1]);
+      const knows=learned.some(entry=>entry[1]==='stun-spore');
       if(!knows)continue;
-      if(!Array.isArray(m.ban))m.ban=[];
-      if(m.ban.includes('stun-spore')){already++;continue;}
-      m.ban.push('stun-spore');
+      const curBan=Array.isArray(m.ban)?m.ban:[];
+      if(curBan.includes('stun-spore')){already++;continue;}
+      const nextBan=[...curBan,'stun-spore'];
+      const hasOther=learned.some(entry=>!nextBan.includes(entry[1]));
+      if(!hasOther){skippedOnly++;continue;}
+      m.ban=nextBan;
       affected++;
     }
     if(affected){
       try{game.save();}catch{}
       try{NS.App?.refresh?.();}catch{}
     }
-    return {affected,already};
+    return {affected,already,skippedOnly};
   }
   function craftRankCheck(){
     const game=NS?.Game,save=game?.S,ug=NS?.Underground;

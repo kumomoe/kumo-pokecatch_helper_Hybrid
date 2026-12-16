@@ -10,8 +10,12 @@
     penItems: 'spiderPenFilterItems',
     berry: 'spiderBerryEffectEnabled',
     familyCaught: 'spiderFamilyCaughtEnabled',
-    megaBoxScale: 'spiderMegaBoxScale',
-    megaBattleScale: 'spiderMegaBattleScale',
+    megaTeamScale: 'spiderMegaTeamScale',
+    megaPcScale: 'spiderMegaPcScale',
+    megaAllyScale: 'spiderMegaAllyScale',
+    megaEnemyScale: 'spiderMegaEnemyScale',
+    legacyMegaBoxScale: 'spiderMegaBoxScale',
+    legacyMegaBattleScale: 'spiderMegaBattleScale',
   };
 
   function setup() {
@@ -29,8 +33,10 @@
     const penItemToggles = [...document.querySelectorAll('[data-pen-item]')];
     const berryToggle = byId('filter-berry-toggle');
     const familyToggle = byId('filter-family-caught-toggle');
-    const megaBoxSel = byId('filter-mega-box-scale');
-    const megaBattleSel = byId('filter-mega-battle-scale');
+    const megaTeamSel = byId('filter-mega-team-scale');
+    const megaPcSel = byId('filter-mega-pc-scale');
+    const megaAllySel = byId('filter-mega-ally-scale');
+    const megaEnemySel = byId('filter-mega-enemy-scale');
     const note = byId('filter-status');
 
     function setScope(scope) {
@@ -68,8 +74,12 @@
 
       berryToggle.checked = data?.[KEYS.berry] !== false;
       familyToggle.checked = data?.[KEYS.familyCaught] !== false;
-      megaBoxSel.value = String(clampScale(data?.[KEYS.megaBoxScale]));
-      megaBattleSel.value = String(clampScale(data?.[KEYS.megaBattleScale]));
+      const legacyBox = clampScale(data?.[KEYS.legacyMegaBoxScale]);
+      const legacyBattle = clampScale(data?.[KEYS.legacyMegaBattleScale]);
+      megaTeamSel.value = String(data?.[KEYS.megaTeamScale] != null ? clampScale(data[KEYS.megaTeamScale]) : legacyBox);
+      megaPcSel.value = String(data?.[KEYS.megaPcScale] != null ? clampScale(data[KEYS.megaPcScale]) : legacyBox);
+      megaAllySel.value = String(data?.[KEYS.megaAllyScale] != null ? clampScale(data[KEYS.megaAllyScale]) : legacyBattle);
+      megaEnemySel.value = String(data?.[KEYS.megaEnemyScale] != null ? clampScale(data[KEYS.megaEnemyScale]) : legacyBattle);
     }
 
     async function refresh() {
@@ -133,17 +143,17 @@
       note.textContent = (familyToggle.checked ? '已开启' : '已关闭') + '精灵页面家族获得标记。';
     };
 
-    megaBoxSel.onchange = async () => {
-      const v = clampScale(megaBoxSel.value);
-      await chrome.storage.local.set({ [KEYS.megaBoxScale]: v }).catch(() => {});
-      note.textContent = v > 1 ? `已设置 Box/界面 Mega 图标放大 ${v} 倍。` : '已恢复 Box/界面 Mega 图标默认大小。';
+    const bindMegaScale = (sel, key, label) => {
+      sel.onchange = async () => {
+        const v = clampScale(sel.value);
+        await chrome.storage.local.set({ [key]: v }).catch(() => {});
+        note.textContent = v > 1 ? `已设置${label}放大 ${v} 倍。` : `已恢复${label}默认大小。`;
+      };
     };
-
-    megaBattleSel.onchange = async () => {
-      const v = clampScale(megaBattleSel.value);
-      await chrome.storage.local.set({ [KEYS.megaBattleScale]: v }).catch(() => {});
-      note.textContent = v > 1 ? `已设置对战页面 Mega 模型放大 ${v} 倍。` : '已恢复对战页面 Mega 模型默认大小。';
-    };
+    bindMegaScale(megaTeamSel, KEYS.megaTeamScale, 'box队伍图标');
+    bindMegaScale(megaPcSel, KEYS.megaPcScale, 'box下方图标');
+    bindMegaScale(megaAllySel, KEYS.megaAllyScale, '对战页面队友模型');
+    bindMegaScale(megaEnemySel, KEYS.megaEnemyScale, '对战页面敌人模型');
 
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;

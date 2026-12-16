@@ -12,6 +12,10 @@
   const TRADE_FAV_EN_KEY = 'spiderTradeFavEnabled';
   const BERRY_EFFECT_KEY = 'spiderBerryEffectEnabled';
   const FAMILY_CAUGHT_KEY = 'spiderFamilyCaughtEnabled';
+  const MEGA_TEAM_SCALE_KEY = 'spiderMegaTeamScale';
+  const MEGA_PC_SCALE_KEY = 'spiderMegaPcScale';
+  const MEGA_ALLY_SCALE_KEY = 'spiderMegaAllyScale';
+  const MEGA_ENEMY_SCALE_KEY = 'spiderMegaEnemyScale';
   const MEGA_BOX_SCALE_KEY = 'spiderMegaBoxScale';
   const MEGA_BATTLE_SCALE_KEY = 'spiderMegaBattleScale';
   const TRADE_REGION_KEY = 'spiderTradeRegion';
@@ -36,8 +40,11 @@
   let penFilterItems = {};
   let berryEffectEnabled = true;
   let familyCaughtEnabled = true;
-  let megaBoxScale = 1;
-  let megaBattleScale = 1;
+  let megaTeamScale = 1;
+  let megaPcScale = 1;
+  let megaAllyScale = 1;
+  let megaEnemyScale = 1;
+  let tradeWantedUncollectedOnly = false;
   let tradeRegion = '';
   let pcFilter = '';
   let penFilter = '';
@@ -363,14 +370,18 @@
   function applyVisualSettings() {
     const root = document.documentElement;
     root.dataset.spiderBerryTags = berryEffectEnabled ? '1' : '0';
-    root.dataset.spiderMegaBox = megaBoxScale > 1 ? String(megaBoxScale) : '1';
-    root.dataset.spiderMegaBattle = megaBattleScale > 1 ? String(megaBattleScale) : '1';
-    root.style.setProperty('--spider-mega-box-scale', String(megaBoxScale));
-    root.style.setProperty('--spider-mega-battle-scale', String(megaBattleScale));
+    root.dataset.spiderMegaTeam = megaTeamScale > 1 ? String(megaTeamScale) : '1';
+    root.dataset.spiderMegaPc = megaPcScale > 1 ? String(megaPcScale) : '1';
+    root.dataset.spiderMegaAlly = megaAllyScale > 1 ? String(megaAllyScale) : '1';
+    root.dataset.spiderMegaEnemy = megaEnemyScale > 1 ? String(megaEnemyScale) : '1';
+    root.style.setProperty('--spider-mega-team-scale', String(megaTeamScale));
+    root.style.setProperty('--spider-mega-pc-scale', String(megaPcScale));
+    root.style.setProperty('--spider-mega-ally-scale', String(megaAllyScale));
+    root.style.setProperty('--spider-mega-enemy-scale', String(megaEnemyScale));
   }
 
   function tagMegaSprites() {
-    if (megaBoxScale <= 1 && megaBattleScale <= 1) return;
+    if (megaTeamScale <= 1 && megaPcScale <= 1 && megaAllyScale <= 1 && megaEnemyScale <= 1) return;
     const isMegaId = id => Number(id) >= 70000;
     const isMegaSrc = src => /\/(7\d{4})[._-]|-mega\b|-primal\b/i.test(src || '');
     for (const box of document.querySelectorAll('.sprbox')) {
@@ -385,6 +396,57 @@
       const mega = !!unit.querySelector('img[src*="mega-symbol"], .mega-mk, [class*="mega-ico"]') ||
         isMegaId(img.dataset.id) || isMegaSrc(img.src);
       img.classList.toggle('spider-mega-battle-img', mega);
+    }
+  }
+
+  function updateTradeWantedShiny() {
+    const dlg = document.querySelector('#modal-root .dexcard-modal.ot-dlg.ot-pickdlg');
+    if (!dlg) return;
+    const searchRow = dlg.querySelector('.pc-filters.ot-pick-search');
+    const firstTier = searchRow?.querySelector('[data-tier]');
+    const isWantedShiny = !!searchRow && !!firstTier && !searchRow.querySelector('[data-shiny]') &&
+      (/异色|shiny|chromatique/i.test(dlg.querySelector('.dc-head h2')?.textContent || '') ||
+        !!dlg.querySelector('.ot-grid img[src*="/shiny/"]'));
+    if (!isWantedShiny) return;
+    let btn = searchRow.querySelector('.spider-ot-uncollected-btn');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip btn small ghost spider-ot-uncollected-btn';
+      btn.textContent = '未收集过精灵';
+      btn.onclick = () => {
+        tradeWantedUncollectedOnly = !tradeWantedUncollectedOnly;
+        updateTradeWantedShiny();
+      };
+      searchRow.insertBefore(btn, firstTier);
+    }
+    btn.classList.toggle('on', tradeWantedUncollectedOnly);
+    btn.setAttribute('aria-pressed', String(tradeWantedUncollectedOnly));
+
+    const grid = dlg.querySelector('.ot-grid');
+    if (!grid) return;
+    if (!tradeWantedUncollectedOnly) {
+      for (const cell of grid.querySelectorAll('.ot-cell')) cell.hidden = false;
+      return;
+    }
+    let save = null;
+    try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
+    const dex = save?.dex || {};
+    const ownedShiny = new Set();
+    for (const m of save?.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
+    for (const p of save?.pension?.mons || []) if (p?.mon?.shiny) ownedShiny.add(Number(p.mon.id));
+    for (const s of save?.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
+
+    for (const cell of grid.querySelectorAll('.ot-cell')) {
+      const img = cell.querySelector('img[data-id], img[src*="/pokemon/"]');
+      let id = Number(img?.dataset?.id || 0);
+      if (!id && img?.src) {
+        const m = img.src.match(/\/pokemon\/(?:shiny\/)?(\d+)\.png/i);
+        if (m) id = Number(m[1]);
+      }
+      if (!id) { cell.hidden = false; continue; }
+      const collected = !!dex[id]?.shiny || ownedShiny.has(id);
+      cell.hidden = collected;
     }
   }
 
@@ -409,8 +471,8 @@
       const id = Number(card.dataset.evo);
       if (!id) continue;
       const caught = isShinyDetail
-        ? (!!seenShiny[id] || ownedShiny.has(id) || (typeof dex[id] === 'object' && !!dex[id]?.s))
-        : (!!dex[id] || !!seenShiny[id]);
+        ? (!!dex[id]?.shiny || ownedShiny.has(id))
+        : (!!dex[id]);
       const existing = card.querySelector('.spider-fam-caught');
       if (!caught || card.classList.contains('cur') || card.querySelector('.evo-got, .caught-ic, .dc-got')) {
         if (existing) existing.remove();
@@ -429,6 +491,7 @@
     ensurePcFilterBar();
     tagMegaSprites();
     updateFamilyCaughtBadges();
+    updateTradeWantedShiny();
     if (!tradeRoot) return;
     if (!tradeEnabled || !tradeRoot.querySelector('.ot-tabs button[data-ot-tab="1"].on')) {
       cleanupTrade();
@@ -491,8 +554,13 @@
       if (saved[PEN_ITEMS_KEY] && typeof saved[PEN_ITEMS_KEY] === 'object') penFilterItems = saved[PEN_ITEMS_KEY];
       if (saved[BERRY_EFFECT_KEY] === false) berryEffectEnabled = false;
       if (saved[FAMILY_CAUGHT_KEY] === false) familyCaughtEnabled = false;
-      if ([1, 2, 3, 4, 5].includes(Number(saved[MEGA_BOX_SCALE_KEY]))) megaBoxScale = Number(saved[MEGA_BOX_SCALE_KEY]);
-      if ([1, 2, 3, 4, 5].includes(Number(saved[MEGA_BATTLE_SCALE_KEY]))) megaBattleScale = Number(saved[MEGA_BATTLE_SCALE_KEY]);
+      const clampS = v => [1, 2, 3, 4, 5].includes(Number(v)) ? Number(v) : 1;
+      const legacyBox = clampS(saved[MEGA_BOX_SCALE_KEY]);
+      const legacyBattle = clampS(saved[MEGA_BATTLE_SCALE_KEY]);
+      megaTeamScale = saved[MEGA_TEAM_SCALE_KEY] != null ? clampS(saved[MEGA_TEAM_SCALE_KEY]) : legacyBox;
+      megaPcScale = saved[MEGA_PC_SCALE_KEY] != null ? clampS(saved[MEGA_PC_SCALE_KEY]) : legacyBox;
+      megaAllyScale = saved[MEGA_ALLY_SCALE_KEY] != null ? clampS(saved[MEGA_ALLY_SCALE_KEY]) : legacyBattle;
+      megaEnemyScale = saved[MEGA_ENEMY_SCALE_KEY] != null ? clampS(saved[MEGA_ENEMY_SCALE_KEY]) : legacyBattle;
       applyVisualSettings();
       if (typeof saved[TRADE_REGION_KEY] === 'string' && REGION_BY_KEY[saved[TRADE_REGION_KEY]]) {
         tradeRegion = saved[TRADE_REGION_KEY];
@@ -520,8 +588,10 @@
         else if (key === TRADE_FAV_EN_KEY) { tradeFavEnabled = change.newValue !== false; dirty = true; }
         else if (key === BERRY_EFFECT_KEY) { berryEffectEnabled = change.newValue !== false; applyVisualSettings(); }
         else if (key === FAMILY_CAUGHT_KEY) { familyCaughtEnabled = change.newValue !== false; dirty = true; }
-        else if (key === MEGA_BOX_SCALE_KEY) { megaBoxScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
-        else if (key === MEGA_BATTLE_SCALE_KEY) { megaBattleScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
+        else if (key === MEGA_TEAM_SCALE_KEY) { megaTeamScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
+        else if (key === MEGA_PC_SCALE_KEY) { megaPcScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
+        else if (key === MEGA_ALLY_SCALE_KEY) { megaAllyScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
+        else if (key === MEGA_ENEMY_SCALE_KEY) { megaEnemyScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
         else if (key === PC_ENABLED_KEY) { pcEnabled = change.newValue !== false; if (!pcEnabled) { syncPcFilterToPage(''); syncPenFilterToPage(''); } dirty = true; }
         else if (key === PC_ITEMS_KEY) {
           pcFilterItems = change.newValue && typeof change.newValue === 'object' ? change.newValue : {};

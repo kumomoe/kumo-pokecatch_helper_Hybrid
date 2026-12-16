@@ -93,14 +93,14 @@
       return Number(cleared.league?.[regKey])||0;
     }
 
-    function fillGroupedBosses(select,items){
+    function fillGroupedBosses(select,items,shinyOnly=false){
       const prev=select.value;
       const filtered=hideCleared.checked
-        ?(items||[]).filter(item=>bossBestTier(item)<bossMaxTier(item))
+        ?(items||[]).filter(item=>shinyOnly?!bossShinyCaught(item):bossBestTier(item)<bossMaxTier(item))
         :(items||[]);
       select.replaceChildren();
       if(!filtered.length){
-        const opt=new Option('已全部通关','');
+        const opt=new Option(shinyOnly?'已全部拥有闪光':'已全部通关','');
         opt.disabled=true;
         select.append(opt);
         return;
@@ -131,15 +131,15 @@
       else if(leagueRegion.querySelector('[value="sinnoh"]'))leagueRegion.value='sinnoh';
     }
 
-    function updateChromaTier(selectBoss,selectTier,items){
+    function updateChromaTier(selectBoss,selectTier,items,shinyOnly=true){
       const selected=(items||[]).find(item=>item.key===selectBoss.value);
-      const best=hideCleared.checked&&selected?bossBestTier(selected):0;
+      const best=!shinyOnly&&hideCleared.checked&&selected?bossBestTier(selected):0;
       const shinyDone=hideCleared.checked&&selected?bossShinyCaught(selected):false;
       let firstAvail=null;
       for(const opt of selectTier.options){
         const v=Number(opt.value);
         const noChroma=v===6&&!selected?.chroma;
-        const alreadyCleared=hideCleared.checked&&(v<=best||(v===6&&shinyDone));
+        const alreadyCleared=hideCleared.checked&&((!shinyOnly&&v<=best)||(v===6&&shinyDone));
         opt.disabled=!selected||noChroma||alreadyCleared;
         opt.hidden=alreadyCleared;
         if(!opt.disabled&&!firstAvail)firstAvail=opt;
@@ -165,12 +165,12 @@
 
     function rebuildClearedDropdowns(){
       if(!catalog)return;
-      fillGroupedBosses(boss,catalog.legendBosses);
-      updateChromaTier(boss,tier,catalog.legendBosses);
+      fillGroupedBosses(boss,catalog.legendBosses,true);
+      updateChromaTier(boss,tier,catalog.legendBosses,true);
       fillLeagueRegions(catalog.leagueRegions||[]);
       updateLeagueTier();
-      fillGroupedBosses(megaBoss,catalog.megaZoneBosses||[]);
-      updateChromaTier(megaBoss,megaTier,catalog.megaZoneBosses||[]);
+      fillGroupedBosses(megaBoss,catalog.megaZoneBosses||[],true);
+      updateChromaTier(megaBoss,megaTier,catalog.megaZoneBosses||[],true);
     }
 
     function renderDailyInfo(){
@@ -249,6 +249,8 @@
     function setMode(mode){
       activeMode=mode;
       for(const tab of modeTabs)tab.setAttribute('aria-pressed',String(tab.dataset.mode===mode));
+      const hideLabel=byId('elite-hide-cleared-label');
+      if(hideLabel)hideLabel.textContent=mode==='league_elite'?'隐藏已挑战过的精英':'隐藏已有闪光';
       syncVisibility();
       result.replaceChildren();
       resetApplyBtn();

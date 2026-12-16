@@ -216,16 +216,35 @@ html[data-spider-berry-tags="1"] .bag-cell[data-k="enigma-berry"]::before { cont
 html[data-spider-berry-tags="1"] .bag-cell[data-k="lansat-berry"]::before { content: "金钱+25%"; background: #4c3610; border-color: #fbbf24; color: #fef3c7; }
 html[data-spider-berry-tags="1"] .bag-cell[data-k="golden-razz-berry"]::before { content: "捕捉+50%"; background: #522d12; border-color: #fb923c; color: #ffedd5; }
 
-/* ===== Mega Giant Scaling (#15) ===== */
-html:not([data-spider-mega-box="1"]) :is(.pc-cell, .slot, .evt-mon, .ot-sp, .dex-card) .sprbox.spider-mega-box {
-  transform: scale(var(--spider-mega-box-scale, 1));
+/* ===== Mega Giant Scaling (4 independent controls) ===== */
+html:not([data-spider-mega-team="1"]) .slot .sprbox.spider-mega-box {
+  transform: scale(var(--spider-mega-team-scale, 1));
   transform-origin: center center;
   z-index: 2;
 }
-html:not([data-spider-mega-battle="1"]) #screen-adventure :is(.ally, .enemy) .wrap > img.spider-mega-battle-img {
-  scale: var(--spider-mega-battle-scale, 1);
+html:not([data-spider-mega-pc="1"]) :is(.pc-cell, .evt-mon, .ot-sp, .dex-card) .sprbox.spider-mega-box {
+  transform: scale(var(--spider-mega-pc-scale, 1));
+  transform-origin: center center;
+  z-index: 2;
+}
+html:not([data-spider-mega-ally="1"]) #screen-adventure .ally .wrap > img.spider-mega-battle-img {
+  scale: var(--spider-mega-ally-scale, 1);
   transform-origin: center bottom;
   image-rendering: pixelated;
+}
+html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spider-mega-battle-img {
+  scale: var(--spider-mega-enemy-scale, 1);
+  transform-origin: center bottom;
+  image-rendering: pixelated;
+}
+.spider-ot-uncollected-btn {
+  white-space: nowrap;
+  flex: none;
+}
+.spider-ot-uncollected-btn.on {
+  background: #1d6947 !important;
+  color: #fff !important;
+  border-color: #18583b !important;
 }
 
 /* ===== Family Caught Badge (#20) ===== */

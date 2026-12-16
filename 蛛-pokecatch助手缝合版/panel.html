@@ -197,7 +197,7 @@
                 <option value="100">100 场</option><option value="300" selected>300 场</option><option value="1000">1000 场</option>
               </select></label>
               <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-hide-cleared-wrap" data-modes="legend_elite league_elite mega_raid">
-                <span>隐藏已挑战过的精英</span>
+                <span id="elite-hide-cleared-label">隐藏已有闪光</span>
                 <input id="elite-hide-cleared" type="checkbox" role="switch">
               </label>
             </div>
@@ -762,8 +762,8 @@
       </div>
       <div class="filter-mega-grid">
         <label class="filter-mega-field">
-          <span>Box / 界面图标</span>
-          <select id="filter-mega-box-scale">
+          <span>box队伍图标</span>
+          <select id="filter-mega-team-scale">
             <option value="1">关闭（1x）</option>
             <option value="2">2 倍</option>
             <option value="3">3 倍</option>
@@ -772,8 +772,28 @@
           </select>
         </label>
         <label class="filter-mega-field">
-          <span>对战页面模型</span>
-          <select id="filter-mega-battle-scale">
+          <span>box下方图标</span>
+          <select id="filter-mega-pc-scale">
+            <option value="1">关闭（1x）</option>
+            <option value="2">2 倍</option>
+            <option value="3">3 倍</option>
+            <option value="4">4 倍</option>
+            <option value="5">5 倍</option>
+          </select>
+        </label>
+        <label class="filter-mega-field">
+          <span>对战页面队友模型</span>
+          <select id="filter-mega-ally-scale">
+            <option value="1">关闭（1x）</option>
+            <option value="2">2 倍</option>
+            <option value="3">3 倍</option>
+            <option value="4">4 倍</option>
+            <option value="5">5 倍</option>
+          </select>
+        </label>
+        <label class="filter-mega-field">
+          <span>对战页面敌人模型</span>
+          <select id="filter-mega-enemy-scale">
             <option value="1">关闭（1x）</option>
             <option value="2">2 倍</option>
             <option value="3">3 倍</option>
@@ -1025,14 +1045,12 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.01 更新公告</h2>
+  <h2 id="release-notes-title">11.02 更新公告</h2>
   <ol>
-    <li>Mega 自动刷 UI 优化：移除顶部红字，队列与选项区支持折叠（「当前列表」「当前选项」），搜索栏右侧新增「简化显示」单行模式。</li>
-    <li>游戏城模块：保留「哪个倍率最赚」常驻展开，其余预测参数与明细均改为可折叠区块。</li>
-    <li>修复宝可方块「自动选中」无法识别当前精灵弹窗的问题，切入模块后自动填入筛选并预测。</li>
-    <li>「宝石」模块修复升阶自查稀有度误判，新增各属性合成升阶明细方案。</li>
-    <li>修复优化模块「精灵页面显示获得」家族角标不显示、「mega巨大」未缩放 Box/对战模型且误放大详情头像的问题。</li>
-    <li>替换跨源 iframe 被拦截的确认弹窗，修复禁用技能「一键打开所有已禁用技能」与 Mega「自动吃果」确认失效。</li>
+    <li>优化模块「mega巨大」拆分为 4 项独立控制：box队伍图标、box下方图标、对战页面队友模型、对战页面敌人模型。</li>
+    <li>模拟模块「传说精英」开关改为「隐藏已有闪光」，严格按闪光图鉴收集标记与持有情况过滤，修复未捉到闪光的神兽被误隐藏的问题。</li>
+    <li>修复禁用技能模块「一键禁用所有麻痹粉」无法扫描仓库技能的问题，直接读取游戏技能表一键禁用所有已学会麻痹粉的精灵。</li>
+    <li>交换页面「想要的异色」弹窗新增「未收集过精灵」筛选按钮，仅显示闪光图鉴未收集过的精灵（抓过后交换出去仍计为已收集）。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

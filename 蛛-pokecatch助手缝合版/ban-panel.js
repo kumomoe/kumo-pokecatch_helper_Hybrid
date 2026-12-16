@@ -160,9 +160,12 @@
           const r2 = await send('mega-ban-list');
           mons = Array.isArray(r2?.mons) ? r2.mons : [];
           render();
+          const extra = [];
+          if (res.already) extra.push('另有 ' + res.already + ' 只已禁用');
+          if (res.skippedOnly) extra.push(res.skippedOnly + ' 只仅学会麻痹粉无法禁用');
           statusEl.textContent = res.affected
-            ? '已为 ' + res.affected + ' 只会麻痹粉的宝可梦禁用「麻痹粉」' + (res.already ? '（另有 ' + res.already + ' 只已禁用）' : '') + '。'
-            : (res.already ? '所有会麻痹粉的 ' + res.already + ' 只宝可梦均已禁用该技能。' : '仓库中没有学会麻痹粉的宝可梦。');
+            ? '已为 ' + res.affected + ' 只会麻痹粉的宝可梦禁用「麻痹粉」' + (extra.length ? '（' + extra.join('，') + '）' : '') + '。'
+            : (extra.length ? '未新增禁用：' + extra.join('，') + '。' : '仓库中没有学会麻痹粉的宝可梦。');
         }
       } finally {
         busy = false;
