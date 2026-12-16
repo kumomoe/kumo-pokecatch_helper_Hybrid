@@ -1,13 +1,13 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "11.47",
-  "tag": "v11.47",
-  "zipPath": "releases/kumo-pokecatch-v11.47.zip",
-  "zipName": "蛛-v11.47-缝合版.zip",
-  "sha256": "44657b40bb9a8b1bef69a6d74c886925ffaffe7f7e441ac1bf70a05969445a19",
-  "releasedAt": "2026-12-16T16:58:18.355Z",
+  "version": "11.48",
+  "tag": "v11.48",
+  "zipPath": "releases/kumo-pokecatch-v11.48.zip",
+  "zipName": "蛛-v11.48-缝合版.zip",
+  "sha256": "fdd9105b09c9c4aad9dc7879fc2697dc55c5115a0e61dd531f7f167fe9e67be5",
+  "releasedAt": "2026-12-16T17:13:31.336Z",
   "changelog": [
-    "修复模拟模块「一键扫荡」关闭「捕捉异色」后仍可能继续打/抓异色的问题：开关改为实时生效，底层严格校验仅在 stage=1 时执行第 6 阶闪光挑战，绝不误入抓闪循环。",
-    "优化 Mega 自动刷效率：取消等待五人群战结束与等待 NPC 训练家对战结束的拦截，完成目标路段或需要切换任务时直接重开/离开。"
+    "修复「一键扫荡」中途关闭「捕捉异色」或点停止扫荡时，游戏原生的闪光捕捉循环（chroma=2）仍在原地自动重打的问题：现在会自动退出当前捕捉区域，彻底停止抓闪。",
+    "补全 mine-bridge.js 中 `elite-restore-bans` 路由注册，确保一键扫荡每打完一个 BOSS 后稳定复原自动禁用的技能状态。"
   ]
 }

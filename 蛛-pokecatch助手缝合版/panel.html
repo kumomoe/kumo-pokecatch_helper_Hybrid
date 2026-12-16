@@ -1099,10 +1099,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.47 更新公告</h2>
+  <h2 id="release-notes-title">11.48 更新公告</h2>
   <ol>
-    <li>修复模拟模块「一键扫荡」关闭「捕捉异色」后仍可能继续打/抓异色的问题：开关改为实时生效，底层严格校验仅在 stage=1 时执行第 6 阶闪光挑战，绝不误入抓闪循环。</li>
-    <li>优化 Mega 自动刷效率：取消等待五人群战结束与等待 NPC 训练家对战结束的拦截，完成目标路段或需要切换任务时直接重开/离开。</li>
+    <li>修复「一键扫荡」中途关闭「捕捉异色」或点停止扫荡时，游戏原生的闪光捕捉循环（chroma=2）仍在原地自动重打的问题：现在会自动退出当前捕捉区域，彻底停止抓闪。</li>
+    <li>补全 mine-bridge.js 中 `elite-restore-bans` 路由注册，确保一键扫荡每打完一个 BOSS 后稳定复原自动禁用的技能状态。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

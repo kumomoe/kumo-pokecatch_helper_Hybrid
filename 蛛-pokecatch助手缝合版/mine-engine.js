@@ -2117,7 +2117,19 @@
     const active=!!(adv.zone||adv.league||adv.battle||adv.pending);
     return {inBattle:active,zoneId:adv.zone?.id||0,leagueReg:adv.league?.reg||''};
   }
-  const operations=new Set(['status','plan','recommend','stop','apply','apply-preset','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
+  function eliteLeaveChromaCatch(){
+    const adv=NS?.Game?.S?.adv;
+    if(!adv?.zone||Number(adv.zone.chroma)!==2)return {left:false};
+    try{
+      if(typeof NS.Adventure?.leaveZone==='function'){
+        NS.Adventure.leaveZone();
+        try{NS.App?.refresh?.();}catch{}
+        return {left:true};
+      }
+    }catch{}
+    return {left:false};
+  }
+  const operations=new Set(['status','plan','recommend','stop','apply','apply-preset','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,day,options}=event.data||{};
@@ -2150,6 +2162,7 @@
       else if(op==='elite-start-battle')data=eliteStartBattle(options);
       else if(op==='elite-battle-state')data=eliteBattleState();
       else if(op==='elite-restore-bans')data=restoreEliteTempBans();
+      else if(op==='elite-leave-catch')data=eliteLeaveChromaCatch();
       else if(op==='zone-enter')data=zoneEnter(options);
       else if(op==='spiky-pichu')data=spikyPichu();
       else if(op==='coyote-status'){

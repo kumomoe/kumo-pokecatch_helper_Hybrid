@@ -791,6 +791,9 @@
       sweepCatchShiny.onchange=()=>{
         updateSweepHint();
         void chrome.storage.local.set({[sweepCatchShinyKey]:sweepCatchShiny.checked}).catch(()=>{});
+        if(!sweepCatchShiny.checked&&autoGoRunning){
+          void send('mega-elite-leave-catch').catch(()=>{});
+        }
       };
     }
     if(autoBanToggle){
@@ -980,7 +983,10 @@
               status.textContent=`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 捕捉中…`;
               setApplyMsg(`${prefix} · 正在重复挑战捕捉异色，等待结算…`,'ok');
               const done=await waitBattleDone(true);
-              if(!done)break;
+              if(!done){
+                await send('mega-elite-leave-catch').catch(()=>{});
+                break;
+              }
               clearedCount++;
               await new Promise(r=>setTimeout(r,800));
               await readBox();
