@@ -159,6 +159,8 @@
         <button type="button" class="elite-mode-tab" data-mode="candy" aria-pressed="false">糖果工厂</button>
         <button type="button" class="elite-mode-tab" data-mode="bloc" aria-pressed="false">宝可方块首领</button>
         <button type="button" class="elite-mode-tab" data-mode="tower" aria-pressed="false">对战塔</button>
+        <span class="elite-mode-divider" aria-hidden="true"></span>
+        <button type="button" class="elite-mode-tab elite-mode-sweep" data-mode="sweep" aria-pressed="false">一键扫荡</button>
       </div>
       <div class="elite-main">
         <div class="elite-card elite-config-card">
@@ -204,6 +206,10 @@
                 <span>隐藏已过难度</span>
                 <input id="elite-hide-tiers" type="checkbox" role="switch">
               </label>
+              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-sweep-shiny-wrap" data-modes="sweep" hidden title="开启后，扫荡完精英 1–5 阶与第 6 阶闪光挑战后，继续重复捕捉该神兽的异色精灵">
+                <span>捕捉异色</span>
+                <input id="elite-sweep-catch-shiny" type="checkbox" role="switch">
+              </label>
             </div>
             <div class="elite-right-col">
               <label class="elite-mining-toggle" title="开启后将正在地下矿洞挖矿的宝可梦一并纳入模拟计算">
@@ -223,17 +229,40 @@
             </div>
           </div>
         </div>
+        <div id="elite-sweep-panel" class="elite-card elite-sweep-panel" data-modes="sweep" hidden>
+          <p id="elite-sweep-shiny-hint" class="elite-sweep-hint">关闭捕捉异色：仅扫荡精英 1–5 阶与第 6 阶闪光挑战，不继续抓异色精灵。</p>
+          <div class="elite-sweep-group">
+            <div class="elite-sweep-head">
+              <strong>传说神兽（已隐藏已捉异色）</strong>
+              <div class="elite-sweep-head-btns">
+                <button id="elite-sweep-legend-all" type="button">全选</button>
+                <button id="elite-sweep-legend-clear" type="button">清空</button>
+              </div>
+            </div>
+            <div id="elite-sweep-legend-list" class="elite-sweep-chips"></div>
+          </div>
+          <div class="elite-sweep-group">
+            <div class="elite-sweep-head">
+              <strong>精英联盟</strong>
+              <div class="elite-sweep-head-btns">
+                <button id="elite-sweep-league-all" type="button">全选</button>
+                <button id="elite-sweep-league-clear" type="button">清空</button>
+              </div>
+            </div>
+            <div id="elite-sweep-league-list" class="elite-sweep-chips"></div>
+          </div>
+        </div>
         <div class="elite-submit-row" id="elite-submit-row">
           <button id="elite-submit" class="primary" type="submit">模拟配队</button>
           <button id="elite-apply-btn" class="primary" type="button" disabled>一键应用</button>
         </div>
-        <div id="elite-autogo-wrap" class="elite-autogo-wrap" data-modes="legend_elite league_elite">
-          <button id="elite-autogo-btn" class="elite-autogo-btn" type="button">一键出发</button>
+        <div id="elite-autogo-wrap" class="elite-autogo-wrap" data-modes="sweep" hidden>
           <div class="elite-autogo-rates" role="radiogroup" aria-label="最低胜率阈值">
-            <button type="button" class="elite-rate-btn" data-autogo-rate="50" aria-pressed="false">50%</button>
-            <button type="button" class="elite-rate-btn" data-autogo-rate="75" aria-pressed="true">75%</button>
-            <button type="button" class="elite-rate-btn" data-autogo-rate="90" aria-pressed="false">90%</button>
+            <button type="button" class="elite-rate-btn" data-autogo-rate="50" aria-pressed="false">胜率 ≥ 50%</button>
+            <button type="button" class="elite-rate-btn" data-autogo-rate="75" aria-pressed="true">胜率 ≥ 75%</button>
+            <button type="button" class="elite-rate-btn" data-autogo-rate="90" aria-pressed="false">胜率 ≥ 90%</button>
           </div>
+          <button id="elite-autogo-btn" class="elite-autogo-btn" type="button">开始一键扫荡</button>
         </div>
         <p id="elite-apply-msg" class="elite-apply-msg" role="status" hidden></p>
         <div id="elite-result" aria-live="polite"></div>
@@ -820,6 +849,8 @@
     <div class="ban-quick-actions">
       <button id="ban-clear-all" type="button">一键打开所有已禁用技能</button>
       <button id="ban-stun-spore" type="button">一键禁用所有麻痹粉</button>
+      <button id="ban-poison-powder" type="button">一键禁用所有毒粉</button>
+      <button id="ban-confuse-ray" type="button">一键禁用所有奇异之光</button>
     </div>
     <p id="ban-status" class="loop-status" role="status">正在读取禁用技能精灵…</p>
     <div id="ban-detail" class="ban-detail" hidden></div>
@@ -1049,9 +1080,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.11 更新公告</h2>
+  <h2 id="release-notes-title">11.20 更新公告</h2>
   <ol>
-    <li>修复定点循环在连续战斗时未及时按所选精确草丛重置的问题：打完所选第 N 块草后立即切地图重开下一轮，不再继续打到后续节点。</li>
+    <li>模拟模块重构「一键扫荡」：移除传说精英与精英联盟内的一键出发，左侧对战塔下方新增红色「一键扫荡」标签页，支持传说神兽（隐藏已捉异色）与精英联盟多选、50%/75%/90% 胜率扫荡、「捕捉异色」开关及暂不可打目标延后自动接续挑战。</li>
+    <li>技能禁用模块新增「一键禁用所有毒粉」与「一键禁用所有奇异之光」。</li>
+    <li>适配游戏 v0.6.251 定点判定类 Mega 石保底公式（第 30 次未出后每次 +0.5%，同步 `save.mega.qd`），修复定点 Mega 石预测次数偏多的问题。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

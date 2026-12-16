@@ -124,12 +124,20 @@
       yield {left:0,pick:key,shiny:!!spotPending,unit};
     }
     const raidRule = raids[key];
+    const spotRule = spots[key];
     const raidPity = raidRule && raidRule.gem == null ? D.mega.chapter.PITY : null;
+    const spotPity = spotRule ? { FROM: 30, STEP: 0.005 } : null;
     const savedDry = save.mega?.dry?.[key];
     const dry = raidRule ? {
       n: savedDry ? Math.max(0, Math.floor(Number(savedDry.n) || 0)) : start,
       s: savedDry ? Math.max(0, Math.floor(Number(savedDry.s) || 0)) : Math.floor(start * D.mega.chapter.SHINY)
     } : null;
+    let spotDry = 0;
+    if (spotRule) {
+      const qd = save.mega?.qd;
+      if (qd && Object.hasOwn(qd, key)) spotDry = Math.max(0, Math.floor(Number(qd[key]) || 0));
+      else spotDry = (own[0] || own[1]) ? 0 : start;
+    }
     for (let offset=0; offset<6000; offset++) {
       if(own.every(Boolean))return;
       const k = start+offset;
@@ -153,7 +161,14 @@
         }
         continue;
       }
-      if (roll(save,tag,k,channel)>=rate) continue;
+      const effRate = spotPity
+        ? Math.min(1, rate + Math.max(0, spotDry + 1 - spotPity.FROM) * spotPity.STEP)
+        : rate;
+      if (roll(save,tag,k,channel)>=effRate) {
+        if (spotPity) spotDry++;
+        continue;
+      }
+      if (spotPity) spotDry = 0;
       const eligible=pool?.filter(id=>!stock.get(id).every(Boolean));
       const pick=pool?eligible[Math.floor(roll(save,tag,k,pickChannel)*eligible.length)]:key;
       const balance = stock.get(pick);

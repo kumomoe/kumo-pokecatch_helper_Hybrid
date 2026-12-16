@@ -507,6 +507,22 @@ body.embedded .raid-strip{padding-right:134px}
 .elite-autogo-rates{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 .elite-rate-btn{padding:4px 8px;font-size:12px;font-weight:700;border-radius:8px;border:1px solid var(--glass-rim);background:rgba(255,255,255,.72);color:var(--ink);cursor:pointer}
 .elite-rate-btn[aria-pressed="true"]{background:linear-gradient(145deg,#dc2626,#b91c1c);color:#fff;border-color:#991b1b}
+.elite-mode-tab.elite-mode-sweep{background:linear-gradient(145deg,#dc2626,#b91c1c);color:#fff;border-color:#991b1b;font-weight:700}
+.elite-mode-tab.elite-mode-sweep[aria-pressed="true"]{background:linear-gradient(145deg,#b91c1c,#7f1d1d);color:#fff;border-color:#7f1d1d;box-shadow:0 0 0 2px rgba(220,38,38,.3),0 2px 8px rgba(185,28,28,.3)}
+.elite-sweep-panel{display:grid;gap:8px;padding:9px 10px}
+.elite-sweep-panel[hidden]{display:none}
+.elite-sweep-hint{margin:0;padding:4px 8px;border-radius:8px;background:rgba(15,23,42,.05);font-size:11px;color:var(--muted);line-height:1.35}
+.elite-sweep-hint.is-on{background:rgba(22,163,74,.1);color:#14532d;font-weight:600}
+.elite-sweep-group{display:grid;gap:5px}
+.elite-sweep-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px}
+.elite-sweep-head-btns{display:inline-flex;gap:4px}
+.elite-sweep-head-btns button{padding:2px 7px;font-size:11px;border-radius:7px}
+.elite-sweep-chips{display:flex;flex-wrap:wrap;gap:5px;max-height:140px;overflow-y:auto;padding:2px 0}
+.elite-sweep-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:8px;border:1px solid var(--glass-rim);background:rgba(255,255,255,.78);font-size:11.5px;cursor:pointer;user-select:none}
+.elite-sweep-chip input{width:auto;margin:0;accent-color:#dc2626}
+.elite-sweep-chip.is-checked{background:rgba(220,38,38,.1);border-color:rgba(220,38,38,.55);color:#991b1b;font-weight:650}
+.elite-sweep-chip.is-locked{opacity:.7;border-style:dashed}
+.elite-sweep-chip small{font-size:10px;opacity:.75}
 .elite-apply-msg[data-tone="ok"]{background:rgba(22,128,61,.12);border-color:rgba(22,128,61,.3);color:#14532d}
 .elite-apply-msg[data-tone="err"]{background:rgba(185,28,28,.1);border-color:rgba(185,28,28,.3);color:#991b1b}
 #elite-result{display:flex;flex-direction:column;gap:8px}

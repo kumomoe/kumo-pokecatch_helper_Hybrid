@@ -1313,6 +1313,7 @@
     const shinyCaught={};
     const openElite={};
     const openChroma={};
+    const chromaStage={};
     const openLeague={};
     for(const [zid,rec] of Object.entries(save.elite||{})){
       const idNum=Number(zid);
@@ -1328,11 +1329,12 @@
         if(!zid)continue;
         const foe=Number(NS.LegendZones?.eliteFoe?.(z)||z.foe||zid);
         const stage=Number(NS.LegendZones?.chromaStage?.(z))||0;
-        const hasShiny=stage>=2||!!save.dex?.[foe]?.shiny||!!save.dex?.[zid]?.shiny||ownedShiny.has(foe)||ownedShiny.has(zid);
+        const hasShiny=!!save.dex?.[foe]?.shiny||!!save.dex?.[zid]?.shiny||ownedShiny.has(foe)||ownedShiny.has(zid);
         if(hasShiny)shinyCaught[String(zid)]=true;
+        chromaStage[String(zid)]=stage;
         const isOpen=NS.LegendZones?.eliteOpen?!!NS.LegendZones.eliteOpen(z):true;
         if(isOpen)openElite[String(zid)]=foe;
-        if(isOpen&&stage===1&&!hasShiny)openChroma[String(zid)]=true;
+        if(isOpen&&stage>=1&&!hasShiny)openChroma[String(zid)]=true;
       }
     }catch{}
     const clearedLeague={};
@@ -1346,7 +1348,7 @@
         if(NS.LegendZones?.leagueOpen?!!NS.LegendZones.leagueOpen(reg):true)openLeague[reg]=true;
       }
     }catch{}
-    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,openElite,openChroma,openLeague}};
+    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,openElite,openChroma,chromaStage,openLeague}};
   }
   async function applyEliteTeam(options){
     const game=NS.Game, save=game.S;
@@ -1764,7 +1766,8 @@
     }
     return {clearedMons,clearedMoves};
   }
-  function banStunSpore(){
+  function banMoveAll(moveKey){
+    const key=String(moveKey||'stun-spore');
     const game=NS?.Game,save=game?.S;
     if(!game||!Array.isArray(save?.mons))return {error:'等待游戏载入仓库。'};
     if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页操作。'};
@@ -1776,11 +1779,11 @@
       const learn=Array.isArray(sp?.learn)?sp.learn:[];
       const lv=Number(m.level)||1;
       const learned=learn.filter(entry=>Array.isArray(entry)&&Number(entry[0])<=lv&&entry[1]);
-      const knows=learned.some(entry=>entry[1]==='stun-spore');
+      const knows=learned.some(entry=>entry[1]===key);
       if(!knows)continue;
       const curBan=Array.isArray(m.ban)?m.ban:[];
-      if(curBan.includes('stun-spore')){already++;continue;}
-      const nextBan=[...curBan,'stun-spore'];
+      if(curBan.includes(key)){already++;continue;}
+      const nextBan=[...curBan,key];
       const hasOther=learned.some(entry=>!nextBan.includes(entry[1]));
       if(!hasOther){skippedOnly++;continue;}
       m.ban=nextBan;
@@ -1791,6 +1794,9 @@
       try{NS.App?.refresh?.();}catch{}
     }
     return {affected,already,skippedOnly};
+  }
+  function banStunSpore(options){
+    return banMoveAll(options?.moveKey||'stun-spore');
   }
   function craftRankCheck(){
     const game=NS?.Game,save=game?.S,ug=NS?.Underground;
@@ -1956,7 +1962,7 @@
       else if(op==='ban-list')data=banList();
       else if(op==='ban-open')data=banOpen(options);
       else if(op==='ban-clear-all')data=banClearAll();
-      else if(op==='ban-stun-spore')data=banStunSpore();
+      else if(op==='ban-stun-spore')data=banStunSpore(options);
       else if(op==='craft-rank-check')data=craftRankCheck();
       else if(op==='eat-berry')data=eatBerryForFam(options);
       else if(op==='elite-start-battle')data=eliteStartBattle(options);

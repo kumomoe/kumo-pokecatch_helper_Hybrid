@@ -26,6 +26,10 @@
     const submitRow=byId('elite-submit-row'),applyBtn=byId('elite-apply-btn'),applyMsg=byId('elite-apply-msg');
     const autoGoWrap=byId('elite-autogo-wrap'),autoGoBtn=byId('elite-autogo-btn');
     const autoGoRateBtns=[...document.querySelectorAll('[data-autogo-rate]')];
+    const sweepCatchShiny=byId('elite-sweep-catch-shiny'),sweepShinyHint=byId('elite-sweep-shiny-hint');
+    const sweepLegendList=byId('elite-sweep-legend-list'),sweepLeagueList=byId('elite-sweep-league-list');
+    const sweepLegendAll=byId('elite-sweep-legend-all'),sweepLegendClear=byId('elite-sweep-legend-clear');
+    const sweepLeagueAll=byId('elite-sweep-league-all'),sweepLeagueClear=byId('elite-sweep-league-clear');
     const exclusionsWrap=byId('elite-exclusions-wrap');
     const search=byId('elite-exclusion-search'),refresh=byId('elite-exclusion-refresh');
     const list=byId('elite-exclusion-list'),count=byId('elite-exclusion-count'),exclusions=byId('elite-exclusions');
@@ -35,23 +39,36 @@
     const ignoreMiningKey='spiderEliteIgnoreMining';
     const hideClearedKey='spiderEliteHideCleared';
     const hideTiersKey='spiderEliteHideTiers';
+    const sweepCatchShinyKey='spiderEliteSweepCatchShiny';
+    const sweepLegendsKey='spiderEliteSweepLegends';
+    const sweepLeaguesKey='spiderEliteSweepLeagues';
     const excluded=new Set();
+    const sweepSelectedLegends=new Set();
+    const sweepSelectedLeagues=new Set();
     let activeMode='legend_elite';
     let catalog=null;
-    let cleared={elite:{},league:{},shinyCaught:{},openElite:{},openChroma:{},openLeague:{}};
+    let cleared={elite:{},league:{},shinyCaught:{},openElite:{},openChroma:{},chromaStage:{},openLeague:{}};
     let pendingApply=null;
     let daily={candy:null,bloc:null};
     let dailyRetryTimer=null;
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
     let searchTimer=null;
-    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey]).then(data=>{
+    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
+      }
+      if(Array.isArray(data[sweepLegendsKey])){
+        for(const key of data[sweepLegendsKey])if(typeof key==='string')sweepSelectedLegends.add(key);
+      }
+      if(Array.isArray(data[sweepLeaguesKey])){
+        for(const key of data[sweepLeaguesKey])if(typeof key==='string')sweepSelectedLeagues.add(key);
       }
       ignoreMining.checked=!!data[ignoreMiningKey];
       hideCleared.checked=!!data[hideClearedKey];
       if(hideTiers)hideTiers.checked=!!data[hideTiersKey];
+      if(sweepCatchShiny)sweepCatchShiny.checked=!!data[sweepCatchShinyKey];
+      updateSweepHint();
     }).catch(()=>{});
     let frame;
     const pending=new Map();
@@ -168,6 +185,109 @@
       if((!curOpt||curOpt.disabled)&&firstAvail)leagueTier.value=firstAvail.value;
     }
 
+    function updateSweepHint(){
+      if(!sweepShinyHint||!sweepCatchShiny)return;
+      const on=sweepCatchShiny.checked;
+      sweepShinyHint.textContent=on
+        ?'已开启捕捉异色：扫荡完精英 1–5 阶与第 6 阶闪光挑战后，将继续重复捕捉该神兽异色精灵直到捕获。'
+        :'关闭捕捉异色：仅扫荡精英 1–5 阶与第 6 阶闪光挑战，不继续抓异色精灵。';
+      sweepShinyHint.classList.toggle('is-on',on);
+    }
+
+    function getSweepLegendEntries(){
+      if(!catalog?.legendBosses)return [];
+      const byZone=new Map();
+      const hasOpen=Object.keys(cleared.openElite||{}).length>0;
+      for(const item of catalog.legendBosses){
+        const [zid,fid]=String(item.key||'').split(':');
+        if(!zid)continue;
+        if(bossShinyCaught(item))continue;
+        const activeFoe=cleared.openElite?.[zid];
+        const isOpen=hasOpen?!!activeFoe:true;
+        const matchesActive=activeFoe&&(fid?Number(fid)===Number(activeFoe):Number(zid)===Number(activeFoe));
+        const prev=byZone.get(zid);
+        if(!prev||(matchesActive&&!prev.matchesActive)){
+          byZone.set(zid,{zid,item,isOpen,matchesActive});
+        }
+      }
+      return [...byZone.values()].sort((a,b)=>Number(b.isOpen)-Number(a.isOpen));
+    }
+
+    function getSweepLeagueEntries(){
+      if(!catalog?.leagueRegions)return [];
+      const hasOpen=Object.keys(cleared.openLeague||{}).length>0;
+      return catalog.leagueRegions
+        .filter(reg=>leagueBestTier(reg.key)<5)
+        .map(reg=>({reg,key:reg.key,isOpen:hasOpen?!!cleared.openLeague?.[reg.key]:true}))
+        .sort((a,b)=>Number(b.isOpen)-Number(a.isOpen));
+    }
+
+    function updateSweepStartLabel(){
+      if(!autoGoBtn||autoGoRunning)return;
+      const lEntries=getSweepLegendEntries();
+      const gEntries=getSweepLeagueEntries();
+      const nL=lEntries.filter(e=>sweepSelectedLegends.has(e.zid)).length;
+      const nG=gEntries.filter(e=>sweepSelectedLeagues.has(e.key)).length;
+      const total=nL+nG;
+      const pct=Math.round(autoGoThreshold*100);
+      autoGoBtn.textContent=total
+        ?`开始一键扫荡（已选 ${total} 项 · 胜率 ≥ ${pct}%）`
+        :'请先勾选至少一个扫荡目标';
+      autoGoBtn.disabled=!total;
+    }
+
+    function renderSweepLists(){
+      if(!sweepLegendList||!sweepLeagueList)return;
+      const lEntries=getSweepLegendEntries();
+      const gEntries=getSweepLeagueEntries();
+      const lFrag=document.createDocumentFragment();
+      for(const entry of lEntries){
+        const checked=sweepSelectedLegends.has(entry.zid);
+        const label=document.createElement('label');
+        label.className='elite-sweep-chip'+(checked?' is-checked':'')+(entry.isOpen?'':' is-locked');
+        const cb=document.createElement('input');
+        cb.type='checkbox';
+        cb.checked=checked;
+        cb.onchange=()=>{
+          if(cb.checked)sweepSelectedLegends.add(entry.zid);
+          else sweepSelectedLegends.delete(entry.zid);
+          void chrome.storage.local.set({[sweepLegendsKey]:[...sweepSelectedLegends]}).catch(()=>{});
+          renderSweepLists();
+        };
+        const shortName=entry.item.name.replace(/\s*\(Lv\.\d+\).*$/,'').trim();
+        const best=bossBestTier(entry.item);
+        const stg=Number(cleared.chromaStage?.[entry.zid])||0;
+        const badge=!entry.isOpen?'暂不可打':(best<5?`精英${best+1}→5`:(stg>=2?'可捉异色':'异色战'));
+        label.append(cb,node('span',shortName),node('small',badge));
+        lFrag.append(label);
+      }
+      if(!lEntries.length)lFrag.append(node('span','所有神兽均已捕获异色','elite-sweep-hint'));
+      sweepLegendList.replaceChildren(lFrag);
+
+      const gFrag=document.createDocumentFragment();
+      for(const entry of gEntries){
+        const checked=sweepSelectedLeagues.has(entry.key);
+        const label=document.createElement('label');
+        label.className='elite-sweep-chip'+(checked?' is-checked':'')+(entry.isOpen?'':' is-locked');
+        const cb=document.createElement('input');
+        cb.type='checkbox';
+        cb.checked=checked;
+        cb.onchange=()=>{
+          if(cb.checked)sweepSelectedLeagues.add(entry.key);
+          else sweepSelectedLeagues.delete(entry.key);
+          void chrome.storage.local.set({[sweepLeaguesKey]:[...sweepSelectedLeagues]}).catch(()=>{});
+          renderSweepLists();
+        };
+        const best=leagueBestTier(entry.key);
+        const badge=!entry.isOpen?'未开放':`精英${best+1}→5`;
+        label.append(cb,node('span',entry.reg.name),node('small',badge));
+        gFrag.append(label);
+      }
+      if(!gEntries.length)gFrag.append(node('span','所有精英联盟均已通关 5 阶','elite-sweep-hint'));
+      sweepLeagueList.replaceChildren(gFrag);
+      updateSweepStartLabel();
+    }
+
     function rebuildClearedDropdowns(){
       if(!catalog)return;
       fillGroupedBosses(boss,catalog.legendBosses,true);
@@ -176,6 +296,7 @@
       updateLeagueTier();
       fillGroupedBosses(megaBoss,catalog.megaZoneBosses||[],true);
       updateChromaTier(megaBoss,megaTier,catalog.megaZoneBosses||[],true);
+      renderSweepLists();
     }
 
     function renderDailyInfo(){
@@ -238,16 +359,19 @@
         towerTheme2Label.hidden=isTowerClimb;
         towerMaxFloorLabel.hidden=!isTowerClimb;
       }
-      grid.hidden=isSimple||activeMode==='world_boss';
+      grid.hidden=isSimple||activeMode==='world_boss'||activeMode==='sweep';
       exclusionsWrap.hidden=isSimple;
       actionRow.classList.toggle('is-simple',isSimple);
       runsLabel.hidden=isSimple||isTowerClimb;
-      const leftHidden=runsLabel.hidden&&hideClearedWrap.hidden;
+      const leftHidden=runsLabel.hidden&&hideClearedWrap.hidden&&activeMode!=='sweep';
       leftCol.hidden=leftHidden;
       actionRow.classList.toggle('is-single-col',leftHidden);
       const isTower=activeMode==='tower';
+      const isSweep=activeMode==='sweep';
+      submitRow.hidden=isSweep;
       applyBtn.hidden=isTower;
       submitRow.classList.toggle('is-single',isTower);
+      if(isSweep)renderSweepLists();
       renderDailyInfo();
     }
 
@@ -310,6 +434,7 @@
           shinyCaught:box.cleared.shinyCaught||{},
           openElite:box.cleared.openElite||{},
           openChroma:box.cleared.openChroma||{},
+          chromaStage:box.cleared.chromaStage||{},
           openLeague:box.cleared.openLeague||{}
         };
         rebuildClearedDropdowns();
@@ -606,6 +731,42 @@
         const pct=Number(btn.dataset.autogoRate)||75;
         autoGoThreshold=pct/100;
         for(const b of autoGoRateBtns)b.setAttribute('aria-pressed',String(b===btn));
+        updateSweepStartLabel();
+      };
+    }
+
+    if(sweepCatchShiny){
+      sweepCatchShiny.onchange=()=>{
+        updateSweepHint();
+        void chrome.storage.local.set({[sweepCatchShinyKey]:sweepCatchShiny.checked}).catch(()=>{});
+      };
+    }
+    if(sweepLegendAll){
+      sweepLegendAll.onclick=()=>{
+        for(const e of getSweepLegendEntries())sweepSelectedLegends.add(e.zid);
+        void chrome.storage.local.set({[sweepLegendsKey]:[...sweepSelectedLegends]}).catch(()=>{});
+        renderSweepLists();
+      };
+    }
+    if(sweepLegendClear){
+      sweepLegendClear.onclick=()=>{
+        sweepSelectedLegends.clear();
+        void chrome.storage.local.set({[sweepLegendsKey]:[]}).catch(()=>{});
+        renderSweepLists();
+      };
+    }
+    if(sweepLeagueAll){
+      sweepLeagueAll.onclick=()=>{
+        for(const e of getSweepLeagueEntries())sweepSelectedLeagues.add(e.key);
+        void chrome.storage.local.set({[sweepLeaguesKey]:[...sweepSelectedLeagues]}).catch(()=>{});
+        renderSweepLists();
+      };
+    }
+    if(sweepLeagueClear){
+      sweepLeagueClear.onclick=()=>{
+        sweepSelectedLeagues.clear();
+        void chrome.storage.local.set({[sweepLeaguesKey]:[]}).catch(()=>{});
+        renderSweepLists();
       };
     }
 
@@ -628,108 +789,215 @@
           return;
         }
         if(rosterBusy||simulating||!catalog)return;
-        if(activeMode!=='legend_elite'&&activeMode!=='league_elite')return;
+        if(activeMode!=='sweep')return;
+        const runCount=Number(runs.value)||300;
+        const wantCatchShiny=!!sweepCatchShiny?.checked;
+        const initialLegends=getSweepLegendEntries().filter(e=>sweepSelectedLegends.has(e.zid));
+        const initialLeagues=getSweepLeagueEntries().filter(e=>sweepSelectedLeagues.has(e.key));
+        if(!initialLegends.length&&!initialLeagues.length){
+          setApplyMsg('请先勾选至少一个神兽或精英联盟目标。','err');
+          return;
+        }
         autoGoRunning=true;
         autoGoStop=false;
         simulating=true;
-        autoGoBtn.textContent='停止出发';
+        autoGoBtn.textContent='停止扫荡';
+        autoGoBtn.disabled=false;
         autoGoBtn.classList.add('is-running');
-        const mode=activeMode;
-        const runCount=Number(runs.value)||300;
         let clearedCount=0, skippedCount=0;
-        try{
-          await readBox();
-          const hasOpenElite=Object.keys(cleared.openElite||{}).length>0;
-          const hasOpenLeague=Object.keys(cleared.openLeague||{}).length>0;
-          const allLegendKeys=new Set((catalog.legendBosses||[]).map(item=>String(item.key||'')));
-          const targets=mode==='legend_elite'
-            ?(catalog.legendBosses||[]).filter(item=>{
-                const [zid,fid]=String(item.key||'').split(':');
-                if(hasOpenElite){
-                  const activeFoe=cleared.openElite[zid];
-                  if(!activeFoe)return false;
-                  if(fid){
-                    if(Number(fid)!==Number(activeFoe))return false;
-                  }else if(Number(zid)!==Number(activeFoe)&&allLegendKeys.has(`${zid}:${activeFoe}`)){
-                    return false;
-                  }
-                }
-                const maxT=cleared.openChroma?.[zid]?6:5;
-                return bossBestTier(item)<maxT;
-              }).map(item=>({kind:'legend_elite',item,key:item.key,label:item.name}))
-            :(catalog.leagueRegions||[]).filter(reg=>{
-                if(hasOpenLeague&&!cleared.openLeague[reg.key])return false;
-                return leagueBestTier(reg.key)<5;
-              }).map(reg=>({kind:'league_elite',reg,key:reg.key,label:reg.name}));
-          let anyCandidate=false;
-          for(let idx=0;idx<targets.length;idx++){
-            if(autoGoStop)break;
-            const entry=targets[idx];
-            const zid=entry.kind==='legend_elite'?String(entry.item.key||'').split(':')[0]:'';
-            let curBest=entry.kind==='legend_elite'?bossBestTier(entry.item):leagueBestTier(entry.reg.key);
-            const maxT=entry.kind==='legend_elite'?(cleared.openChroma?.[zid]?6:5):5;
-            if(curBest>=maxT)continue;
-            anyCandidate=true;
-            for(let tierNum=curBest+1;tierNum<=maxT;tierNum++){
-              if(autoGoStop)break;
-              const tierName=tierNum===6?'异色':'精英 '+tierNum;
-              const progressPrefix=`[${idx+1}/${targets.length}] ${entry.label} · ${tierName}`;
-              status.textContent=progressPrefix+' · 正在模拟配队…';
-              setApplyMsg(progressPrefix+' · 计算胜率中…');
-              const box=await readBox();
-              const indices=box.mons.flatMap((_,index)=>excluded.has(box.choices?.[index]?.key)?[]:[index]);
-              if(!indices.length)throw Error('仓库宝可梦已全部禁用。');
-              const groupMap=new Map();
-              const groups=indices.map(index=>{
-                const key=box.choices?.[index]?.key??index;
-                if(!groupMap.has(key))groupMap.set(key,groupMap.size);
-                return groupMap.get(key);
-              });
-              const reqPayload=entry.kind==='legend_elite'
-                ?{mode:'legend_elite',boss:entry.item.key,tier:tierNum}
-                :{mode:'league_elite',region:entry.reg.key,tier:tierNum};
-              const value=await request('run',{...reqPayload,runs:runCount,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
-              if(autoGoStop)break;
-              const winRate=Number(value?.summary?.winRate)||0;
-              if(winRate<autoGoThreshold){
-                skippedCount++;
-                setApplyMsg(`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} < ${Math.round(autoGoThreshold*100)}%，跳过后续档位`);
-                break;
+
+        async function simulateAndApply(reqPayload,progressPrefix){
+          status.textContent=progressPrefix+' · 正在模拟配队…';
+          setApplyMsg(progressPrefix+' · 计算胜率中…');
+          const box=await readBox();
+          const indices=box.mons.flatMap((_,index)=>excluded.has(box.choices?.[index]?.key)?[]:[index]);
+          if(!indices.length)throw Error('仓库宝可梦已全部禁用。');
+          const groupMap=new Map();
+          const groups=indices.map(index=>{
+            const key=box.choices?.[index]?.key??index;
+            if(!groupMap.has(key))groupMap.set(key,groupMap.size);
+            return groupMap.get(key);
+          });
+          const value=await request('run',{...reqPayload,runs:runCount,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
+          if(autoGoStop)return {stopped:true};
+          const winRate=Number(value?.summary?.winRate)||0;
+          if(winRate<autoGoThreshold){
+            skippedCount++;
+            setApplyMsg(`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} < ${Math.round(autoGoThreshold*100)}%，跳过后续档位`);
+            return {skip:true};
+          }
+          const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny}));
+          const applied=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,mode:value.mode,zoneId:value.zoneId,region:value.region,silent:true}});
+          if(!applied?.applied){
+            skippedCount++;
+            setApplyMsg(`${progressPrefix} · 配队失败：${applied?.error||'跳过'}`,'err');
+            return {skip:true};
+          }
+          return {ok:true,value,winRate};
+        }
+
+        async function runOneLegend(entry,posText){
+          const zid=entry.zid;
+          const shortName=entry.item.name.replace(/\s*\(Lv\.\d+\).*$/,'').trim();
+          const activeFoe=cleared.openElite?.[zid];
+          // Pick catalog item matching active form if available
+          const activeItem=(catalog.legendBosses||[]).find(it=>{
+            const [z,f]=String(it.key||'').split(':');
+            return z===zid&&(f?Number(f)===Number(activeFoe):Number(z)===Number(activeFoe));
+          })||entry.item;
+
+          // Phase 1: Elites 1..5
+          let curBest=bossBestTier(activeItem);
+          for(let tierNum=curBest+1;tierNum<=5;tierNum++){
+            if(autoGoStop)return;
+            const prefix=`${posText} ${shortName} · 精英 ${tierNum}`;
+            const prep=await simulateAndApply({mode:'legend_elite',boss:activeItem.key,tier:tierNum},prefix);
+            if(!prep.ok)return;
+            const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:tierNum}});
+            if(!launched?.started){
+              skippedCount++;
+              setApplyMsg(`${prefix} · 未能进入战斗：${launched?.error||'跳过'}`);
+              return;
+            }
+            status.textContent=`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
+            setApplyMsg(`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战，等待结算…`,'ok');
+            await waitBattleDone();
+            clearedCount++;
+            await new Promise(r=>setTimeout(r,800));
+            await readBox();
+            if(bossBestTier(activeItem)<tierNum){
+              setApplyMsg(`${prefix} · 未能通关，切换下一个目标`);
+              return;
+            }
+          }
+
+          // Phase 2: 6th-tier Shiny Challenge (stage === 1)
+          if(autoGoStop)return;
+          let stg=Number(cleared.chromaStage?.[zid])||0;
+          let cachedChromaPrep=null;
+          if(stg===1&&!bossShinyCaught(activeItem)){
+            const prefix=`${posText} ${shortName} · ✦ 闪光挑战`;
+            const prep=await simulateAndApply({mode:'legend_elite',boss:activeItem.key,tier:6},prefix);
+            if(!prep.ok)return;
+            cachedChromaPrep=prep;
+            const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:6}});
+            if(!launched?.started){
+              skippedCount++;
+              setApplyMsg(`${prefix} · 未能进入闪光挑战：${launched?.error||'跳过'}`);
+              return;
+            }
+            status.textContent=`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
+            setApplyMsg(`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战第 6 阶闪光，等待结算…`,'ok');
+            await waitBattleDone();
+            clearedCount++;
+            await new Promise(r=>setTimeout(r,800));
+            await readBox();
+            stg=Number(cleared.chromaStage?.[zid])||0;
+          }
+
+          // Phase 3: Repeatable Shiny Catch (stage >= 2) ONLY if 捕捉异色 is ON
+          if(wantCatchShiny&&!autoGoStop&&stg>=2&&!bossShinyCaught(activeItem)){
+            let attempt=0;
+            while(!autoGoStop&&!bossShinyCaught(activeItem)){
+              attempt++;
+              const prefix=`${posText} ${shortName} · ✦ 捕捉异色 #${attempt}`;
+              let prep=cachedChromaPrep;
+              if(!prep){
+                prep=await simulateAndApply({mode:'legend_elite',boss:activeItem.key,tier:6},prefix);
+                if(!prep.ok)return;
+                cachedChromaPrep=prep;
               }
-              const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny}));
-              const applied=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,mode:value.mode,zoneId:value.zoneId,region:value.region,silent:true}});
-              if(!applied?.applied){
-                skippedCount++;
-                setApplyMsg(`${progressPrefix} · 配队失败：${applied?.error||'跳过'}`,'err');
-                break;
-              }
-              const launched=await send('mega-elite-start-battle',{options:{mode:value.mode,zoneId:value.zoneId,region:value.region,tier:tierNum}});
+              const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:6}});
               if(!launched?.started){
-                skippedCount++;
-                setApplyMsg(`${progressPrefix} · 未能进入战斗：${launched?.error||'跳过'}`);
-                break;
+                setApplyMsg(`${prefix} · 未能进入捕捉战：${launched?.error||'跳过'}`);
+                return;
               }
-              status.textContent=`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} · 战斗进行中…`;
-              setApplyMsg(`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} · 正在挑战，等待结算…`,'ok');
+              status.textContent=`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 捕捉中…`;
+              setApplyMsg(`${prefix} · 正在重复挑战捕捉异色，等待结算…`,'ok');
               await waitBattleDone();
               clearedCount++;
               await new Promise(r=>setTimeout(r,800));
               await readBox();
-              const afterBest=entry.kind==='legend_elite'?bossBestTier(entry.item):leagueBestTier(entry.reg.key);
-              const passed=tierNum===6?(entry.kind==='legend_elite'&&bossShinyCaught(entry.item)):(afterBest>=tierNum);
-              if(!passed){
-                setApplyMsg(`${progressPrefix} · 未能通关，切换下一个目标`);
+              if(bossShinyCaught(activeItem)){
+                setApplyMsg(`${shortName} 异色已成功捕获！`,'ok');
                 break;
               }
             }
           }
-          if(!anyCandidate){
-            setApplyMsg('当前模式没有待挑战的下一档精英。','ok');
-            return;
+        }
+
+        async function runOneLeague(entry,posText){
+          let curBest=leagueBestTier(entry.key);
+          for(let tierNum=curBest+1;tierNum<=5;tierNum++){
+            if(autoGoStop)return;
+            const prefix=`${posText} ${entry.reg.name} · 精英 ${tierNum}`;
+            const prep=await simulateAndApply({mode:'league_elite',region:entry.key,tier:tierNum},prefix);
+            if(!prep.ok)return;
+            const launched=await send('mega-elite-start-battle',{options:{mode:'league_elite',region:entry.key,tier:tierNum}});
+            if(!launched?.started){
+              skippedCount++;
+              setApplyMsg(`${prefix} · 未能进入联盟战：${launched?.error||'跳过'}`);
+              return;
+            }
+            status.textContent=`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
+            setApplyMsg(`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战，等待结算…`,'ok');
+            await waitBattleDone();
+            clearedCount++;
+            await new Promise(r=>setTimeout(r,800));
+            await readBox();
+            if(leagueBestTier(entry.key)<tierNum){
+              setApplyMsg(`${prefix} · 未能通关，切换下一个目标`);
+              return;
+            }
+          }
+        }
+
+        try{
+          await readBox();
+          const pendingPool=[
+            ...initialLegends.map(e=>({kind:'legend',zid:e.zid,entry:e})),
+            ...initialLeagues.map(e=>({kind:'league',key:e.key,entry:e}))
+          ];
+          const doneKeys=new Set();
+          while(!autoGoStop){
+            await readBox();
+            const hasOpenElite=Object.keys(cleared.openElite||{}).length>0;
+            const hasOpenLeague=Object.keys(cleared.openLeague||{}).length>0;
+            const remaining=pendingPool.filter(t=>!doneKeys.has(t.kind+':'+(t.zid||t.key)));
+            if(!remaining.length)break;
+
+            const readyNow=[];
+            const deferred=[];
+            for(const t of remaining){
+              const open=t.kind==='legend'
+                ?(!hasOpenElite||!!cleared.openElite[t.zid])
+                :(!hasOpenLeague||!!cleared.openLeague[t.key]);
+              if(open)readyNow.push(t);
+              else deferred.push(t);
+            }
+
+            if(readyNow.length){
+              for(let i=0;i<readyNow.length;i++){
+                if(autoGoStop)break;
+                const t=readyNow[i];
+                const posText=`[${doneKeys.size+1}/${pendingPool.length}]`;
+                if(t.kind==='legend')await runOneLegend(t.entry,posText);
+                else await runOneLeague(t.entry,posText);
+                doneKeys.add(t.kind+':'+(t.zid||t.key));
+              }
+              continue;
+            }
+
+            // All remaining selected targets are currently unavailable -> wait & re-check every 10s
+            status.textContent=`当前可打目标已全部扫荡完，等待剩余 ${deferred.length} 个暂不可打目标开放…`;
+            setApplyMsg(`等待 ${deferred.length} 个暂不可打目标开放（每 10 秒自动检测，可随时点「停止扫荡」）`);
+            for(let s=0;s<10&&!autoGoStop;s++){
+              await new Promise(r=>setTimeout(r,1000));
+            }
           }
           const doneMsg=autoGoStop
-            ?`已手动停止一键出发（已挑战 ${clearedCount} 场，跳过 ${skippedCount} 项）。`
-            :`一键出发全部完成！共挑战 ${clearedCount} 场，未达标/跳过 ${skippedCount} 项。`;
+            ?`已手动停止一键扫荡（已挑战 ${clearedCount} 场，跳过 ${skippedCount} 项）。`
+            :`一键扫荡全部完成！共挑战 ${clearedCount} 场，未达标/跳过 ${skippedCount} 项。`;
           status.textContent=doneMsg;
           setApplyMsg(doneMsg,'ok');
         }catch(err){
@@ -740,8 +1008,8 @@
           autoGoStop=false;
           simulating=false;
           autoGoBtn.disabled=false;
-          autoGoBtn.textContent='一键出发';
           autoGoBtn.classList.remove('is-running');
+          updateSweepStartLabel();
           void refreshChoices(false);
         }
       };

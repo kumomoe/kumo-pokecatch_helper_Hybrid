@@ -8,6 +8,10 @@
     const refreshBtn = byId('ban-refresh');
     const clearAllBtn = byId('ban-clear-all');
     const stunSporeBtn = byId('ban-stun-spore');
+    const poisonPowderBtn = byId('ban-poison-powder');
+    const confuseRayBtn = byId('ban-confuse-ray');
+    const actionBtns = [clearAllBtn, stunSporeBtn, poisonPowderBtn, confuseRayBtn].filter(Boolean);
+    const setActionsDisabled = v => { for (const b of actionBtns) b.disabled = v; };
     const statusEl = byId('ban-status');
     const detailEl = byId('ban-detail');
     const listEl = byId('ban-list');
@@ -128,7 +132,7 @@
         : true;
       if (!ok) return;
       busy = true;
-      clearAllBtn.disabled = stunSporeBtn.disabled = true;
+      setActionsDisabled(true);
       try {
         const res = await send('mega-ban-clear-all');
         if (res?.error) {
@@ -144,34 +148,40 @@
         }
       } finally {
         busy = false;
-        clearAllBtn.disabled = stunSporeBtn.disabled = false;
+        setActionsDisabled(false);
       }
     };
 
-    stunSporeBtn.onclick = async () => {
-      if (busy) return;
-      busy = true;
-      clearAllBtn.disabled = stunSporeBtn.disabled = true;
-      try {
-        const res = await send('mega-ban-stun-spore');
-        if (res?.error) {
-          statusEl.textContent = res.error;
-        } else {
-          const r2 = await send('mega-ban-list');
-          mons = Array.isArray(r2?.mons) ? r2.mons : [];
-          render();
-          const extra = [];
-          if (res.already) extra.push('另有 ' + res.already + ' 只已禁用');
-          if (res.skippedOnly) extra.push(res.skippedOnly + ' 只仅学会麻痹粉无法禁用');
-          statusEl.textContent = res.affected
-            ? '已为 ' + res.affected + ' 只会麻痹粉的宝可梦禁用「麻痹粉」' + (extra.length ? '（' + extra.join('，') + '）' : '') + '。'
-            : (extra.length ? '未新增禁用：' + extra.join('，') + '。' : '仓库中没有学会麻痹粉的宝可梦。');
+    const bindBanMove = (btn, moveKey, moveLabel) => {
+      if (!btn) return;
+      btn.onclick = async () => {
+        if (busy) return;
+        busy = true;
+        setActionsDisabled(true);
+        try {
+          const res = await send('mega-ban-stun-spore', { options: { moveKey } });
+          if (res?.error) {
+            statusEl.textContent = res.error;
+          } else {
+            const r2 = await send('mega-ban-list');
+            mons = Array.isArray(r2?.mons) ? r2.mons : [];
+            render();
+            const extra = [];
+            if (res.already) extra.push('另有 ' + res.already + ' 只已禁用');
+            if (res.skippedOnly) extra.push(res.skippedOnly + ' 只仅学会' + moveLabel + '无法禁用');
+            statusEl.textContent = res.affected
+              ? '已为 ' + res.affected + ' 只会' + moveLabel + '的宝可梦禁用「' + moveLabel + '」' + (extra.length ? '（' + extra.join('，') + '）' : '') + '。'
+              : (extra.length ? '未新增禁用：' + extra.join('，') + '。' : '仓库中没有学会' + moveLabel + '的宝可梦。');
+          }
+        } finally {
+          busy = false;
+          setActionsDisabled(false);
         }
-      } finally {
-        busy = false;
-        clearAllBtn.disabled = stunSporeBtn.disabled = false;
-      }
+      };
     };
+    bindBanMove(stunSporeBtn, 'stun-spore', '麻痹粉');
+    bindBanMove(poisonPowderBtn, 'poison-powder', '毒粉');
+    bindBanMove(confuseRayBtn, 'confuse-ray', '奇异之光');
 
     searchEl.oninput = () => render();
     refreshBtn.onclick = () => void refresh();
