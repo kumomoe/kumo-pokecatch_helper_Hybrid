@@ -1892,7 +1892,8 @@
         const zid=Number(options?.zoneId), tier=Math.max(1,Math.floor(Number(options?.tier)||1));
         const z=NS.LegendZones?.get?.(zid);
         if(!z)return {error:'找不到目标传说首领'};
-        if(NS.LegendZones?.eliteCan&&!NS.LegendZones.eliteCan(z,tier))return {error:'该首领档位尚未开放'};
+        if(tier<=5&&NS.LegendZones?.eliteCan&&!NS.LegendZones.eliteCan(zid,tier))return {error:'该首领档位尚未开放'};
+        if(tier===6&&NS.LegendZones?.chromaStage&&Number(NS.LegendZones.chromaStage(z))<1)return {error:'该首领异色挑战尚未开放'};
         adv.goZone(zid,tier);
         try{NS.App?.show?.('adventure');}catch{}
         return {started:true};

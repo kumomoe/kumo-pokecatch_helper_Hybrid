@@ -22,6 +22,7 @@
     const runs=byId('elite-runs'),runsLabel=byId('elite-runs-label');
     const ignoreMining=byId('elite-ignore-mining');
     const hideCleared=byId('elite-hide-cleared'),hideClearedWrap=byId('elite-hide-cleared-wrap');
+    const hideTiers=byId('elite-hide-tiers');
     const submitRow=byId('elite-submit-row'),applyBtn=byId('elite-apply-btn'),applyMsg=byId('elite-apply-msg');
     const autoGoWrap=byId('elite-autogo-wrap'),autoGoBtn=byId('elite-autogo-btn');
     const autoGoRateBtns=[...document.querySelectorAll('[data-autogo-rate]')];
@@ -33,6 +34,7 @@
     const exclusionKey='spiderEliteExclusions';
     const ignoreMiningKey='spiderEliteIgnoreMining';
     const hideClearedKey='spiderEliteHideCleared';
+    const hideTiersKey='spiderEliteHideTiers';
     const excluded=new Set();
     let activeMode='legend_elite';
     let catalog=null;
@@ -43,12 +45,13 @@
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
     let searchTimer=null;
-    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey]).then(data=>{
+    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
       }
       ignoreMining.checked=!!data[ignoreMiningKey];
       hideCleared.checked=!!data[hideClearedKey];
+      if(hideTiers)hideTiers.checked=!!data[hideTiersKey];
     }).catch(()=>{});
     let frame;
     const pending=new Map();
@@ -133,13 +136,15 @@
 
     function updateChromaTier(selectBoss,selectTier,items,shinyOnly=true){
       const selected=(items||[]).find(item=>item.key===selectBoss.value);
-      const best=!shinyOnly&&hideCleared.checked&&selected?bossBestTier(selected):0;
-      const shinyDone=hideCleared.checked&&selected?bossShinyCaught(selected):false;
+      const isLegend=selectBoss===boss;
+      const hidePassedTiers=isLegend?!!hideTiers?.checked:(!shinyOnly&&hideCleared.checked);
+      const best=hidePassedTiers&&selected?bossBestTier(selected):0;
+      const shinyDone=!isLegend&&hideCleared.checked&&selected?bossShinyCaught(selected):false;
       let firstAvail=null;
       for(const opt of selectTier.options){
         const v=Number(opt.value);
         const noChroma=v===6&&!selected?.chroma;
-        const alreadyCleared=hideCleared.checked&&((!shinyOnly&&v<=best)||(v===6&&shinyDone));
+        const alreadyCleared=(v<=5&&hidePassedTiers&&v<=best)||(v===6&&shinyDone);
         opt.disabled=!selected||noChroma||alreadyCleared;
         opt.hidden=alreadyCleared;
         if(!opt.disabled&&!firstAvail)firstAvail=opt;
@@ -341,6 +346,12 @@
       void chrome.storage.local.set({[hideClearedKey]:hideCleared.checked}).catch(()=>{});
       rebuildClearedDropdowns();
     };
+    if(hideTiers){
+      hideTiers.onchange=()=>{
+        void chrome.storage.local.set({[hideTiersKey]:hideTiers.checked}).catch(()=>{});
+        rebuildClearedDropdowns();
+      };
+    }
     applyBtn.onclick=async()=>{
       if(!pendingApply||simulating)return;
       const job=pendingApply;
@@ -620,65 +631,73 @@
         const runCount=Number(runs.value)||300;
         let clearedCount=0, skippedCount=0;
         try{
-          const tasks=[];
-          if(mode==='legend_elite'){
-            for(const item of catalog.legendBosses||[]){
-              const best=bossBestTier(item);
-              const maxT=bossMaxTier(item);
-              const nextT=best+1;
-              if(nextT<=maxT)tasks.push({mode:'legend_elite',boss:item.key,tier:nextT,name:item.name+' · '+(nextT===6?'异色':'精英 '+nextT)});
-            }
-          }else{
-            for(const reg of catalog.leagueRegions||[]){
-              const best=leagueBestTier(reg.key);
-              const nextT=best+1;
-              if(nextT<=5)tasks.push({mode:'league_elite',region:reg.key,tier:nextT,name:reg.name+' · 精英 '+nextT});
+          const targets=mode==='legend_elite'
+            ?(catalog.legendBosses||[]).map(item=>({kind:'legend_elite',item,key:item.key,label:item.name}))
+            :(catalog.leagueRegions||[]).map(reg=>({kind:'league_elite',reg,key:reg.key,label:reg.name}));
+          let anyCandidate=false;
+          for(let idx=0;idx<targets.length;idx++){
+            if(autoGoStop)break;
+            const entry=targets[idx];
+            let curBest=entry.kind==='legend_elite'?bossBestTier(entry.item):leagueBestTier(entry.reg.key);
+            const maxT=entry.kind==='legend_elite'?bossMaxTier(entry.item):5;
+            if(curBest>=maxT)continue;
+            anyCandidate=true;
+            for(let tierNum=curBest+1;tierNum<=maxT;tierNum++){
+              if(autoGoStop)break;
+              const tierName=tierNum===6?'异色':'精英 '+tierNum;
+              const progressPrefix=`[${idx+1}/${targets.length}] ${entry.label} · ${tierName}`;
+              status.textContent=progressPrefix+' · 正在模拟配队…';
+              setApplyMsg(progressPrefix+' · 计算胜率中…');
+              const box=await readBox();
+              const indices=box.mons.flatMap((_,index)=>excluded.has(box.choices?.[index]?.key)?[]:[index]);
+              if(!indices.length)throw Error('仓库宝可梦已全部禁用。');
+              const groupMap=new Map();
+              const groups=indices.map(index=>{
+                const key=box.choices?.[index]?.key??index;
+                if(!groupMap.has(key))groupMap.set(key,groupMap.size);
+                return groupMap.get(key);
+              });
+              const reqPayload=entry.kind==='legend_elite'
+                ?{mode:'legend_elite',boss:entry.item.key,tier:tierNum}
+                :{mode:'league_elite',region:entry.reg.key,tier:tierNum};
+              const value=await request('run',{...reqPayload,runs:runCount,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
+              if(autoGoStop)break;
+              const winRate=Number(value?.summary?.winRate)||0;
+              if(winRate<autoGoThreshold){
+                skippedCount++;
+                setApplyMsg(`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} < ${Math.round(autoGoThreshold*100)}%，跳过后续档位`);
+                break;
+              }
+              const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny}));
+              const applied=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,mode:value.mode,zoneId:value.zoneId,region:value.region,silent:true}});
+              if(!applied?.applied){
+                skippedCount++;
+                setApplyMsg(`${progressPrefix} · 配队失败：${applied?.error||'跳过'}`,'err');
+                break;
+              }
+              const launched=await send('mega-elite-start-battle',{options:{mode:value.mode,zoneId:value.zoneId,region:value.region,tier:tierNum}});
+              if(!launched?.started){
+                skippedCount++;
+                setApplyMsg(`${progressPrefix} · 未能进入战斗：${launched?.error||'跳过'}`);
+                break;
+              }
+              status.textContent=`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} · 战斗进行中…`;
+              setApplyMsg(`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} · 正在挑战，等待结算…`,'ok');
+              await waitBattleDone();
+              clearedCount++;
+              await new Promise(r=>setTimeout(r,800));
+              await readBox();
+              const afterBest=entry.kind==='legend_elite'?bossBestTier(entry.item):leagueBestTier(entry.reg.key);
+              const passed=tierNum===6?(entry.kind==='legend_elite'&&bossShinyCaught(entry.item)):(afterBest>=tierNum);
+              if(!passed){
+                setApplyMsg(`${progressPrefix} · 未能通关，切换下一个目标`);
+                break;
+              }
             }
           }
-          if(!tasks.length){
+          if(!anyCandidate){
             setApplyMsg('当前模式没有待挑战的下一档精英。','ok');
             return;
-          }
-          for(let i=0;i<tasks.length;i++){
-            if(autoGoStop)break;
-            const t=tasks[i];
-            const progressPrefix=`[${i+1}/${tasks.length}] ${t.name}`;
-            status.textContent=progressPrefix+' · 正在模拟配队…';
-            setApplyMsg(progressPrefix+' · 计算胜率中…');
-            const box=await readBox();
-            const indices=box.mons.flatMap((_,index)=>excluded.has(box.choices?.[index]?.key)?[]:[index]);
-            if(!indices.length)throw Error('仓库宝可梦已全部禁用。');
-            const groupMap=new Map();
-            const groups=indices.map(index=>{
-              const key=box.choices?.[index]?.key??index;
-              if(!groupMap.has(key))groupMap.set(key,groupMap.size);
-              return groupMap.get(key);
-            });
-            const value=await request('run',{...t,runs:runCount,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
-            if(autoGoStop)break;
-            const winRate=Number(value?.summary?.winRate)||0;
-            if(winRate<autoGoThreshold){
-              skippedCount++;
-              setApplyMsg(`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} < ${Math.round(autoGoThreshold*100)}%，跳过`);
-              continue;
-            }
-            const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny}));
-            const applied=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,mode:value.mode,zoneId:value.zoneId,region:value.region,silent:true}});
-            if(!applied?.applied){
-              skippedCount++;
-              setApplyMsg(`${progressPrefix} · 配队失败：${applied?.error||'跳过'}`,'err');
-              continue;
-            }
-            const launched=await send('mega-elite-start-battle',{options:{mode:value.mode,zoneId:value.zoneId,region:value.region,tier:t.tier}});
-            if(!launched?.started){
-              skippedCount++;
-              setApplyMsg(`${progressPrefix} · 未能进入战斗：${launched?.error||'跳过'}`);
-              continue;
-            }
-            status.textContent=`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} · 战斗进行中…`;
-            setApplyMsg(`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} · 正在挑战，等待结算…`,'ok');
-            await waitBattleDone();
-            clearedCount++;
           }
           const doneMsg=autoGoStop
             ?`已手动停止一键出发（已挑战 ${clearedCount} 场，跳过 ${skippedCount} 项）。`

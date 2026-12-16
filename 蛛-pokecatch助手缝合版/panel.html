@@ -200,6 +200,10 @@
                 <span id="elite-hide-cleared-label">隐藏已有闪光</span>
                 <input id="elite-hide-cleared" type="checkbox" role="switch">
               </label>
+              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-hide-tiers-wrap" data-modes="legend_elite">
+                <span>隐藏已过难度</span>
+                <input id="elite-hide-tiers" type="checkbox" role="switch">
+              </label>
             </div>
             <div class="elite-right-col">
               <label class="elite-mining-toggle" title="开启后将正在地下矿洞挖矿的宝可梦一并纳入模拟计算">
@@ -1045,12 +1049,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.02 更新公告</h2>
+  <h2 id="release-notes-title">11.03 更新公告</h2>
   <ol>
-    <li>优化模块「mega巨大」拆分为 4 项独立控制：box队伍图标、box下方图标、对战页面队友模型、对战页面敌人模型。</li>
-    <li>模拟模块「传说精英」开关改为「隐藏已有闪光」，严格按闪光图鉴收集标记与持有情况过滤，修复未捉到闪光的神兽被误隐藏的问题。</li>
-    <li>修复禁用技能模块「一键禁用所有麻痹粉」无法扫描仓库技能的问题，直接读取游戏技能表一键禁用所有已学会麻痹粉的精灵。</li>
-    <li>交换页面「想要的异色」弹窗新增「未收集过精灵」筛选按钮，仅显示闪光图鉴未收集过的精灵（抓过后交换出去仍计为已收集）。</li>
+    <li>优化交换页「未收集过精灵」按钮选中态配色（深绿实底白字，清除原生浅黄底图覆盖）。</li>
+    <li>传说精英新增独立开关「隐藏已过难度」，开启后仅隐藏已通关的精英 1–5 难度，始终保留闪光难度。</li>
+    <li>修复「一键出发」打完精英 1 不继续打精英 2–5 的两个问题（修正 `eliteCan` 传参并支持同目标逐档连打至通关上限）。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
