@@ -111,7 +111,7 @@
     let visibleCount = 0;
     for (const btn of pcBar.querySelectorAll('.spider-pc-filter-btn')) {
       const key = btn.dataset.filter;
-      const hidden = itemsMap[key] === false || (isPen && (key === 'ignore-max-lv' || key === 'unfav-only'));
+      const hidden = itemsMap[key] === false || (isPen && key === 'ignore-max-lv');
       btn.hidden = hidden;
       if (!hidden) visibleCount++;
       btn.setAttribute('aria-pressed', String(key === current));

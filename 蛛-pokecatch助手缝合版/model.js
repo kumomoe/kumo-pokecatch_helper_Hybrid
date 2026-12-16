@@ -75,7 +75,7 @@
     return Number.isFinite(last)&&battles>=last?Math.max(0,D.mega.spotGap-(battles-last)):0;
   }
   function refreshPredictionCache(save){
-    const signature=JSON.stringify([save.trainer.since,save.trainer.id,save.mega,save.under?.opened?.[4]]);
+    const signature=JSON.stringify([save.trainer.since,save.trainer.id,save.mega,save.under?.opened?.[4],save.under?.stoneDry]);
     if(signature!==predictionSignature){
       predictionSignature=signature;
       predictionCache.clear();
@@ -125,8 +125,16 @@
     }
     const raidRule = raids[key];
     const spotRule = spots[key];
+    const wildRule = wild[key];
+    const geodeRule = geodes.includes(key);
     const raidPity = raidRule && raidRule.gem == null ? D.mega.chapter.PITY : null;
-    const spotPity = spotRule ? { FROM: 30, STEP: 0.005 } : null;
+    const spotPity = spotRule ? (D.mega.spotPity || { FROM: 35, STEP: 0.005 }) : null;
+    const wildPityCfg = D.mega.wildPity || { STEP: 0.005, FROM: { '0.01': 100, '0.015': 75, '0.03': 50 } };
+    const wildPity = wildRule ? {
+      FROM: wildPityCfg.FROM?.[String(rate)] ?? wildPityCfg.FROM?.[rate] ?? Math.round(1.5 / rate),
+      STEP: wildPityCfg.STEP ?? 0.005
+    } : null;
+    const geodePity = geodeRule ? (D.mega.geodes.PITY || { FROM: 10, STEP: 0.025 }) : null;
     const savedDry = save.mega?.dry?.[key];
     const dry = raidRule ? {
       n: savedDry ? Math.max(0, Math.floor(Number(savedDry.n) || 0)) : start,
@@ -136,7 +144,19 @@
     if (spotRule) {
       const qd = save.mega?.qd;
       if (qd && Object.hasOwn(qd, key)) spotDry = Math.max(0, Math.floor(Number(qd[key]) || 0));
-      else spotDry = (own[0] || own[1]) ? 0 : start;
+      else spotDry = (R.found(save, key, false) || R.found(save, key, true)) ? 0 : start;
+    }
+    let wildDry = 0;
+    if (wildRule) {
+      const wTag = wildRule.tag || key;
+      const nd = save.mega?.nd;
+      if (nd && Object.hasOwn(nd, wTag)) wildDry = Math.max(0, Math.floor(Number(nd[wTag]) || 0));
+      else wildDry = [].concat(wildRule.gem).some(id => R.found(save, id, false) || R.found(save, id, true)) ? 0 : start;
+    }
+    let geodeDry = 0;
+    if (geodeRule) {
+      if (Number.isFinite(save.under?.stoneDry)) geodeDry = Math.max(0, Math.floor(Number(save.under.stoneDry)));
+      else geodeDry = geodes.some(id => R.found(save, id, false) || R.found(save, id, true)) ? 0 : start;
     }
     for (let offset=0; offset<6000; offset++) {
       if(own.every(Boolean))return;
@@ -148,7 +168,7 @@
           const v=(shiny?dry.s:dry.n)+1;
           const from=shiny?raidPity.SHINY_FROM:raidPity.FROM;
           const step=shiny?raidPity.SHINY_STEP:raidPity.STEP;
-          chance=Math.min(1,rate+Math.max(0,v-from)*step);
+          chance=Math.min(1,rate+Math.max(0,v-from+1)*step);
         }
         const hit=roll(save,tag,k,channel)<chance;
         if(!own[+shiny]){
@@ -162,13 +182,21 @@
         continue;
       }
       const effRate = spotPity
-        ? Math.min(1, rate + Math.max(0, spotDry + 1 - spotPity.FROM) * spotPity.STEP)
-        : rate;
+        ? Math.min(1, rate + Math.max(0, spotDry + 2 - spotPity.FROM) * spotPity.STEP)
+        : wildPity
+          ? Math.min(1, rate + Math.max(0, wildDry + 2 - wildPity.FROM) * wildPity.STEP)
+          : geodePity
+            ? Math.min(1, rate + Math.max(0, geodeDry + 2 - geodePity.FROM) * geodePity.STEP)
+            : rate;
       if (roll(save,tag,k,channel)>=effRate) {
         if (spotPity) spotDry++;
+        else if (wildPity) wildDry++;
+        else if (geodePity) geodeDry++;
         continue;
       }
       if (spotPity) spotDry = 0;
+      else if (wildPity) wildDry = 0;
+      else if (geodePity) geodeDry = 0;
       const eligible=pool?.filter(id=>!stock.get(id).every(Boolean));
       const pick=pool?eligible[Math.floor(roll(save,tag,k,pickChannel)*eligible.length)]:key;
       const balance = stock.get(pick);

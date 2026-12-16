@@ -783,6 +783,7 @@
           <label class="filter-sub-item"><span>已有性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="has-nature" checked></label>
           <label class="filter-sub-item"><span>可升阶精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="rankable" checked></label>
           <label class="filter-sub-item"><span>已升阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="ranked-no-nature" checked></label>
+          <label class="filter-sub-item"><span>只看未收藏</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="unfav-only" checked></label>
         </div>
       </div>
     </div>
@@ -1089,10 +1090,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.31 更新公告</h2>
+  <h2 id="release-notes-title">11.32 更新公告</h2>
   <ol>
-    <li>修复本地模拟引擎在悬浮窗内被嵌套 iframe 拦截导致一直卡在「正在加载模拟站引擎…」的问题：改为直连本地内存调用（零 iframe、零握手，点开秒进）并补充 `elite-engine/*` 资源白名单。</li>
-    <li>移除原「已内置完整 C++20/WASM…」红字提示与加载卡片，打开「模」模块直接进入功能页。</li>
+    <li>适配游戏 v0.6.252（app.4fd8e4e847.js）Mega 石最新保底规则：新增野生击败（100/75/50 次起 +0.5%）与地下至尊晶洞（第 10 个起 +2.5%）保底计算，同步定点判定（第 35 次起 +0.5%）与章节团体战（普通第 30 次起 +0.5%，闪光第 10 次起 +1%）最新公式。</li>
+    <li>优化模块：培育屋页面新增「只看未收藏」筛选按钮及独立开关。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
