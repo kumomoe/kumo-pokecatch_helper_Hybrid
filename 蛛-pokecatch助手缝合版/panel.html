@@ -144,9 +144,8 @@
     <div class="elite-intro">
       <p class="elite-explanation">本地内置配队模拟引擎（<a href="https://ranni0225.github.io/some-random-bugs/" target="_blank" rel="noopener noreferrer">原站链接</a> · 原作者 <strong class="elite-author-credit">Shiao Quranni0225</strong> · 免梯子离线运行）</p>
     </div>
-    <div id="elite-launch" class="elite-card">
-      <button id="elite-load" class="primary" type="button">加载本地模拟引擎</button>
-      <strong>已内置完整 C++20/WASM 本地引擎，无需梯子秒开</strong>
+    <div id="elite-launch" class="elite-card" hidden>
+      <button id="elite-load" class="primary" type="button">重新初始化引擎</button>
     </div>
     <p id="elite-status" role="status"></p>
     <form id="elite-form" class="elite-form" hidden>
@@ -1090,17 +1089,15 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.30 重大更新公告</h2>
+  <h2 id="release-notes-title">11.31 更新公告</h2>
   <ol>
-    <li>模拟配队模块彻底本地离线化：内置完整 C++20/WASM 战斗与配队引擎（保留原作者 Shiao Quranni0225 红字加粗署名与原站链接），免梯子、免联网、打开秒开。</li>
-    <li>一键扫荡后台保活与全设置持久化：收起网页「蛛」悬浮窗后后台持续扫荡不中断，自动记住当前标签、已选神兽/联盟、捕捉异色、胜率阈值与复测场数。</li>
-    <li>优化模块电脑页面筛选新增「忽略满级」与「只看未收藏」两个独立开关。</li>
-    <li>定点循环新增「本次循环战利品」窗口，实时统计开启循环后获得的金钱、道具与新捕获精灵（异色金色高亮）。</li>
+    <li>修复本地模拟引擎在悬浮窗内被嵌套 iframe 拦截导致一直卡在「正在加载模拟站引擎…」的问题：改为直连本地内存调用（零 iframe、零握手，点开秒进）并补充 `elite-engine/*` 资源白名单。</li>
+    <li>移除原「已内置完整 C++20/WASM…」红字提示与加载卡片，打开「模」模块直接进入功能页。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
+<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
 </body></html>
 
 

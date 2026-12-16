@@ -572,33 +572,9 @@
       tab.onclick=()=>{if(!simulating)setMode(tab.dataset.mode);};
     }
 
-    window.addEventListener('message',event=>{
-      if(event.origin!==site.origin||event.source!==frame?.contentWindow||event.data?.type!=='spider-elite-result')return;
-      const entry=pending.get(event.data.id);
-      if(!entry)return;
-      if(typeof event.data.progress==='string'){status.textContent=event.data.progress;return;}
-      entry(event.data);
-    });
-
     function request(op,options){
-      return new Promise((resolve,reject)=>{
-        const id=crypto.randomUUID();
-        const sendMessage=()=>frame.contentWindow?.postMessage({type:'spider-elite-request',id,op,options},site.origin);
-        const probe=op==='list'?setInterval(sendMessage,250):null;
-        const timer=setTimeout(()=>{
-          pending.delete(id);
-          clearInterval(probe);
-          reject(Error(op==='list'?'连接模拟站超时，请再点一次加载。':'模拟超时。可重新加载引擎后再试。'));
-        },op==='list'?32000:180000);
-        pending.set(id,response=>{
-          clearTimeout(timer);
-          clearInterval(probe);
-          pending.delete(id);
-          if(response.error)reject(Error(response.error));
-          else resolve(response.result);
-        });
-        sendMessage();
-      });
+      if(!window.SpiderEliteLocalEngine?.call)return Promise.reject(Error('本地模拟引擎未就绪，请刷新重试。'));
+      return window.SpiderEliteLocalEngine.call(op,options,msg=>{status.textContent=msg;});
     }
 
     function buildTeamTable(team,box,indices){
@@ -679,16 +655,10 @@
 
     load.onclick=async()=>{
       load.disabled=true;
-      status.textContent='正在加载模拟站引擎…';
+      status.textContent='正在初始化本地引擎…';
       try{
-        frame?.remove();
-        frame=document.createElement('iframe');
-        frame.className='elite-frame';
-        frame.title='本地离线配队模拟引擎（原作者 Shiao Quranni0225）';
-        frame.src=site.href;
-        document.body.append(frame);
         const data=await request('list');
-        if(!data?.legendBosses?.length)throw Error('模拟站没有提供有效的配队数据。');
+        if(!data?.legendBosses?.length)throw Error('本地引擎没有提供有效的配队数据。');
         catalog=data;
 
         rebuildClearedDropdowns();

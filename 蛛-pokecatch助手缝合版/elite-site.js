@@ -1,8 +1,7 @@
 (() => {
   'use strict';
 
-  if(window.parent===window||!new URL(location.href).searchParams.has('spiderElite'))return;
-  const site=new URL('./',location.href);
+  const site=new URL(typeof chrome!=='undefined'&&chrome.runtime?.getURL?chrome.runtime.getURL('elite-engine/'):'./elite-engine/',location.href);
   let assets;
   let active=false;
 
@@ -127,20 +126,16 @@
     }));
   }
 
-  window.addEventListener('message',async event=>{
-    if(event.source!==window.parent||!/^chrome-extension:\/\/[a-p]{32}$/.test(event.origin))return;
-    const {type,id,op,options}=event.data||{};
-    if(type!=='spider-elite-request'||typeof id!=='string'||!['list','run'].includes(op))return;
-    const reply=(data)=>event.source.postMessage({type:'spider-elite-result',id,...data},event.origin);
-    if(op==='run'&&active){reply({error:'一场模拟仍在计算。'});return;}
+  async function handleCall(op,options,onProgress){
+    if(op==='run'&&active)throw Error('一场模拟仍在计算。');
     if(op==='run')active=true;
+    const progress=msg=>{if(typeof onProgress==='function'&&typeof msg==='string')onProgress(msg);};
     try {
       assets??=load().catch(error=>{assets=null;throw error;});
       const loaded=await assets;
       const {box,engine,gameData,workerPool}=loaded;
       if(op==='list'){
-        reply({result:buildListPayload(loaded)});
-        return;
+        return buildListPayload(loaded);
       }
       const {mode,towerSubMode,runs,cfgSnapshot,modeCtx,zoneId}=resolveRunTarget(options,loaded);
       const importedBox=(options?.mons||[]).map((mon,index)=>({
@@ -151,23 +146,23 @@
         simRuns:runs,explicitEmpty:true,
         autoTeamAllowUnequipMega:false
       },gameData);
-      if(!customState.importedBox.length)throw Error('模拟站数据库没有识别到仓库中的宝可梦。');
+      if(!customState.importedBox.length)throw Error('本地引擎数据库没有识别到仓库中的宝可梦。');
 
       const isTowerClimb=mode==='tower'&&towerSubMode==='climb';
       let search, sim;
       if(isTowerClimb){
         search=await engine.autoBuildTeamFromBox({
-          customState,modeCtx,cfgSnapshot,gameData,workerPool,onProgress:message=>reply({progress:message})
+          customState,modeCtx,cfgSnapshot,gameData,workerPool,onProgress:progress
         });
         sim=search.bundle?.sim||null;
         if(!sim){
-          reply({progress:'正在复测对战塔全盒冲层结果…'});
+          progress('正在复测对战塔全盒冲层结果…');
           const result=await engine.runCustomSimulation({
             customState:{...customState,roster:search.roster,towerBans:search.towerBans||{}},modeCtx,cfgSnapshot,gameData,workerPool,skipBanCheck:true
           });
           sim=result.sim||null;
         }
-        if(!sim)throw Error('模拟站没有返回有效模拟结果。');
+        if(!sim)throw Error('模拟引擎没有返回有效模拟结果。');
         const bannedOnly=(search.roster||[]).filter(mon=>Array.isArray(mon.ban)&&mon.ban.length>0);
         const displayRoster=bannedOnly.length?bannedOnly:(search.roster||[]).slice(0,12);
         const team=formatTeam(displayRoster,gameData);
@@ -176,11 +171,10 @@
           avgFloor:sim.avg_floor,maxFloor:sim.max_floor,milestones:sim.milestones||null,
           fullBoxCount:(search.roster||[]).length,bannedCount:bannedOnly.length
         };
-        reply({result:{
+        return {
           title:modeCtx.title,mode:'tower',towerSubMode:'climb',zoneId:null,region:null,team,summary,
           count:customState.importedBox.length,omitted:importedBox.length-customState.importedBox.length
-        }});
-        return;
+        };
       }
 
       const groupOf=uid=>options.groups?.[Number(uid.slice(4))]??uid;
@@ -189,7 +183,7 @@
       for(let attempt=0;attempt<7;attempt++){
         search=await engine.autoBuildTeamFromBox({
           customState:{...customState,importedBox:customState.importedBox.filter(mon=>!removed.has(mon.uid))},
-          modeCtx,cfgSnapshot,gameData,workerPool,onProgress:message=>reply({progress:message})
+          modeCtx,cfgSnapshot,gameData,workerPool,onProgress:progress
         });
         const seen=new Set();
         let conflict=false;
@@ -204,12 +198,12 @@
       if(!valid)throw Error('模拟器无法为多个形态找到互斥的阵容。');
 
       sim=search.bundle?.sim||null;
-      reply({progress:'已找到推荐阵容，正在复测结果…'});
+      progress('已找到推荐阵容，正在复测结果…');
       const result=await engine.runCustomSimulation({
         customState:{...customState,roster:search.roster},modeCtx,cfgSnapshot,gameData,workerPool,skipBanCheck:true
       });
       sim=result.sim||sim;
-      if(!sim)throw Error('模拟站没有返回有效模拟结果。');
+      if(!sim)throw Error('模拟引擎没有返回有效模拟结果。');
 
       const team=formatTeam(search.roster,gameData);
       const summary={mode,towerSubMode:towerSubMode||null,runs:sim.runs??runs};
@@ -221,20 +215,20 @@
         summary.avgProgressSteps=sim.avg_progress_steps;
         summary.avgTotalDamage=sim.avg_total_damage??sim.avg_damage;
       }else{
-        if(typeof sim.win_rate!=='number'||sim.win_rate<0||sim.win_rate>1)throw Error('模拟站没有返回有效胜率。');
+        if(typeof sim.win_rate!=='number'||sim.win_rate<0||sim.win_rate>1)throw Error('模拟引擎没有返回有效胜率。');
         summary.winRate=sim.win_rate;
         summary.avgSurvivors=sim.avg_survivors;
         summary.avgRounds=sim.avg_rounds;
       }
 
-      reply({result:{
+      return {
         title:modeCtx.title,mode,zoneId:zoneId||null,region:mode==='league_elite'?String(options?.region||''):null,team,summary,
         count:customState.importedBox.length,omitted:importedBox.length-customState.importedBox.length
-      }});
-    }catch(error){
-      reply({error:error?.message||'模拟站引擎暂不可用。'});
+      };
     }finally{
       if(op==='run')active=false;
     }
-  });
+  }
+
+  window.SpiderEliteLocalEngine={call:handleCall};
 })();

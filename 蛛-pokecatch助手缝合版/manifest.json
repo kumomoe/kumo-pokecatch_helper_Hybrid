@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "蛛-v11.30-缝合版",
-  "version": "11.30",
-  "version_name": "11.30",
+  "name": "蛛-v11.31-缝合版",
+  "version": "11.31",
+  "version_name": "11.31",
   "description": "查看超级石收集进度、章节活动天气与时间，并一键挑战开放的章节 Mega 战。",
   "host_permissions": [
     "https://pokecatch-online.app/*",
@@ -40,7 +40,7 @@
     "128": "icons/spider-128.png"
   },
   "action": {
-    "default_title": "蛛-v11.30-缝合版",
+    "default_title": "蛛-v11.31-缝合版",
     "default_popup": "panel.html",
     "default_icon": {
       "16": "icons/spider-16.png",
@@ -62,7 +62,8 @@
         "panel.html",
         "updater.html",
         "ug-sandbox.html",
-        "ug-sandbox.js"
+        "ug-sandbox.js",
+        "elite-engine/*"
       ],
       "matches": [
         "https://pokecatch-online.app/*",
