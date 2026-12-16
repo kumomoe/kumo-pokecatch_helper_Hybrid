@@ -538,6 +538,15 @@ body.embedded .raid-strip{padding-right:134px}
 #elite-result h4{font-size:12.5px;margin:4px 0 2px;color:var(--ink)}
 #elite-result p{margin:0}
 #elite-result td{overflow-wrap:anywhere}
+.elite-team-table{width:100%;border-collapse:collapse}
+.elite-team-table th,.elite-team-table td{padding:4px 6px !important;font-size:11.5px;line-height:1.25}
+.elite-team-table th{white-space:nowrap}
+.elite-team-table .elite-col-lv{white-space:nowrap;text-align:center;width:1%;font-variant-numeric:tabular-nums}
+.elite-team-table .elite-col-ban{text-align:center;color:var(--muted)}
+.elite-team-table .elite-col-ban.is-ban{color:#b91c1c;font-weight:700}
+.elite-ban-alert{padding:6px 8px;border-radius:10px;border:1px solid rgba(220,38,38,.28);background:rgba(254,226,226,.55);color:#991b1b;font-size:11.5px;line-height:1.35;display:flex;flex-direction:column;gap:2px}
+.elite-ban-alert-title{font-weight:700}
+.elite-ban-alert-body{color:#7f1d1d}
 .elite-metrics{display:flex;flex-wrap:wrap;gap:6px}
 .elite-metric{padding:4px 9px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(30,41,59,.08);color:var(--ink)}
 .elite-metric.is-accent{background:rgba(22,128,61,.14);color:#14532d}

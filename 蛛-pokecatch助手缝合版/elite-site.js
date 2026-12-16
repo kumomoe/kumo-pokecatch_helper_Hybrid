@@ -173,6 +173,7 @@
         };
         return {
           title:modeCtx.title,mode:'tower',towerSubMode:'climb',zoneId:null,region:null,team,summary,
+          banOptAlert:search.bundle?.banOptAlert||null,
           count:customState.importedBox.length,omitted:importedBox.length-customState.importedBox.length
         };
       }
@@ -223,6 +224,7 @@
 
       return {
         title:modeCtx.title,mode,zoneId:zoneId||null,region:mode==='league_elite'?String(options?.region||''):null,team,summary,
+        banOptAlert:search.bundle?.banOptAlert||null,
         count:customState.importedBox.length,omitted:importedBox.length-customState.importedBox.length
       };
     }finally{

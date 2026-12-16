@@ -579,17 +579,19 @@
 
     function buildTeamTable(team,box,indices){
       const table=document.createElement('table');
-      table.className='completed-table block-table';
+      table.className='completed-table block-table elite-team-table';
       const head=table.createTHead().insertRow();
-      for(const name of ['宝可梦','等级／阶数','禁用招式'])head.append(node('th',name));
+      for(const name of ['宝可梦','等级/阶数','禁用招式'])head.append(node('th',name));
       const body=table.createTBody();
       for(const mon of team){
         const rawIdx=Number.isInteger(mon.boxIndex)?indices?.[mon.boxIndex]:undefined;
         const isMining=Number.isInteger(rawIdx)&&!!box?.mons?.[rawIdx]?.mining;
         const row=body.insertRow();
-        for(const cell of [(mon.shiny?'异色 ':'')+mon.name+(isMining?'（挖矿中）':''),'Lv.'+mon.level+'／'+mon.rank+' 阶',mon.ban.join('、')||'—']){
-          row.append(node('td',cell));
-        }
+        const tdName=node('td',(mon.shiny?'异色 ':'')+mon.name+(isMining?'（挖矿中）':''),'elite-col-name');
+        const tdLv=node('td','Lv.'+mon.level+'·'+mon.rank+'阶','elite-col-lv');
+        const hasBan=Array.isArray(mon.ban)&&mon.ban.length>0;
+        const tdBan=node('td',hasBan?mon.ban.join('、'):'—',hasBan?'elite-col-ban is-ban':'elite-col-ban');
+        row.append(tdName,tdLv,tdBan);
       }
       return table;
     }
@@ -625,6 +627,20 @@
         }
       }
       card.append(metrics);
+      const alertInfo=value.banOptAlert;
+      const bannedMons=(value.team||[]).filter(m=>Array.isArray(m.ban)&&m.ban.length>0);
+      if(alertInfo||bannedMons.length){
+        const boxEl=node('div','','elite-ban-alert');
+        const gainText=alertInfo&&alertInfo.beforeText&&alertInfo.afterText
+          ?`（${alertInfo.comparedLabel||'较不禁用变化技'}：${alertInfo.beforeText} → ${alertInfo.afterText}${alertInfo.deltaText?'，'+alertInfo.deltaText:''}）`
+          :'';
+        boxEl.append(node('div','⚡ 变化技优化提醒'+gainText,'elite-ban-alert-title'));
+        const list=alertInfo?.items?.length
+          ?alertInfo.items.map(it=>it.text).filter(Boolean)
+          :bannedMons.map(m=>`${m.name} 禁用 ${m.ban.join('、')}`);
+        if(list.length)boxEl.append(node('div',list.join('；'),'elite-ban-alert-body'));
+        card.append(boxEl);
+      }
       if(isTowerClimb){
         card.append(node('p',s.bannedCount?'以下为全盒冲层中建议禁用变化技的前排宝可梦（共 '+s.fullBoxCount+' 只入塔）：':'全盒共 '+s.fullBoxCount+' 只入塔，前排无需额外禁用变化技（以下为前排主力参考）：','elite-result-note'));
       }
