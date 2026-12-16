@@ -2088,7 +2088,12 @@
         const z=NS.LegendZones?.get?.(zid);
         if(!z)return {error:'找不到目标传说首领'};
         if(tier<=5&&NS.LegendZones?.eliteCan&&!NS.LegendZones.eliteCan(zid,tier))return {error:'该首领档位尚未开放'};
-        if(tier===6&&NS.LegendZones?.chromaStage&&Number(NS.LegendZones.chromaStage(zid))<1)return {error:'该首领异色挑战尚未开放'};
+        if(tier===6&&NS.LegendZones?.chromaStage){
+          const liveStage=Number(NS.LegendZones.chromaStage(zid))||0;
+          if(liveStage<1)return {error:'该首领异色挑战尚未开放'};
+          if(options?.allowCatch===false&&liveStage!==1)return {error:'已关闭捕捉异色，跳过异色捕捉阶段'};
+          if(liveStage>=3)return {error:'该首领异色已捕获'};
+        }
         adv.goZone(zid,tier);
         try{NS.App?.show?.('adventure');}catch{}
         return {started:true};

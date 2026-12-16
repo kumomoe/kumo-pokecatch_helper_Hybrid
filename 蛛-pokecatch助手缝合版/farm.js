@@ -207,14 +207,19 @@
     }
     return {pusher:!!pusher(),weekly:weeklyId,tower:!!visible('[data-tw-go],[data-tw-follow]')};
   }
-  function activeGroupBattle(adv){
-    const battle=adv.battle;
-    if(battle?.horde||battle?.enemies?.length>1){
-      groupSeen=JSON.stringify([adv.chapter,adv.node,adv.zone?.id,battle.enemies?.[0]?.uid]);
-    }else if(!groupSeen||!adv.pending&&!visible('.dexcard-modal,dialog[open]')){
-      groupSeen=null;
-    }
-    return groupSeen;
+  function activeGroupBattle(){
+    groupSeen=null;
+    return null;
+  }
+  function isNpcTrainerBattle(adv){
+    const b=adv?.battle;
+    if(!b)return false;
+    if(b.kind==='trainer'||b.kind==='gym'||b.trainer)return true;
+    const node=Array.isArray(adv.nodes)?adv.nodes[Number(adv.node)||0]:null;
+    return node?.type==='trainer'||node?.type==='gym';
+  }
+  function blockingBattle(adv){
+    return !!(adv?.battle&&!isNpcTrainerBattle(adv));
   }
   function check(save,key,now,env,variant=null,{compatible=gameLoaded(),queued=false,cycle=false}={}){
     if(!compatible)return {reason:'等待游戏载入'};
@@ -535,7 +540,7 @@
     }
     const rolledHere=job.cycle&&job.mode==='spot'&&save.adv.chapter===chapter.i&&spotAttempts(save,job.key)>job.spotStart;
     if(rolledHere&&decision.prediction?.left!==0){
-      if(!save.adv.battle&&!save.adv.pending&&!visible('.dexcard-modal,dialog[open]')){
+      if(!blockingBattle(save.adv)&&!save.adv.pending&&!visible('.dexcard-modal,dialog[open]')){
         if(spotCycle?.giant)(spotCycle.rolled||=new Set()).add(job.key);
         finishCycleSegment('判定已记入存档 · 立即切到下一个地点');
       }
@@ -579,7 +584,8 @@
     const guest=isInterleaveGuest(job);
     const last=!guest&&!job.cycle&&hasOpeningTarget(save.adv)?0:Math.max(-1,...targetIndices,gemIndex);
     if(last<0&&job.mode==='wild'){stop('当前章节未识别到对应的野怪节点');return;}
-    if(save.adv.battle||save.adv.pending||visible('.dexcard-modal'))return;
+    const pastTarget=index>last||index>=nodes.length;
+    if((pastTarget?blockingBattle(save.adv):save.adv.battle)||save.adv.pending||visible('.dexcard-modal'))return;
     if(job.cycle){
       if(cycleRoute(decision,index,last,gemIndex))return;
       if(job.cycleNode!==index){job.cycleNode=index;lastStage='';}
@@ -866,7 +872,7 @@
         return;
       }
       if(now<cooldown)return;
-      if(job.cycle&&job.mode==='wild'&&!save.adv.battle&&!save.adv.pending&&!save.adv.zone&&!visible('.dexcard-modal,dialog[open]')){
+      if(job.cycle&&job.mode==='wild'&&!blockingBattle(save.adv)&&!save.adv.pending&&!save.adv.zone&&!visible('.dexcard-modal,dialog[open]')){
         const spots=cycleSpots(save,now);
         if(spots.choice){
           finishCycleSegment('地点冷却已满 · 返回地点循环');
@@ -893,7 +899,7 @@
         return;
       }
       if(job.queued&&!decision.ready&&!rolledHere&&['wild','spot','raid','nursery','geode','pusher','weekly','tower'].includes(job.mode)
-        &&!save.adv.battle&&!save.adv.pending&&!save.adv.zone&&!save.adv.tower){
+        &&!blockingBattle(save.adv)&&!save.adv.pending&&!save.adv.zone&&!save.adv.tower){
         return stop('暂时跳过 '+names.get(job.key)+' · '+decision.reason);
       }
       if(job.mode==='spot'&&!rolledHere&&decision.teamPlan?.length&&decision.prediction?.left!==0){
@@ -1122,7 +1128,7 @@
     nextScan=Math.max(nextScan,cooldown);
   }
   function scanSpotCycle(save,now,group){
-    if(group&&group!==groupReleased||save.adv.battle||save.adv.pending){
+    if(group&&group!==groupReleased||blockingBattle(save.adv)||save.adv.pending){
       message='当前战斗结算后继续地点循环';
       nextScan=now+jitter(1500);
       return;

@@ -832,10 +832,12 @@
       };
     }
 
-    async function waitBattleDone(){
+    async function waitBattleDone(stopWhenCatchOff=false){
       const startAt=Date.now();
       while(!autoGoStop&&Date.now()-startAt<600000){
+        if(stopWhenCatchOff&&!sweepCatchShiny?.checked)return false;
         await new Promise(r=>setTimeout(r,2000));
+        if(stopWhenCatchOff&&!sweepCatchShiny?.checked)return false;
         const st=await send('mega-elite-battle-state');
         if(st&&!st.inBattle)return true;
       }
@@ -853,7 +855,7 @@
         if(rosterBusy||simulating||!catalog)return;
         if(activeMode!=='sweep')return;
         const runCount=Number(runs.value)||300;
-        const wantCatchShiny=!!sweepCatchShiny?.checked;
+        const isCatchShinyOn=()=>!!sweepCatchShiny?.checked;
         const initialLegends=getSweepLegendEntries().filter(e=>sweepSelectedLegends.has(e.zid));
         const initialLeagues=getSweepLeagueEntries().filter(e=>sweepSelectedLeagues.has(e.key));
         if(!initialLegends.length&&!initialLeagues.length){
@@ -935,6 +937,7 @@
 
           // Phase 2: 6th-tier Shiny Challenge (stage === 1)
           if(autoGoStop)return;
+          await readBox();
           let stg=Number(cleared.chromaStage?.[zid])||0;
           let cachedChromaPrep=null;
           if(stg===1&&!bossShinyCaught(activeItem)){
@@ -942,7 +945,7 @@
             const prep=await simulateAndApply({mode:'legend_elite',boss:activeItem.key,tier:6},prefix);
             if(!prep.ok)return;
             cachedChromaPrep=prep;
-            const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:6}});
+            const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:6,allowCatch:false}});
             if(!launched?.started){
               skippedCount++;
               setApplyMsg(`${prefix} · 未能进入闪光挑战：${launched?.error||'跳过'}`);
@@ -957,10 +960,10 @@
             stg=Number(cleared.chromaStage?.[zid])||0;
           }
 
-          // Phase 3: Repeatable Shiny Catch (stage >= 2) ONLY if 捕捉异色 is ON
-          if(wantCatchShiny&&!autoGoStop&&stg>=2&&!bossShinyCaught(activeItem)){
+          // Phase 3: Repeatable Shiny Catch (stage === 2) ONLY if 捕捉异色 is ON
+          if(isCatchShinyOn()&&!autoGoStop&&stg===2&&!bossShinyCaught(activeItem)){
             let attempt=0;
-            while(!autoGoStop&&!bossShinyCaught(activeItem)){
+            while(!autoGoStop&&isCatchShinyOn()&&!bossShinyCaught(activeItem)){
               attempt++;
               const prefix=`${posText} ${shortName} · ✦ 捕捉异色 #${attempt}`;
               let prep=cachedChromaPrep;
@@ -969,14 +972,15 @@
                 if(!prep.ok)return;
                 cachedChromaPrep=prep;
               }
-              const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:6}});
+              const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:6,allowCatch:true}});
               if(!launched?.started){
                 setApplyMsg(`${prefix} · 未能进入捕捉战：${launched?.error||'跳过'}`);
                 return;
               }
               status.textContent=`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 捕捉中…`;
               setApplyMsg(`${prefix} · 正在重复挑战捕捉异色，等待结算…`,'ok');
-              await waitBattleDone();
+              const done=await waitBattleDone(true);
+              if(!done)break;
               clearedCount++;
               await new Promise(r=>setTimeout(r,800));
               await readBox();
