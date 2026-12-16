@@ -1311,6 +1311,9 @@
     }catch{}
     const clearedElite={};
     const shinyCaught={};
+    const openElite={};
+    const openChroma={};
+    const openLeague={};
     for(const [zid,rec] of Object.entries(save.elite||{})){
       const idNum=Number(zid);
       const best=Number(NS.LegendZones?.eliteBest?.(idNum)??rec?.t)||0;
@@ -1327,6 +1330,9 @@
         const stage=Number(NS.LegendZones?.chromaStage?.(z))||0;
         const hasShiny=stage>=2||!!save.dex?.[foe]?.shiny||!!save.dex?.[zid]?.shiny||ownedShiny.has(foe)||ownedShiny.has(zid);
         if(hasShiny)shinyCaught[String(zid)]=true;
+        const isOpen=NS.LegendZones?.eliteOpen?!!NS.LegendZones.eliteOpen(z):true;
+        if(isOpen)openElite[String(zid)]=foe;
+        if(isOpen&&stage===1&&!hasShiny)openChroma[String(zid)]=true;
       }
     }catch{}
     const clearedLeague={};
@@ -1334,7 +1340,13 @@
       const best=Number(rec?.t)||0;
       if(best>0)clearedLeague[reg]=best;
     }
-    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught}};
+    try{
+      const regs=(NS.CONFIG?.REGIONS||[]).map(r=>r.key);
+      for(const reg of regs){
+        if(NS.LegendZones?.leagueOpen?!!NS.LegendZones.leagueOpen(reg):true)openLeague[reg]=true;
+      }
+    }catch{}
+    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,openElite,openChroma,openLeague}};
   }
   async function applyEliteTeam(options){
     const game=NS.Game, save=game.S;

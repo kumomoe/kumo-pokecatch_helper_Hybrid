@@ -38,7 +38,7 @@
     const excluded=new Set();
     let activeMode='legend_elite';
     let catalog=null;
-    let cleared={elite:{},league:{},shinyCaught:{}};
+    let cleared={elite:{},league:{},shinyCaught:{},openElite:{},openChroma:{},openLeague:{}};
     let pendingApply=null;
     let daily={candy:null,bloc:null};
     let dailyRetryTimer=null;
@@ -304,7 +304,14 @@
         renderDailyInfo();
       }
       if(box.cleared){
-        cleared={elite:box.cleared.elite||{},league:box.cleared.league||{},shinyCaught:box.cleared.shinyCaught||{}};
+        cleared={
+          elite:box.cleared.elite||{},
+          league:box.cleared.league||{},
+          shinyCaught:box.cleared.shinyCaught||{},
+          openElite:box.cleared.openElite||{},
+          openChroma:box.cleared.openChroma||{},
+          openLeague:box.cleared.openLeague||{}
+        };
         rebuildClearedDropdowns();
       }
       const seen=new Set();
@@ -631,15 +638,36 @@
         const runCount=Number(runs.value)||300;
         let clearedCount=0, skippedCount=0;
         try{
+          await readBox();
+          const hasOpenElite=Object.keys(cleared.openElite||{}).length>0;
+          const hasOpenLeague=Object.keys(cleared.openLeague||{}).length>0;
+          const allLegendKeys=new Set((catalog.legendBosses||[]).map(item=>String(item.key||'')));
           const targets=mode==='legend_elite'
-            ?(catalog.legendBosses||[]).map(item=>({kind:'legend_elite',item,key:item.key,label:item.name}))
-            :(catalog.leagueRegions||[]).map(reg=>({kind:'league_elite',reg,key:reg.key,label:reg.name}));
+            ?(catalog.legendBosses||[]).filter(item=>{
+                const [zid,fid]=String(item.key||'').split(':');
+                if(hasOpenElite){
+                  const activeFoe=cleared.openElite[zid];
+                  if(!activeFoe)return false;
+                  if(fid){
+                    if(Number(fid)!==Number(activeFoe))return false;
+                  }else if(Number(zid)!==Number(activeFoe)&&allLegendKeys.has(`${zid}:${activeFoe}`)){
+                    return false;
+                  }
+                }
+                const maxT=cleared.openChroma?.[zid]?6:5;
+                return bossBestTier(item)<maxT;
+              }).map(item=>({kind:'legend_elite',item,key:item.key,label:item.name}))
+            :(catalog.leagueRegions||[]).filter(reg=>{
+                if(hasOpenLeague&&!cleared.openLeague[reg.key])return false;
+                return leagueBestTier(reg.key)<5;
+              }).map(reg=>({kind:'league_elite',reg,key:reg.key,label:reg.name}));
           let anyCandidate=false;
           for(let idx=0;idx<targets.length;idx++){
             if(autoGoStop)break;
             const entry=targets[idx];
+            const zid=entry.kind==='legend_elite'?String(entry.item.key||'').split(':')[0]:'';
             let curBest=entry.kind==='legend_elite'?bossBestTier(entry.item):leagueBestTier(entry.reg.key);
-            const maxT=entry.kind==='legend_elite'?bossMaxTier(entry.item):5;
+            const maxT=entry.kind==='legend_elite'?(cleared.openChroma?.[zid]?6:5):5;
             if(curBest>=maxT)continue;
             anyCandidate=true;
             for(let tierNum=curBest+1;tierNum<=maxT;tierNum++){
