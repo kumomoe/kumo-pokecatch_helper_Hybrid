@@ -2013,7 +2013,7 @@
       loopTimer=null;
       runLoopStep();
       if(loopRun)scheduleLoopStep();
-    },jitter(680));
+    },jitter(on('adventure')?320:600));
   }
   const ROTOM_FORMS=[
     {id:479,key:'rotom-tv',name:'洛托姆（原版）',ch:49,stepName:'Vieux Château',where:'森林徽章 · 森之洋馆',cond:'夜晚',needBase:false,night:true,skies:null},
@@ -2127,8 +2127,8 @@
       message:(loopRun.mode==='quest'?`任务路线 ${loopRun.routeIndex+1}/${loopRun.routes.length} · `:'')+`第 ${loopRun.rounds+1} 轮 · ${label}`
     };
     const now=Date.now();
-    if(now<cooldown)return;
     if(!on('adventure')||save.adv.chapter!==chapter.i||loopRun.restart){
+      if(now<cooldown)return;
       const needRestart=!!loopRun.restart&&save.adv.chapter===chapter.i;
       if(!selectChapter(chapter))return;
       const chapterTab=visible('.mp-det [data-ch-tab="chapter"]:not(.on)');
@@ -2154,11 +2154,19 @@
       return;
     }
     if(save.adv.pending||visible('.dexcard-modal')){
-      clickAdvance(loopExecution.message);
+      if(now>=cooldown)clickAdvance(loopExecution.message);
       return;
     }
     const nodes=save.adv.nodes||[];
-    const index=Number(save.adv.node||0);
+    let index=Number(save.adv.node||0);
+    try{
+      const sideText=(q('#side-chapter')?.textContent||'')+' '+(q('#screen-adventure')?.querySelector('.adv-head,.adv-top,.track-cnt')?.textContent||'');
+      const m=sideText.match(/第\s*(\d+)\s*步\s*\/\s*共\s*(\d+)\s*步/)||sideText.match(/\b(\d+)\s*\/\s*(\d+)\b/);
+      if(m&&Number(m[2])===nodes.length){
+        const domIdx=Number(m[1])-1;
+        if(domIdx>=0&&domIdx>index)index=domIdx;
+      }
+    }catch{}
     let last=-1;
     if(loopRun.mode==='custom'){
       let seen=0;
@@ -2186,14 +2194,12 @@
     if(last>=0&&(index>last||index>=nodes.length)){
       loopRun.rounds++;
       const button=tab('map')||visible('#side-chapter,#chapter-btn');
-      click(button,'目标草丛完成，准备重开下一轮');
+      click(button,'目标草丛完成，准备重开下一轮',600);
       loopRun.restart=true;
       return;
     }
-    if(save.adv.battle){
-      clickAdvance(loopExecution.message);
-      return;
-    }
+    if(now<cooldown)return;
+    if(save.adv.battle)return;
     clickAdvance(loopExecution.message);
   }
   function startLoopRun(request){

@@ -1080,11 +1080,9 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.20 更新公告</h2>
+  <h2 id="release-notes-title">11.21 更新公告</h2>
   <ol>
-    <li>模拟模块重构「一键扫荡」：移除传说精英与精英联盟内的一键出发，左侧对战塔下方新增红色「一键扫荡」标签页，支持传说神兽（隐藏已捉异色）与精英联盟多选、50%/75%/90% 胜率扫荡、「捕捉异色」开关及暂不可打目标延后自动接续挑战。</li>
-    <li>技能禁用模块新增「一键禁用所有毒粉」与「一键禁用所有奇异之光」。</li>
-    <li>适配游戏 v0.6.251 定点判定类 Mega 石保底公式（第 30 次未出后每次 +0.5%，同步 `save.mega.qd`），修复定点 Mega 石预测次数偏多的问题。</li>
+    <li>修复定点循环因存档延迟与按钮冷却偶尔走过中心进下一块草才重置的问题：实时同步页面当前步数并将重置判断提前，打完所选草丛后毫秒级切地图重开。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
