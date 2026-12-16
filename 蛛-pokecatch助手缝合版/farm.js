@@ -1285,6 +1285,14 @@
     if(spotCycle)return scanSpotCycle(save,now,group);
     const waitForGroup=group&&group!==groupReleased;
     let freshRoute=false;
+    if(giantEnabled&&interleaveEnabled&&!waitForGroup&&giantUnlocked(save)){
+      if(!giantSingle){
+        const {readyToRoll,coolingSpots}=queuedSpotChoices(save,now);
+        if(!readyToRoll.length&&coolingSpots.length){
+          giantSingle={key:coolingSpots[0].target.key,variant:coolingSpots[0].target.variant};
+        }
+      }
+    }
     if(giantEnabled&&interleaveEnabled&&giantSingle&&!waitForGroup&&giantUnlocked(save)){
       const fixedChoice=chooseTarget(save,now,{limit:1,skipSpots:true});
       if(fixedChoice){
@@ -1433,11 +1441,15 @@
         interleaveCycle=null;
       }
     }
-    let choice=chooseTarget(save,now,{limit:waitForGroup?2:interleave?1:3,skipCoolingSpots:giantEnabled||cycleInterleaveEnabled||waitForGroup});
+    const skipCooling=(giantEnabled&&giantUnlocked(save))||cycleInterleaveEnabled||waitForGroup;
+    let choice=chooseTarget(save,now,{limit:waitForGroup?2:interleave?1:3,skipCoolingSpots:skipCooling});
     if(!choice&&!waitForGroup&&interleave){
       choice=nextInterleaveTarget(save,now);
       freshRoute=!!choice;
       if(!choice)choice=chooseTarget(save,now);
+    }
+    if(!choice&&!waitForGroup&&skipCooling){
+      choice=chooseTarget(save,now);
     }
     if(choice){
       nextReview=now+jitter(3500,0.8,1.45);
