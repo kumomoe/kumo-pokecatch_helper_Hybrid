@@ -24,6 +24,7 @@
     const hideCleared=byId('elite-hide-cleared'),hideClearedWrap=byId('elite-hide-cleared-wrap');
     const hideTiers=byId('elite-hide-tiers');
     const autoBanToggle=byId('elite-auto-ban');
+    const skipGemToggle=byId('elite-skip-gem');
     const submitRow=byId('elite-submit-row'),applyBtn=byId('elite-apply-btn'),applyMsg=byId('elite-apply-msg');
     const autoGoWrap=byId('elite-autogo-wrap'),autoGoBtn=byId('elite-autogo-btn');
     const autoGoRateBtns=[...document.querySelectorAll('[data-autogo-rate]')];
@@ -47,6 +48,7 @@
     const sweepRateKey='spiderEliteSweepRate';
     const runsKey='spiderEliteRuns';
     const autoBanKey='spiderEliteAutoBan';
+    const skipGemKey='spiderEliteSkipGem';
     const isFloating=new URLSearchParams(location.search).has('floating');
     const excluded=new Set();
     const sweepSelectedLegends=new Set();
@@ -60,7 +62,7 @@
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
     let searchTimer=null;
-    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey]).then(data=>{
+    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
       }
@@ -75,6 +77,7 @@
       if(hideTiers)hideTiers.checked=!!data[hideTiersKey];
       if(sweepCatchShiny)sweepCatchShiny.checked=!!data[sweepCatchShinyKey];
       if(autoBanToggle)autoBanToggle.checked=!!data[autoBanKey];
+      if(skipGemToggle)skipGemToggle.checked=!!data[skipGemKey];
       if(typeof data[activeModeKey]==='string'&&modeTabs.some(t=>t.dataset.mode===data[activeModeKey])){
         activeMode=data[activeModeKey];
       }
@@ -707,7 +710,7 @@
     leagueRegion.onchange=()=>updateLeagueTier();
     megaBoss.onchange=()=>updateChromaTier(megaBoss,megaTier,catalog?.megaZoneBosses);
     form.addEventListener('change',event=>{
-      if(event.target===autoBanToggle)return;
+      if(event.target===autoBanToggle||event.target===skipGemToggle)return;
       result.replaceChildren();resetApplyBtn();
     });
 
@@ -793,6 +796,11 @@
     if(autoBanToggle){
       autoBanToggle.onchange=()=>{
         void chrome.storage.local.set({[autoBanKey]:autoBanToggle.checked}).catch(()=>{});
+      };
+    }
+    if(skipGemToggle){
+      skipGemToggle.onchange=()=>{
+        void chrome.storage.local.set({[skipGemKey]:skipGemToggle.checked}).catch(()=>{});
       };
     }
     if(sweepLegendAll){

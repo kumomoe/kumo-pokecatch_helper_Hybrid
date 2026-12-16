@@ -132,7 +132,16 @@
     const button=visible('#modal-root.open .dexcard-modal:has(.dc-head h2 .shiny-mk):has(.dc-hero.caught) .modal-actions > button.gold:only-child');
     return button&&captureContinueLabels.has(button.textContent.trim().toLowerCase())?button:null;
   }
+  let skipLeagueGem=false;
   function rewardPending(){
+    const skipGemBtn=skipLeagueGem?visible('#modal-root.open .lgp-modal .modal-actions > button.ghost, #modal-root.open .lgp-modal button.ghost'):null;
+    if(skipGemBtn&&!acknowledgedRewards.has(skipGemBtn)&&gameLoaded()){
+      acknowledgedRewards.add(skipGemBtn);
+      setTimeout(()=>{
+        if(skipLeagueGem&&skipGemBtn.isConnected&&gameLoaded())skipGemBtn.click();
+      },jitter(350,0.8,1.3));
+      return true;
+    }
     const button=visible('#modal-root.open .gf-modal .modal-actions > button')||shinyCaptureConfirm();
     if(button&&autoConfirmReward&&!document.hidden&&!acknowledgedRewards.has(button)&&gameLoaded()){
       acknowledgedRewards.add(button);
@@ -167,10 +176,15 @@
     if(changes.megaAutoOptimizeRaid){
       autoOptimizeRaid=changes.megaAutoOptimizeRaid.newValue!==false;
     }
+    if(changes.spiderEliteSkipGem){
+      skipLeagueGem=changes.spiderEliteSkipGem.newValue===true;
+      rewardPending();
+    }
   });
-  void chrome.storage.local.get(['megaAutoConfirmReward','megaAutoOptimizeRaid']).then(data=>{
+  void chrome.storage.local.get(['megaAutoConfirmReward','megaAutoOptimizeRaid','spiderEliteSkipGem']).then(data=>{
     autoConfirmReward=data.megaAutoConfirmReward!==false;
     autoOptimizeRaid=data.megaAutoOptimizeRaid!==false;
+    skipLeagueGem=data.spiderEliteSkipGem===true;
     rewardPending();
   },()=>{});
   document.addEventListener('visibilitychange',()=>{

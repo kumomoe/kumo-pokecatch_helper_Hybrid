@@ -1515,7 +1515,8 @@
         if(same)continue;
         const baseId=NS.FORMS?.baseOf?.(mon.id);
         const sp=dex[mon.id]||(baseId?dex[baseId]:null);
-        const learn=Array.isArray(sp?.learn)?sp.learn:[];
+        const rawLearn=typeof game.learnAllOf==='function'?game.learnAllOf(mon):null;
+        const learn=Array.isArray(rawLearn)&&rawLearn.length?rawLearn:(Array.isArray(sp?.learnAll)?sp.learnAll:(Array.isArray(sp?.learn)?sp.learn:[]));
         const lv=Number(mon.level)||1;
         const learned=learn.filter(e=>Array.isArray(e)&&Number(e[0])<=lv&&e[1]);
         const validBan=learned.length?desired.filter(k=>learned.some(e=>e[1]===k)):desired;
@@ -1889,7 +1890,8 @@
     for(const m of allOwnedMons(save)){
       const baseId=NS.FORMS?.baseOf?.(m.id);
       const sp=dex[m.id]||(baseId?dex[baseId]:null);
-      const learn=Array.isArray(sp?.learn)?sp.learn:[];
+      const rawLearn=typeof game.learnAllOf==='function'?game.learnAllOf(m):null;
+      const learn=Array.isArray(rawLearn)&&rawLearn.length?rawLearn:(Array.isArray(sp?.learnAll)?sp.learnAll:(Array.isArray(sp?.learn)?sp.learn:[]));
       const lv=Number(m.level)||1;
       const learned=learn.filter(entry=>Array.isArray(entry)&&Number(entry[0])<=lv&&entry[1]);
       const knows=learned.some(entry=>entry[1]===key);
@@ -1936,7 +1938,8 @@
     for(const m of allOwnedMons(save)){
       const baseId=NS.FORMS?.baseOf?.(m.id);
       const sp=dex[m.id]||(baseId?dex[baseId]:null);
-      const learn=Array.isArray(sp?.learn)?sp.learn:[];
+      const rawLearn=typeof game.learnAllOf==='function'?game.learnAllOf(m):null;
+      const learn=Array.isArray(rawLearn)&&rawLearn.length?rawLearn:(Array.isArray(sp?.learnAll)?sp.learnAll:(Array.isArray(sp?.learn)?sp.learn:[]));
       const lv=Number(m.level)||1;
       const learned=learn.filter(entry=>Array.isArray(entry)&&Number(entry[0])<=lv&&entry[1]);
       const matching=[...new Set(learned.map(entry=>entry[1]).filter(k=>targetMoves.has(k)))];

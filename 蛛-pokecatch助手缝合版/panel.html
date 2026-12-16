@@ -213,6 +213,10 @@
                 <span>自动禁技能 <i class="elite-info-ico" aria-hidden="true">ⓘ</i></span>
                 <input id="elite-auto-ban" type="checkbox" role="switch">
               </label>
+              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-skip-gem-wrap" data-modes="league_elite sweep" hidden title="开启后，打完精英联盟弹出选择传说宝石窗口时，自动点击放弃/稍后选择，避免卡住（宝石会保留在联盟奖励条中，随时可补领）">
+                <span>跳过宝石选择</span>
+                <input id="elite-skip-gem" type="checkbox" role="switch">
+              </label>
             </div>
             <div class="elite-right-col">
               <label class="elite-mining-toggle" title="开启后将正在地下矿洞挖矿的宝可梦一并纳入模拟计算">
@@ -1095,10 +1099,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.45 更新公告</h2>
+  <h2 id="release-notes-title">11.46 更新公告</h2>
   <ol>
-    <li>模拟模块「传说精英 / 精英联盟 / 一键扫荡」新增「自动禁技能 ⓘ」开关：开启后一键应用或扫荡出发时自动按原站推荐方案禁用变化技，击败、中途退出、切换其他战斗或刷新页面后自动原样复原初始技能状态。</li>
-    <li>技能禁用模块升级为按状态分类批量禁用所有无伤害变化技：「一键禁用所有麻痹变化技能」「一键禁用所有中毒变化技能」「一键禁用所有混乱变化技能」，并在按钮下方新增使用提示。</li>
+    <li>修复技能禁用模块（麻痹/中毒/混乱变化技能）及模拟模块自动禁技能未包含进化前形态继承招式（如铜镜怪继承给青铜钟的奇异之光）的问题。</li>
+    <li>精英联盟与一键扫荡新增「跳过宝石选择」开关：打完精英联盟弹出选择传说宝石窗口时自动点击放弃/稍后选择，防止卡住（未选宝石仍保留在联盟奖励条中）。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
