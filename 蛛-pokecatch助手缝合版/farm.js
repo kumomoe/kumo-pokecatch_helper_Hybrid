@@ -371,10 +371,14 @@
       if(localStorage.getItem('spiderPcFilter')){
         localStorage.setItem('spiderPcFilter','');
         document.dispatchEvent(new CustomEvent('spider-pc-filter-change'));
+        chrome.storage?.local?.set({spiderPcFilter:''}).catch?.(()=>{});
         cleared=true;
       }
     }catch{}
-    for(const btn of document.querySelectorAll('#screen-team.active #pc-shiny.on, #screen-team.active #pc-fav.on, #screen-team.active .pill[data-clear]')){
+    for(const btn of document.querySelectorAll('#screen-team.active #pc-shiny.on, #screen-team.active #pc-fav.on')){
+      if(btn.getClientRects().length){btn.click();cleared=true;}
+    }
+    for(const btn of document.querySelectorAll('#screen-team.active #pc-active .pill[data-clear]:not([data-clear="q"]):not([data-clear="all"]):not([data-clear="shiny"]):not([data-clear="fav"])')){
       if(btn.getClientRects().length){btn.click();cleared=true;}
     }
     return cleared;
