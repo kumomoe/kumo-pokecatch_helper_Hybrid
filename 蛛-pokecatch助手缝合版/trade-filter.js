@@ -83,6 +83,8 @@
     ['has-nature', '已有性格'],
     ['rankable', '可升阶精灵'],
     ['ranked-no-nature', '已升阶无性格'],
+    ['ignore-max-lv', '忽略满级'],
+    ['unfav-only', '只看未收藏'],
   ];
   const PC_FILTER_KEYS = new Set(PC_FILTERS.map(f => f[0]));
   let pcCounts = {};
@@ -109,7 +111,7 @@
     let visibleCount = 0;
     for (const btn of pcBar.querySelectorAll('.spider-pc-filter-btn')) {
       const key = btn.dataset.filter;
-      const hidden = itemsMap[key] === false;
+      const hidden = itemsMap[key] === false || (isPen && (key === 'ignore-max-lv' || key === 'unfav-only'));
       btn.hidden = hidden;
       if (!hidden) visibleCount++;
       btn.setAttribute('aria-pressed', String(key === current));

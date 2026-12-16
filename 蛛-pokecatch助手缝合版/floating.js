@@ -22,7 +22,7 @@
     :host(:is([data-edge=top],[data-edge=bottom])) .panel-shell:not([data-custom]){left:var(--frame-left);height:calc(100% - 56px)}
     :host([data-edge=top]) .panel-shell:not([data-custom]){top:46px}
     :host([data-edge=bottom]) .panel-shell:not([data-custom]){bottom:46px}
-    .panel-shell[hidden]{display:block;visibility:hidden;pointer-events:none;backdrop-filter:none}
+    .panel-shell[hidden]{display:block;opacity:0;pointer-events:none;backdrop-filter:none;transform:translate3d(200vw,0,0)}
     .panel-shell iframe{display:block;width:100%;height:100%;border:0;background:transparent}
     .panel-shell.interacting iframe{pointer-events:none}
     .top-controls{position:absolute;top:15px;right:15px;z-index:3;display:inline-flex;align-items:center;gap:5px}

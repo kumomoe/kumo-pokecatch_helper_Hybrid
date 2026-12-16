@@ -142,11 +142,11 @@
   <header class="module-header"><h2 id="elite-title">传说精英联盟模拟</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll elite-scroll">
     <div class="elite-intro">
-      <p class="elite-explanation">使用 Ranni 配队站原版引擎（<a href="https://ranni0225.github.io/some-random-bugs/" target="_blank" rel="noopener noreferrer">原站链接</a> · 作者 <strong>Shiao Quranni0225</strong>）</p>
+      <p class="elite-explanation">本地内置配队模拟引擎（<a href="https://ranni0225.github.io/some-random-bugs/" target="_blank" rel="noopener noreferrer">原站链接</a> · 原作者 <strong class="elite-author-credit">Shiao Quranni0225</strong> · 免梯子离线运行）</p>
     </div>
     <div id="elite-launch" class="elite-card">
-      <button id="elite-load" class="primary" type="button">加载原站引擎</button>
-      <strong>加载引擎瞬间需科学上网，后续断开即可</strong>
+      <button id="elite-load" class="primary" type="button">加载本地模拟引擎</button>
+      <strong>已内置完整 C++20/WASM 本地引擎，无需梯子秒开</strong>
     </div>
     <p id="elite-status" role="status"></p>
     <form id="elite-form" class="elite-form" hidden>
@@ -702,6 +702,13 @@
         <button id="loop-rotom-stop" class="loop-stop-btn" type="button" hidden>停止捕捉</button>
       </div>
     </div>
+    <div id="loop-loot-box" class="elite-card loop-loot-card">
+      <div class="loop-loot-head">
+        <strong>本次循环战利品</strong>
+        <span id="loop-loot-summary" class="loop-loot-summary">开启循环后自动统计</span>
+      </div>
+      <div id="loop-loot-body" class="loop-loot-body"></div>
+    </div>
   </div>
 </section>
 <section id="candy-module" class="module-content casino-module" hidden aria-labelledby="candy-title">
@@ -766,6 +773,8 @@
           <label class="filter-sub-item"><span>已有性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="has-nature" checked></label>
           <label class="filter-sub-item"><span>可升阶精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="rankable" checked></label>
           <label class="filter-sub-item"><span>已升阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ranked-no-nature" checked></label>
+          <label class="filter-sub-item"><span>忽略满级</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ignore-max-lv" checked></label>
+          <label class="filter-sub-item"><span>只看未收藏</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="unfav-only" checked></label>
         </div>
         <div id="filter-scope-pen" class="filter-sub-grid" hidden>
           <label class="filter-sub-item"><span>异色重复精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="shiny-dup-family" checked></label>
@@ -1081,10 +1090,12 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.22 更新公告</h2>
+  <h2 id="release-notes-title">11.30 重大更新公告</h2>
   <ol>
-    <li>一键扫荡传说神兽按地区分类展示（带各区全选/取消）并拉长滚动区，角标改为「精英1→6」，底部新增「点击开始，自动组队，自动出发。」提示。</li>
-    <li>修复 `chromaStage(zid)` 传参错误及 Mega/形态异色未映射基础编号导致已捕获异色的神兽仍显示的问题，并修复第 6 阶闪光战启动校验。</li>
+    <li>模拟配队模块彻底本地离线化：内置完整 C++20/WASM 战斗与配队引擎（保留原作者 Shiao Quranni0225 红字加粗署名与原站链接），免梯子、免联网、打开秒开。</li>
+    <li>一键扫荡后台保活与全设置持久化：收起网页「蛛」悬浮窗后后台持续扫荡不中断，自动记住当前标签、已选神兽/联盟、捕捉异色、胜率阈值与复测场数。</li>
+    <li>优化模块电脑页面筛选新增「忽略满级」与「只看未收藏」两个独立开关。</li>
+    <li>定点循环新增「本次循环战利品」窗口，实时统计开启循环后获得的金钱、道具与新捕获精灵（异色金色高亮）。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

@@ -433,6 +433,7 @@ body.embedded .raid-strip{padding-right:134px}
 .elite-intro{display:flex;flex-direction:column;gap:2px}
 .elite-explanation,#elite-status,#elite-result{font-size:12px;line-height:1.4}
 .elite-explanation{margin:0;color:var(--muted)}
+.elite-author-credit{color:#dc2626;font-weight:800}
 #elite-status{margin:0;min-height:16px;font-weight:600;color:var(--ink)}
 #elite-status:empty{display:none}
 .elite-card{border:1px solid var(--glass-rim);border-radius:12px;background:var(--glass-top);padding:8px 10px;box-shadow:0 2px 8px rgba(15,23,42,.04)}
@@ -661,6 +662,15 @@ body.embedded .raid-strip{padding-right:134px}
 .loop-plan-list{margin:0;padding-left:18px;font-size:12px;line-height:1.5;display:flex;flex-direction:column;gap:3px}
 .loop-plan-empty{margin:0;font-size:12px;color:var(--muted)}
 .loop-warn{display:block;font-size:11px;color:#b45309}
+.loop-loot-card{display:grid;gap:6px;padding:8px 10px}
+.loop-loot-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px}
+.loop-loot-summary{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.loop-loot-body{display:flex;flex-wrap:wrap;gap:5px;max-height:140px;overflow-y:auto}
+.loop-loot-chip{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:999px;border:1px solid var(--glass-rim);background:rgba(255,255,255,.78);font-size:11.5px;font-weight:600;color:var(--ink)}
+.loop-loot-chip.is-money{background:rgba(22,163,74,.12);border-color:rgba(22,163,74,.35);color:#14532d}
+.loop-loot-chip.is-shiny{background:rgba(245,158,11,.18);border-color:rgba(217,119,6,.5);color:#92400e;font-weight:750}
+.loop-loot-chip.is-mon{background:rgba(37,99,235,.1);border-color:rgba(37,99,235,.3);color:#1e40af}
+.loop-loot-empty{margin:0;font-size:11.5px;color:var(--muted)}
 
 .candy-scroll{display:flex;flex-direction:column;gap:8px}
 .candy-stock-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}

@@ -33,6 +33,10 @@
     const questStart = byId('loop-quest-start');
     const questStop = byId('loop-quest-stop');
     const statusEl = byId('loop-status');
+    const lootSummaryEl = byId('loop-loot-summary');
+    const lootBodyEl = byId('loop-loot-body');
+    const speciesById = new Map((window.SPECIES || []).map(([id, name]) => [Number(id), name]));
+    let pollTimer = null;
 
     const chapters = (window.MegaSources?.chapters || []).filter(ch => (ch.steps || []).some(st => st.g > 0));
     const selectedQuests = new Set();
@@ -233,6 +237,39 @@
       rotomStart.disabled = !lastState?.connected || running || !runnable.length;
     }
 
+    function renderLoot(loot) {
+      if (!lootBodyEl || !lootSummaryEl) return;
+      if (!loot) {
+        lootSummaryEl.textContent = '开启循环后自动统计';
+        lootBodyEl.replaceChildren(node('p', '暂无战利品记录。', 'loop-loot-empty'));
+        return;
+      }
+      const items = loot.items || [];
+      const mons = loot.mons || [];
+      const money = Number(loot.money) || 0;
+      const itemTotal = items.reduce((s, it) => s + (Number(it.count) || 0), 0);
+      const shinyCount = mons.filter(m => m.shiny).length;
+      const parts = [];
+      if (money > 0) parts.push('+₽' + money.toLocaleString());
+      if (itemTotal > 0) parts.push('道具 ' + itemTotal + ' 个');
+      if (mons.length > 0) parts.push('捕获 ' + mons.length + ' 只' + (shinyCount ? '（含异色 ' + shinyCount + '）' : ''));
+      lootSummaryEl.textContent = parts.length ? parts.join(' · ') : (loot.active ? '统计中…' : '本轮暂无新增战利品');
+
+      const frag = document.createDocumentFragment();
+      if (money > 0) frag.append(node('span', '+₽ ' + money.toLocaleString(), 'loop-loot-chip is-money'));
+      for (const m of mons) {
+        const name = m.name || ('#' + m.id);
+        frag.append(node('span', (m.shiny ? '✦ 异色 ' : '') + name + ' Lv.' + m.level, 'loop-loot-chip ' + (m.shiny ? 'is-shiny' : 'is-mon')));
+      }
+      for (const it of items) {
+        frag.append(node('span', it.name + ' ×' + it.count, 'loop-loot-chip'));
+      }
+      if (!frag.childNodes.length) {
+        frag.append(node('p', loot.active ? '等待本轮掉落道具或捕获精灵…' : '本轮未获得新道具或精灵。', 'loop-loot-empty'));
+      }
+      lootBodyEl.replaceChildren(frag);
+    }
+
     function applyState(state) {
       lastState = state || null;
       const exec = state?.execution || {};
@@ -253,6 +290,14 @@
       renderChapters();
       renderQuests();
       renderRotom();
+      renderLoot(state?.loot);
+      clearInterval(pollTimer);
+      pollTimer = null;
+      if (running) {
+        pollTimer = setInterval(() => {
+          if (!module.hidden && !loading) void refresh();
+        }, 2500);
+      }
     }
 
     async function refresh() {

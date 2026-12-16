@@ -145,7 +145,7 @@
     for(const type of types)total+=effectiveGemStock(gems,type,tier,fuseCount,fuseTop);
     return total>=rank+1;
   }
-  const PC_FILTER_MODES=new Set(['rank5-no-block','shiny-mega','ranked-under-100','has-nature','rankable','ranked-no-nature']);
+  const PC_FILTER_MODES=new Set(['rank5-no-block','shiny-mega','ranked-under-100','has-nature','rankable','ranked-no-nature','ignore-max-lv','unfav-only']);
   let lastPcCountsSig='', lastPcCounts=null;
   let lastOpenedMonUid='';
   function installPcGridFilter(api){
@@ -185,7 +185,8 @@
         if(Array.isArray(rows)){
           const game=api.Game;
           const megaSet=getMegaFamilySet(api);
-          const counts={'rank5-no-block':0,'shiny-mega':0,'ranked-under-100':0,'has-nature':0,'rankable':0,'ranked-no-nature':0};
+          const maxLv=Number(api?.CONFIG?.LEVEL_MAX)||100;
+          const counts={'rank5-no-block':0,'shiny-mega':0,'ranked-under-100':0,'has-nature':0,'rankable':0,'ranked-no-nature':0,'ignore-max-lv':0,'unfav-only':0};
           for(const row of rows){
             const mon=row&&row.m;
             if(!mon)continue;
@@ -194,10 +195,12 @@
             const nat=hasNature(mon);
             if(rank>=5&&!nat)counts['rank5-no-block']++;
             if(mon.shiny&&megaSet.has(Number(mon.id)))counts['shiny-mega']++;
-            if(rank>0&&level<100)counts['ranked-under-100']++;
+            if(rank>0&&level<maxLv)counts['ranked-under-100']++;
             if(nat)counts['has-nature']++;
             if(canRankUp(api,mon,rank))counts['rankable']++;
             if(rank>0&&!nat)counts['ranked-no-nature']++;
+            if(level<maxLv)counts['ignore-max-lv']++;
+            if(!mon.fav)counts['unfav-only']++;
           }
           const sig=JSON.stringify(counts);
           lastPcCounts=counts;
@@ -222,12 +225,15 @@
           }else{
             const rank=Number(game?.rankOf?.(mon)??mon.rank)||0;
             const level=Number(mon.level)||0;
+            const maxLv=Number(api?.CONFIG?.LEVEL_MAX)||100;
             if(mode==='rank5-no-block')match=rank>=5&&!hasNature(mon);
             else if(mode==='shiny-mega')match=!!mon.shiny&&megaSet.has(Number(mon.id));
-            else if(mode==='ranked-under-100')match=rank>0&&level<100;
+            else if(mode==='ranked-under-100')match=rank>0&&level<maxLv;
             else if(mode==='has-nature')match=hasNature(mon);
             else if(mode==='rankable')match=canRankUp(api,mon,rank);
             else if(mode==='ranked-no-nature')match=rank>0&&!hasNature(mon);
+            else if(mode==='ignore-max-lv')match=level<maxLv;
+            else if(mode==='unfav-only')match=!mon.fav;
           }
           if(match){indices.push(idx);filtered.push(row);}
         });

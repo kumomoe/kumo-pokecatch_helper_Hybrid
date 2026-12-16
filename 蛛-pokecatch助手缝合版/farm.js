@@ -2055,6 +2055,57 @@
       return {...def,done,ready,reason};
     });
   }
+  let loopLootBase=null, loopLootSnapshot=null;
+  const LOOP_ITEM_ZH={
+    'poke-ball':'精灵球','great-ball':'超级球','ultra-ball':'高级球','master-ball':'大师球',
+    'exp-candy-xs':'经验糖果XS','exp-candy-s':'经验糖果S','exp-candy-m':'经验糖果M','exp-candy-l':'经验糖果L','exp-candy-xl':'经验糖果XL',
+    'rare-candy':'神奇糖果','event-shard':'活动碎片',
+    'razz-berry':'蔓莓果','golden-razz-berry':'金色蔓莓果','bluk-berry':'墨莓果','cheri-berry':'樱子果',
+    'nanab-berry':'蕉香果','pinap-berry':'凰梨果','pomeg-berry':'榴石果','rowap-berry':'嘉珍果',
+    'starf-berry':'星桃果','enigma-berry':'谜芝果','lansat-berry':'兰萨果',
+    'fire-stone':'火之石','water-stone':'水之石','thunder-stone':'雷之石','leaf-stone':'叶之石',
+    'moon-stone':'月之石','sun-stone':'日之石','shiny-stone':'光之石','dusk-stone':'暗之石','dawn-stone':'觉醒之石','ice-stone':'冰之石',
+    'soul':'灵魂','zygarde-cell':'基格尔德细胞','axew-fang':'牙牙之牙','silver-wing':'银色之羽','rainbow-wing':'虹色之羽',
+    'red-orb':'朱红色宝珠','blue-orb':'靛蓝色宝珠','clear-bell':'透明铃铛','tidal-bell':'海声铃铛',
+    'magma-stone':'火山镇石','lunar-wing':'新月之羽','gracidea':'葛拉西蒂亚花','adamant-orb':'金刚宝珠','lustrous-orb':'白玉宝珠','griseous-orb':'白金宝珠',
+    'dna-splicers':'基因之楔','reveal-glass':'现形镜','prison-bottle':'惩戒之壶','meteorite':'陨石'
+  };
+  function captureLoopLootBase(save){
+    const uids=new Set();
+    for(const m of save?.mons||[])if(m?.uid)uids.add(m.uid);
+    loopLootBase={
+      startedAt:Date.now(),
+      money:Math.max(0,Number(save?.money)||0),
+      items:{...(save?.items||{})},
+      monUids:uids
+    };
+    loopLootSnapshot=null;
+  }
+  function computeLoopLoot(save){
+    if(!loopLootBase)return loopLootSnapshot;
+    const money=Math.max(0,(Number(save?.money)||0)-loopLootBase.money);
+    const items=[];
+    const curItems=save?.items||{};
+    for(const [k,v] of Object.entries(curItems)){
+      const diff=(Number(v)||0)-(Number(loopLootBase.items[k])||0);
+      if(diff>0)items.push({key:k,name:LOOP_ITEM_ZH[k]||k,count:diff});
+    }
+    items.sort((a,b)=>b.count-a.count);
+    const mons=[];
+    const spMap=typeof pcShinySpecies!=='undefined'?new Map(pcShinySpecies.map(([id,name])=>[Number(id),name])):null;
+    const rotomMap=new Map(ROTOM_FORMS.map(r=>[r.id,r.name]));
+    for(const m of save?.mons||[]){
+      if(m?.uid&&!loopLootBase.monUids.has(m.uid)){
+        const id=Number(m.id)||0;
+        const baseId=id>=70000?Math.floor((id-70000)/10):(id>=10000?Math.floor(id/100):id);
+        const name=rotomMap.get(id)||spMap?.get(id)||spMap?.get(baseId)||('#'+id);
+        mons.push({id,name,shiny:!!m.shiny,level:Number(m.level)||1});
+      }
+    }
+    const snap={active:!!loopRun,startedAt:loopLootBase.startedAt,money,items,mons};
+    loopLootSnapshot=snap;
+    return snap;
+  }
   function loopStatus(){
     const save=read();
     return {
@@ -2062,13 +2113,17 @@
       unlocked:Number(save?.adv?.unlocked??-1),
       execution:loopExecution,
       quests:save?.adv?questSnapshot(save):[],
-      rotom:save?.adv?rotomSnapshot(save):[]
+      rotom:save?.adv?rotomSnapshot(save):[],
+      loot:save?.adv?computeLoopLoot(save):loopLootSnapshot
     };
   }
   function stopLoopRun(reason){
+    const save=read();
+    if(save?.adv&&loopLootBase)computeLoopLoot(save);
     clearLoopTimer();
     const prev=loopExecution;
     loopRun=null;
+    loopLootBase=null;
     loopExecution={running:false,mode:prev.mode,rounds:prev.rounds,routeIndex:prev.routeIndex,routeTotal:prev.routeTotal,routeName:prev.routeName,message:reason||'已停止循环。'};
     return loopStatus();
   }
@@ -2231,6 +2286,7 @@
       if(ch>Number(save.adv.unlocked??-1))return stopLoopRun('所选章节尚未解锁。');
       routes=[{ch,stepName,bushIndex,label:String(request?.label||chapter.n+' → '+stepName)}];
     }
+    captureLoopLootBase(save);
     loopRun={mode,routes,routeIndex:0,rounds:0,restart:false,account:accountOf(save),bundle};
     loopExecution={running:true,mode,rounds:0,routeIndex:0,routeTotal:routes.length,routeName:routes[0].label||(routes[0].zhCh+' → '+routes[0].zhStep),message:'正在启动定点循环…'};
     runLoopStep();

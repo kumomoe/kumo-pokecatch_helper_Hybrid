@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const site=new URL('https://ranni0225.github.io/some-random-bugs/?spiderElite=1');
+  const site=new URL(chrome.runtime.getURL('elite-engine/host.html?spiderElite=1'));
   const regions={kanto:'关都',johto:'城都',hoenn:'丰缘',sinnoh:'神奥',unova:'合众',kalos:'卡洛斯'};
   const pctFmt=new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:1});
   const numFmt=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:0});
@@ -42,6 +42,10 @@
     const sweepCatchShinyKey='spiderEliteSweepCatchShiny';
     const sweepLegendsKey='spiderEliteSweepLegends';
     const sweepLeaguesKey='spiderEliteSweepLeagues';
+    const activeModeKey='spiderEliteActiveMode';
+    const sweepRateKey='spiderEliteSweepRate';
+    const runsKey='spiderEliteRuns';
+    const isFloating=new URLSearchParams(location.search).has('floating');
     const excluded=new Set();
     const sweepSelectedLegends=new Set();
     const sweepSelectedLeagues=new Set();
@@ -54,7 +58,7 @@
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
     let searchTimer=null;
-    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey]).then(data=>{
+    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
       }
@@ -68,6 +72,17 @@
       hideCleared.checked=!!data[hideClearedKey];
       if(hideTiers)hideTiers.checked=!!data[hideTiersKey];
       if(sweepCatchShiny)sweepCatchShiny.checked=!!data[sweepCatchShinyKey];
+      if(typeof data[activeModeKey]==='string'&&modeTabs.some(t=>t.dataset.mode===data[activeModeKey])){
+        activeMode=data[activeModeKey];
+      }
+      if([50,75,90].includes(Number(data[sweepRateKey]))){
+        const pct=Number(data[sweepRateKey]);
+        autoGoThreshold=pct/100;
+        for(const b of autoGoRateBtns)b.setAttribute('aria-pressed',String(Number(b.dataset.autogoRate)===pct));
+      }
+      if(['100','300','1000'].includes(String(data[runsKey]))){
+        runs.value=String(data[runsKey]);
+      }
       updateSweepHint();
     }).catch(()=>{});
     let frame;
@@ -188,9 +203,12 @@
     function updateSweepHint(){
       if(!sweepShinyHint||!sweepCatchShiny)return;
       const on=sweepCatchShiny.checked;
-      sweepShinyHint.textContent=on
-        ?'已开启捕捉异色：扫荡完精英 1–5 阶与第 6 阶闪光挑战后，将继续重复捕捉该神兽异色精灵直到捕获。'
+      const base=on
+        ?'已开启捕捉异色：扫荡完精英 1–6 阶后，将继续重复捕捉该神兽异色精灵直到捕获。'
         :'关闭捕捉异色：仅扫荡精英 1–5 阶与第 6 阶闪光挑战，不继续抓异色精灵。';
+      sweepShinyHint.textContent=isFloating
+        ?base+'（收起悬浮窗后后台持续运行）'
+        :base+'（请用网页「蛛」悬浮窗开启，收起后后台不中断）';
       sweepShinyHint.classList.toggle('is-on',on);
     }
 
@@ -411,6 +429,7 @@
 
     function setMode(mode){
       activeMode=mode;
+      void chrome.storage.local.set({[activeModeKey]:mode}).catch(()=>{});
       for(const tab of modeTabs)tab.setAttribute('aria-pressed',String(tab.dataset.mode===mode));
       const hideLabel=byId('elite-hide-cleared-label');
       if(hideLabel)hideLabel.textContent=mode==='league_elite'?'隐藏已挑战过的精英':'隐藏已有闪光';
@@ -565,7 +584,7 @@
       return new Promise((resolve,reject)=>{
         const id=crypto.randomUUID();
         const sendMessage=()=>frame.contentWindow?.postMessage({type:'spider-elite-request',id,op,options},site.origin);
-        const probe=op==='list'?setInterval(sendMessage,2500):null;
+        const probe=op==='list'?setInterval(sendMessage,250):null;
         const timer=setTimeout(()=>{
           pending.delete(id);
           clearInterval(probe);
@@ -665,9 +684,7 @@
         frame?.remove();
         frame=document.createElement('iframe');
         frame.className='elite-frame';
-        frame.title='Ranni 配队模拟引擎';
-        frame.referrerPolicy='no-referrer';
-        frame.setAttribute('sandbox','allow-scripts allow-same-origin');
+        frame.title='本地离线配队模拟引擎（原作者 Shiao Quranni0225）';
         frame.src=site.href;
         document.body.append(frame);
         const data=await request('list');
@@ -765,9 +782,13 @@
         const pct=Number(btn.dataset.autogoRate)||75;
         autoGoThreshold=pct/100;
         for(const b of autoGoRateBtns)b.setAttribute('aria-pressed',String(b===btn));
+        void chrome.storage.local.set({[sweepRateKey]:pct}).catch(()=>{});
         updateSweepStartLabel();
       };
     }
+    runs.onchange=()=>{
+      void chrome.storage.local.set({[runsKey]:runs.value}).catch(()=>{});
+    };
 
     if(sweepCatchShiny){
       sweepCatchShiny.onchange=()=>{
