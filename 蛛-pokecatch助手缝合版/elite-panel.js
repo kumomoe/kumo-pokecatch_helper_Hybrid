@@ -241,25 +241,59 @@
       const lEntries=getSweepLegendEntries();
       const gEntries=getSweepLeagueEntries();
       const lFrag=document.createDocumentFragment();
+      const regOrder=['kanto','johto','hoenn','sinnoh','unova','kalos'];
+      const byReg=new Map();
       for(const entry of lEntries){
-        const checked=sweepSelectedLegends.has(entry.zid);
-        const label=document.createElement('label');
-        label.className='elite-sweep-chip'+(checked?' is-checked':'')+(entry.isOpen?'':' is-locked');
-        const cb=document.createElement('input');
-        cb.type='checkbox';
-        cb.checked=checked;
-        cb.onchange=()=>{
-          if(cb.checked)sweepSelectedLegends.add(entry.zid);
-          else sweepSelectedLegends.delete(entry.zid);
+        const r=entry.item.region||'other';
+        if(!byReg.has(r))byReg.set(r,[]);
+        byReg.get(r).push(entry);
+      }
+      const sortedRegs=[...byReg.keys()].sort((a,b)=>{
+        const ia=regOrder.indexOf(a), ib=regOrder.indexOf(b);
+        return (ia<0?99:ia)-(ib<0?99:ib);
+      });
+      for(const regKey of sortedRegs){
+        const listInReg=byReg.get(regKey);
+        const box=node('div','','elite-sweep-reg-box');
+        const head=node('div','','elite-sweep-reg-head');
+        const allChecked=listInReg.every(e=>sweepSelectedLegends.has(e.zid));
+        const toggleBtn=node('button',allChecked?'取消本区':'全选本区');
+        toggleBtn.type='button';
+        toggleBtn.onclick=()=>{
+          for(const e of listInReg){
+            if(allChecked)sweepSelectedLegends.delete(e.zid);
+            else sweepSelectedLegends.add(e.zid);
+          }
           void chrome.storage.local.set({[sweepLegendsKey]:[...sweepSelectedLegends]}).catch(()=>{});
           renderSweepLists();
         };
-        const shortName=entry.item.name.replace(/\s*\(Lv\.\d+\).*$/,'').trim();
-        const best=bossBestTier(entry.item);
-        const stg=Number(cleared.chromaStage?.[entry.zid])||0;
-        const badge=!entry.isOpen?'暂不可打':(best<5?`精英${best+1}→5`:(stg>=2?'可捉异色':'异色战'));
-        label.append(cb,node('span',shortName),node('small',badge));
-        lFrag.append(label);
+        head.append(node('span',(regions[regKey]||regKey)+'（'+listInReg.length+'）'),toggleBtn);
+        const chips=node('div','','elite-sweep-chips');
+        for(const entry of listInReg){
+          const checked=sweepSelectedLegends.has(entry.zid);
+          const label=document.createElement('label');
+          label.className='elite-sweep-chip'+(checked?' is-checked':'')+(entry.isOpen?'':' is-locked');
+          const cb=document.createElement('input');
+          cb.type='checkbox';
+          cb.checked=checked;
+          cb.onchange=()=>{
+            if(cb.checked)sweepSelectedLegends.add(entry.zid);
+            else sweepSelectedLegends.delete(entry.zid);
+            void chrome.storage.local.set({[sweepLegendsKey]:[...sweepSelectedLegends]}).catch(()=>{});
+            renderSweepLists();
+          };
+          const shortName=entry.item.name.replace(/\s*\(Lv\.\d+\).*$/,'').trim();
+          const best=bossBestTier(entry.item);
+          const stg=Number(cleared.chromaStage?.[entry.zid])||0;
+          const maxTier=entry.item.chroma?6:5;
+          const badge=!entry.isOpen
+            ?'暂不可打'
+            :(best<5?`精英${best+1}→${maxTier}`:(stg>=2?'可捉异色':(entry.item.chroma?'精英6':'已通关')));
+          label.append(cb,node('span',shortName),node('small',badge));
+          chips.append(label);
+        }
+        box.append(head,chips);
+        lFrag.append(box);
       }
       if(!lEntries.length)lFrag.append(node('span','所有神兽均已捕获异色','elite-sweep-hint'));
       sweepLegendList.replaceChildren(lFrag);

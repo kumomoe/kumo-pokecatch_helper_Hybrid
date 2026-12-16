@@ -1,12 +1,13 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "11.21",
-  "tag": "v11.21",
-  "zipPath": "releases/kumo-pokecatch-v11.21.zip",
-  "zipName": "蛛-v11.21-缝合版.zip",
-  "sha256": "edb4e7494c22f0d3a622b2ff02c49f821f7f2ced96f6436028e7b4b0ed3dc980",
-  "releasedAt": "2026-12-16T13:44:39.673Z",
+  "version": "11.22",
+  "tag": "v11.22",
+  "zipPath": "releases/kumo-pokecatch-v11.22.zip",
+  "zipName": "蛛-v11.22-缝合版.zip",
+  "sha256": "672d405a770231715b2f850e78c13684f991eec536f2313fd0fcef2260e4977c",
+  "releasedAt": "2026-12-16T13:57:06.478Z",
   "changelog": [
-    "修复定点循环因存档延迟与按钮冷却偶尔走过中心进下一块草才重置的问题：实时同步页面当前步数并将重置判断提前，打完所选草丛后毫秒级切地图重开。"
+    "一键扫荡传说神兽按地区分类展示（带各区全选/取消）并拉长滚动区，角标改为「精英1→6」，底部新增「点击开始，自动组队，自动出发。」提示。",
+    "修复 `chromaStage(zid)` 传参错误及 Mega/形态异色未映射基础编号导致已捕获异色的神兽仍显示的问题，并修复第 6 阶闪光战启动校验。"
   ]
 }

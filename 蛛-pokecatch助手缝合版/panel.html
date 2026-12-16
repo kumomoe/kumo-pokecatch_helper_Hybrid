@@ -233,13 +233,13 @@
           <p id="elite-sweep-shiny-hint" class="elite-sweep-hint">关闭捕捉异色：仅扫荡精英 1–5 阶与第 6 阶闪光挑战，不继续抓异色精灵。</p>
           <div class="elite-sweep-group">
             <div class="elite-sweep-head">
-              <strong>传说神兽（已隐藏已捉异色）</strong>
+              <strong>传说神兽（按地区分类 · 已隐藏已捉异色）</strong>
               <div class="elite-sweep-head-btns">
                 <button id="elite-sweep-legend-all" type="button">全选</button>
                 <button id="elite-sweep-legend-clear" type="button">清空</button>
               </div>
             </div>
-            <div id="elite-sweep-legend-list" class="elite-sweep-chips"></div>
+            <div id="elite-sweep-legend-list" class="elite-sweep-groups"></div>
           </div>
           <div class="elite-sweep-group">
             <div class="elite-sweep-head">
@@ -263,6 +263,7 @@
             <button type="button" class="elite-rate-btn" data-autogo-rate="90" aria-pressed="false">胜率 ≥ 90%</button>
           </div>
           <button id="elite-autogo-btn" class="elite-autogo-btn" type="button">开始一键扫荡</button>
+          <p class="elite-sweep-subnote">点击开始，自动组队，自动出发。</p>
         </div>
         <p id="elite-apply-msg" class="elite-apply-msg" role="status" hidden></p>
         <div id="elite-result" aria-live="polite"></div>
@@ -1080,9 +1081,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.21 更新公告</h2>
+  <h2 id="release-notes-title">11.22 更新公告</h2>
   <ol>
-    <li>修复定点循环因存档延迟与按钮冷却偶尔走过中心进下一块草才重置的问题：实时同步页面当前步数并将重置判断提前，打完所选草丛后毫秒级切地图重开。</li>
+    <li>一键扫荡传说神兽按地区分类展示（带各区全选/取消）并拉长滚动区，角标改为「精英1→6」，底部新增「点击开始，自动组队，自动出发。」提示。</li>
+    <li>修复 `chromaStage(zid)` 传参错误及 Mega/形态异色未映射基础编号导致已捕获异色的神兽仍显示的问题，并修复第 6 阶闪光战启动校验。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

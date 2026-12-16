@@ -1322,19 +1322,24 @@
     }
     try{
       const ownedShiny=new Set();
-      for(const m of allOwnedMons(save))if(m?.shiny)ownedShiny.add(Number(m.id));
+      for(const m of allOwnedMons(save)){
+        if(!m?.shiny)continue;
+        ownedShiny.add(Number(m.id));
+        const base=NS.FORMS?.baseOf?.(m.id);
+        if(base)ownedShiny.add(Number(base));
+      }
       const allZones=[...(NS.LegendZones?.ZONES||[]),...(NS.LegendZones?.ROAM_ZONES||[]),...(NS.LegendZones?.MEGA_ZONES||[])];
       for(const z of allZones){
         const zid=Number(z?.id);
         if(!zid)continue;
         const foe=Number(NS.LegendZones?.eliteFoe?.(z)||z.foe||zid);
-        const stage=Number(NS.LegendZones?.chromaStage?.(z))||0;
-        const hasShiny=!!save.dex?.[foe]?.shiny||!!save.dex?.[zid]?.shiny||ownedShiny.has(foe)||ownedShiny.has(zid);
+        const stage=Number(NS.LegendZones?.chromaStage?.(zid))||0;
+        const hasShiny=stage>=3||!!save.dex?.[foe]?.shiny||!!save.dex?.[zid]?.shiny||ownedShiny.has(foe)||ownedShiny.has(zid);
         if(hasShiny)shinyCaught[String(zid)]=true;
         chromaStage[String(zid)]=stage;
         const isOpen=NS.LegendZones?.eliteOpen?!!NS.LegendZones.eliteOpen(z):true;
         if(isOpen)openElite[String(zid)]=foe;
-        if(isOpen&&stage>=1&&!hasShiny)openChroma[String(zid)]=true;
+        if(isOpen&&(stage===1||stage===2)&&!hasShiny)openChroma[String(zid)]=true;
       }
     }catch{}
     const clearedLeague={};
@@ -1911,7 +1916,7 @@
         const z=NS.LegendZones?.get?.(zid);
         if(!z)return {error:'找不到目标传说首领'};
         if(tier<=5&&NS.LegendZones?.eliteCan&&!NS.LegendZones.eliteCan(zid,tier))return {error:'该首领档位尚未开放'};
-        if(tier===6&&NS.LegendZones?.chromaStage&&Number(NS.LegendZones.chromaStage(z))<1)return {error:'该首领异色挑战尚未开放'};
+        if(tier===6&&NS.LegendZones?.chromaStage&&Number(NS.LegendZones.chromaStage(zid))<1)return {error:'该首领异色挑战尚未开放'};
         adv.goZone(zid,tier);
         try{NS.App?.show?.('adventure');}catch{}
         return {started:true};
