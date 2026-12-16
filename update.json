@@ -1,12 +1,12 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "11.53",
-  "tag": "v11.53",
-  "zipPath": "releases/kumo-pokecatch-v11.53.zip",
-  "zipName": "蛛-v11.53-缝合版.zip",
-  "sha256": "644041eb6b7292f5d257f185d07953f37394f85e175cc86435471dafdb4fd3b1",
-  "releasedAt": "2026-12-16T21:41:02.096Z",
+  "version": "11.54",
+  "tag": "v11.54",
+  "zipPath": "releases/kumo-pokecatch-v11.54.zip",
+  "zipName": "蛛-v11.54-缝合版.zip",
+  "sha256": "ea7088fc6bfcca18bc78b3d079cf42a0b33fbeba393c6cd6322762ae355b7564",
+  "releasedAt": "2026-12-16T21:57:04.303Z",
   "changelog": [
-    "修复模拟模块（一键扫荡与传说精英「隐藏已有闪光」）中多形态神兽跨形态误判问题：彻底移除基础形态映射，改为严格按当前目标精确形态独立判定，酋雷姆（普通/暗黑/焰白）、骑拉帝纳、谢米、三云、美洛耶塔、胡帕、代欧奇希斯及全部 Mega 形态互不误藏。"
+    "全面更新插件内使用指南与 GitHub 主页说明，同步所有最新模块与 v0.6.252 游戏规则适配内容。"
   ]
 }
