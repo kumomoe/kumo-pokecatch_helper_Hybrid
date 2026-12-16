@@ -371,18 +371,25 @@
 
   function tagMegaSprites() {
     if (megaBoxScale <= 1 && megaBattleScale <= 1) return;
+    const isMegaId = id => Number(id) >= 70000;
     const isMegaSrc = src => /\/(7\d{4})[._-]|-mega\b|-primal\b/i.test(src || '');
-    for (const img of document.querySelectorAll('img')) {
-      if (!img.dataset.spiderMegaChecked || img.dataset.spiderMegaSrc !== img.src) {
-        img.dataset.spiderMegaChecked = '1';
-        img.dataset.spiderMegaSrc = img.src || '';
-        img.classList.toggle('spider-mega-img', isMegaSrc(img.src));
-      }
+    for (const box of document.querySelectorAll('.sprbox')) {
+      const img = box.querySelector('img');
+      if (!img) continue;
+      const mega = isMegaId(img.dataset.id) || isMegaSrc(img.src);
+      box.classList.toggle('spider-mega-box', mega);
+    }
+    for (const unit of document.querySelectorAll('#screen-adventure .ally, #screen-adventure .enemy')) {
+      const img = unit.querySelector('.wrap > img');
+      if (!img) continue;
+      const mega = !!unit.querySelector('img[src*="mega-symbol"], .mega-mk, [class*="mega-ico"]') ||
+        isMegaId(img.dataset.id) || isMegaSrc(img.src);
+      img.classList.toggle('spider-mega-battle-img', mega);
     }
   }
 
   function updateFamilyCaughtBadges() {
-    const modal = document.querySelector('#modal-root .dc-evo-nav');
+    const modal = document.querySelector('#modal-root .dexcard-modal');
     if (!modal) return;
     if (!familyCaughtEnabled) {
       modal.querySelectorAll('.spider-fam-caught').forEach(el => el.remove());
@@ -391,21 +398,21 @@
     let save = null;
     try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
     if (!save) return;
-    const isShinyDetail = !!modal.querySelector('.dc-head .shiny-ico, .dc-title .shiny-ico');
+    const isShinyDetail = !!modal.querySelector('.dc-head .shiny-mk, .dc-head .shiny-ico');
     const dex = save.dex || {};
     const seenShiny = save.seenShiny || {};
     const ownedShiny = new Set();
     for (const m of save.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
     for (const p of save.pension?.mons || []) if (p?.mon?.shiny) ownedShiny.add(Number(p.mon.id));
     for (const s of save.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
-    for (const card of modal.querySelectorAll('.evo-chain .evo[data-evo]')) {
+    for (const card of modal.querySelectorAll('.evo[data-evo]')) {
       const id = Number(card.dataset.evo);
       if (!id) continue;
       const caught = isShinyDetail
         ? (!!seenShiny[id] || ownedShiny.has(id) || (typeof dex[id] === 'object' && !!dex[id]?.s))
         : (!!dex[id] || !!seenShiny[id]);
       const existing = card.querySelector('.spider-fam-caught');
-      if (!caught || card.querySelector('.evo-got, .caught-ic, .dc-got')) {
+      if (!caught || card.classList.contains('cur') || card.querySelector('.evo-got, .caught-ic, .dc-got')) {
         if (existing) existing.remove();
         continue;
       }

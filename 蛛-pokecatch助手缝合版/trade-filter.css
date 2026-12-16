@@ -217,19 +217,19 @@ html[data-spider-berry-tags="1"] .bag-cell[data-k="lansat-berry"]::before { cont
 html[data-spider-berry-tags="1"] .bag-cell[data-k="golden-razz-berry"]::before { content: "捕捉+50%"; background: #522d12; border-color: #fb923c; color: #ffedd5; }
 
 /* ===== Mega Giant Scaling (#15) ===== */
-html:not([data-spider-mega-box="1"]) :is(.pc-cell, .slot, .dc-hero, .evt-mon, .ot-sp, .dex-card) img.spider-mega-img {
+html:not([data-spider-mega-box="1"]) :is(.pc-cell, .slot, .evt-mon, .ot-sp, .dex-card) .sprbox.spider-mega-box {
   transform: scale(var(--spider-mega-box-scale, 1));
   transform-origin: center center;
-  image-rendering: pixelated;
+  z-index: 2;
 }
-html:not([data-spider-mega-battle="1"]) #screen-adventure img.spider-mega-img {
-  transform: scale(var(--spider-mega-battle-scale, 1));
+html:not([data-spider-mega-battle="1"]) #screen-adventure :is(.ally, .enemy) .wrap > img.spider-mega-battle-img {
+  scale: var(--spider-mega-battle-scale, 1);
   transform-origin: center bottom;
   image-rendering: pixelated;
 }
 
 /* ===== Family Caught Badge (#20) ===== */
-.evo-chain .evo[data-evo] {
+.dexcard-modal .evo[data-evo] {
   position: relative;
 }
 .spider-fam-caught {

@@ -22,6 +22,13 @@
     section.append(build('h3',title));
     return section;
   }
+  function foldBlock(title){
+    const details=build('details',null,'casino-block casino-fold');
+    const summary=build('summary',null,'casino-fold-summary');
+    summary.append(build('span',title));
+    details.append(summary);
+    return details;
+  }
   function table(headers,rows){
     const wrap=build('div',null,'casino-table');
     const el=build('table');
@@ -120,7 +127,7 @@
   }
   function showSlots(result,handlers){
     showRecommendations(result,handlers);
-    const plan=block('预算计划');
+    const plan=foldBlock('预算计划');
     if(result.plan.bestSingle){
       const best=result.plan.bestSingle;
       plan.append(build('p','单倍率最多代币 · '+describe(best.mult,best.spins,best.cost,best.coins)));
@@ -137,10 +144,10 @@
     }
     plan.append(table(['倍率','预算内转数','花费','预计代币','每万回报'],
       result.plan.rows.map(row=>['×'+row.mult,row.spins+(row.capped?'（上限）':''),money(row.cost),fmt(row.coins),fmt(row.per10k)])));
-    const forecast=block('各倍率未来 '+result.count+' 转');
+    const forecast=foldBlock('各倍率未来 '+result.count+' 转');
     forecast.append(table(['倍率','首个 777','首个 BAR','总花费','预计代币'],
       result.outlook.map(row=>['×'+row.mult,hit(row.firstSeven),hit(row.firstBar),money(row.totalCost),fmt(row.totalCoins)])));
-    const details=block('×'+result.spins[0].mult+' 逐转预测');
+    const details=foldBlock('×'+result.spins[0].mult+' 逐转预测');
     const controls=build('label','结果筛选','casino-filter');
     const filter=build('select');
     for(const [key,label] of [['all','全部'],['win','有奖励'],['jackpot','777'],['big','BAR']]){

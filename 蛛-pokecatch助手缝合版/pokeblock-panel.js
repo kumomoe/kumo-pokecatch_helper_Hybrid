@@ -85,7 +85,8 @@
           const hit=roster.find(m=>m.uid===state.openMonUid);
           if(hit){
             lastAutoUid=state.openMonUid;
-            if(search.value){search.value='';renderRoster();}
+            search.value=hit.name;
+            renderRoster();
             pokemon.value=hit.uid;
             void calculate('predict');
           }

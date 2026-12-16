@@ -59,10 +59,43 @@
   };
   const autoBerryBtn=byId('auto-eat-berry');
   let autoEatBerry=false;
+  const compactToggleBtn=byId('mega-compact-toggle');
+  let compactView=false;
+  if(compactToggleBtn){
+    compactToggleBtn.onclick=()=>{
+      compactView=!compactView;
+      compactToggleBtn.setAttribute('aria-pressed',String(compactView));
+      list.classList.toggle('is-compact',compactView);
+      cardsFingerprint='';
+      render();
+      void chrome.storage.local.set({megaCompactView:compactView}).catch(()=>{});
+    };
+  }
+  window.spiderConfirm=(title,message)=>new Promise(resolve=>{
+    const dlg=document.getElementById('spider-confirm');
+    const tEl=document.getElementById('spider-confirm-title');
+    const mEl=document.getElementById('spider-confirm-msg');
+    const cancelBtn=document.getElementById('spider-confirm-cancel');
+    const goBtn=document.getElementById('spider-confirm-go');
+    if(!dlg||!tEl||!mEl||!cancelBtn||!goBtn){resolve(true);return;}
+    tEl.textContent=title||'请确认';
+    mEl.textContent=message||'';
+    const done=ok=>{
+      cancelBtn.onclick=null;
+      goBtn.onclick=null;
+      dlg.oncancel=null;
+      if(dlg.open)dlg.close();
+      resolve(ok);
+    };
+    cancelBtn.onclick=()=>done(false);
+    goBtn.onclick=()=>done(true);
+    dlg.oncancel=e=>{e.preventDefault();done(false);};
+    dlg.showModal();
+  });
   if(autoBerryBtn){
     autoBerryBtn.onclick=async()=>{
       const next=!autoEatBerry;
-      if(next&&!confirm('此功能可能造成大量果子浪费，谨慎使用。'))return;
+      if(next&&!(await window.spiderConfirm('开启自动吃果', '此功能可能造成大量果子浪费，谨慎使用。')))return;
       autoEatBerry=next;
       autoBerryBtn.setAttribute('aria-pressed',String(next));
       try{await chrome.storage.local.set({megaAutoEatBerry:next});}
@@ -550,7 +583,7 @@
       button.disabled=busy||(cycle&&mode!=='giant');
       button.setAttribute('aria-pressed',String(mode==='asc'?mode===queueSort.direction:queueSort[mode]));
     }
-    const cardsStamp=JSON.stringify([filter,variantFilter,targets,activeKey,running,busy,state?.connected,
+    const cardsStamp=JSON.stringify([filter,variantFilter,compactView,targets,activeKey,running,busy,state?.connected,
       overview?overviewSort:null,renderedEntries.map(({stone,item})=>[stone.k,item])]);
     if(cardsStamp===cardsFingerprint)return;
     cardsFingerprint=cardsStamp;
@@ -562,6 +595,39 @@
     for(const {stone,item} of overview?[]:renderedEntries){
       const selectedDecision=decision(item);
       const variant=displayedVariant(item);
+      const activeCard=stone.k===activeKey;
+      if(compactView){
+        const row=node('div','','compact-card'+(selectedDecision.ready?' ready':'')+(activeCard?' is-running':''));
+        row.dataset.key=stone.k;
+        const cb=document.createElement('input');
+        cb.type='checkbox';
+        cb.className='compact-check';
+        if(variant){
+          const target={key:stone.k,variant};
+          cb.checked=targets.some(entry=>targetId(entry)===targetId(target));
+          cb.disabled=!!item[variant]||!canQueue(stone.k)||!state?.connected;
+          cb.onchange=()=>editTargets(cb.checked?[...targets,target]:targets.filter(entry=>targetId(entry)!==targetId(target)));
+        }else cb.disabled=true;
+        const nameEl=node('strong',stone.z+(variant==='shiny'?' (异色)':''),'compact-name');
+        const pred=item.prediction;
+        let infoText='';
+        if(selectedDecision.mode==='fixed')infoText='固定奖励';
+        else if(item.hatchProgress&&variant)infoText='差 '+(item.hatchProgress.goal-item.hatchProgress[variant])+' 蛋';
+        else if(pred&&pred.left!=null)infoText=pred.left===0?'已生成':'差 '+pred.left+' '+pred.unit;
+        else if(item.done)infoText='已集齐';
+        else infoText=selectedDecision.reason||'待确认';
+        const infoEl=node('span',infoText,'compact-info');
+        const action=node('button','刷取','farm compact-farm');
+        action.disabled=!selectedDecision.ready||!!state?.job||running||busy;
+        action.onclick=async()=>{
+          busy=true;render();
+          const result=await send('mega-start',{key:stone.k,variant:variant||'both'});
+          busy=false;sync(result);
+        };
+        row.append(cb,nameEl,infoEl,action);
+        list.append(row);
+        continue;
+      }
       const card=node('article','',selectedDecision.ready?'ready':'');
       card.dataset.key=stone.k;
       const portrait=node('img','','card-portrait');
@@ -570,7 +636,6 @@
       portrait.decoding='async';
       portrait.src='portraits/'+stone.k+'.png';
       card.append(portrait);
-      const activeCard=stone.k===activeKey;
       card.classList.toggle('is-running',activeCard);
       const top=node('div','','top');
       const guide=window.MEGA_GUIDE[stone.k]||{};
@@ -781,7 +846,7 @@
     render();
   });
   async function init(){
-    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry',verifiedBuildKey,riskWarningKey,releaseNotesKey]);
+    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry','megaCompactView',verifiedBuildKey,riskWarningKey,releaseNotesKey]);
     riskConfirmed=data[riskWarningKey]===true;
     releaseConfirmed=data[releaseNotesKey]===true;
     if(!riskConfirmed)riskWarning.showModal();
@@ -791,6 +856,11 @@
     if(autoBerryBtn){
       autoEatBerry=data.megaAutoEatBerry===true;
       autoBerryBtn.setAttribute('aria-pressed',String(autoEatBerry));
+    }
+    if(compactToggleBtn){
+      compactView=data.megaCompactView===true;
+      compactToggleBtn.setAttribute('aria-pressed',String(compactView));
+      list.classList.toggle('is-compact',compactView);
     }
     rewardSwitch.disabled=false;
     autoOptimizeRaid=data.megaAutoOptimizeRaid!==false;

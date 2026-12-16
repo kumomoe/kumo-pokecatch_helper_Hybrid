@@ -1220,8 +1220,26 @@
     const monName=mon=>({...monInfo(mon),uid:mon.uid,id:mon.id});
     const input={trainer:save.trainer,items:save.items,tower:save.tower,roll:(...args)=>game.fixedRoll(...args)};
     if(options?.op==='roster'){
-      const modalOpen=!!document.querySelector('#modal-root.open, #modal-root .dc-evo-nav');
-      const openMonUid=modalOpen&&lastOpenedMonUid&&owned.some(m=>m.uid===lastOpenedMonUid)?lastOpenedMonUid:'';
+      let openMonUid='';
+      const modal=document.querySelector('#modal-root .dexcard-modal');
+      if(modal){
+        if(lastOpenedMonUid&&owned.some(m=>m.uid===lastOpenedMonUid)){
+          openMonUid=lastOpenedMonUid;
+        }else{
+          const headText=modal.querySelector('.dc-head')?.textContent||'';
+          const noMatch=/No\.?\s*(\d+)/i.exec(headText);
+          const dexNo=noMatch?Number(noMatch[1]):0;
+          const isShiny=!!modal.querySelector('.dc-head .shiny-mk, .dc-head .shiny-ico');
+          const lvMatch=/(?:Lv\.?|Nv\.?|等级)\s*(\d+)/i.exec(modal.textContent||'');
+          const lv=lvMatch?Number(lvMatch[1]):0;
+          if(dexNo>0){
+            const hit=owned.find(m=>(Number(m.id)===dexNo||Number(NS.FORMS?.baseOf?.(m.id))===dexNo)&&!!m.shiny===isShiny&&(!lv||Number(m.level)===lv))
+              ||owned.find(m=>(Number(m.id)===dexNo||Number(NS.FORMS?.baseOf?.(m.id))===dexNo)&&!!m.shiny===isShiny)
+              ||owned.find(m=>Number(m.id)===dexNo||Number(NS.FORMS?.baseOf?.(m.id))===dexNo);
+            if(hit)openMonUid=hit.uid;
+          }
+        }
+      }
       return {
         mons:owned.map(mon=>({...monName(mon),tasteRevision:JSON.stringify([mon.td,mon.taste])})),inventory:model.inventory(input),stats:model.ORDER.map(key=>model.META[key]),
         openMonUid
@@ -1765,30 +1783,41 @@
     const gemOf=(type,tier)=>Math.max(0,Math.floor(Number(gems[type+':'+tier])||0));
     const effectiveOf=(type,tier)=>{
       const g0=gemOf(type,0),g1=gemOf(type,1),g2=gemOf(type,2);
-      if(tier===0)return {direct:g0,total:g0,craftable:0};
-      if(tier===1){const c=Math.floor(g0/3);return {direct:g1,total:g1+c,craftable:c};}
-      if(tier===2){const t1=g1+Math.floor(g0/3);const c=Math.floor(t1/3);return {direct:g2,total:g2+c,craftable:c};}
+      if(tier===0)return {direct:g0,total:g0,craftable:0,g0,g1,g2};
+      if(tier===1){const c=Math.floor(g0/3);return {direct:g1,total:g1+c,craftable:c,g0,g1,g2};}
+      if(tier===2){const t1=g1+Math.floor(g0/3);const c=Math.floor(t1/3);return {direct:g2,total:g2+c,craftable:c,g0,g1,g2};}
       const gx=gemOf(type,tier);
-      return {direct:gx,total:gx,craftable:0};
+      return {direct:gx,total:gx,craftable:0,g0,g1,g2};
     };
     for(const m of allOwnedMons(save)){
       if(!m||!Number.isInteger(m.id)||!game.DEX[m.id]||seen.has(m.uid))continue;
       seen.add(m.uid);
       const dex=game.DEX[m.id];
       const rank=Math.max(0,Math.min(maxRank,Number(game.rankOf?.(m)??m.rank)||0));
-      const tier=typeof ug?.gemTier==='function'?ug.gemTier(m.id):(game.tierIndex?.(m.id)??0);
+      let tier=0;
+      try{
+        const rk=ug?.rankOf?.(m);
+        const firstKey=rk?.kinds?.[0]?.key;
+        if(typeof firstKey==='string'&&firstKey.includes(':'))tier=Number(firstKey.split(':')[1])||0;
+        else if(typeof ug?.gemTier==='function'){
+          const tVal=ug.gemTier(m.id);
+          tier=typeof tVal==='number'?tVal:0;
+        }
+      }catch{}
       const types=Array.isArray(dex.types)?dex.types:[];
       let direct=0,total=0,craftable=0;
+      const byType=[];
       for(const tp of types){
         const e=effectiveOf(tp,tier);
         direct+=e.direct;total+=e.total;craftable+=e.craftable;
+        byType.push({type:tp,direct:e.direct,craftable:e.craftable,total:e.total,g0:e.g0,g1:e.g1,g2:e.g2});
       }
       let legend=false;
       try{legend=!!game.isLegend?.(m.id);}catch{}
       mons.push({
         uid:m.uid,id:m.id,name:dex.name||('#'+m.id),
         shiny:!!m.shiny,fav:!!m.fav,legend,level:Number(m.level)||1,rank,tier,types,
-        direct,craftable,total
+        direct,craftable,total,byType
       });
     }
     mons.sort((a,b)=>(b.fav-a.fav)||(b.shiny-a.shiny)||(b.legend-a.legend)||(b.rank-a.rank)||(b.level-a.level)||(a.id-b.id));

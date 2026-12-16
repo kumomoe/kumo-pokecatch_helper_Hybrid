@@ -275,6 +275,48 @@
       const shown = filtered.slice(0, 80);
       const enoughCnt = filtered.filter(m => m.rank >= target || m.total >= needBetween(m.rank, target)).length;
       rankStatusEl.textContent = `匹配 ${filtered.length} 只（可升至 ${target} 阶：${enoughCnt} 只）` + (filtered.length > 80 ? ' · 仅显示前 80 只，可输入关键字筛选' : '');
+      function buildGemPlan(mon, need) {
+        const tierName = TIER_ALL[mon.tier] || '';
+        const list = Array.isArray(mon.byType) ? mon.byType : [];
+        if (!list.length) return '';
+        let rem = need;
+        const parts = [];
+        for (const item of list) {
+          if (rem <= 0) break;
+          const tp = TYPE_ZH[item.type] || item.type;
+          const useDirect = Math.min(rem, item.direct);
+          rem -= useDirect;
+          const sub = [];
+          if (useDirect > 0) sub.push(`${useDirect} 颗${tierName}`);
+          if (rem > 0 && mon.tier === 1 && item.g0 >= 3) {
+            const c1 = Math.min(rem, Math.floor(item.g0 / 3));
+            if (c1 > 0) { rem -= c1; sub.push(`${c1 * 3} 颗常见(合${c1}少见)`); }
+          } else if (rem > 0 && mon.tier === 2) {
+            const direct1 = Math.min(rem, Math.floor(item.g1 / 3));
+            let rem1 = item.g1 - direct1 * 3;
+            let rem0 = item.g0;
+            if (direct1 > 0) { rem -= direct1; sub.push(`${direct1 * 3} 颗少见(合${direct1}稀有)`); }
+            if (rem > 0 && rem0 >= 3) {
+              const from0to1 = Math.floor(rem0 / 3);
+              const extra2 = Math.min(rem, Math.floor((rem1 + from0to1) / 3));
+              if (extra2 > 0) {
+                const need1Total = extra2 * 3;
+                const useRem1 = Math.min(rem1, need1Total);
+                const use0 = (need1Total - useRem1) * 3;
+                rem -= extra2;
+                const mix = [];
+                if (useRem1 > 0) mix.push(`${useRem1}少见`);
+                if (use0 > 0) mix.push(`${use0}常见`);
+                sub.push(`${mix.join('+')}(合${extra2}稀有)`);
+              }
+            }
+          }
+          if (sub.length) parts.push(`${tp}：${sub.join(' + ')}`);
+        }
+        if (rem <= 0) return '方案：' + parts.join('；') + ' → 可升阶';
+        return (parts.length ? '可用：' + parts.join('；') + ' · ' : '') + `还差 ${rem} 颗${tierName}`;
+      }
+
       const frag = document.createDocumentFragment();
       for (const m of shown) {
         const row = el('div', '', 'craft-rank-row');
@@ -285,6 +327,10 @@
         const title = el('strong', (m.fav ? '★ ' : '') + (m.shiny ? '✦ ' : '') + m.name, m.shiny ? 'is-shiny' : '');
         const sub = el('small', `Lv.${m.level} · 当前 ${m.rank} 阶 · ${TIER_ALL[m.tier] || ''}（${m.types.map(t => TYPE_ZH[t] || t).join('／')}）`);
         left.append(title, sub);
+        if (!already) {
+          const planText = buildGemPlan(m, need);
+          if (planText) left.append(el('small', planText, 'craft-rank-plan' + (ok ? ' is-ok' : '')));
+        }
         const right = el('div', '', 'craft-rank-right');
         if (already) {
           right.append(el('span', `已达 ${target} 阶`, 'craft-rank-badge is-done'));

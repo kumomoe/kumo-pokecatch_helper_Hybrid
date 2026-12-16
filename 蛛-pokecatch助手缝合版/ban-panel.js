@@ -123,7 +123,10 @@
 
     clearAllBtn.onclick = async () => {
       if (busy) return;
-      if (!confirm('确认一键解除所有宝可梦的全部已禁用技能吗？')) return;
+      const ok = window.spiderConfirm
+        ? await window.spiderConfirm('一键打开所有已禁用技能', '确认一键解除所有宝可梦的全部已禁用技能吗？')
+        : true;
+      if (!ok) return;
       busy = true;
       clearAllBtn.disabled = stunSporeBtn.disabled = true;
       try {
