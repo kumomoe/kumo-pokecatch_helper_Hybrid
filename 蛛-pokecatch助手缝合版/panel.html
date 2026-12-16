@@ -722,6 +722,7 @@
   <header class="module-header"><h2 id="candy-title">自动喂糖</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll candy-scroll">
     <div id="candy-stock-grid" class="candy-stock-grid"></div>
+    <p class="candy-risk-note">注意：一键喂糖存在计算或执行异常导致多吃糖的风险，请谨慎使用</p>
     <div class="elite-card candy-config-card">
       <div class="elite-grid">
         <label>计算方式<select id="candy-mode">
@@ -1099,9 +1100,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.51 更新公告</h2>
+  <h2 id="release-notes-title">11.52 更新公告</h2>
   <ol>
-    <li>优化喂糖模块「一键喂食库存」：点确定时改为按精灵最新实时经验值与库存重新计算并直接喂食，不再因队伍挂机涨经验导致反复提示「宝可梦状态已变化」需要点多次，同时严格防止神奇糖果浪费。</li>
+    <li>紧急修复喂糖模块「按性价比」默认留空时重算误按 40 万而非 400 万 XP 折算导致多消耗神奇糖果的问题，并新增防超额安全锁（重算所需神奇糖果大于确认弹窗数量时自动拦截）。</li>
+    <li>喂糖模块糖果库存栏下方新增红色风险提示小字。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

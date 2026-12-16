@@ -271,12 +271,16 @@
             return;
           }
           targetMon = found;
-          const rareVal = Math.max(1000, Number(rareInput.value) || 400000);
+          const rareVal = rareCandyXpValue || DEFAULT_RARE_CANDY_XP;
           livePlan = candyMode === 'value'
             ? valueCandyPlan(targetMon, fresh.items, fresh.values, rareVal)
             : optimalInventoryCandyPlan(targetMon, fresh.items, fresh.values);
           if (livePlan.waiting) {
             statusEl.textContent = '当前库存不足以按方案完成喂食，已停止以避免浪费神奇糖果。';
+            return;
+          }
+          if (Number.isFinite(plan?.rareUsed) && livePlan.rareUsed > plan.rareUsed) {
+            statusEl.textContent = `实时重算需消耗 ${livePlan.rareUsed} 颗神奇糖果（高于确认时的 ${plan.rareUsed} 颗），已自动拦截避免误消耗。`;
             return;
           }
           liveMap = { ...livePlan.owned };

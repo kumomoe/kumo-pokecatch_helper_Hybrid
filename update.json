@@ -1,12 +1,13 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "11.51",
-  "tag": "v11.51",
-  "zipPath": "releases/kumo-pokecatch-v11.51.zip",
-  "zipName": "蛛-v11.51-缝合版.zip",
-  "sha256": "a3c04d1abcceb231bec20a6c12a106d686fc4ef78b6f1a92cebe2421c56154d4",
-  "releasedAt": "2026-12-16T18:38:02.733Z",
+  "version": "11.52",
+  "tag": "v11.52",
+  "zipPath": "releases/kumo-pokecatch-v11.52.zip",
+  "zipName": "蛛-v11.52-缝合版.zip",
+  "sha256": "e35ceb1064eb84dfedfed029fcbb313f857b7b14726503c9ae43b73bcb80198b",
+  "releasedAt": "2026-12-16T20:14:26.298Z",
   "changelog": [
-    "优化喂糖模块「一键喂食库存」：点确定时改为按精灵最新实时经验值与库存重新计算并直接喂食，不再因队伍挂机涨经验导致反复提示「宝可梦状态已变化」需要点多次，同时严格防止神奇糖果浪费。"
+    "紧急修复喂糖模块「按性价比」默认留空时重算误按 40 万而非 400 万 XP 折算导致多消耗神奇糖果的问题，并新增防超额安全锁（重算所需神奇糖果大于确认弹窗数量时自动拦截）。",
+    "喂糖模块糖果库存栏下方新增红色风险提示小字。"
   ]
 }
