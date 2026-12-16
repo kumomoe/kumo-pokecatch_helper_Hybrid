@@ -15,6 +15,11 @@
     const tabs = [...module.querySelectorAll('.loop-tab')];
     const customPane = byId('loop-custom-pane');
     const questPane = byId('loop-quest-pane');
+    const rotomPane = byId('loop-rotom-pane');
+    const rotomList = byId('loop-rotom-list');
+    const rotomPlan = byId('loop-rotom-plan');
+    const rotomStart = byId('loop-rotom-start');
+    const rotomStop = byId('loop-rotom-stop');
     const regionSel = byId('loop-region');
     const chapterSel = byId('loop-chapter');
     const stepSel = byId('loop-step');
@@ -43,10 +48,11 @@
     }
 
     function setTab(tab) {
-      activeTab = tab === 'quest' ? 'quest' : 'custom';
+      activeTab = tab === 'quest' ? 'quest' : tab === 'rotom' ? 'rotom' : 'custom';
       for (const btn of tabs) btn.setAttribute('aria-pressed', String(btn.dataset.loopTab === activeTab));
       customPane.hidden = activeTab !== 'custom';
       questPane.hidden = activeTab !== 'quest';
+      rotomPane.hidden = activeTab !== 'rotom';
     }
     for (const btn of tabs) btn.onclick = () => setTab(btn.dataset.loopTab);
 
@@ -79,10 +85,20 @@
         stepSel.replaceChildren(new Option('暂无草丛', ''));
         return;
       }
-      const wildSteps = (ch.steps || []).filter(st => st.g > 0);
-      stepSel.replaceChildren(...wildSteps.map((st, idx) =>
-        new Option((idx + 1) + '. ' + zh(st.n) + '（' + st.g + ' 草丛）', st.n)
-      ));
+      const opts = [];
+      let seq = 0;
+      for (const st of ch.steps || []) {
+        const g = Math.max(0, Number(st.g) || 0);
+        if (!g) continue;
+        for (let k = 1; k <= g; k++) {
+          seq++;
+          const val = st.n + '|' + k;
+          const text = seq + '. ' + zh(st.n) + (g > 1 ? ' (' + k + '/' + g + ')' : '');
+          opts.push(new Option(text, val));
+        }
+      }
+      if (!opts.length) opts.push(new Option('暂无草丛', ''));
+      stepSel.replaceChildren(...opts);
       if ([...stepSel.options].some(o => o.value === prev)) stepSel.value = prev;
     }
 
@@ -176,6 +192,47 @@
       renderQuestPlan();
     }
 
+    function renderRotom() {
+      if (!rotomList || !rotomPlan) return;
+      const items = lastState?.rotom || [];
+      const running = !!lastState?.execution?.running;
+      if (!items.length) {
+        rotomList.replaceChildren(node('p', '等待游戏载入后自动检测洛托姆各变体进度与当前天气…', 'loop-plan-empty'));
+        rotomPlan.replaceChildren();
+        rotomStart.disabled = true;
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      for (const item of items) {
+        const row = node('div', '', 'loop-quest-item' + (item.done ? ' is-done' : '') + (!item.ready && !item.done ? ' is-locked' : ''));
+        const info = node('div', '', 'loop-quest-info');
+        const top = node('div', '', 'loop-quest-top');
+        const badgeText = item.done ? '已捕获' : item.ready ? '当前可刷' : item.reason;
+        top.append(
+          node('strong', item.name),
+          node('span', item.where, 'loop-quest-boss'),
+          node('span', badgeText, 'loop-quest-badge' + (item.done ? ' is-done' : ''))
+        );
+        info.append(top, node('small', '条件：' + item.cond, 'loop-quest-note'));
+        row.append(info);
+        frag.append(row);
+      }
+      rotomList.replaceChildren(frag);
+      const runnable = items.filter(x => !x.done && x.ready);
+      const allDone = items.every(x => x.done);
+      if (allDone) {
+        rotomPlan.replaceChildren(node('p', '全部 6 种洛托姆形态均已收集完成！', 'loop-plan-empty'));
+      } else if (runnable.length) {
+        const ol = document.createElement('ol');
+        ol.className = 'loop-plan-list';
+        for (const r of runnable) ol.append(node('li', r.name + ' · ' + r.where + '（' + r.cond + '）'));
+        rotomPlan.replaceChildren(node('strong', '当前最优捕捉顺序（共 ' + runnable.length + ' 只就绪）', 'loop-plan-title'), ol);
+      } else {
+        rotomPlan.replaceChildren(node('p', '当前时段或天气下暂无可刷的未捕获洛托姆变体，等待天气或昼夜切换后即可开刷。', 'loop-plan-empty'));
+      }
+      rotomStart.disabled = !lastState?.connected || running || !runnable.length;
+    }
+
     function applyState(state) {
       lastState = state || null;
       const exec = state?.execution || {};
@@ -187,6 +244,7 @@
       customStart.disabled = !connected || running || !stepSel.value;
       customStop.hidden = !running;
       questStop.hidden = !running;
+      if (rotomStop) rotomStop.hidden = !running;
       regionSel.disabled = running;
       chapterSel.disabled = running;
       stepSel.disabled = running;
@@ -194,6 +252,7 @@
       questClear.disabled = running || !connected;
       renderChapters();
       renderQuests();
+      renderRotom();
     }
 
     async function refresh() {
@@ -210,12 +269,22 @@
     customStart.onclick = async () => {
       const chIdx = Number(chapterSel.value);
       const ch = chapters.find(c => c.i === chIdx);
-      const stepName = stepSel.value;
+      const raw = stepSel.value || '';
+      const sep = raw.lastIndexOf('|');
+      const stepName = sep > 0 ? raw.slice(0, sep) : raw;
+      const bushIndex = sep > 0 ? Math.max(1, Number(raw.slice(sep + 1)) || 1) : 0;
       if (!ch || !stepName) return;
-      const label = zh(ch.n) + ' → ' + zh(stepName);
-      const state = await send('mega-loop-start', { mode: 'custom', chapter: chIdx, stepName, label });
+      const optText = stepSel.selectedOptions?.[0]?.textContent || zh(stepName);
+      const label = zh(ch.n) + ' → ' + optText;
+      const state = await send('mega-loop-start', { mode: 'custom', chapter: chIdx, stepName, bushIndex, label });
       applyState(state);
     };
+    if (rotomStart) {
+      rotomStart.onclick = async () => {
+        const state = await send('mega-loop-start', { mode: 'rotom' });
+        applyState(state);
+      };
+    }
     questStart.onclick = async () => {
       const keys = [...selectedQuests];
       if (!keys.length) return;
@@ -228,6 +297,7 @@
     };
     customStop.onclick = stopHandler;
     questStop.onclick = stopHandler;
+    if (rotomStop) rotomStop.onclick = stopHandler;
 
     questAll.onclick = () => {
       for (const q of lastState?.quests || []) {

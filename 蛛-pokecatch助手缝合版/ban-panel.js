@@ -6,9 +6,13 @@
     const mod = byId('ban-module');
     const searchEl = byId('ban-search');
     const refreshBtn = byId('ban-refresh');
+    const clearAllBtn = byId('ban-clear-all');
+    const stunSporeBtn = byId('ban-stun-spore');
     const statusEl = byId('ban-status');
+    const detailEl = byId('ban-detail');
     const listEl = byId('ban-list');
     let mons = [];
+    let selectedUid = '';
     let busy = false;
 
     function node(tag, text, cls) {
@@ -16,6 +20,38 @@
       if (text != null) el.textContent = text;
       if (cls) el.className = cls;
       return el;
+    }
+
+    function renderDetail(mon) {
+      if (!mon) {
+        detailEl.hidden = true;
+        detailEl.replaceChildren();
+        return;
+      }
+      detailEl.hidden = false;
+      const head = node('div', null, 'ban-detail-head');
+      const titleWrap = node('div', null, 'ban-detail-title');
+      const nameEl = node('strong', (mon.shiny ? '✦ ' : '') + mon.name, mon.shiny ? 'is-shiny' : '');
+      const metaParts = ['Lv.' + mon.level, mon.rank + ' 阶'];
+      if (mon.where === 'pension') metaParts.push('培育屋中');
+      else if (mon.where === 'mining') metaParts.push('挖矿中');
+      titleWrap.append(nameEl, node('span', metaParts.join(' · '), 'ban-card-meta'));
+      const openBtn = node('button', '打开精灵页面', 'primary ban-open-btn');
+      openBtn.type = 'button';
+      openBtn.onclick = async () => {
+        const res = await send('mega-ban-open', { options: { uid: mon.uid } });
+        if (!res?.opened) statusEl.textContent = res?.error || '无法打开该精灵详情。';
+      };
+      const closeBtn = node('button', '收起', 'ban-close-btn');
+      closeBtn.type = 'button';
+      closeBtn.onclick = () => { selectedUid = ''; render(); };
+      const actWrap = node('div', null, 'ban-detail-actions');
+      actWrap.append(openBtn, closeBtn);
+      head.append(titleWrap, actWrap);
+
+      const tags = node('div', null, 'ban-tags');
+      for (const b of mon.bans) tags.append(node('span', '禁 ' + b.name, 'ban-tag'));
+      detailEl.replaceChildren(head, tags);
     }
 
     function render() {
@@ -29,32 +65,33 @@
         : mons;
       if (!mons.length) {
         statusEl.textContent = '当前没有禁用过技能的宝可梦。';
+        selectedUid = '';
+        renderDetail(null);
         listEl.replaceChildren();
         return;
       }
       statusEl.textContent = q
-        ? '匹配 ' + shown.length + '／' + mons.length + ' 只已禁用技能的宝可梦（点击跳转到精灵页面）'
-        : '共 ' + mons.length + ' 只已禁用技能的宝可梦（点击跳转到精灵页面）';
+        ? '匹配 ' + shown.length + '／' + mons.length + ' 只已禁用技能的宝可梦（点击小方块展开详情）'
+        : '共 ' + mons.length + ' 只已禁用技能的宝可梦（点击小方块展开详情）';
+
+      const selectedMon = shown.find(m => m.uid === selectedUid) || null;
+      if (!selectedMon) selectedUid = '';
+      renderDetail(selectedMon);
+
       const frag = document.createDocumentFragment();
       for (const m of shown) {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'ban-card';
-        const top = node('div', null, 'ban-card-top');
-        const title = node('strong', (m.shiny ? '✦ ' : '') + m.name, m.shiny ? 'is-shiny' : '');
-        const metaParts = ['Lv.' + m.level, m.rank + ' 阶'];
-        if (m.where === 'pension') metaParts.push('培育屋中');
-        else if (m.where === 'mining') metaParts.push('挖矿中');
-        const meta = node('span', metaParts.join(' · '), 'ban-card-meta');
-        top.append(title, meta);
-        const tags = node('div', null, 'ban-tags');
-        for (const b of m.bans) tags.append(node('span', '禁 ' + b.name, 'ban-tag'));
-        card.append(top, tags);
-        card.onclick = async () => {
-          const res = await send('mega-ban-open', { options: { uid: m.uid } });
-          if (!res?.opened) statusEl.textContent = res?.error || '无法打开该精灵详情。';
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'ban-tile' + (m.uid === selectedUid ? ' is-active' : '');
+        tile.title = (m.shiny ? '异色 ' : '') + m.name + ' · 已禁 ' + m.bans.map(b => b.name).join('、');
+        const nameSpan = node('span', (m.shiny ? '✦ ' : '') + m.name, 'ban-tile-name' + (m.shiny ? ' is-shiny' : ''));
+        const badge = node('span', '禁' + m.bans.length, 'ban-tile-count');
+        tile.append(nameSpan, badge);
+        tile.onclick = () => {
+          selectedUid = selectedUid === m.uid ? '' : m.uid;
+          render();
         };
-        frag.append(card);
+        frag.append(tile);
       }
       if (!shown.length) frag.append(node('p', '没有匹配的宝可梦或技能。', 'ban-empty'));
       listEl.replaceChildren(frag);
@@ -68,6 +105,8 @@
         const res = await send('mega-ban-list');
         if (res?.error) {
           mons = [];
+          selectedUid = '';
+          renderDetail(null);
           statusEl.textContent = res.error;
           listEl.replaceChildren();
           return;
@@ -81,6 +120,52 @@
         refreshBtn.disabled = false;
       }
     }
+
+    clearAllBtn.onclick = async () => {
+      if (busy) return;
+      if (!confirm('确认一键解除所有宝可梦的全部已禁用技能吗？')) return;
+      busy = true;
+      clearAllBtn.disabled = stunSporeBtn.disabled = true;
+      try {
+        const res = await send('mega-ban-clear-all');
+        if (res?.error) {
+          statusEl.textContent = res.error;
+        } else {
+          selectedUid = '';
+          const r2 = await send('mega-ban-list');
+          mons = Array.isArray(r2?.mons) ? r2.mons : [];
+          render();
+          statusEl.textContent = res.clearedMons
+            ? '已解除 ' + res.clearedMons + ' 只宝可梦共 ' + res.clearedMoves + ' 项禁用技能。'
+            : '当前没有任何已禁用的技能。';
+        }
+      } finally {
+        busy = false;
+        clearAllBtn.disabled = stunSporeBtn.disabled = false;
+      }
+    };
+
+    stunSporeBtn.onclick = async () => {
+      if (busy) return;
+      busy = true;
+      clearAllBtn.disabled = stunSporeBtn.disabled = true;
+      try {
+        const res = await send('mega-ban-stun-spore');
+        if (res?.error) {
+          statusEl.textContent = res.error;
+        } else {
+          const r2 = await send('mega-ban-list');
+          mons = Array.isArray(r2?.mons) ? r2.mons : [];
+          render();
+          statusEl.textContent = res.affected
+            ? '已为 ' + res.affected + ' 只会麻痹粉的宝可梦禁用「麻痹粉」' + (res.already ? '（另有 ' + res.already + ' 只已禁用）' : '') + '。'
+            : (res.already ? '所有会麻痹粉的 ' + res.already + ' 只宝可梦均已禁用该技能。' : '仓库中没有学会麻痹粉的宝可梦。');
+        }
+      } finally {
+        busy = false;
+        clearAllBtn.disabled = stunSporeBtn.disabled = false;
+      }
+    };
 
     searchEl.oninput = () => render();
     refreshBtn.onclick = () => void refresh();

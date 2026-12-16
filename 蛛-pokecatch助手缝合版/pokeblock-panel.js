@@ -12,6 +12,11 @@
     const hate=byId('block-hate');
     const count=byId('block-count');
     const scan=byId('block-scan');
+    const autoBtn=byId('block-auto-select');
+    const autoKey='spiderPokeblockAutoSelect';
+    let autoSelect=false;
+    let lastAutoUid='';
+    let autoTimer=null;
     let roster=[];
     let stats=[];
     let signature='';
@@ -76,6 +81,17 @@
         pokemon.disabled=!roster.length;
         scan.disabled=!roster.length;
         form.querySelector('[type=submit]').disabled=!roster.length;
+        if(autoSelect&&state.openMonUid&&state.openMonUid!==lastAutoUid){
+          const hit=roster.find(m=>m.uid===state.openMonUid);
+          if(hit){
+            lastAutoUid=state.openMonUid;
+            if(search.value){search.value='';renderRoster();}
+            pokemon.value=hit.uid;
+            void calculate('predict');
+          }
+        }else if(!state.openMonUid){
+          lastAutoUid='';
+        }
       } finally {
         loading=false;
       }
@@ -135,6 +151,30 @@
       }
     }
 
+    function syncAutoTimer(){
+      clearInterval(autoTimer);
+      autoTimer=null;
+      if(autoSelect){
+        autoTimer=setInterval(()=>{
+          if(!module.hidden&&!loading&&!calculating)void refresh(true);
+        },1400);
+      }
+    }
+    if(autoBtn){
+      void chrome.storage.local.get([autoKey]).then(d=>{
+        autoSelect=!!d?.[autoKey];
+        autoBtn.setAttribute('aria-pressed',String(autoSelect));
+        syncAutoTimer();
+      }).catch(()=>{});
+      autoBtn.onclick=()=>{
+        autoSelect=!autoSelect;
+        lastAutoUid='';
+        autoBtn.setAttribute('aria-pressed',String(autoSelect));
+        void chrome.storage.local.set({[autoKey]:autoSelect}).catch(()=>{});
+        syncAutoTimer();
+        if(autoSelect)void refresh(true);
+      };
+    }
     form.addEventListener('submit',event=>{event.preventDefault();void calculate('predict');});
     scan.onclick=()=>void calculate('scan');
     search.addEventListener('input',()=>{renderRoster();results.replaceChildren();});

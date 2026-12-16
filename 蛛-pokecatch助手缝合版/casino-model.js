@@ -278,7 +278,7 @@
 
   const nonnegative=value=>Math.max(0,Math.floor(Number(value)||0));
   const PUSHER_GOAL=3300;
-  const PUSHER_GAUGE=100;
+  const PUSHER_GAUGE=50;
 
   function pusherStatus(save){
     const goal=PUSHER_GOAL;

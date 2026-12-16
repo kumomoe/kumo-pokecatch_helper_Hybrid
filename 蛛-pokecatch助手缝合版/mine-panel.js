@@ -6,7 +6,9 @@
   const recommendButton=byId('mine-recommend');
   const excludeButton=byId('mine-exclude'),startButton=byId('mine-start-150'),fastBtn=byId('mine-mode-fast'),preciseBtn=byId('mine-mode-precise'),legendButton=byId('mine-legend-priority'),coreSelect=byId('mine-core-pct');
   const progressRow=byId('mine-progress-row'),percent=byId('mine-percent'),elapsed=byId('mine-elapsed');
-  const excludeKey='mineExcludeDeep',startKey='mineStart150',fastKey='mineFastMode',legendKey='mineLegendPriority',coreKey='mineCorePct';
+  const excludeKey='mineExcludeDeep',startKey='mineStart150',fastKey='mineFastMode',legendKey='mineLegendPriority',coreKey='mineCorePct',preTeamsKey='minePreTeamsV1';
+  const THEMES=[['flooded','水淹洞窟'],['volcanic','火山洞窟'],['crystal','晶石洞窟'],['dark','幽暗洞窟'],['ancient','古代洞窟'],['galleries','矿坑通道']];
+  const THEME_LABEL=Object.fromEntries(THEMES);
   const completedTime=byId('mine-completed-time'),finished=byId('mine-finished');
   const tiers=['常见','少见','罕见','传说','至尊'];
   const types={normal:'一般',fire:'火',water:'水',grass:'草',electric:'电',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',
@@ -23,6 +25,14 @@
   function section(title){
     const card=create('section',null,'casino-block');
     card.append(create('h3',title));
+    return card;
+  }
+  function foldSection(title,hint){
+    const card=create('details',null,'casino-block mine-fold');
+    const sum=create('summary',null,'mine-fold-summary');
+    sum.append(create('span',title));
+    if(hint)sum.append(create('span',hint,'mine-fold-hint'));
+    card.append(sum);
     return card;
   }
   function row(label,sub){
@@ -50,6 +60,8 @@
   ];
   function setup(send){
     let request=0,reading=false,stamp='',selectedDay='',excludeDeep=false,start150=true,fastMode=true,legendPriority=true,corePct=100,settingsReady=false;
+    let preTeams=[], lastData=null;
+    let draftTheme='flooded', draftStart=150, draftUids=['','',''];
     let startedAt=null,clock=null;
     function showTime(element,milliseconds){
       const seconds=Math.floor(Math.max(0,milliseconds)/1000);
@@ -78,12 +90,13 @@
       preciseBtn.setAttribute('aria-pressed',String(!fastMode));
     };
     const validCorePct=v=>[100,75,50,25].includes(Number(v))?Number(v):100;
-    const settings=chrome.storage.local.get([excludeKey,startKey,fastKey,legendKey,coreKey]).then(data=>{
+    const settings=chrome.storage.local.get([excludeKey,startKey,fastKey,legendKey,coreKey,preTeamsKey]).then(data=>{
       excludeDeep=data[excludeKey]===true;
       start150=data[startKey]!==false;
       fastMode=data[fastKey]!==false;
       legendPriority=data[legendKey]!==false;
       corePct=validCorePct(data[coreKey]);
+      if(Array.isArray(data[preTeamsKey]))preTeams=data[preTeamsKey].filter(p=>p&&p.id&&p.theme&&Array.isArray(p.uids));
     }).catch(()=>{}).finally(()=>{
       settingsReady=true;
       excludeButton.setAttribute('aria-pressed',String(excludeDeep));
@@ -99,7 +112,110 @@
       planButton.disabled=recommendButton.disabled||!data?.left;
       excludeButton.disabled=startButton.disabled=fastBtn.disabled=preciseBtn.disabled=legendButton.disabled=coreSelect.disabled=running;
     }
+    function savePreTeams(){
+      void chrome.storage.local.set({[preTeamsKey]:preTeams}).catch(()=>{});
+    }
+    function buildPreTeamsSection(data,running){
+      const sec=section('预配队（出现对应矿道自动高亮）');
+      const avail=Array.isArray(data.availableMons)?data.availableMons:[];
+      const usedSet=new Set(Array.isArray(data.usedUids)?data.usedUids:[]);
+      const byUid=new Map(avail.map(m=>[m.uid,m]));
+      const starts=Array.isArray(data.starts)&&data.starts.length?data.starts:[1];
+      if(!starts.includes(draftStart))draftStart=starts[starts.length-1];
+
+      const editor=create('div',null,'mine-preset-editor');
+      const row1=create('div',null,'mine-preset-row');
+      const thSel=document.createElement('select');
+      for(const [k,v] of THEMES)thSel.append(new Option(v,k));
+      thSel.value=draftTheme;
+      thSel.onchange=()=>{draftTheme=thSel.value;};
+      const stSel=document.createElement('select');
+      for(const s of starts)stSel.append(new Option(s+' 层起步',String(s)));
+      stSel.value=String(draftStart);
+      stSel.onchange=()=>{draftStart=Number(stSel.value)||1;};
+      row1.append(thSel,stSel);
+
+      const row2=create('div',null,'mine-preset-mons');
+      const sels=[];
+      const refreshDraftOptions=()=>{
+        for(let i=0;i<3;i++){
+          const sel=sels[i];
+          const cur=draftUids[i]||'';
+          const others=new Set(draftUids.filter((u,idx)=>u&&idx!==i));
+          sel.replaceChildren(new Option('选择第 '+(i+1)+' 只',''));
+          for(const m of avail){
+            if(others.has(m.uid))continue;
+            sel.append(new Option((m.shiny?'✦ ':'')+m.name+' Lv.'+m.level+(m.rank?' '+m.rank+'阶':''),m.uid));
+          }
+          if([...sel.options].some(o=>o.value===cur))sel.value=cur;
+          else draftUids[i]='';
+        }
+      };
+      for(let i=0;i<3;i++){
+        const sel=document.createElement('select');
+        sel.onchange=()=>{draftUids[i]=sel.value;refreshDraftOptions();};
+        sels.push(sel);
+        row2.append(sel);
+      }
+      refreshDraftOptions();
+
+      const addBtn=create('button','保存预配队','mine-preset-add');
+      addBtn.type='button';
+      addBtn.onclick=()=>{
+        const uids=draftUids.filter(Boolean);
+        if(uids.length!==3){status.textContent='请先选满 3 只今日未出战的宝可梦再保存预配队。';return;}
+        const names=uids.map(u=>{const m=byUid.get(u);return m?(m.shiny?'✦ ':'')+m.name:u;});
+        preTeams.push({id:crypto.randomUUID(),theme:draftTheme,start:draftStart,uids,names});
+        draftUids=['','',''];
+        savePreTeams();
+        stamp='';
+        if(lastData)render(lastData);
+      };
+      editor.append(row1,row2,addBtn);
+      sec.append(editor);
+
+      if(!preTeams.length){
+        sec.append(create('p','暂未添加预配队。已自动排除今日已出发的精灵。'));
+        return sec;
+      }
+      const freeBays=(data.bays||[]).filter(b=>b.free);
+      for(const preset of preTeams){
+        const matchedBay=freeBays.find(b=>b.nextKey===preset.theme||b.themeKey===preset.theme);
+        const anyUsed=preset.uids.some(u=>usedSet.has(u)||!byUid.has(u));
+        const canApply=!!matchedBay&&!anyUsed&&!running&&data.left>0;
+        const card=create('div',null,'mine-row mine-preset-card'+(canApply?' is-match':''));
+        const head=create('div',null,'mine-preset-head');
+        head.append(
+          create('strong',(THEME_LABEL[preset.theme]||preset.theme)+' · '+preset.start+'层'),
+          create('span',anyUsed?'含今日已用/不可用精灵':matchedBay?('命中栏位 '+(matchedBay.bay+1)+'！'):'等待对应矿道',canApply?'mine-preset-tag is-match':'mine-preset-tag')
+        );
+        const monLine=preset.uids.map((u,idx)=>{
+          const m=byUid.get(u);
+          const baseName=m?((m.shiny?'✦ ':'')+m.name+' Lv.'+m.level+(m.rank?' '+m.rank+'阶':'')):(preset.names?.[idx]||'未知');
+          return usedSet.has(u)?baseName+'（今日已用）':baseName;
+        }).join('、');
+        const acts=create('div',null,'mine-preset-acts');
+        const applyBtn=create('button',matchedBay?'应用到栏位 '+(matchedBay.bay+1):'等待匹配','mine-apply-btn'+(canApply?' is-highlight':''));
+        applyBtn.type='button';
+        applyBtn.disabled=!canApply;
+        applyBtn.onclick=()=>void perform('apply-preset',{bay:matchedBay.bay,options:{uids:preset.uids,start:preset.start}});
+        const delBtn=create('button','删除','mine-preset-del');
+        delBtn.type='button';
+        delBtn.onclick=()=>{
+          preTeams=preTeams.filter(p=>p.id!==preset.id);
+          savePreTeams();
+          stamp='';
+          if(lastData)render(lastData);
+        };
+        acts.append(applyBtn,delBtn);
+        card.append(head,create('p',monLine),acts);
+        sec.append(card);
+      }
+      return sec;
+    }
+
     function render(data){
+      lastData=data;
       updateButtons(data);
       if(data?.error||!data){
         status.textContent=data?.error||'还没连接到游戏页。';
@@ -157,7 +273,8 @@
         teams.append(card);
       }
       if(!data.teams.length)teams.append(create('p','点击「计算各通道推荐」开始本地模拟。'));
-      const away=section('探险结果');
+      const presets=buildPreTeamsSection(data,running);
+      const away=foldSection('探险结果',data.active.length?data.active.length+' 队进行/待领':'无');
       for(const entry of data.active){
         const card=row('栏位 '+(entry.bay+1)+' · '+entry.theme,
           (entry.back?'归来可领':'已到')+' '+entry.current+'／'+entry.depth+' 层');
@@ -169,7 +286,7 @@
         away.append(card);
       }
       if(!data.active.length)away.append(create('p','当前没有在外或待领取的探险。'));
-      const fossils=section('化石异色预测');
+      const fossils=foldSection('化石异色预测',data.fossils?('已复活 '+data.fossils.n+' 次'):'');
       if(data.fossils){
         fossils.append(create('p','已复活 '+data.fossils.n+' 次 · 已出发队伍运回的化石 '+data.fossils.out+' 个'));
         for(const group of data.fossils.groups){
@@ -177,8 +294,8 @@
             group.regs.join('、')+' · 单次概率 '+count(group.rate*100)+'%'+(group.k<=data.fossils.out?' · 已出发队伍可能带回':'')));
         }
       }else fossils.append(create('p','当前没有可确认的化石异色结果。'));
-      const history=section('挖矿记录');
       const days=data.log.days, index=days.indexOf(data.log.day);
+      const history=foldSection('挖矿记录',days.length?days.length+' 天记录':'暂无');
       if(index>=0){
         const page=create('div',null,'mine-pages'),older=create('button','上一游戏日'),newer=create('button','下一游戏日');
         older.type=newer.type='button';older.disabled=index>=days.length-1;newer.disabled=index===0;
@@ -192,7 +309,7 @@
           history.append(card);
         }
       }else history.append(create('p','还没有可以显示的记录。'));
-      results.replaceChildren(overview,plans,teams,away,fossils,history);
+      results.replaceChildren(overview,plans,presets,teams,away,fossils,history);
     }
     async function perform(op,data={}){
       if(!settingsReady)await settings;

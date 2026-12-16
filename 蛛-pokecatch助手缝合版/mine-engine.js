@@ -147,7 +147,15 @@
   }
   const PC_FILTER_MODES=new Set(['rank5-no-block','shiny-mega','ranked-under-100','has-nature','rankable','ranked-no-nature']);
   let lastPcCountsSig='', lastPcCounts=null;
+  let lastOpenedMonUid='';
   function installPcGridFilter(api){
+    if(api?.UI&&typeof api.UI.monDetail==='function'){
+      const origDetail=api.UI.monDetail;
+      api.UI.monDetail=function(uid){
+        if(typeof uid==='string'&&uid)lastOpenedMonUid=uid;
+        return origDetail.apply(this,arguments);
+      };
+    }
     if(!api||typeof api.VGrid!=='function')return;
     const original=api.VGrid;
     const grids=[];
@@ -173,8 +181,8 @@
         try{mode=localStorage.getItem(isPen?'spiderPenFilter':'spiderPcFilter')||'';}catch{}
         lastArgs=Array.prototype.slice.call(arguments);
         indices=[];
-        filterActive=Array.isArray(rows)&&(isPen?(mode==='shiny-dup-family'):PC_FILTER_MODES.has(mode));
-        if(!isPen&&Array.isArray(rows)){
+        filterActive=Array.isArray(rows)&&(PC_FILTER_MODES.has(mode)||(isPen&&mode==='shiny-dup-family'));
+        if(Array.isArray(rows)){
           const game=api.Game;
           const megaSet=getMegaFamilySet(api);
           const counts={'rank5-no-block':0,'shiny-mega':0,'ranked-under-100':0,'has-nature':0,'rankable':0,'ranked-no-nature':0};
@@ -200,7 +208,7 @@
         }
         if(!filterActive)return set.apply(grid,arguments);
         const game=api.Game;
-        const megaSet=!isPen&&mode==='shiny-mega'?getMegaFamilySet(api):null;
+        const megaSet=mode==='shiny-mega'?getMegaFamilySet(api):null;
         const dupFamilies=isPen&&mode==='shiny-dup-family'?getShinyDupFamilySet(api):null;
         let monIndex=0;
         const filtered=[];
@@ -209,7 +217,7 @@
           if(!mon)return;
           const idx=monIndex++;
           let match=false;
-          if(isPen){
+          if(isPen&&mode==='shiny-dup-family'){
             match=!!mon.shiny&&!mon.fav&&dupFamilies.has(getFamilyKey(api,mon.id));
           }else{
             const rank=Number(game?.rankOf?.(mon)??mon.rank)||0;
@@ -1146,7 +1154,8 @@
     const recommendations=!start150Locked&&ugMatches(ugResults.recommend,scope)?ugResults.recommend:null;
     const bays=ugBays(st),live=ugLive(st,best),go=ugGoNow(st,bays,live),now=NS.Game.time();
     const summaries=bays.map(({bay,slot,prog,next})=>({
-      bay,theme:labelTheme(slot?.theme||next),next:slot?labelTheme(next):null,
+      bay,theme:labelTheme(slot?.theme||next),themeKey:slot?.theme||next||'',next:slot?labelTheme(next):null,nextKey:next||'',
+      free:!slot||!!prog?.done,
       status:!slot?'空闲':prog?.done?'已归来':'探险中',
       floor:slot?prog?.floor??0:null,endFloor:slot?.res?.floors??null,mins:slot&&!prog?.done?Math.max(0,Math.ceil((slot.end-now)/60000)):null
     }));
@@ -1180,7 +1189,13 @@
     const log={days:days.map(x=>x.d),day:selected?.d||'',runs:(selected?.runs||[]).map(x=>({
       theme:labelTheme(x.th),from:x.from,at:x.at,depth:x.floors,team:safeTeam(x.mons),geodes:x.g
     }))};
+    const availPool=ugPool(st).map(({mon})=>({
+      uid:mon.uid,id:mon.id,name:NS.Game.DEX?.[mon.id]?.name||'#'+mon.id,
+      shiny:!!mon.shiny,level:Number(mon.level)||1,rank:Number(NS.Game.rankOf?.(mon)??mon.rank)||0
+    })).sort((a,b)=>(b.rank-a.rank)||(b.level-a.level)||(b.shiny-a.shiny)||(a.id-b.id));
+    const usedUids=Object.keys(st.used||{}).filter(u=>st.used[u]);
     return {day:st.day,left:st.left,perDay:st.perDay,best:st.best,bays:summaries,plans,unplanned:live.more,teams,active,fossils,log,notice,
+      starts:ugStarts(st),availableMons:availPool,usedUids,
       partial:!!recommendations?.partial,stale:!!best&&(best.day!==st.day||live.since)||!!recommendations&&recommendations.day!==st.day,
       planCalculated:!!best,start150Locked,elapsedMs:!start150Locked&&ugMatches(ugCompleted,scope)?ugCompleted.elapsedMs:null,
       startedAt:ugJob?.startedAt??null,workers:ugJob?.workers??0,runningFast:ugJob?!!ugJob.scope?.fastMode:null,
@@ -1204,9 +1219,14 @@
       ...(save.under?.slots||[]).flatMap(entry=>entry?.mons||[])].filter(mon=>typeof mon?.uid==='string');
     const monName=mon=>({...monInfo(mon),uid:mon.uid,id:mon.id});
     const input={trainer:save.trainer,items:save.items,tower:save.tower,roll:(...args)=>game.fixedRoll(...args)};
-    if(options?.op==='roster')return {
-      mons:owned.map(mon=>({...monName(mon),tasteRevision:JSON.stringify([mon.td,mon.taste])})),inventory:model.inventory(input),stats:model.ORDER.map(key=>model.META[key])
-    };
+    if(options?.op==='roster'){
+      const modalOpen=!!document.querySelector('#modal-root.open, #modal-root .dc-evo-nav');
+      const openMonUid=modalOpen&&lastOpenedMonUid&&owned.some(m=>m.uid===lastOpenedMonUid)?lastOpenedMonUid:'';
+      return {
+        mons:owned.map(mon=>({...monName(mon),tasteRevision:JSON.stringify([mon.td,mon.taste])})),inventory:model.inventory(input),stats:model.ORDER.map(key=>model.META[key]),
+        openMonUid
+      };
+    }
     const like=model.ORDER.includes(options?.like)?options.like:'';
     const hates=Array.isArray(options.hates)?options.hates.filter(key=>model.ORDER.includes(key)&&(!like||key!==like)):[];
     const rule={like,hates,mode:options.mode==='exact'?'exact':'hate'};
@@ -1272,21 +1292,34 @@
       else void NS.BlocBoss?.loadDay?.();
     }catch{}
     const clearedElite={};
+    const shinyCaught={};
     for(const [zid,rec] of Object.entries(save.elite||{})){
-      const best=Number(NS.LegendZones?.eliteBest?.(Number(zid))??rec?.t)||0;
+      const idNum=Number(zid);
+      const best=Number(NS.LegendZones?.eliteBest?.(idNum)??rec?.t)||0;
       if(best>0)clearedElite[String(zid)]=best;
     }
+    try{
+      const allZones=[...(NS.LegendZones?.ZONES||[]),...(NS.LegendZones?.ROAM_ZONES||[]),...(NS.LegendZones?.MEGA_ZONES||[])];
+      for(const z of allZones){
+        const zid=Number(z?.id);
+        if(!zid)continue;
+        const foe=Number(NS.LegendZones?.eliteFoe?.(z)||z.foe||zid);
+        const stage=Number(NS.LegendZones?.chromaStage?.(z))||0;
+        const hasShiny=stage>=2||!!save.seenShiny?.[foe]||!!save.seenShiny?.[zid]||(typeof save.dex?.[foe]==='object'&&!!save.dex[foe]?.s);
+        if(hasShiny)shinyCaught[String(zid)]=true;
+      }
+    }catch{}
     const clearedLeague={};
     for(const [reg,rec] of Object.entries(save.eliteLeague||{})){
       const best=Number(rec?.t)||0;
       if(best>0)clearedLeague[reg]=best;
     }
-    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague}};
+    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught}};
   }
   async function applyEliteTeam(options){
     const game=NS.Game, save=game.S;
     if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页应用队伍。'};
-    const {rosterId,slots,mode='legend_elite',zoneId,region}=options||{};
+    const {rosterId,slots,mode='legend_elite',zoneId,region,silent=false}=options||{};
     let target=null, maxSize=6, checkZone=null, zone=null, label='专属队伍', checkElite=false;
     if(mode==='legend_elite'||mode==='mega_raid'||mode==='world_boss'){
       const zid=mode==='world_boss'?493:zoneId;
@@ -1359,6 +1392,7 @@
       return false;
     };
     let opened=false;
+    if(silent)return {applied:true,count:team.length,opened:false,label};
     if(mode==='legend_elite'&&zone){
       try{
         NS.Screens?.map?.open?.(zone.region,'Z'+checkZone);
@@ -1672,6 +1706,94 @@
       return {error:'打开精灵详情失败：'+String(e?.message||e)};
     }
   }
+  function allOwnedMons(save){
+    const seen=new Set(), list=[];
+    const push=m=>{if(!m||!m.uid||seen.has(m.uid))return;seen.add(m.uid);list.push(m);};
+    for(const m of save?.mons||[])push(m);
+    for(const p of save?.pension?.mons||[])push(p?.mon);
+    for(const s of save?.under?.slots||[])for(const m of s?.mons||[])push(m);
+    return list;
+  }
+  function banClearAll(){
+    const game=NS?.Game,save=game?.S;
+    if(!game||!Array.isArray(save?.mons))return {error:'等待游戏载入仓库。'};
+    if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页操作。'};
+    let clearedMons=0,clearedMoves=0;
+    for(const m of allOwnedMons(save)){
+      if(Array.isArray(m.ban)&&m.ban.length){
+        clearedMons++;
+        clearedMoves+=m.ban.length;
+        delete m.ban;
+      }
+    }
+    if(clearedMons){
+      try{game.save();}catch{}
+      try{NS.App?.refresh?.();}catch{}
+    }
+    return {clearedMons,clearedMoves};
+  }
+  function banStunSpore(){
+    const game=NS?.Game,save=game?.S;
+    if(!game||!Array.isArray(save?.mons))return {error:'等待游戏载入仓库。'};
+    if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页操作。'};
+    let affected=0,already=0;
+    for(const m of allOwnedMons(save)){
+      let knows=false;
+      try{
+        const all=game.learnAllOf?.(m.id)||game.learnOf?.(m)||[];
+        knows=all.some(entry=>(Array.isArray(entry)?entry[1]:entry?.key||entry)==='stun-spore');
+      }catch{}
+      if(!knows)continue;
+      if(!Array.isArray(m.ban))m.ban=[];
+      if(m.ban.includes('stun-spore')){already++;continue;}
+      m.ban.push('stun-spore');
+      affected++;
+    }
+    if(affected){
+      try{game.save();}catch{}
+      try{NS.App?.refresh?.();}catch{}
+    }
+    return {affected,already};
+  }
+  function craftRankCheck(){
+    const game=NS?.Game,save=game?.S,ug=NS?.Underground;
+    if(!game||!Array.isArray(save?.mons)||!game.DEX)return {error:'等待游戏载入仓库。'};
+    const gems=save.under?.gems||{};
+    const seen=new Set();
+    const mons=[];
+    const maxRank=Number(NS.CONFIG?.UNDERGROUND?.RANK_MAX)||5;
+    const gemOf=(type,tier)=>Math.max(0,Math.floor(Number(gems[type+':'+tier])||0));
+    const effectiveOf=(type,tier)=>{
+      const g0=gemOf(type,0),g1=gemOf(type,1),g2=gemOf(type,2);
+      if(tier===0)return {direct:g0,total:g0,craftable:0};
+      if(tier===1){const c=Math.floor(g0/3);return {direct:g1,total:g1+c,craftable:c};}
+      if(tier===2){const t1=g1+Math.floor(g0/3);const c=Math.floor(t1/3);return {direct:g2,total:g2+c,craftable:c};}
+      const gx=gemOf(type,tier);
+      return {direct:gx,total:gx,craftable:0};
+    };
+    for(const m of allOwnedMons(save)){
+      if(!m||!Number.isInteger(m.id)||!game.DEX[m.id]||seen.has(m.uid))continue;
+      seen.add(m.uid);
+      const dex=game.DEX[m.id];
+      const rank=Math.max(0,Math.min(maxRank,Number(game.rankOf?.(m)??m.rank)||0));
+      const tier=typeof ug?.gemTier==='function'?ug.gemTier(m.id):(game.tierIndex?.(m.id)??0);
+      const types=Array.isArray(dex.types)?dex.types:[];
+      let direct=0,total=0,craftable=0;
+      for(const tp of types){
+        const e=effectiveOf(tp,tier);
+        direct+=e.direct;total+=e.total;craftable+=e.craftable;
+      }
+      let legend=false;
+      try{legend=!!game.isLegend?.(m.id);}catch{}
+      mons.push({
+        uid:m.uid,id:m.id,name:dex.name||('#'+m.id),
+        shiny:!!m.shiny,fav:!!m.fav,legend,level:Number(m.level)||1,rank,tier,types,
+        direct,craftable,total
+      });
+    }
+    mons.sort((a,b)=>(b.fav-a.fav)||(b.shiny-a.shiny)||(b.legend-a.legend)||(b.rank-a.rank)||(b.level-a.level)||(a.id-b.id));
+    return {mons,maxRank};
+  }
   function zoneEnter(options){
     const id=Number(options?.id), tier=Math.max(0,Math.floor(Number(options?.tier)||0));
     if(!Number.isSafeInteger(id)||id<=0)return {error:'无效的区域编号'};
@@ -1684,7 +1806,81 @@
       return {error:'返回原区域失败：'+String(e?.message||e)};
     }
   }
-  const operations=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','zone-enter']);
+  function ugApplyPreset(bay,uids,start){
+    const G=NS.Game, st=ugState();
+    if(!st||!Array.isArray(uids)||uids.length!==3)return false;
+    const b=ugBays(st).find(y=>y.bay===bay);
+    const candy=ugCandy();
+    const mons=uids.map(u=>G.getMon(u));
+    const effStart=ugStarts(st).includes(Number(start))?Number(start):1;
+    if(!b||(b.slot&&!b.prog?.done)||mons.some(m=>!m||st.used[m.uid]||candy.has(m.uid)))return false;
+    if(!ugCanGo(mons.map(mon=>({mon}))))return false;
+    for(const y of ugBays(st)){
+      const team=y.bay===bay?null:G.S.eventTeams?.[ugTeamKey(y.bay)];
+      if(Array.isArray(team))for(let i=team.length-1;i>=0;i--)if(uids.includes(team[i]))team.splice(i,1);
+    }
+    const team=G.eventTeam(ugTeamKey(bay));
+    team.splice(0,team.length,...uids);
+    G.save();
+    ugFromWant.delete(bay);
+    if(!ugPickFrom(st,bay,effStart)&&ugFromOf(st,bay)!==effStart)ugFromWant.set(bay,effStart);
+    try{NS.App.refresh();}catch{}
+    return true;
+  }
+  function eatBerryForFam(options){
+    const game=NS?.Game, save=game?.S;
+    const fam=Array.isArray(options?.fam)?options.fam:[];
+    if(!game||!save||!fam.length)return {ate:false};
+    const tier=typeof game.tierIndex==='function'?game.tierIndex(fam[0]):0;
+    const berry=tier===0?'cheri-berry':tier===1?'bluk-berry':tier===2?'nanab-berry':'';
+    if(!berry)return {ate:false};
+    const have=Number(save.items?.[berry])||0;
+    if(have<=0)return {ate:false,reason:'库存不足'};
+    const cur=save.buffs?.rare;
+    const now=typeof game.time==='function'?game.time():Date.now();
+    const left=cur&&cur.key===berry?Math.max(0,Number(cur.until||0)-now):0;
+    if(left>=30*60*1000)return {ate:false,berry,left};
+    const btn=document.querySelector('.bag-cell.berry[data-k="'+berry+'"]');
+    if(btn&&!btn.disabled&&btn.getClientRects().length){
+      btn.click();
+      return {ate:true,berry};
+    }
+    return {ate:false,berry};
+  }
+  function eliteStartBattle(options){
+    const mode=String(options?.mode||'');
+    const adv=NS?.Screens?.adventure;
+    if(!adv)return {error:'游戏冒险界面尚未就绪'};
+    try{
+      if(mode==='legend_elite'){
+        const zid=Number(options?.zoneId), tier=Math.max(1,Math.floor(Number(options?.tier)||1));
+        const z=NS.LegendZones?.get?.(zid);
+        if(!z)return {error:'找不到目标传说首领'};
+        if(NS.LegendZones?.eliteCan&&!NS.LegendZones.eliteCan(z,tier))return {error:'该首领档位尚未开放'};
+        adv.goZone(zid,tier);
+        try{NS.App?.show?.('adventure');}catch{}
+        return {started:true};
+      }
+      if(mode==='league_elite'){
+        const region=String(options?.region||''), tier=Math.max(1,Math.floor(Number(options?.tier)||1));
+        if(!region)return {error:'缺少联盟地区'};
+        if(NS.LegendZones?.leagueCan&&!NS.LegendZones.leagueCan(region,tier))return {error:'该联盟档位尚未开放'};
+        adv.goLeague(region,tier);
+        try{NS.App?.show?.('adventure');}catch{}
+        return {started:true};
+      }
+      return {error:'该模式不支持一键出发'};
+    }catch(e){
+      return {error:'启动挑战失败：'+String(e?.message||e)};
+    }
+  }
+  function eliteBattleState(){
+    const adv=NS?.Game?.S?.adv;
+    if(!adv)return {inBattle:false};
+    const active=!!(adv.zone||adv.league||adv.battle||adv.pending);
+    return {inBattle:active,zoneId:adv.zone?.id||0,leagueReg:adv.league?.reg||''};
+  }
+  const operations=new Set(['status','plan','recommend','stop','apply','apply-preset','raid-shinies','pokeblock','elite-box','elite-apply','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,day,options}=event.data||{};
@@ -1710,6 +1906,12 @@
       else if(op==='candy-state')data=candyState();
       else if(op==='ban-list')data=banList();
       else if(op==='ban-open')data=banOpen(options);
+      else if(op==='ban-clear-all')data=banClearAll();
+      else if(op==='ban-stun-spore')data=banStunSpore();
+      else if(op==='craft-rank-check')data=craftRankCheck();
+      else if(op==='eat-berry')data=eatBerryForFam(options);
+      else if(op==='elite-start-battle')data=eliteStartBattle(options);
+      else if(op==='elite-battle-state')data=eliteBattleState();
       else if(op==='zone-enter')data=zoneEnter(options);
       else if(op==='spiky-pichu')data=spikyPichu();
       else if(op==='coyote-status'){
@@ -1727,6 +1929,11 @@
         if(op==='apply'){
           const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;
           notice=allowed&&!ugJob&&ugApply(bay,scope)?'已应用队伍，出发仍由你确认。':'这组配队当前无法应用，请刷新计划或确认栏位状态。';
+        }
+        if(op==='apply-preset'){
+          const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;
+          const uids=Array.isArray(options?.uids)?options.uids:[];
+          notice=allowed&&!ugJob&&ugApplyPreset(bay,uids,options?.start)?'已应用预配队到栏位 '+(bay+1)+'，出发仍由你确认。':'该预配队当前无法应用（请检查精灵今日是否已出发或栏位是否空闲）。';
         }
         data=snapshot(typeof day==='string'?day:'',scope);
       }

@@ -21,6 +21,19 @@
     const maxBtn = byId('craft-max-btn');
     const customBtn = byId('craft-custom-btn');
     const stockEl = byId('craft-stock');
+    const stockSummaryCount = byId('craft-stock-summary-count');
+    const rankTargetEl = byId('craft-rank-target');
+    const rankSearchEl = byId('craft-rank-search');
+    const rankShinyBtn = byId('craft-rank-shiny');
+    const rankLegendBtn = byId('craft-rank-legend');
+    const rankFavBtn = byId('craft-rank-fav');
+    const rankRefreshBtn = byId('craft-rank-refresh');
+    const rankStatusEl = byId('craft-rank-status');
+    const rankListEl = byId('craft-rank-list');
+    const TIER_ALL = ['常见', '少见', '稀有', '传说', '至尊'];
+    const TYPE_ZH = { normal:'一般',fire:'火',water:'水',grass:'草',electric:'电',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精' };
+    let rankData = null;
+    let rankFilters = { shiny: false, legend: false, fav: false };
     const dialog = byId('craft-confirm');
     const dialogTitle = byId('craft-confirm-title');
     const dialogSummary = byId('craft-confirm-summary');
@@ -140,6 +153,11 @@
 
       // Render compact stock overview
       stockEl.replaceChildren();
+      if (stockSummaryCount) {
+        const totalKinds = (data?.gems || []).filter(g => g.tier <= 1).length;
+        const totalCraft = commonTotal + uncommonTotal;
+        stockSummaryCount.textContent = connected ? `可合 ${totalCraft} 次 · ${totalKinds} 种` : '';
+      }
       if (!connected) return;
       const allGems = data.gems || [];
       if (!allGems.length) {
@@ -227,11 +245,90 @@
       schedulePoll();
     };
 
+    function needBetween(fromRank, toRank) {
+      let sum = 0;
+      for (let r = fromRank + 1; r <= toRank; r++) sum += r;
+      return sum;
+    }
+
+    function renderRankCheck() {
+      if (!rankListEl) return;
+      if (!rankData) {
+        rankStatusEl.textContent = '点击「刷新」或打开本模块后自动加载升阶宝石查询。';
+        rankListEl.replaceChildren();
+        return;
+      }
+      if (rankData.error) {
+        rankStatusEl.textContent = rankData.error;
+        rankListEl.replaceChildren();
+        return;
+      }
+      const target = Math.max(1, Math.min(5, Number(rankTargetEl.value) || 5));
+      const q = (rankSearchEl.value || '').trim().toLowerCase();
+      const filtered = (rankData.mons || []).filter(m => {
+        if (rankFilters.shiny && !m.shiny) return false;
+        if (rankFilters.legend && !m.legend) return false;
+        if (rankFilters.fav && !m.fav) return false;
+        if (q && !(m.name + ' #' + m.id).toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const shown = filtered.slice(0, 80);
+      const enoughCnt = filtered.filter(m => m.rank >= target || m.total >= needBetween(m.rank, target)).length;
+      rankStatusEl.textContent = `匹配 ${filtered.length} 只（可升至 ${target} 阶：${enoughCnt} 只）` + (filtered.length > 80 ? ' · 仅显示前 80 只，可输入关键字筛选' : '');
+      const frag = document.createDocumentFragment();
+      for (const m of shown) {
+        const row = el('div', '', 'craft-rank-row');
+        const need = needBetween(m.rank, target);
+        const already = m.rank >= target;
+        const ok = already || m.total >= need;
+        const left = el('div', '', 'craft-rank-left');
+        const title = el('strong', (m.fav ? '★ ' : '') + (m.shiny ? '✦ ' : '') + m.name, m.shiny ? 'is-shiny' : '');
+        const sub = el('small', `Lv.${m.level} · 当前 ${m.rank} 阶 · ${TIER_ALL[m.tier] || ''}（${m.types.map(t => TYPE_ZH[t] || t).join('／')}）`);
+        left.append(title, sub);
+        const right = el('div', '', 'craft-rank-right');
+        if (already) {
+          right.append(el('span', `已达 ${target} 阶`, 'craft-rank-badge is-done'));
+        } else {
+          const badge = el('span', ok ? `足够（${m.total}/${need}）` : `差 ${need - m.total} 颗（${m.total}/${need}）`, 'craft-rank-badge ' + (ok ? 'is-ok' : 'is-lack'));
+          right.append(badge);
+          if (m.craftable > 0) right.append(el('small', `现${m.direct}+可合${m.craftable}`));
+        }
+        row.append(left, right);
+        frag.append(row);
+      }
+      if (!shown.length) frag.append(el('p', '没有符合筛选条件的精灵。', 'craft-rank-empty'));
+      rankListEl.replaceChildren(frag);
+    }
+
+    async function refreshRankCheck() {
+      if (!rankRefreshBtn) return;
+      rankRefreshBtn.disabled = true;
+      try {
+        rankData = await send('mega-craft-rank-check');
+        renderRankCheck();
+      } finally {
+        rankRefreshBtn.disabled = false;
+      }
+    }
+
+    if (rankTargetEl) rankTargetEl.onchange = () => renderRankCheck();
+    if (rankSearchEl) rankSearchEl.oninput = () => renderRankCheck();
+    for (const [btn, key] of [[rankShinyBtn, 'shiny'], [rankLegendBtn, 'legend'], [rankFavBtn, 'fav']]) {
+      if (!btn) continue;
+      btn.onclick = () => {
+        rankFilters[key] = !rankFilters[key];
+        btn.setAttribute('aria-pressed', String(rankFilters[key]));
+        renderRankCheck();
+      };
+    }
+    if (rankRefreshBtn) rankRefreshBtn.onclick = () => void refreshRankCheck();
+
     async function refresh() {
       const res = await send('mega-craft-status');
       if (res) latest = res;
       render();
       schedulePoll();
+      if (!rankData || rankData.error) void refreshRankCheck();
     }
 
     return { refresh };

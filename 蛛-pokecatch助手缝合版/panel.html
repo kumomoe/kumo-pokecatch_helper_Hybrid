@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v10.64-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v11.00-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -12,11 +12,11 @@
     <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
     <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英联盟模拟" title="传说精英联盟模拟"><span aria-hidden="true">模</span></button>
     <button id="toggle-spiky" class="module-shortcut" type="button" aria-expanded="false" aria-controls="spiky-module" aria-label="刺刺耳预测" title="刺刺耳预测"><span class="spiky-pichu-icon" aria-hidden="true"></span></button>
-    <button id="toggle-craft" class="module-shortcut" type="button" aria-expanded="false" aria-controls="craft-module" aria-label="宝石自动合成" title="宝石自动合成"><span aria-hidden="true">合</span></button>
+    <button id="toggle-craft" class="module-shortcut" type="button" aria-expanded="false" aria-controls="craft-module" aria-label="宝石自动合成" title="宝石自动合成"><svg class="craft-gem-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9.2" stroke="currentColor" stroke-width="2"/><path d="M5.2 9.2A7.5 7.5 0 0 1 14.5 5.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".5"/><path d="M8.5 16.5v-8.8h1.8l1.2 1.8h4.8v2.2h-3.6v1.2h3.1v1.7h-4.3v1.9H8.5Z" fill="currentColor"/><circle cx="10.4" cy="10.8" r=".85" fill="#fff"/></svg></button>
     <button id="toggle-sell" class="module-shortcut" type="button" aria-expanded="false" aria-controls="sell-module" aria-label="道具自动售卖" title="道具自动售卖"><span aria-hidden="true">卖</span></button>
     <button id="toggle-loop" class="module-shortcut" type="button" aria-expanded="false" aria-controls="loop-module" aria-label="定点循环" title="定点循环"><span aria-hidden="true">循</span></button>
     <button id="toggle-candy" class="module-shortcut" type="button" aria-expanded="false" aria-controls="candy-module" aria-label="自动喂糖" title="自动喂糖"><span aria-hidden="true">糖</span></button>
-    <button id="toggle-filter" class="module-shortcut" type="button" aria-expanded="false" aria-controls="filter-module" aria-label="原生筛选增强" title="原生筛选增强"><span aria-hidden="true">筛</span></button>
+    <button id="toggle-filter" class="module-shortcut" type="button" aria-expanded="false" aria-controls="filter-module" aria-label="优化模块" title="优化模块"><span aria-hidden="true">优</span></button>
     <button id="toggle-ban" class="module-shortcut" type="button" aria-expanded="false" aria-controls="ban-module" aria-label="禁用技能精灵" title="禁用技能精灵"><span aria-hidden="true">技</span></button>
     <button id="toggle-coyote" class="module-shortcut coyote-shortcut" type="button" aria-expanded="false" aria-controls="coyote-module" aria-label="郊狼联动" title="郊狼联动"><img class="coyote-logo" src="icons/coyote-gold.png" alt=""></button>
     <button id="toggle-rail-edit" class="module-shortcut rail-edit-shortcut" type="button" aria-expanded="false" aria-controls="rail-edit-module" aria-label="自定义侧边栏" title="自定义侧边栏"><svg class="rail-pen-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
@@ -41,6 +41,7 @@
     <div class="queue-sort" role="group" aria-label="队列排序">
       <button data-queue-sort="weather" aria-pressed="false">天气优先</button>
       <button data-queue-sort="shiny" aria-pressed="false">异色优先</button><button data-queue-sort="asc" aria-pressed="false" aria-label="剩余次数从少到多">次数↑</button>
+      <button id="auto-eat-berry" class="btn-has-tip queue-berry-btn" type="button" aria-pressed="false"><span>自动吃果</span><span class="info-tip tip-right" data-tip="野外击败类任务进行时，自动吃对应稀有度树果（常见/少见/稀有）；剩余时间不足 30 分钟自动补吃 1 个，切换目标精灵时自动重新判断并覆盖吃果。" aria-hidden="true">ⓘ</span></button>
     </div>
   </div>
   <details id="queue-details"><summary id="queue-count">已勾选 0 项</summary><ol id="queue-order" aria-label="刷取优先级"></ol></details>
@@ -121,6 +122,7 @@
       <div class="block-actions">
         <button class="primary" type="submit">预测这只</button>
         <button id="block-scan" type="button">扫描全盒（最多 20 颗）</button>
+        <button id="block-auto-select" type="button" aria-pressed="false" title="开启后自动检测游戏内当前打开的精灵详情页并自动预测">自动选中</button>
       </div>
     </form>
     <div id="block-results" aria-live="polite"></div>
@@ -210,6 +212,14 @@
         <div class="elite-submit-row" id="elite-submit-row">
           <button id="elite-submit" class="primary" type="submit">模拟配队</button>
           <button id="elite-apply-btn" class="primary" type="button" disabled>一键应用</button>
+        </div>
+        <div id="elite-autogo-wrap" class="elite-autogo-wrap" data-modes="legend_elite league_elite">
+          <button id="elite-autogo-btn" class="elite-autogo-btn" type="button">一键出发</button>
+          <div class="elite-autogo-rates" role="radiogroup" aria-label="最低胜率阈值">
+            <button type="button" class="elite-rate-btn" data-autogo-rate="50" aria-pressed="false">50%</button>
+            <button type="button" class="elite-rate-btn" data-autogo-rate="75" aria-pressed="true">75%</button>
+            <button type="button" class="elite-rate-btn" data-autogo-rate="90" aria-pressed="false">90%</button>
+          </div>
         </div>
         <p id="elite-apply-msg" class="elite-apply-msg" role="status" hidden></p>
         <div id="elite-result" aria-live="polite"></div>
@@ -551,17 +561,37 @@
         <button id="craft-uncommon-btn" class="primary" type="button" disabled>少见 → 稀有</button>
       </div>
     </section>
-    <section class="casino-block">
-      <h3>自选合成</h3>
-      <div class="craft-custom-form">
-        <label>选择宝石<select id="craft-gem-select" disabled></select></label>
-        <label>合成次数<div class="craft-count-row"><input id="craft-count" type="number" min="1" step="1" value="1" disabled><button id="craft-max-btn" type="button" disabled>最大</button></div></label>
-        <button id="craft-custom-btn" class="primary" type="button" disabled>自选合成</button>
+    <section class="casino-block craft-custom-block">
+      <div class="craft-inline-row">
+        <label class="craft-inline-field"><span>自选合成</span><select id="craft-gem-select" disabled></select></label>
+        <label class="craft-inline-field craft-count-field"><span>合成次数</span><div class="craft-count-row"><input id="craft-count" type="number" min="1" step="1" value="1" disabled><button id="craft-max-btn" type="button" disabled>最大</button></div></label>
       </div>
+      <button id="craft-custom-btn" class="primary craft-custom-go" type="button" disabled>自选合成</button>
     </section>
-    <section class="casino-block">
-      <h3>当前可合成库存</h3>
+    <details class="casino-block craft-stock-details">
+      <summary class="craft-stock-summary"><span>当前可合成库存</span><span id="craft-stock-summary-count" class="craft-summary-hint"></span></summary>
       <div id="craft-stock"></div>
+    </details>
+    <section class="casino-block craft-rank-block">
+      <div class="craft-rank-head">
+        <h3>精灵升阶宝石自查（含可合成）</h3>
+        <label class="craft-rank-target"><span>目标阶数</span><select id="craft-rank-target">
+          <option value="1">升至 1 阶</option>
+          <option value="2">升至 2 阶</option>
+          <option value="3">升至 3 阶</option>
+          <option value="4">升至 4 阶</option>
+          <option value="5" selected>升至 5 阶</option>
+        </select></label>
+      </div>
+      <div class="craft-rank-tools">
+        <input id="craft-rank-search" type="search" placeholder="搜索精灵名字或编号" autocomplete="off">
+        <button id="craft-rank-shiny" type="button" class="craft-filter-pill" aria-pressed="false">仅看闪光</button>
+        <button id="craft-rank-legend" type="button" class="craft-filter-pill" aria-pressed="false">仅看神兽</button>
+        <button id="craft-rank-fav" type="button" class="craft-filter-pill" aria-pressed="false">仅看收藏</button>
+        <button id="craft-rank-refresh" type="button">刷新</button>
+      </div>
+      <p id="craft-rank-status" class="craft-rank-status" role="status"></p>
+      <div id="craft-rank-list" class="craft-rank-list"></div>
     </section>
   </div>
 </section>
@@ -590,15 +620,16 @@
   <div class="casino-scroll loop-scroll">
     <div class="loop-tabs" role="tablist" aria-label="循环模式">
       <button type="button" class="loop-tab" data-loop-tab="custom" aria-pressed="true">自定义定点循环</button>
-      <button type="button" class="loop-tab" data-loop-tab="quest" aria-pressed="false">Boss 前置任务道具</button>
+      <button type="button" class="loop-tab" data-loop-tab="quest" aria-pressed="false">Boss 前置任务</button>
+      <button type="button" class="loop-tab" data-loop-tab="rotom" aria-pressed="false">洛托姆变体捕捉</button>
     </div>
     <p id="loop-status" class="loop-status" role="status">待机</p>
     <div id="loop-custom-pane" class="loop-pane">
-      <div class="elite-card loop-card">
+      <div class="elite-card loop-card loop-compact-card">
         <div class="elite-grid">
-          <label>选择地区<select id="loop-region"></select></label>
-          <label>选择章节<select id="loop-chapter"></select></label>
-          <label class="elite-span-2">刷到哪个草丛（刷完自动重开循环）<select id="loop-step"></select></label>
+          <label>地区<select id="loop-region"></select></label>
+          <label>章节<select id="loop-chapter"></select></label>
+          <label class="elite-span-2">精确草丛<select id="loop-step"></select></label>
         </div>
         <div class="loop-actions">
           <button id="loop-custom-start" class="loop-start-btn" type="button">开始循环</button>
@@ -617,6 +648,14 @@
       <div class="loop-actions">
         <button id="loop-quest-start" class="loop-start-btn" type="button" disabled>按规划开刷</button>
         <button id="loop-quest-stop" class="loop-stop-btn" type="button" hidden>停止循环</button>
+      </div>
+    </div>
+    <div id="loop-rotom-pane" class="loop-pane" hidden>
+      <div id="loop-rotom-list" class="loop-quest-list"></div>
+      <div id="loop-rotom-plan" class="elite-card loop-plan-card"></div>
+      <div class="loop-actions">
+        <button id="loop-rotom-start" class="loop-start-btn" type="button" disabled>开始捕捉洛托姆变体</button>
+        <button id="loop-rotom-stop" class="loop-stop-btn" type="button" hidden>停止捕捉</button>
       </div>
     </div>
   </div>
@@ -653,32 +692,85 @@
   </div>
 </section>
 <section id="filter-module" class="module-content casino-module" hidden aria-labelledby="filter-title">
-  <header class="module-header"><h2 id="filter-title">原生筛选增强</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <header class="module-header"><h2 id="filter-title">优化模块</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll filter-scroll">
-    <p class="filter-intro">开启下方开关后，功能将直接融入游戏原生界面中，无需在插件内重复操作。</p>
-    <label class="elite-card filter-switch-card">
-      <div class="filter-switch-info">
-        <strong>交换页面增强</strong>
-        <small>显示未列出精灵、卡片右上角添加收藏并自动置顶、新增关都～卡洛斯各地区筛选条。</small>
+    <div class="elite-card filter-group-card">
+      <label class="filter-switch-row">
+        <strong>交换界面筛选</strong>
+        <input id="filter-trade-toggle" type="checkbox" class="filter-toggle" checked>
+      </label>
+      <div id="filter-trade-sub" class="filter-sub-grid">
+        <label class="filter-sub-item"><span>地区筛选</span><input id="filter-trade-region" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item"><span>收藏置顶</span><input id="filter-trade-fav" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
       </div>
-      <input id="filter-trade-toggle" type="checkbox" class="filter-toggle" checked>
-    </label>
-    <label class="elite-card filter-switch-card">
-      <div class="filter-switch-info">
-        <strong>队伍电脑（PC）页面筛选</strong>
-        <small>在电脑箱子上方加入快捷筛选按钮与实时数量统计，下方可独立控制每一项的显示与隐藏。</small>
+    </div>
+
+    <div class="elite-card filter-group-card">
+      <label class="filter-switch-row">
+        <strong>蛋屋电脑页面筛选</strong>
+        <input id="filter-pc-toggle" type="checkbox" class="filter-toggle" checked>
+      </label>
+      <div id="filter-pc-subcard" class="filter-sub-wrap">
+        <div class="filter-scope-tabs" role="tablist" aria-label="筛选页面">
+          <button type="button" class="filter-scope-tab" data-filter-scope="pc" aria-pressed="true">电脑</button>
+          <button type="button" class="filter-scope-tab" data-filter-scope="pen" aria-pressed="false">培育屋</button>
+        </div>
+        <div id="filter-scope-pc" class="filter-sub-grid">
+          <label class="filter-sub-item"><span>五阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="rank5-no-block" checked></label>
+          <label class="filter-sub-item"><span>闪光mega</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="shiny-mega" checked></label>
+          <label class="filter-sub-item"><span>已升阶未满级</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ranked-under-100" checked></label>
+          <label class="filter-sub-item"><span>已有性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="has-nature" checked></label>
+          <label class="filter-sub-item"><span>可升阶精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="rankable" checked></label>
+          <label class="filter-sub-item"><span>已升阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ranked-no-nature" checked></label>
+        </div>
+        <div id="filter-scope-pen" class="filter-sub-grid" hidden>
+          <label class="filter-sub-item"><span>异色重复精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="shiny-dup-family" checked></label>
+          <label class="filter-sub-item"><span>五阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="rank5-no-block" checked></label>
+          <label class="filter-sub-item"><span>闪光mega</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="shiny-mega" checked></label>
+          <label class="filter-sub-item"><span>已升阶未满级</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="ranked-under-100" checked></label>
+          <label class="filter-sub-item"><span>已有性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="has-nature" checked></label>
+          <label class="filter-sub-item"><span>可升阶精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="rankable" checked></label>
+          <label class="filter-sub-item"><span>已升阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="ranked-no-nature" checked></label>
+        </div>
       </div>
-      <input id="filter-pc-toggle" type="checkbox" class="filter-toggle" checked>
-    </label>
-    <div id="filter-pc-subcard" class="elite-card filter-sub-card">
-      <div class="filter-sub-title">电脑筛选独立开关</div>
-      <div class="filter-sub-grid">
-        <label class="filter-sub-item"><span>五阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="rank5-no-block" checked></label>
-        <label class="filter-sub-item"><span>闪光mega</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="shiny-mega" checked></label>
-        <label class="filter-sub-item"><span>已升阶未满级</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ranked-under-100" checked></label>
-        <label class="filter-sub-item"><span>已有性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="has-nature" checked></label>
-        <label class="filter-sub-item"><span>可升阶精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="rankable" checked></label>
-        <label class="filter-sub-item"><span>已升阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ranked-no-nature" checked></label>
+    </div>
+
+    <div class="elite-card filter-group-card">
+      <label class="filter-switch-row">
+        <strong>树果效果显示</strong>
+        <input id="filter-berry-toggle" type="checkbox" class="filter-toggle" checked>
+      </label>
+      <label class="filter-switch-row">
+        <strong>精灵页面显示获得</strong>
+        <input id="filter-family-caught-toggle" type="checkbox" class="filter-toggle" checked>
+      </label>
+    </div>
+
+    <div class="elite-card filter-group-card">
+      <div class="filter-switch-row">
+        <strong>mega巨大</strong>
+      </div>
+      <div class="filter-mega-grid">
+        <label class="filter-mega-field">
+          <span>Box / 界面图标</span>
+          <select id="filter-mega-box-scale">
+            <option value="1">关闭（1x）</option>
+            <option value="2">2 倍</option>
+            <option value="3">3 倍</option>
+            <option value="4">4 倍</option>
+            <option value="5">5 倍</option>
+          </select>
+        </label>
+        <label class="filter-mega-field">
+          <span>对战页面模型</span>
+          <select id="filter-mega-battle-scale">
+            <option value="1">关闭（1x）</option>
+            <option value="2">2 倍</option>
+            <option value="3">3 倍</option>
+            <option value="4">4 倍</option>
+            <option value="5">5 倍</option>
+          </select>
+        </label>
       </div>
     </div>
     <p id="filter-status" class="loop-status" role="status"></p>
@@ -691,8 +783,13 @@
       <input id="ban-search" type="search" placeholder="搜索宝可梦名字、编号或禁用技能" autocomplete="off">
       <button id="ban-refresh" type="button">刷新</button>
     </div>
+    <div class="ban-quick-actions">
+      <button id="ban-clear-all" type="button">一键打开所有已禁用技能</button>
+      <button id="ban-stun-spore" type="button">一键禁用所有麻痹粉</button>
+    </div>
     <p id="ban-status" class="loop-status" role="status">正在读取禁用技能精灵…</p>
-    <div id="ban-list" class="ban-list"></div>
+    <div id="ban-detail" class="ban-detail" hidden></div>
+    <div id="ban-list" class="ban-grid"></div>
   </div>
 </section>
 <section id="rail-edit-module" class="module-content casino-module" hidden aria-labelledby="rail-edit-title">
@@ -910,9 +1007,13 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">10.66 更新公告</h2>
+  <h2 id="release-notes-title">11.00 重大更新公告</h2>
   <ol>
-    <li>适配游戏 v0.6.248（app.28dc9071b5.js）：同步最新章节 Mega 团体战普通超级石保底步长（30 胜后每胜 +0.5%，异色仍为 5 胜后每胜 +1%），静态规则校验全部通过。</li>
+    <li>适配游戏 v0.6.251（app.242da9ca97.js）：同步推币机计量槽周期为 50，压缩红字适配提示为单行。</li>
+    <li>悬浮窗升级：新增「锁定/未锁」开关（未锁点击外部自动收起）与左下角对称缩放角标。</li>
+    <li>「优」优化模块（原筛模块）：重构交换/电脑/培育屋独立开关，新增「树果效果显示」、「mega巨大」（Box/对战双端 2–5 倍自选）与「精灵页面家族已捉过标记」。</li>
+    <li>「技」技能模块新增一键解除全部禁用与一键禁用麻痹粉，列表改为紧凑小方块展开；「合」合成模块更换单色龙宝石图标、压缩并折叠库存，新增 1–5 阶升阶宝石自查（含可合成与闪光/神兽/收藏筛选）。</li>
+    <li>「模」模拟模块新增红色「一键出发」+ 50%/75%/90% 胜率自动连战（传说精英与精英联盟），隐藏已抓异色 Boss，修复大盒禁用卡顿与重开重连；「矿」地下通道折叠次要区块并新增预配队高亮；「块」宝可方块新增自动选中；「循」定点循环精确到单格草丛并新增洛托姆变体自动捕捉；「蛛」Mega 自动刷新增自动吃果、定点清筛选与整圈穿插+巨人修复。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

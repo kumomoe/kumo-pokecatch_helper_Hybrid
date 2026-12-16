@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const pending=new Map();
-  const ops=new Set(['status','plan','recommend','stop','apply','raid-shinies','pokeblock','elite-box','elite-apply','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','zone-enter']);
+  const ops=new Set(['status','plan','recommend','stop','apply','apply-preset','raid-shinies','pokeblock','elite-box','elite-apply','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
 
   // ---- Isolated MV3 sandbox engine for high-speed Underground.simulate() ----
   const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
@@ -131,7 +131,7 @@
   });
 
   window.MegaMineRequest=(request,compatible)=>{
-    const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-spiky-pichu','mega-coyote-status','mega-candy-state','mega-candy-feed','mega-candy-stop','mega-ban-list','mega-ban-open','mega-zone-enter'].includes(request.type);
+    const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-elite-start-battle','mega-elite-battle-state','mega-spiky-pichu','mega-coyote-status','mega-candy-state','mega-candy-feed','mega-candy-stop','mega-ban-list','mega-ban-open','mega-ban-clear-all','mega-ban-stun-spore','mega-craft-rank-check','mega-eat-berry','mega-zone-enter'].includes(request.type);
     const op=request.type.slice(localRead?'mega-'.length:'mega-mine-'.length);
     if(!ops.has(op)||!compatible||location.hostname!=='pokecatch-online.app'){
       return {error:localRead?'请打开已适配的游戏官网。':'请在已适配的游戏官网中打开地下通道。'};
@@ -142,7 +142,7 @@
       const timeout=setTimeout(()=>settle({error:localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),op==='candy-feed'?60000:1400);
       pending.set(id,settle);
       window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,day:request.day,excludeDeep:request.excludeDeep===true,
-        start150:request.start150!==false,fastMode:request.fastMode!==false,legendPriority:request.legendPriority!==false,corePct:request.corePct,options:localRead?request.options:undefined},location.origin);
+        start150:request.start150!==false,fastMode:request.fastMode!==false,legendPriority:request.legendPriority!==false,corePct:request.corePct,options:request.options},location.origin);
     });
   };
 })();

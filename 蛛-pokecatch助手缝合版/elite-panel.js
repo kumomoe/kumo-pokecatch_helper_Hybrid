@@ -23,6 +23,8 @@
     const ignoreMining=byId('elite-ignore-mining');
     const hideCleared=byId('elite-hide-cleared'),hideClearedWrap=byId('elite-hide-cleared-wrap');
     const submitRow=byId('elite-submit-row'),applyBtn=byId('elite-apply-btn'),applyMsg=byId('elite-apply-msg');
+    const autoGoWrap=byId('elite-autogo-wrap'),autoGoBtn=byId('elite-autogo-btn');
+    const autoGoRateBtns=[...document.querySelectorAll('[data-autogo-rate]')];
     const exclusionsWrap=byId('elite-exclusions-wrap');
     const search=byId('elite-exclusion-search'),refresh=byId('elite-exclusion-refresh');
     const list=byId('elite-exclusion-list'),count=byId('elite-exclusion-count'),exclusions=byId('elite-exclusions');
@@ -34,11 +36,13 @@
     const excluded=new Set();
     let activeMode='legend_elite';
     let catalog=null;
-    let cleared={elite:{},league:{}};
+    let cleared={elite:{},league:{},shinyCaught:{}};
     let pendingApply=null;
     let daily={candy:null,bloc:null};
     let dailyRetryTimer=null;
     let choices=[], rosterBusy=false, simulating=false;
+    let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
+    let searchTimer=null;
     const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
@@ -76,6 +80,15 @@
       return Number(cleared.elite?.[zid])||0;
     }
 
+    function bossShinyCaught(item){
+      const zid=String(item?.key||'').split(':')[0];
+      return !!cleared.shinyCaught?.[zid];
+    }
+
+    function bossMaxTier(item){
+      return item?.chroma&&!bossShinyCaught(item)?6:5;
+    }
+
     function leagueBestTier(regKey){
       return Number(cleared.league?.[regKey])||0;
     }
@@ -83,7 +96,7 @@
     function fillGroupedBosses(select,items){
       const prev=select.value;
       const filtered=hideCleared.checked
-        ?(items||[]).filter(item=>bossBestTier(item)<(item.chroma?6:5))
+        ?(items||[]).filter(item=>bossBestTier(item)<bossMaxTier(item))
         :(items||[]);
       select.replaceChildren();
       if(!filtered.length){
@@ -121,11 +134,12 @@
     function updateChromaTier(selectBoss,selectTier,items){
       const selected=(items||[]).find(item=>item.key===selectBoss.value);
       const best=hideCleared.checked&&selected?bossBestTier(selected):0;
+      const shinyDone=hideCleared.checked&&selected?bossShinyCaught(selected):false;
       let firstAvail=null;
       for(const opt of selectTier.options){
         const v=Number(opt.value);
         const noChroma=v===6&&!selected?.chroma;
-        const alreadyCleared=hideCleared.checked&&v<=best;
+        const alreadyCleared=hideCleared.checked&&(v<=best||(v===6&&shinyDone));
         opt.disabled=!selected||noChroma||alreadyCleared;
         opt.hidden=alreadyCleared;
         if(!opt.disabled&&!firstAvail)firstAvail=opt;
@@ -246,7 +260,9 @@
     function renderChoices(focusKey){
       const query=search.value.trim().toLowerCase();
       const selected=choices.filter(choice=>excluded.has(choice.key));
-      const available=choices.filter(choice=>!excluded.has(choice.key)&&choice.searchText.includes(query));
+      const allAvail=choices.filter(choice=>!excluded.has(choice.key)&&choice.searchText.includes(query));
+      const MAX_SHOW=60;
+      const available=allAvail.slice(0,MAX_SHOW);
       count.textContent='已禁用 '+selected.length+' 只';
       const rows=document.createDocumentFragment();
       let focus;
@@ -260,11 +276,14 @@
         label.append(input,node('span',choice.label));
         rows.append(label);
       }
+      if(allAvail.length>MAX_SHOW){
+        rows.append(node('span','还有 '+(allAvail.length-MAX_SHOW)+' 只未展开，请输入关键字筛选。'));
+      }
       if(!selected.length&&!available.length)rows.append(node('span',query?'没有匹配的宝可梦。':'暂无可选宝可梦。'));
       list.replaceChildren(rows);
       if(focus){
         if(excluded.has(focusKey))list.scrollTop=0;
-        focus.focus();
+        try{focus.focus({preventScroll:true});}catch{}
       }
     }
 
@@ -278,7 +297,7 @@
         renderDailyInfo();
       }
       if(box.cleared){
-        cleared={elite:box.cleared.elite||{},league:box.cleared.league||{}};
+        cleared={elite:box.cleared.elite||{},league:box.cleared.league||{},shinyCaught:box.cleared.shinyCaught||{}};
         rebuildClearedDropdowns();
       }
       const seen=new Set();
@@ -342,7 +361,7 @@
       }
     };
     towerSubmode.onchange=()=>syncVisibility();
-    search.oninput=()=>{list.scrollTop=0;renderChoices();};
+    search.oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{list.scrollTop=0;renderChoices();},120);};
     list.addEventListener('change',event=>{
       const {key}=event.target.dataset;
       if(!key)return;
@@ -560,6 +579,131 @@
         updateChromaTier(megaBoss,megaTier,catalog?.megaZoneBosses);
       }
     };
+
+    for(const btn of autoGoRateBtns){
+      btn.onclick=()=>{
+        if(autoGoRunning)return;
+        const pct=Number(btn.dataset.autogoRate)||75;
+        autoGoThreshold=pct/100;
+        for(const b of autoGoRateBtns)b.setAttribute('aria-pressed',String(b===btn));
+      };
+    }
+
+    async function waitBattleDone(){
+      const startAt=Date.now();
+      while(!autoGoStop&&Date.now()-startAt<600000){
+        await new Promise(r=>setTimeout(r,2000));
+        const st=await send('mega-elite-battle-state');
+        if(st&&!st.inBattle)return true;
+      }
+      return false;
+    }
+
+    if(autoGoBtn){
+      autoGoBtn.onclick=async()=>{
+        if(autoGoRunning){
+          autoGoStop=true;
+          autoGoBtn.textContent='正在停止…';
+          autoGoBtn.disabled=true;
+          return;
+        }
+        if(rosterBusy||simulating||!catalog)return;
+        if(activeMode!=='legend_elite'&&activeMode!=='league_elite')return;
+        autoGoRunning=true;
+        autoGoStop=false;
+        simulating=true;
+        autoGoBtn.textContent='停止出发';
+        autoGoBtn.classList.add('is-running');
+        const mode=activeMode;
+        const runCount=Number(runs.value)||300;
+        let clearedCount=0, skippedCount=0;
+        try{
+          const tasks=[];
+          if(mode==='legend_elite'){
+            for(const item of catalog.legendBosses||[]){
+              const best=bossBestTier(item);
+              const maxT=bossMaxTier(item);
+              const nextT=best+1;
+              if(nextT<=maxT)tasks.push({mode:'legend_elite',boss:item.key,tier:nextT,name:item.name+' · '+(nextT===6?'异色':'精英 '+nextT)});
+            }
+          }else{
+            for(const reg of catalog.leagueRegions||[]){
+              const best=leagueBestTier(reg.key);
+              const nextT=best+1;
+              if(nextT<=5)tasks.push({mode:'league_elite',region:reg.key,tier:nextT,name:reg.name+' · 精英 '+nextT});
+            }
+          }
+          if(!tasks.length){
+            setApplyMsg('当前模式没有待挑战的下一档精英。','ok');
+            return;
+          }
+          for(let i=0;i<tasks.length;i++){
+            if(autoGoStop)break;
+            const t=tasks[i];
+            const progressPrefix=`[${i+1}/${tasks.length}] ${t.name}`;
+            status.textContent=progressPrefix+' · 正在模拟配队…';
+            setApplyMsg(progressPrefix+' · 计算胜率中…');
+            const box=await readBox();
+            const indices=box.mons.flatMap((_,index)=>excluded.has(box.choices?.[index]?.key)?[]:[index]);
+            if(!indices.length)throw Error('仓库宝可梦已全部禁用。');
+            const groupMap=new Map();
+            const groups=indices.map(index=>{
+              const key=box.choices?.[index]?.key??index;
+              if(!groupMap.has(key))groupMap.set(key,groupMap.size);
+              return groupMap.get(key);
+            });
+            const value=await request('run',{...t,runs:runCount,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
+            if(autoGoStop)break;
+            const winRate=Number(value?.summary?.winRate)||0;
+            if(winRate<autoGoThreshold){
+              skippedCount++;
+              setApplyMsg(`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} < ${Math.round(autoGoThreshold*100)}%，跳过`);
+              continue;
+            }
+            const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny}));
+            const applied=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,mode:value.mode,zoneId:value.zoneId,region:value.region,silent:true}});
+            if(!applied?.applied){
+              skippedCount++;
+              setApplyMsg(`${progressPrefix} · 配队失败：${applied?.error||'跳过'}`,'err');
+              continue;
+            }
+            const launched=await send('mega-elite-start-battle',{options:{mode:value.mode,zoneId:value.zoneId,region:value.region,tier:t.tier}});
+            if(!launched?.started){
+              skippedCount++;
+              setApplyMsg(`${progressPrefix} · 未能进入战斗：${launched?.error||'跳过'}`);
+              continue;
+            }
+            status.textContent=`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} · 战斗进行中…`;
+            setApplyMsg(`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} · 正在挑战，等待结算…`,'ok');
+            await waitBattleDone();
+            clearedCount++;
+          }
+          const doneMsg=autoGoStop
+            ?`已手动停止一键出发（已挑战 ${clearedCount} 场，跳过 ${skippedCount} 项）。`
+            :`一键出发全部完成！共挑战 ${clearedCount} 场，未达标/跳过 ${skippedCount} 项。`;
+          status.textContent=doneMsg;
+          setApplyMsg(doneMsg,'ok');
+        }catch(err){
+          status.textContent=err.message;
+          setApplyMsg(err.message,'err');
+        }finally{
+          autoGoRunning=false;
+          autoGoStop=false;
+          simulating=false;
+          autoGoBtn.disabled=false;
+          autoGoBtn.textContent='一键出发';
+          autoGoBtn.classList.remove('is-running');
+          void refreshChoices(false);
+        }
+      };
+    }
+
+    async function onOpen(){
+      if(!catalog&&!load.disabled){
+        await load.onclick();
+      }
+    }
+    return { onOpen };
   }
 
   window.SpiderElitePanel={setup};

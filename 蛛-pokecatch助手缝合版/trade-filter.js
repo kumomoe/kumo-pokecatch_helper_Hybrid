@@ -6,7 +6,14 @@
   const PEN_FILTER_KEY = 'spiderPenFilter';
   const PC_ENABLED_KEY = 'spiderPcFilterEnabled';
   const PC_ITEMS_KEY = 'spiderPcFilterItems';
+  const PEN_ITEMS_KEY = 'spiderPenFilterItems';
   const TRADE_ENABLED_KEY = 'spiderTradeFilterEnabled';
+  const TRADE_REGION_EN_KEY = 'spiderTradeRegionEnabled';
+  const TRADE_FAV_EN_KEY = 'spiderTradeFavEnabled';
+  const BERRY_EFFECT_KEY = 'spiderBerryEffectEnabled';
+  const FAMILY_CAUGHT_KEY = 'spiderFamilyCaughtEnabled';
+  const MEGA_BOX_SCALE_KEY = 'spiderMegaBoxScale';
+  const MEGA_BATTLE_SCALE_KEY = 'spiderMegaBattleScale';
   const TRADE_REGION_KEY = 'spiderTradeRegion';
   const REGIONS = [
     ['', '全部地区', 0, 999999],
@@ -22,8 +29,15 @@
   const positions = new WeakMap();
   const writing = new Set();
   let tradeEnabled = true;
+  let tradeRegionEnabled = true;
+  let tradeFavEnabled = true;
   let pcEnabled = true;
   let pcFilterItems = {};
+  let penFilterItems = {};
+  let berryEffectEnabled = true;
+  let familyCaughtEnabled = true;
+  let megaBoxScale = 1;
+  let megaBattleScale = 1;
   let tradeRegion = '';
   let pcFilter = '';
   let penFilter = '';
@@ -74,7 +88,7 @@
   }
 
   function syncPenFilterToPage(next) {
-    penFilter = next === 'shiny-dup-family' ? 'shiny-dup-family' : '';
+    penFilter = next === 'shiny-dup-family' || PC_FILTER_KEYS.has(next) ? next : '';
     try { localStorage.setItem(PEN_FILTER_KEY, penFilter); } catch {}
     document.dispatchEvent(new CustomEvent('spider-pc-filter-change'));
     updatePcBarButtons();
@@ -84,10 +98,11 @@
     if (!pcBar) return;
     const isPen = pcBar.dataset.context === 'pension';
     const current = isPen ? penFilter : pcFilter;
+    const itemsMap = isPen ? penFilterItems : pcFilterItems;
     let visibleCount = 0;
     for (const btn of pcBar.querySelectorAll('.spider-pc-filter-btn')) {
       const key = btn.dataset.filter;
-      const hidden = !isPen && pcFilterItems[key] === false;
+      const hidden = itemsMap[key] === false;
       btn.hidden = hidden;
       if (!hidden) visibleCount++;
       btn.setAttribute('aria-pressed', String(key === current));
@@ -96,7 +111,7 @@
         badge.textContent = String(pcCounts[key]);
       }
     }
-    pcBar.hidden = !isPen && visibleCount === 0;
+    pcBar.hidden = visibleCount === 0;
   }
 
   function ensurePcFilterBar() {
@@ -138,30 +153,35 @@
         void chrome.storage.local.set({ [PEN_FILTER_KEY]: next }).catch(() => {});
       });
       bar.append(btn);
-    } else {
-      for (const [key, label] of PC_FILTERS) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'spider-pc-filter-btn';
-        btn.dataset.filter = key;
-        const txt = document.createElement('span');
-        txt.textContent = label;
-        const badge = document.createElement('span');
-        badge.className = 'spider-pc-count';
-        badge.textContent = Object.prototype.hasOwnProperty.call(pcCounts, key) ? String(pcCounts[key]) : '0';
-        btn.append(txt, badge);
-        btn.addEventListener('click', () => {
+    }
+    for (const [key, label] of PC_FILTERS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'spider-pc-filter-btn';
+      btn.dataset.filter = key;
+      const txt = document.createElement('span');
+      txt.textContent = label;
+      const badge = document.createElement('span');
+      badge.className = 'spider-pc-count';
+      badge.textContent = Object.prototype.hasOwnProperty.call(pcCounts, key) ? String(pcCounts[key]) : '0';
+      btn.append(txt, badge);
+      btn.addEventListener('click', () => {
+        if (isPen) {
+          const next = penFilter === key ? '' : key;
+          syncPenFilterToPage(next);
+          void chrome.storage.local.set({ [PEN_FILTER_KEY]: next }).catch(() => {});
+        } else {
           const next = pcFilter === key ? '' : key;
           syncPcFilterToPage(next);
           void chrome.storage.local.set({ [PC_FILTER_KEY]: next }).catch(() => {});
-        });
-        bar.append(btn);
-      }
+        }
+      });
+      bar.append(btn);
     }
     sticky.append(bar);
     pcBar = bar;
     updatePcBarButtons();
-    if (!isPen) document.dispatchEvent(new CustomEvent('spider-pc-filter-counts-request'));
+    document.dispatchEvent(new CustomEvent('spider-pc-filter-counts-request'));
   }
 
   function syncFromGame() {
@@ -340,8 +360,68 @@
     }
   }
 
+  function applyVisualSettings() {
+    const root = document.documentElement;
+    root.dataset.spiderBerryTags = berryEffectEnabled ? '1' : '0';
+    root.dataset.spiderMegaBox = megaBoxScale > 1 ? String(megaBoxScale) : '1';
+    root.dataset.spiderMegaBattle = megaBattleScale > 1 ? String(megaBattleScale) : '1';
+    root.style.setProperty('--spider-mega-box-scale', String(megaBoxScale));
+    root.style.setProperty('--spider-mega-battle-scale', String(megaBattleScale));
+  }
+
+  function tagMegaSprites() {
+    if (megaBoxScale <= 1 && megaBattleScale <= 1) return;
+    const isMegaSrc = src => /\/(7\d{4})[._-]|-mega\b|-primal\b/i.test(src || '');
+    for (const img of document.querySelectorAll('img')) {
+      if (!img.dataset.spiderMegaChecked || img.dataset.spiderMegaSrc !== img.src) {
+        img.dataset.spiderMegaChecked = '1';
+        img.dataset.spiderMegaSrc = img.src || '';
+        img.classList.toggle('spider-mega-img', isMegaSrc(img.src));
+      }
+    }
+  }
+
+  function updateFamilyCaughtBadges() {
+    const modal = document.querySelector('#modal-root .dc-evo-nav');
+    if (!modal) return;
+    if (!familyCaughtEnabled) {
+      modal.querySelectorAll('.spider-fam-caught').forEach(el => el.remove());
+      return;
+    }
+    let save = null;
+    try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
+    if (!save) return;
+    const isShinyDetail = !!modal.querySelector('.dc-head .shiny-ico, .dc-title .shiny-ico');
+    const dex = save.dex || {};
+    const seenShiny = save.seenShiny || {};
+    const ownedShiny = new Set();
+    for (const m of save.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
+    for (const p of save.pension?.mons || []) if (p?.mon?.shiny) ownedShiny.add(Number(p.mon.id));
+    for (const s of save.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
+    for (const card of modal.querySelectorAll('.evo-chain .evo[data-evo]')) {
+      const id = Number(card.dataset.evo);
+      if (!id) continue;
+      const caught = isShinyDetail
+        ? (!!seenShiny[id] || ownedShiny.has(id) || (typeof dex[id] === 'object' && !!dex[id]?.s))
+        : (!!dex[id] || !!seenShiny[id]);
+      const existing = card.querySelector('.spider-fam-caught');
+      if (!caught || card.querySelector('.evo-got, .caught-ic, .dc-got')) {
+        if (existing) existing.remove();
+        continue;
+      }
+      if (!existing) {
+        const badge = document.createElement('span');
+        badge.className = 'spider-fam-caught' + (isShinyDetail ? ' is-shiny' : '');
+        badge.title = isShinyDetail ? '图鉴已获得异色' : '图鉴已捉过';
+        card.append(badge);
+      }
+    }
+  }
+
   function updateGrid() {
     ensurePcFilterBar();
+    tagMegaSprites();
+    updateFamilyCaughtBadges();
     if (!tradeRoot) return;
     if (!tradeEnabled || !tradeRoot.querySelector('.ot-tabs button[data-ot-tab="1"].on')) {
       cleanupTrade();
@@ -360,17 +440,20 @@
     });
     for (const row of rows) {
       const id = row.dataset.speciesId;
-      updateStar(row.lastElementChild, id);
-      row.hidden = !inRegion(id, tradeRegion);
+      const starBtn = row.lastElementChild;
+      if (starBtn) starBtn.hidden = !tradeFavEnabled;
+      updateStar(starBtn, id);
+      row.hidden = tradeRegionEnabled ? !inRegion(id, tradeRegion) : false;
     }
     const sorted = [...rows].sort((a, b) =>
-      Number(starred.has(b.dataset.speciesId)) - Number(starred.has(a.dataset.speciesId)) ||
+      (tradeFavEnabled ? Number(starred.has(b.dataset.speciesId)) - Number(starred.has(a.dataset.speciesId)) : 0) ||
       positions.get(a) - positions.get(b)
     );
     for (let index = 0; index < sorted.length; index++) {
       if (grid.children[index] !== sorted[index]) grid.insertBefore(sorted[index], grid.children[index] ?? null);
     }
-    syncFromGame();
+    if (tradeRegionEnabled) syncFromGame();
+    else if (regionBar) regionBar.hidden = true;
     updateMissing(grid, new Set(rows.map(row => row.dataset.speciesId)));
   }
 
@@ -394,8 +477,16 @@
     try {
       const saved = await chrome.storage.local.get(null);
       if (saved[TRADE_ENABLED_KEY] === false) tradeEnabled = false;
+      if (saved[TRADE_REGION_EN_KEY] === false) tradeRegionEnabled = false;
+      if (saved[TRADE_FAV_EN_KEY] === false) tradeFavEnabled = false;
       if (saved[PC_ENABLED_KEY] === false) pcEnabled = false;
       if (saved[PC_ITEMS_KEY] && typeof saved[PC_ITEMS_KEY] === 'object') pcFilterItems = saved[PC_ITEMS_KEY];
+      if (saved[PEN_ITEMS_KEY] && typeof saved[PEN_ITEMS_KEY] === 'object') penFilterItems = saved[PEN_ITEMS_KEY];
+      if (saved[BERRY_EFFECT_KEY] === false) berryEffectEnabled = false;
+      if (saved[FAMILY_CAUGHT_KEY] === false) familyCaughtEnabled = false;
+      if ([1, 2, 3, 4, 5].includes(Number(saved[MEGA_BOX_SCALE_KEY]))) megaBoxScale = Number(saved[MEGA_BOX_SCALE_KEY]);
+      if ([1, 2, 3, 4, 5].includes(Number(saved[MEGA_BATTLE_SCALE_KEY]))) megaBattleScale = Number(saved[MEGA_BATTLE_SCALE_KEY]);
+      applyVisualSettings();
       if (typeof saved[TRADE_REGION_KEY] === 'string' && REGION_BY_KEY[saved[TRADE_REGION_KEY]]) {
         tradeRegion = saved[TRADE_REGION_KEY];
       }
@@ -418,12 +509,26 @@
       let dirty = false;
       for (const [key, change] of Object.entries(changes)) {
         if (key === TRADE_ENABLED_KEY) { tradeEnabled = change.newValue !== false; dirty = true; }
+        else if (key === TRADE_REGION_EN_KEY) { tradeRegionEnabled = change.newValue !== false; if (regionBar) regionBar.hidden = !tradeRegionEnabled; dirty = true; }
+        else if (key === TRADE_FAV_EN_KEY) { tradeFavEnabled = change.newValue !== false; dirty = true; }
+        else if (key === BERRY_EFFECT_KEY) { berryEffectEnabled = change.newValue !== false; applyVisualSettings(); }
+        else if (key === FAMILY_CAUGHT_KEY) { familyCaughtEnabled = change.newValue !== false; dirty = true; }
+        else if (key === MEGA_BOX_SCALE_KEY) { megaBoxScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
+        else if (key === MEGA_BATTLE_SCALE_KEY) { megaBattleScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
         else if (key === PC_ENABLED_KEY) { pcEnabled = change.newValue !== false; if (!pcEnabled) { syncPcFilterToPage(''); syncPenFilterToPage(''); } dirty = true; }
         else if (key === PC_ITEMS_KEY) {
           pcFilterItems = change.newValue && typeof change.newValue === 'object' ? change.newValue : {};
           if (pcFilter && pcFilterItems[pcFilter] === false) {
             syncPcFilterToPage('');
             void chrome.storage.local.set({ [PC_FILTER_KEY]: '' }).catch(() => {});
+          }
+          updatePcBarButtons();
+        }
+        else if (key === PEN_ITEMS_KEY) {
+          penFilterItems = change.newValue && typeof change.newValue === 'object' ? change.newValue : {};
+          if (penFilter && penFilterItems[penFilter] === false) {
+            syncPenFilterToPage('');
+            void chrome.storage.local.set({ [PEN_FILTER_KEY]: '' }).catch(() => {});
           }
           updatePcBarButtons();
         }

@@ -3,11 +3,11 @@
   const byId = id => document.getElementById(id);
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarning1066Confirmed';
+  const riskWarningKey='megaRiskWarning1100Confirmed';
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes1066Confirmed';
+  const releaseNotesKey='megaReleaseNotes1100Confirmed';
   let releaseConfirmed=false;
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
@@ -57,6 +57,21 @@
       autoOptimizeBtn.setAttribute('aria-pressed',String(autoOptimizeRaid));
     }
   };
+  const autoBerryBtn=byId('auto-eat-berry');
+  let autoEatBerry=false;
+  if(autoBerryBtn){
+    autoBerryBtn.onclick=async()=>{
+      const next=!autoEatBerry;
+      if(next&&!confirm('此功能可能造成大量果子浪费，谨慎使用。'))return;
+      autoEatBerry=next;
+      autoBerryBtn.setAttribute('aria-pressed',String(next));
+      try{await chrome.storage.local.set({megaAutoEatBerry:next});}
+      catch{
+        autoEatBerry=!next;
+        autoBerryBtn.setAttribute('aria-pressed',String(autoEatBerry));
+      }
+    };
+  }
   const sortButtons=document.querySelectorAll('[data-queue-sort]');
   const domain = /^https:\/\/pokecatch-online\.(app|pages\.dev|netlify\.app)\//;
   const sources=window.MegaSources;
@@ -134,7 +149,7 @@
       spikyOutput.replaceChildren(...rows.filter(Boolean).map(line=>node('p',line)));
     }finally{spikyBusy=false;}
   }
-  window.SpiderElitePanel.setup(send);
+  const elitePanel=window.SpiderElitePanel.setup(send);
   const block=window.MegaPokeblockPanel.setup(send);
   let raidRequestedAt=-Infinity;
   async function refreshRaidShinies(){
@@ -185,6 +200,7 @@
       render();
       if(modulePosition)applyPosition(modulePosition);
     }
+    if(name==='elite')void elitePanel?.onOpen?.();
     if(name==='casino')void casino.refresh();
     if(name==='mine')void mine.refresh();
     if(name==='pokeblock')void block.refresh();
@@ -661,7 +677,7 @@
       return buildLabels[key]+(reason?'（'+reason+'）':'');
     });
     byId('build-note').textContent=verifying?'正在本地校验…':verifyError||
-      (checked?'规则已变动：'+failed.join('、')+'，自己先更新再问怎么回事！':'当前游戏版本未适配，可能出错，自己先更新再问怎么回事！');
+      (checked?'规则已变动：'+failed.join('、')+'，自己先更新再问怎么回事，如无新版本则是token用光了！':'当前游戏版本未适配，可能出错，自己先更新再问怎么回事，如无新版本则是token用光了！');
     byId('verify-build').disabled=verifying;
   }
   byId('verify-build').onclick=()=>{void runVerify(false);};
@@ -755,19 +771,27 @@
       autoOptimizeRaid=changes.megaAutoOptimizeRaid.newValue!==false;
       autoOptimizeBtn.setAttribute('aria-pressed',String(autoOptimizeRaid));
     }
+    if(changes.megaAutoEatBerry&&autoBerryBtn){
+      autoEatBerry=changes.megaAutoEatBerry.newValue===true;
+      autoBerryBtn.setAttribute('aria-pressed',String(autoEatBerry));
+    }
     if(!(changes.megaBatchTargets||changes.megaQueueSort))return;
     if(changes.megaBatchTargets)targets=storedTargets(changes.megaBatchTargets.newValue);
     if(changes.megaQueueSort)queueSort=storedSort(changes.megaQueueSort.newValue);
     render();
   });
   async function init(){
-    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid',verifiedBuildKey,riskWarningKey,releaseNotesKey]);
+    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry',verifiedBuildKey,riskWarningKey,releaseNotesKey]);
     riskConfirmed=data[riskWarningKey]===true;
     releaseConfirmed=data[releaseNotesKey]===true;
     if(!riskConfirmed)riskWarning.showModal();
     else if(!releaseConfirmed)releaseNotes.showModal();
     verifiedBuild=data[verifiedBuildKey]||null;
     rewardSwitch.checked=data.megaAutoConfirmReward!==false;
+    if(autoBerryBtn){
+      autoEatBerry=data.megaAutoEatBerry===true;
+      autoBerryBtn.setAttribute('aria-pressed',String(autoEatBerry));
+    }
     rewardSwitch.disabled=false;
     autoOptimizeRaid=data.megaAutoOptimizeRaid!==false;
     autoOptimizeBtn.setAttribute('aria-pressed',String(autoOptimizeRaid));

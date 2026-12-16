@@ -112,6 +112,13 @@
   const captureContinueLabels=new Set(['continuer','continue','continuar','fortfahren','weiter','继续','繼續','계속','続ける','続行']);
   let autoConfirmReward=false;
   let autoOptimizeRaid=true;
+  let autoEatBerry=false;
+  let lastBerryCheckAt=0;
+  let lastBerryTargetKey='';
+  try{
+    chrome.storage.local.get(['megaAutoEatBerry']).then(d=>{autoEatBerry=d?.megaAutoEatBerry===true;}).catch(()=>{});
+    chrome.storage.onChanged.addListener((c,a)=>{if(a==='local'&&'megaAutoEatBerry' in c){autoEatBerry=c.megaAutoEatBerry.newValue===true;lastBerryCheckAt=0;}});
+  }catch{}
   let preemptReturn=null;
   let preemptReturning=false;
   function jitter(ms,minRatio=0.85,maxRatio=1.4){
@@ -358,11 +365,29 @@
     if(input?.value===task.pcSearch.applied)setPcSearch(input,task.pcSearch.previous);
     task.pcSearch=null;
   }
+  function clearPcFiltersBeforeSpotSearch(){
+    let cleared=false;
+    try{
+      if(localStorage.getItem('spiderPcFilter')){
+        localStorage.setItem('spiderPcFilter','');
+        document.dispatchEvent(new CustomEvent('spider-pc-filter-change'));
+        cleared=true;
+      }
+    }catch{}
+    for(const btn of document.querySelectorAll('#screen-team.active #pc-shiny.on, #screen-team.active #pc-fav.on, #screen-team.active .pill[data-clear]')){
+      if(btn.getClientRects().length){btn.click();cleared=true;}
+    }
+    return cleared;
+  }
   function prepareSpotTeam(save,plan){
     if(save.adv.battle||save.adv.pending||save.adv.zone||save.adv.event||save.adv.league||save.adv.tower||
       visible('.dexcard-modal,dialog[open],#swap-hint'))return;
     if(!on('team')){
       if(!click(tab('team'),'打开队伍和仓库',450))stop('找不到队伍和仓库入口');
+      return;
+    }
+    if(clearPcFiltersBeforeSpotSearch()){
+      wait('清除仓库筛选条件',350);
       return;
     }
     const input=q('#screen-team.active #pc-search');
@@ -597,6 +622,18 @@
       click(button,'目标路段结算，准备重开',350);
       job.restart=true;
       return;
+    }
+    if(job.mode==='wild'&&autoEatBerry&&typeof window.MegaMineRequest==='function'){
+      const nowMs=Date.now();
+      const switched=lastBerryTargetKey!==job.key;
+      if(switched||nowMs-lastBerryCheckAt>20000){
+        lastBerryTargetKey=job.key;
+        lastBerryCheckAt=nowMs;
+        const wildRule=D.wild.find(r=>Array.isArray(r.gem)?r.gem.includes(job.key):r.gem===job.key);
+        if(wildRule?.fam?.length){
+          void window.MegaMineRequest({type:'mega-eat-berry',options:{fam:wildRule.fam}},true).catch(()=>{});
+        }
+      }
     }
     lastStage='';
     message='刷取 '+place+' · 本轮目标节点 '+(last+1);
@@ -975,7 +1012,12 @@
     const adv=save.adv;
     nextScan=Math.max(now+jitter(750),cooldown);
     if(now<cooldown)return;
-    if(adv.battle||adv.pending||visible('.dexcard-modal,dialog[open]'))return;
+    if(visible('dialog[open]'))return;
+    if(adv.battle||adv.pending||visible('.dexcard-modal')){
+      clickAdvance((label||'巨人洞窟补冷却')+' · 推进战斗');
+      nextScan=Math.max(nextScan,cooldown);
+      return;
+    }
     const index=Number(adv.node||0);
     const hasRoad=adv.chapter===giantChapter.i&&Array.isArray(adv.nodes)&&index<adv.nodes.length;
     if(hasRoad&&on('adventure')){
@@ -1300,7 +1342,7 @@
       giantCooldown=null;
       giantNode=null;
     }
-    if(!giantEnabled&&cycleInterleaveEnabled&&!waitForGroup){
+    if((!giantEnabled||!giantUnlocked(save))&&cycleInterleaveEnabled&&!waitForGroup){
       const {readyToRoll,coolingSpots}=queuedSpotChoices(save,now);
       if(readyToRoll.length||coolingSpots.length){
         const fixedChoice=chooseTarget(save,now,{limit:1,skipSpots:true});
@@ -1973,13 +2015,49 @@
       if(loopRun)scheduleLoopStep();
     },jitter(680));
   }
+  const ROTOM_FORMS=[
+    {id:479,key:'rotom-tv',name:'洛托姆（原版）',ch:49,stepName:'Vieux Château',where:'森林徽章 · 森之洋馆',cond:'夜晚',needBase:false,night:true,skies:null},
+    {id:47904,key:'rotom-fan',name:'旋转洛托姆（风扇）',ch:49,stepName:'Les Éoliennes',where:'森林徽章 · 山谷发电厂',cond:'雷暴',needBase:true,night:false,day:false,skies:['storm']},
+    {id:47902,key:'rotom-wash',name:'清洗洛托姆（洗衣机）',ch:52,stepName:'Route 213',where:'湿地徽章 · 213号道路',cond:'下雨或雷暴',needBase:true,night:false,day:false,skies:['rain','storm']},
+    {id:47905,key:'rotom-mow',name:'切割洛托姆（割草机）',ch:52,stepName:'Jardin Trophée',where:'湿地徽章 · 自豪的后院',cond:'白天',needBase:true,night:false,day:true,skies:null},
+    {id:47903,key:'rotom-frost',name:'结冰洛托姆（冰箱）',ch:55,stepName:'Route 217',where:'冰河徽章 · 217号道路',cond:'夜晚 + 暴风雪',needBase:true,night:true,day:false,skies:['blizzard']},
+    {id:47901,key:'rotom-heat',name:'加热洛托姆（微波炉）',ch:65,stepName:'Route 227',where:'严酷山 · 227号道路',cond:'火山灰或大晴天',needBase:true,night:false,day:false,skies:['ash','sun']}
+  ];
+  function rotomSnapshot(save){
+    const unlocked=Number(save?.adv?.unlocked??-1);
+    const dex=save?.dex||{};
+    const hasBase=!!dex[479];
+    const now=Date.now(), env=environment();
+    return ROTOM_FORMS.map(def=>{
+      const done=!!dex[def.id];
+      const chUnlocked=def.ch<=unlocked;
+      const chapter=D.chapters[def.ch];
+      const step=chapter?.steps?.find(s=>s.n===def.stepName);
+      let weatherOk=true;
+      if(def.skies&&chapter&&step){
+        const curW=M.weatherAt?M.weatherAt(save,chapter,step,now):null;
+        weatherOk=def.skies.includes(curW);
+      }
+      const timeOk=def.night?env.night:(def.day?!env.night:true);
+      const baseOk=!def.needBase||hasBase;
+      const ready=!done&&chUnlocked&&baseOk&&timeOk&&weatherOk;
+      let reason='';
+      if(done)reason='已捕获';
+      else if(!chUnlocked)reason='章节未解锁';
+      else if(!baseOk)reason='需先抓原版洛托姆';
+      else if(!timeOk)reason=def.night?'等待夜晚':'等待白天';
+      else if(!weatherOk)reason='等待'+def.cond;
+      return {...def,done,ready,reason};
+    });
+  }
   function loopStatus(){
     const save=read();
     return {
       connected:!!save?.adv&&gameLoaded(),
       unlocked:Number(save?.adv?.unlocked??-1),
       execution:loopExecution,
-      quests:save?.adv?questSnapshot(save):[]
+      quests:save?.adv?questSnapshot(save):[],
+      rotom:save?.adv?rotomSnapshot(save):[]
     };
   }
   function stopLoopRun(reason){
@@ -2003,6 +2081,20 @@
     if(save.adv.zone||save.adv.league||save.adv.tower){
       stopLoopRun('当前处于特殊战斗界面，请先退出后再循环。');
       return;
+    }
+    if(loopRun.mode==='rotom'){
+      const snap=rotomSnapshot(save);
+      while(loopRun.routeIndex<loopRun.routes.length){
+        const cur=loopRun.routes[loopRun.routeIndex];
+        const live=snap.find(x=>x.id===cur.rotomId);
+        if(live&&!live.done&&live.ready)break;
+        loopRun.routeIndex++;
+        loopRun.restart=true;
+      }
+      if(loopRun.routeIndex>=loopRun.routes.length){
+        stopLoopRun('当前可捕捉的洛托姆变体已全部完成！');
+        return;
+      }
     }
     if(loopRun.mode==='quest'){
       while(loopRun.routeIndex<loopRun.routes.length){
@@ -2064,8 +2156,17 @@
     const index=Number(save.adv.node||0);
     let last=-1;
     if(loopRun.mode==='custom'){
+      let seen=0;
+      const targetK=Number(route.bushIndex)||0;
       nodes.forEach((node,i)=>{
-        if(node?.name===route.stepName&&node?.type==='wild')last=i;
+        if(node?.name===route.stepName&&node?.type==='wild'){
+          seen++;
+          if(!targetK||seen<=targetK)last=i;
+        }
+      });
+    }else if(loopRun.mode==='rotom'){
+      nodes.forEach((node,i)=>{
+        if(node?.name===route.stepName&&(node?.type==='wild'||node?.type==='static'))last=i;
       });
     }else{
       const wildQuest=route.items.some(k=>k==='soul'||k==='zygarde-cell');
@@ -2094,21 +2195,26 @@
     if(save.adv.zone||save.adv.league||save.adv.tower){
       return stopLoopRun('请先结算当前特殊战斗。');
     }
-    const mode=request?.mode==='quest'?'quest':'custom';
+    const mode=request?.mode==='quest'?'quest':request?.mode==='rotom'?'rotom':'custom';
     let routes=[];
-    if(mode==='quest'){
+    if(mode==='rotom'){
+      const snap=rotomSnapshot(save).filter(x=>!x.done&&x.ready);
+      if(!snap.length)return stopLoopRun('当前时段/天气下没有可捕捉的未获得洛托姆变体。');
+      routes=snap.map(x=>({ch:x.ch,stepName:x.stepName,rotomId:x.id,label:x.name+' · '+x.where}));
+    }else if(mode==='quest'){
       const keys=Array.isArray(request?.keys)?request.keys.map(String):[];
       routes=planQuestRoutes(save,keys).filter(r=>r.unlocked);
       if(!routes.length)return stopLoopRun('所选任务道具均已完成或对应章节尚未解锁。');
     }else{
       const ch=Number(request?.chapter);
       const stepName=String(request?.stepName||'');
+      const bushIndex=Math.max(0,Math.floor(Number(request?.bushIndex)||0));
       const chapter=D.chapters[ch];
       if(!chapter||!stepName||!chapter.steps.some(st=>st.n===stepName&&st.g>0)){
         return stopLoopRun('请选择有效的章节与草丛。');
       }
       if(ch>Number(save.adv.unlocked??-1))return stopLoopRun('所选章节尚未解锁。');
-      routes=[{ch,stepName,label:String(request?.label||chapter.n+' → '+stepName)}];
+      routes=[{ch,stepName,bushIndex,label:String(request?.label||chapter.n+' → '+stepName)}];
     }
     loopRun={mode,routes,routeIndex:0,rounds:0,restart:false,account:accountOf(save),bundle};
     loopExecution={running:true,mode,rounds:0,routeIndex:0,routeTotal:routes.length,routeName:routes[0].label||(routes[0].zhCh+' → '+routes[0].zhStep),message:'正在启动定点循环…'};
@@ -2134,7 +2240,7 @@
       return window.MegaMineRequest?.(request,true)||{error:'游戏队伍暂不可用。'};
     }
     if(request.type==='mega-coyote-status')return window.MegaMineRequest?.(request,gameLoaded())||{active:false};
-    if(request.type==='mega-raid-shinies'||request.type==='mega-pokeblock'||request.type==='mega-spiky-pichu'||request.type==='mega-candy-state'||request.type==='mega-candy-feed'||request.type==='mega-candy-stop'||request.type==='mega-ban-list'||request.type==='mega-ban-open'){
+    if(request.type==='mega-raid-shinies'||request.type==='mega-pokeblock'||request.type==='mega-spiky-pichu'||request.type==='mega-candy-state'||request.type==='mega-candy-feed'||request.type==='mega-candy-stop'||request.type==='mega-ban-list'||request.type==='mega-ban-open'||request.type==='mega-ban-clear-all'||request.type==='mega-ban-stun-spore'||request.type==='mega-craft-rank-check'||request.type==='mega-eat-berry'||request.type==='mega-elite-start-battle'||request.type==='mega-elite-battle-state'){
       return window.MegaMineRequest?.(request,gameLoaded())||{error:'游戏数据暂不可用。'};
     }
     if(request.type?.startsWith('mega-mine-'))return window.MegaMineRequest?.(request,gameLoaded())||{error:'地下通道尚未连接。'};

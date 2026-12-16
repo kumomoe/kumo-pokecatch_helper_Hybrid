@@ -182,3 +182,77 @@ button.pc-shiny-favorite-star:focus-visible {
   pointer-events: none;
   z-index: 9999;
 }
+
+
+/* ===== Berry Effect Tags (img5 color-matched) ===== */
+html[data-spider-berry-tags="1"] .bag-cell.berry {
+  position: relative;
+  overflow: visible !important;
+}
+html[data-spider-berry-tags="1"] .bag-cell.berry[data-k]::before {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 1px 5px;
+  border-radius: 6px;
+  font: 700 10px/1.25 system-ui, "Microsoft YaHei UI", sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 1px 3px rgba(0,0,0,.35);
+  border: 1px solid rgba(255,255,255,.28);
+  color: #fff;
+}
+html[data-spider-berry-tags="1"] .bag-cell[data-k="bluk-berry"]::before { content: "少见×2"; background: #1e3a5f; border-color: #60a5fa; color: #dbeafe; }
+html[data-spider-berry-tags="1"] .bag-cell[data-k="razz-berry"]::before { content: "捕捉+25%"; background: #4c1d2e; border-color: #fb7185; color: #ffe4e6; }
+html[data-spider-berry-tags="1"] .bag-cell[data-k="cheri-berry"]::before { content: "仅常见"; background: #273244; border-color: #94a3b8; color: #f1f5f9; }
+html[data-spider-berry-tags="1"] .bag-cell[data-k="nanab-berry"]::before { content: "稀有×2"; background: #3b1d5e; border-color: #c084fc; color: #f3e8ff; }
+html[data-spider-berry-tags="1"] .bag-cell[data-k="pinap-berry"]::before { content: "经验+25%"; background: #4a3a14; border-color: #facc15; color: #fef9c3; }
+html[data-spider-berry-tags="1"] .bag-cell[data-k="pomeg-berry"]::before { content: "群战×2"; background: #144437; border-color: #34d399; color: #d1fae5; }
+html[data-spider-berry-tags="1"] .bag-cell[data-k="rowap-berry"]::before { content: "游走30分"; background: #163c54; border-color: #38bdf8; color: #e0f2fe; }
+html[data-spider-berry-tags="1"] .bag-cell[data-k="starf-berry"]::before { content: "异色×2"; background: #521840; border-color: #f472b6; color: #fce7f3; }
+html[data-spider-berry-tags="1"] .bag-cell[data-k="enigma-berry"]::before { content: "未抓×3"; background: #2a245c; border-color: #818cf8; color: #e0e7ff; }
+html[data-spider-berry-tags="1"] .bag-cell[data-k="lansat-berry"]::before { content: "金钱+25%"; background: #4c3610; border-color: #fbbf24; color: #fef3c7; }
+html[data-spider-berry-tags="1"] .bag-cell[data-k="golden-razz-berry"]::before { content: "捕捉+50%"; background: #522d12; border-color: #fb923c; color: #ffedd5; }
+
+/* ===== Mega Giant Scaling (#15) ===== */
+html:not([data-spider-mega-box="1"]) :is(.pc-cell, .slot, .dc-hero, .evt-mon, .ot-sp, .dex-card) img.spider-mega-img {
+  transform: scale(var(--spider-mega-box-scale, 1));
+  transform-origin: center center;
+  image-rendering: pixelated;
+}
+html:not([data-spider-mega-battle="1"]) #screen-adventure img.spider-mega-img {
+  transform: scale(var(--spider-mega-battle-scale, 1));
+  transform-origin: center bottom;
+  image-rendering: pixelated;
+}
+
+/* ===== Family Caught Badge (#20) ===== */
+.evo-chain .evo[data-evo] {
+  position: relative;
+}
+.spider-fam-caught {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(to bottom, #e53935 0 46%, #1f2937 46% 54%, #ffffff 54% 100%);
+  border: 1.5px solid #1f2937;
+  box-shadow: 0 1px 2px rgba(0,0,0,.35);
+  pointer-events: none;
+  z-index: 3;
+}
+.spider-fam-caught::after {
+  content: "";
+  position: absolute;
+  inset: 3.5px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1.2px solid #1f2937;
+}
+.spider-fam-caught.is-shiny {
+  box-shadow: 0 0 0 1.5px #fbbf24, 0 1px 3px rgba(0,0,0,.45);
+}

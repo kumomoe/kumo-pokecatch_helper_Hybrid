@@ -25,7 +25,15 @@
     .panel-shell[hidden]{display:block;visibility:hidden;pointer-events:none;backdrop-filter:none}
     .panel-shell iframe{display:block;width:100%;height:100%;border:0;background:transparent}
     .panel-shell.interacting iframe{pointer-events:none}
-    .drag-handle{position:absolute;top:15px;right:15px;z-index:3;display:inline-flex;align-items:center;gap:3px;
+    .top-controls{position:absolute;top:15px;right:15px;z-index:3;display:inline-flex;align-items:center;gap:5px}
+    .lock-btn{display:inline-flex;align-items:center;gap:3px;height:21px;padding:0 7px;border-radius:7px;
+      border:1px solid #0000001f;background:linear-gradient(145deg,#f4f4f4d8,#dadadab8);
+      box-shadow:inset 0 1px #ffffff99,0 1px 2px #0001;color:#3d3d3d;
+      font:600 11px/1 system-ui,"Microsoft YaHei UI",sans-serif;cursor:pointer;user-select:none}
+    .lock-btn:hover{background:linear-gradient(145deg,#ffffffef,#e5e5e5d8);color:#1f1f1f}
+    .lock-btn[aria-pressed="true"]{background:linear-gradient(145deg,#2a8a60,#1d6947);color:#fff;border-color:#18583b;box-shadow:inset 0 1px #ffffff44,0 1px 3px #1d694744}
+    .lock-btn svg{width:11px;height:11px;flex:none}
+    .drag-handle{display:inline-flex;align-items:center;gap:3px;
       height:21px;padding:0 7px;border-radius:7px;border:1px solid #0000001f;
       background:linear-gradient(145deg,#f4f4f4d8,#dadadab8);box-shadow:inset 0 1px #ffffff99,0 1px 2px #0001;
       color:#3d3d3d;font:600 11px/1 system-ui,"Microsoft YaHei UI",sans-serif;
@@ -36,9 +44,10 @@
     .resize-handle{position:absolute;right:2px;bottom:2px;z-index:3;width:24px;height:24px;
       display:grid;place-items:end;padding:4px;box-sizing:border-box;border-radius:8px 0 18px 0;
       cursor:nwse-resize;user-select:none;touch-action:none;color:#4a4a4a}
+    .resize-handle.is-left{right:auto;left:2px;place-items:end start;border-radius:0 8px 0 18px;cursor:nesw-resize}
     .resize-handle:hover,.resize-handle.active{color:#1d1d1d;background:#00000012}
     .resize-handle svg{width:14px;height:14px;display:block}
-    @media(max-width:440px){.drag-handle{top:11px;right:11px;height:20px;padding:0 6px;font-size:10.5px}}
+    @media(max-width:440px){.top-controls{top:11px;right:11px;gap:4px}.drag-handle,.lock-btn{height:20px;padding:0 6px;font-size:10.5px}}
     @media(prefers-reduced-transparency:reduce){.panel-shell{background:#dedede;backdrop-filter:none}}
   `;
   const toggle=document.createElement('button');
@@ -50,12 +59,14 @@
   toggle.setAttribute('aria-expanded','false');
   root.append(style,toggle);
 
-  let shell,frame,dragHandle,resizeHandle;
+  let shell,frame,dragHandle,lockBtn,resizeHandle,resizeHandleLeft;
   const edges=['left','right','top','bottom'];
   const arrows={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'top',ArrowDown:'bottom'};
   const clamp=(n,low,high)=>Math.min(Math.max(n,low),Math.max(low,high));
   let dock={edge:'right',fraction:.48};
   let panelRect=null;
+  let panelLocked=true;
+  let lockChangedLocally=false;
   let gesture;
   let panelGesture=null;
   let suppressClick=false;
@@ -173,6 +184,12 @@
     panelGesture.moved=true;
     if(panelGesture.mode==='move'){
       panelRect={x:panelGesture.x+dx,y:panelGesture.y+dy,w:panelGesture.w,h:panelGesture.h};
+    }else if(panelGesture.mode==='resize-left'){
+      const vw=host.clientWidth;
+      const minW=Math.min(310,Math.max(240,vw-16));
+      const rightEdge=panelGesture.x+panelGesture.w;
+      const nextW=clamp(panelGesture.w-dx,minW,Math.max(minW,rightEdge-8));
+      panelRect={x:rightEdge-nextW,y:panelGesture.y,w:nextW,h:panelGesture.h+dy};
     }else{
       panelRect={x:panelGesture.x,y:panelGesture.y,w:panelGesture.w+dx,h:panelGesture.h+dy};
     }
@@ -187,6 +204,28 @@
     if(moved)savePanelRect();
   }
 
+  function updateLockButton(){
+    if(!lockBtn)return;
+    lockBtn.setAttribute('aria-pressed',String(panelLocked));
+    lockBtn.title=panelLocked?'悬浮窗已锁定：点击外部不会自动收起（点击切换为自动收起）':'悬浮窗未锁定：点击外部区域自动收起（点击锁定）';
+    lockBtn.innerHTML=(panelLocked
+      ?'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg><span>锁定</span>'
+      :'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1"/></svg><span>未锁</span>');
+  }
+  function collapsePanel(){
+    if(!shell||shell.hidden)return;
+    frame?.contentWindow?.postMessage({type:'mega-frame-collapsed'},extensionOrigin);
+    shell.hidden=true;
+    toggle.setAttribute('aria-expanded','false');
+    toggle.setAttribute('aria-label','展开 Mega 石助手');
+  }
+  document.addEventListener('pointerdown',event=>{
+    if(panelLocked||!shell||shell.hidden||panelGesture||gesture)return;
+    const path=typeof event.composedPath==='function'?event.composedPath():[];
+    if(path.includes(host)||event.target===host)return;
+    collapsePanel();
+  },true);
+
   function createPanel(){
     shell=document.createElement('div');
     shell.className='panel-shell';
@@ -194,6 +233,20 @@
     frame.title='蛛-缝合版';
     frame.allow='bluetooth; clipboard-write';
     frame.src=chrome.runtime.getURL('panel.html?floating=1');
+
+    const topControls=document.createElement('div');
+    topControls.className='top-controls';
+
+    lockBtn=document.createElement('button');
+    lockBtn.type='button';
+    lockBtn.className='lock-btn';
+    updateLockButton();
+    lockBtn.addEventListener('click',()=>{
+      panelLocked=!panelLocked;
+      lockChangedLocally=true;
+      updateLockButton();
+      void chrome.storage.local.set({megaFloatingLocked:panelLocked});
+    });
 
     dragHandle=document.createElement('div');
     dragHandle.className='drag-handle';
@@ -209,18 +262,29 @@
       applyPanelRect();
       savePanelRect();
     });
+    topControls.append(lockBtn,dragHandle);
 
     resizeHandle=document.createElement('div');
     resizeHandle.className='resize-handle';
     resizeHandle.title='按住拖动缩放面板大小';
     resizeHandle.setAttribute('role','button');
-    resizeHandle.setAttribute('aria-label','缩放面板大小');
+    resizeHandle.setAttribute('aria-label','缩放面板大小（右下角）');
     resizeHandle.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M14 6L6 14"/><path d="M14 10L10 14"/><path d="M14 14h0"/></svg>';
     resizeHandle.addEventListener('pointerdown',e=>beginPanelGesture('resize',resizeHandle,e));
     resizeHandle.addEventListener('pointermove',movePanelGesture);
     for(const t of ['pointerup','pointercancel','lostpointercapture'])resizeHandle.addEventListener(t,endPanelGesture);
 
-    shell.append(frame,dragHandle,resizeHandle);
+    resizeHandleLeft=document.createElement('div');
+    resizeHandleLeft.className='resize-handle is-left';
+    resizeHandleLeft.title='按住拖动缩放面板大小';
+    resizeHandleLeft.setAttribute('role','button');
+    resizeHandleLeft.setAttribute('aria-label','缩放面板大小（左下角）');
+    resizeHandleLeft.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 6L10 14"/><path d="M2 10L6 14"/><path d="M2 14h0"/></svg>';
+    resizeHandleLeft.addEventListener('pointerdown',e=>beginPanelGesture('resize-left',resizeHandleLeft,e));
+    resizeHandleLeft.addEventListener('pointermove',movePanelGesture);
+    for(const t of ['pointerup','pointercancel','lostpointercapture'])resizeHandleLeft.addEventListener(t,endPanelGesture);
+
+    shell.append(frame,topControls,resizeHandleLeft,resizeHandle);
     root.prepend(shell);
     applyPanelRect();
   }
@@ -253,12 +317,16 @@
   };
   document.body.append(host);
   place();
-  void chrome.storage.local.get(['megaFloatingDock','megaFloatingRect']).then(({megaFloatingDock:value,megaFloatingRect:rect})=>{
+  void chrome.storage.local.get(['megaFloatingDock','megaFloatingRect','megaFloatingLocked']).then(({megaFloatingDock:value,megaFloatingRect:rect,megaFloatingLocked:locked})=>{
     if(!movedLocally&&!gesture?.moved&&edges.includes(value?.edge)&&Number.isFinite(value.fraction)){
       dock={edge:value.edge,fraction:clamp(value.fraction,0,1)};
     }
     if(!rectMovedLocally&&!panelGesture?.moved&&rect&&Number.isFinite(rect.x)&&Number.isFinite(rect.y)&&Number.isFinite(rect.w)&&Number.isFinite(rect.h)){
       panelRect={x:rect.x,y:rect.y,w:rect.w,h:rect.h};
+    }
+    if(!lockChangedLocally&&typeof locked==='boolean'){
+      panelLocked=locked;
+      updateLockButton();
     }
     place();
   });
