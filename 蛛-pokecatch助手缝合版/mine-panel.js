@@ -27,8 +27,12 @@
     card.append(create('h3',title));
     return card;
   }
-  function foldSection(title,hint){
+  const foldStates=new Map();
+  function foldSection(title,hint,key){
+    const k=key||String(title||'').replace(/\d+/g,'#');
     const card=create('details',null,'casino-block mine-fold');
+    if(foldStates.get(k))card.open=true;
+    card.addEventListener('toggle',()=>{foldStates.set(k,card.open);});
     const sum=create('summary',null,'mine-fold-summary');
     sum.append(create('span',title));
     if(hint)sum.append(create('span',hint,'mine-fold-hint'));

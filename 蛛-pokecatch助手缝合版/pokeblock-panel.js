@@ -126,11 +126,14 @@
       return list;
     }
 
+    let forecastOpen=false;
     function renderPrediction(data) {
       const meta=element('p','当前口味 '+data.current+' · 已用 '+data.used+' 颗 · 库存 '+data.inventory.rainbow+' 颗','block-meta-line');
       const matches=element('h3','匹配结果（'+data.hits.length+' 项）');
       const hits=data.hits.length?compactRows(data.hits,false):element('p','本次预测范围内没有匹配口味。');
       const forecast=element('details','', 'block-forecast');
+      forecast.open=forecastOpen;
+      forecast.addEventListener('toggle',()=>{forecastOpen=forecast.open;});
       forecast.append(element('summary','全部 '+data.rows.length+' 颗预测'),compactRows(data.rows,false));
       results.replaceChildren(meta,matches,hits,forecast);
     }

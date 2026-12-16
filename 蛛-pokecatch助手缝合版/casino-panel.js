@@ -22,8 +22,14 @@
     section.append(build('h3',title));
     return section;
   }
-  function foldBlock(title){
+  const foldStates=new Map();
+  let slotFilterValue='all';
+  let slotDetailPage=0;
+  function foldBlock(title,key){
+    const k=key||String(title||'').replace(/\d+/g,'#');
     const details=build('details',null,'casino-block casino-fold');
+    if(foldStates.get(k))details.open=true;
+    details.addEventListener('toggle',()=>{foldStates.set(k,details.open);});
     const summary=build('summary',null,'casino-fold-summary');
     summary.append(build('span',title));
     details.append(summary);
@@ -127,7 +133,7 @@
   }
   function showSlots(result,handlers){
     showRecommendations(result,handlers);
-    const plan=foldBlock('预算计划');
+    const plan=foldBlock('预算计划','slots-plan');
     if(result.plan.bestSingle){
       const best=result.plan.bestSingle;
       plan.append(build('p','单倍率最多代币 · '+describe(best.mult,best.spins,best.cost,best.coins)));
@@ -144,10 +150,10 @@
     }
     plan.append(table(['倍率','预算内转数','花费','预计代币','每万回报'],
       result.plan.rows.map(row=>['×'+row.mult,row.spins+(row.capped?'（上限）':''),money(row.cost),fmt(row.coins),fmt(row.per10k)])));
-    const forecast=foldBlock('各倍率未来 '+result.count+' 转');
+    const forecast=foldBlock('各倍率未来 '+result.count+' 转','slots-forecast');
     forecast.append(table(['倍率','首个 777','首个 BAR','总花费','预计代币'],
       result.outlook.map(row=>['×'+row.mult,hit(row.firstSeven),hit(row.firstBar),money(row.totalCost),fmt(row.totalCoins)])));
-    const details=foldBlock('×'+result.spins[0].mult+' 逐转预测');
+    const details=foldBlock('×'+result.spins[0].mult+' 逐转预测','slots-spins');
     const controls=build('label','结果筛选','casino-filter');
     const filter=build('select');
     for(const [key,label] of [['all','全部'],['win','有奖励'],['jackpot','777'],['big','BAR']]){
@@ -155,19 +161,21 @@
       option.value=key;
       filter.append(option);
     }
+    filter.value=slotFilterValue;
     controls.append(filter);
     const detailTable=build('div');
     const navigation=build('div',null,'casino-tabs');
     const prev=build('button','上一页'), next=build('button','下一页'), pageText=build('span');
     navigation.append(prev,pageText,next);
     details.append(controls,detailTable,navigation);
-    let page=0;
+    let page=slotDetailPage;
     const pageSize=40;
     function showPage(){
       const selected=filter.value;
       const spins=result.spins.filter(spin=>selected==='all'||(selected==='win'?spin.pay>0:spin.tier===selected));
       const pages=Math.max(1,Math.ceil(spins.length/pageSize));
       page=Math.min(page,pages-1);
+      slotDetailPage=page;
       const rows=spins.slice(page*pageSize,(page+1)*pageSize).map(spin=>{
         const grid=[0,1,2].map(row=>spin.grid.map(reel=>symbols[reel[row]]).join(' ')).join(' / ');
         return ['第 '+spin.step+' 转',grid,spin.tier==='jackpot'?'777':spin.tier==='big'?'BAR':'—',fmt(spin.pay),fmt(spin.cumCoins)];
@@ -177,7 +185,7 @@
       prev.disabled=page===0;
       next.disabled=page+1>=pages;
     }
-    filter.onchange=()=>{page=0;showPage();};
+    filter.onchange=()=>{slotFilterValue=filter.value;page=0;slotDetailPage=0;showPage();};
     prev.onclick=()=>{page--;showPage();};
     next.onclick=()=>{page++;showPage();};
     showPage();
