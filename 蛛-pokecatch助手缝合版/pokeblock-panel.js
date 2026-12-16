@@ -98,26 +98,41 @@
       }
     }
 
-    function table(headers, rows) {
-      const result=element('table','', 'completed-table block-table');
-      const head=result.createTHead().insertRow();
-      for(const label of headers)head.append(element('th',label));
-      const body=result.createTBody();
-      for(const cells of rows) {
-        const row=body.insertRow();
-        for(const cell of cells)row.append(element('td',String(cell)));
+    function tasteChips(rawTaste) {
+      const wrap=element('span','','block-taste-chips');
+      const s=String(rawTaste||'');
+      const plus=s.match(/\+\s*\d+%\s*[^\s/（）()]+/);
+      const minus=s.match(/-\s*\d+%\s*[^\s/（）()]+/);
+      if(plus||minus){
+        if(plus)wrap.append(element('span',plus[0].replace(/\s+/g,''),'block-plus'));
+        if(minus)wrap.append(element('span',minus[0].replace(/\s+/g,''),'block-minus'));
+        return wrap;
       }
-      return result;
+      wrap.append(element('span',s||'无加成','block-neutral'));
+      return wrap;
+    }
+
+    function compactRows(rows, includeMon=false) {
+      const list=element('div','','block-list');
+      for(const row of rows){
+        const line=element('div','','block-row');
+        if(includeMon){
+          line.append(element('span',(row.shiny?'✦ ':'')+row.name,'block-row-mon'));
+        }
+        line.append(element('span','第 '+row.step+' 颗','block-row-step'));
+        line.append(tasteChips(row.taste));
+        list.append(line);
+      }
+      return list;
     }
 
     function renderPrediction(data) {
-      const current=element('p','当前口味 '+data.current+' · 已用彩虹方块 '+data.used+' 颗');
-      const inventory=element('p','彩虹方块库存 '+data.inventory.rainbow+' 颗');
-      const matches=element('h3','匹配结果');
-      const hits=data.hits.length?table(['第几颗','预测口味'],data.hits.map(row=>[row.step,row.taste])):element('p','本次预测范围内没有匹配口味。');
+      const meta=element('p','当前口味 '+data.current+' · 已用 '+data.used+' 颗 · 库存 '+data.inventory.rainbow+' 颗','block-meta-line');
+      const matches=element('h3','匹配结果（'+data.hits.length+' 项）');
+      const hits=data.hits.length?compactRows(data.hits,false):element('p','本次预测范围内没有匹配口味。');
       const forecast=element('details','', 'block-forecast');
-      forecast.append(element('summary','全部 '+data.rows.length+' 颗预测'),table(['第几颗','预测口味'],data.rows.map(row=>[row.step,row.taste])));
-      results.replaceChildren(current,inventory,matches,hits,forecast);
+      forecast.append(element('summary','全部 '+data.rows.length+' 颗预测'),compactRows(data.rows,false));
+      results.replaceChildren(meta,matches,hits,forecast);
     }
 
     async function calculate(op) {
@@ -141,7 +156,7 @@
         if(op==='scan') {
           const headline=element('h3','符合条件 '+data.total+' 只');
           results.replaceChildren(headline);
-          if(data.hits.length)results.append(table(['宝可梦','第几颗','预测口味'],data.hits.map(row=>[(row.shiny?'异色 ':'')+row.name,row.step,row.taste])));
+          if(data.hits.length)results.append(compactRows(data.hits,true));
           if(data.total>data.hits.length)results.append(element('p','显示前 '+data.hits.length+' 只。'));
         } else {
           renderPrediction(data);

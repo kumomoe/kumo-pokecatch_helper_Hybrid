@@ -66,6 +66,7 @@
       compactView=!compactView;
       compactToggleBtn.setAttribute('aria-pressed',String(compactView));
       list.classList.toggle('is-compact',compactView);
+      fingerprint='';
       cardsFingerprint='';
       render();
       void chrome.storage.local.set({megaCompactView:compactView}).catch(()=>{});
@@ -527,7 +528,7 @@
   }
   function render(){
     const query=search.value.trim().toLowerCase();
-    const stamp=JSON.stringify([state,filter,variantFilter,query,busy,targets,queueSort,overviewSort]);
+    const stamp=JSON.stringify([state,filter,variantFilter,query,busy,targets,queueSort,overviewSort,compactView]);
     if(stamp===fingerprint)return;
     fingerprint=stamp;
     const statuses=new Map((state?.stones||[]).map(item=>[item.key,item]));

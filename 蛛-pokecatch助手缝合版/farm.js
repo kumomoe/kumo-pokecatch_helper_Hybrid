@@ -2027,26 +2027,31 @@
     const unlocked=Number(save?.adv?.unlocked??-1);
     const dex=save?.dex||{};
     const hasBase=!!dex[479];
-    const now=Date.now(), env=environment();
+    const now=Date.now();
+    const hour=new Date(now).getHours();
+    const defaultPeriod=(hour<8||hour>=20)?'night':'day';
     return ROTOM_FORMS.map(def=>{
       const done=!!dex[def.id];
       const chUnlocked=def.ch<=unlocked;
       const chapter=D.chapters[def.ch];
       const step=chapter?.steps?.find(s=>s.n===def.stepName);
       let weatherOk=true;
+      let curW=null;
       if(def.skies&&chapter&&step){
-        const curW=M.weatherAt?M.weatherAt(save,chapter,step,now):null;
-        weatherOk=def.skies.includes(curW);
+        curW=M.weatherAt?M.weatherAt(chapter,step,save,now):null;
+        weatherOk=!!curW&&def.skies.includes(curW);
       }
-      const timeOk=def.night?env.night:(def.day?!env.night:true);
+      const period=(chapter&&M.daytime)?M.daytime(chapter,save,now):defaultPeriod;
+      const isNight=period==='night';
+      const timeOk=def.night?isNight:(def.day?!isNight:true);
       const baseOk=!def.needBase||hasBase;
       const ready=!done&&chUnlocked&&baseOk&&timeOk&&weatherOk;
       let reason='';
       if(done)reason='已捕获';
       else if(!chUnlocked)reason='章节未解锁';
       else if(!baseOk)reason='需先抓原版洛托姆';
-      else if(!timeOk)reason=def.night?'等待夜晚':'等待白天';
-      else if(!weatherOk)reason='等待'+def.cond;
+      else if(!timeOk)reason=def.night?'等待夜晚（20:00-08:00）':'等待白天（08:00-20:00）';
+      else if(!weatherOk)reason='等待'+def.cond+(curW?'（当前'+(M.wx?.[curW]||curW)+'）':'');
       return {...def,done,ready,reason};
     });
   }

@@ -242,15 +242,9 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
   flex: none;
 }
 .spider-ot-uncollected-btn.on {
-  background: #15803d !important;
-  background-image: none !important;
-  border-image: none !important;
-  border: 2px solid #0f5132 !important;
-  border-radius: 6px !important;
-  color: #ffffff !important;
+  color: #111827 !important;
   font-weight: 700 !important;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, .35) !important;
-  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .25), 0 1px 3px rgba(21, 128, 61, .35) !important;
+  text-shadow: none !important;
 }
 
 /* ===== Family Caught Badge (#20) ===== */

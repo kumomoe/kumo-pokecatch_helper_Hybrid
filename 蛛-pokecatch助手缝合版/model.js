@@ -453,7 +453,7 @@
     if(key==='metagrossite') return dom.tower ? {ready:true,mode:'tower',reason:'对战塔挑战入口可用 · 165 层普通／200 层异色'} : {reason:'对战塔入口未就绪 · 165 层普通／200 层异色'};
     return {reason:'等待对应的获取条件'};
   }
-  window.MegaModel={roll,decide,predict,acquisitionOverview,nextVariant,hatchProgress,fixedSource,queuePriority,readyEggs,matchConditions,wx};
+  window.MegaModel={roll,decide,predict,acquisitionOverview,nextVariant,hatchProgress,fixedSource,queuePriority,readyEggs,matchConditions,weatherAt,daytime,wx};
 })();
 
 

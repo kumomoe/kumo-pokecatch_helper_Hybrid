@@ -55,7 +55,7 @@
   <label class="search search-compact"><span>搜索</span><input id="search" type="search" placeholder="宝可梦或石头" autocomplete="off"></label>
   <button id="mega-compact-toggle" type="button" aria-pressed="false" title="切换下方进化石列表为紧凑单行简化显示">简化显示</button>
   <button id="overview" data-filter="overview" type="button" aria-pressed="false" aria-controls="list">总览</button>
-  <label class="reward-setting"><span>自动确认获得</span><input id="auto-confirm-reward" type="checkbox" role="switch" disabled></label>
+  <label class="reward-setting" title="自动确认获得进化石弹窗"><span>自动确认</span><input id="auto-confirm-reward" type="checkbox" role="switch" disabled></label>
 </div>
 <div class="filters">
   <nav aria-label="筛选"><button data-filter="all" aria-pressed="true">全部</button><button data-filter="ready" aria-pressed="false">现在可刷</button><button data-filter="fixed" aria-pressed="false">限时</button><button data-filter="geode" aria-pressed="false">晶洞</button><button data-filter="missing" aria-pressed="false">未集齐</button></nav>
@@ -125,13 +125,13 @@
   <div class="casino-scroll">
     <p id="pokeblock-status" role="status"></p>
     <form id="pokeblock-form" class="block-form" hidden>
-      <label>筛选宝可梦<input id="block-search" type="search" placeholder="名称或图鉴编号" autocomplete="off"></label>
-      <label>选择宝可梦<select id="block-mon"></select></label>
-      <label>接受降低的能力<select id="block-hate"></select></label>
-      <label>预测颗数<input id="block-count" type="number" min="1" max="500" value="50" required></label>
+      <label class="block-field"><span>筛选</span><input id="block-search" type="search" placeholder="名称/编号" autocomplete="off"></label>
+      <label class="block-field"><span>宝可梦</span><select id="block-mon"></select></label>
+      <label class="block-field"><span>降能力</span><select id="block-hate"></select></label>
+      <label class="block-field"><span>颗数</span><input id="block-count" type="number" min="1" max="500" value="50" required></label>
       <div class="block-actions">
         <button class="primary" type="submit">预测这只</button>
-        <button id="block-scan" type="button">扫描全盒（最多 20 颗）</button>
+        <button id="block-scan" type="button">扫描全盒（20颗）</button>
         <button id="block-auto-select" type="button" aria-pressed="false" title="开启后自动检测游戏内当前打开的精灵详情页并自动预测">自动选中</button>
       </div>
     </form>
@@ -1049,9 +1049,12 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.04 更新公告</h2>
+  <h2 id="release-notes-title">11.10 更新公告</h2>
   <ol>
-    <li>「一键出发」自动过滤当前不可挑战的传说首领、未开放的精英联盟及未刷出的多形态神兽（仅计算当前据点实际激活的形态与已解锁档位）。</li>
+    <li>Mega 自动刷「当前选项」四项（搜索、简化显示、总览、自动确认）并排一行，修复点击「简化显示」卡片重叠乱码问题，开启后变为紧凑单行列表（勾选框+精灵名+剩余次数+刷取，无立绘）。</li>
+    <li>宝可方块预测模块 UI 全面压缩为紧凑横向表单，匹配结果改为单行列表并去掉性格名，绿/红徽章高亮显示加减属性。</li>
+    <li>修复洛托姆变体捕捉昼夜与实时天气判断（严格同步游戏 08:00–20:00 白天 / 20:00–08:00 夜晚与路线实时天气）。</li>
+    <li>交换页「想要的异色」弹窗「未收集过精灵」按钮选中后白字切深黑字，清晰辨识。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
