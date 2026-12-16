@@ -257,11 +257,38 @@
       if (feeding) return;
       feeding = true;
       setControlsDisabled(true);
-      statusEl.textContent = `正在给 ${mon.name} 喂糖…（可随时点击停止）`;
+      statusEl.textContent = `正在按最新经验值计算并给 ${mon.name} 喂糖…（可随时点击停止）`;
       try {
-        const snapshot = JSON.stringify([mon.id, mon.level, mon.xp || 0, mon.rank || 0]);
+        let targetMon = mon;
+        let liveMap = feedingMap;
+        let livePlan = plan;
+        const fresh = await send('mega-candy-state');
+        if (fresh && !fresh.error && Array.isArray(fresh.mons)) {
+          latest = fresh;
+          const found = fresh.mons.find(m => m.uid === mon.uid);
+          if (!found) {
+            statusEl.textContent = `${mon.name} 已满级或当前不可用。`;
+            return;
+          }
+          targetMon = found;
+          const rareVal = Math.max(1000, Number(rareInput.value) || 400000);
+          livePlan = candyMode === 'value'
+            ? valueCandyPlan(targetMon, fresh.items, fresh.values, rareVal)
+            : optimalInventoryCandyPlan(targetMon, fresh.items, fresh.values);
+          if (livePlan.waiting) {
+            statusEl.textContent = '当前库存不足以按方案完成喂食，已停止以避免浪费神奇糖果。';
+            return;
+          }
+          liveMap = { ...livePlan.owned };
+          if (livePlan.rareUsed > 0) liveMap['rare-candy'] = livePlan.rareUsed;
+          if (!Object.values(liveMap).some(n => n > 0)) {
+            statusEl.textContent = `${targetMon.name} 暂无需要喂食的糖果。`;
+            return;
+          }
+        }
+        const snapshot = JSON.stringify([targetMon.id, targetMon.rank || 0]);
         const res = await send('mega-candy-feed', {
-          options: { uid: mon.uid, snapshot, items: feedingMap, expTarget: plan.afterExp }
+          options: { uid: targetMon.uid, snapshot, items: liveMap, expTarget: livePlan.afterExp }
         });
         const used = Object.values(res?.used || {}).reduce((s, n) => s + n, 0);
         if (res?.error) {

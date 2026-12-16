@@ -1759,8 +1759,8 @@
       const uid=String(options?.uid||'');
       const mon=game.getMon(uid);
       if(!mon)throw new Error('宝可梦当前不可用。');
-      const snap=JSON.stringify([mon.id,mon.level,mon.xp||0,Number(game.rankOf?.(mon)??mon.rank)||0]);
-      if(options?.snapshot&&snap!==options.snapshot)throw new Error('宝可梦状态已变化，请刷新后再喂。');
+      const snap=JSON.stringify([mon.id,Number(game.rankOf?.(mon)??mon.rank)||0]);
+      if(options?.snapshot&&snap!==options.snapshot)throw new Error('宝可梦形态或阶数已变化，请刷新后再喂。');
       if(keys.some(k=>game.itemCount(k)<counts[k]))throw new Error('糖果库存已变化，请刷新后再喂。');
       const bagBlock=game.bagOk?.(mon);
       if(bagBlock)throw new Error(typeof bagBlock==='string'?bagBlock:'游戏当前限制对该宝可梦使用糖果。');

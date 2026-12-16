@@ -1,12 +1,12 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "11.50",
-  "tag": "v11.50",
-  "zipPath": "releases/kumo-pokecatch-v11.50.zip",
-  "zipName": "蛛-v11.50-缝合版.zip",
-  "sha256": "416a72836d83dc4684a96a087c87f958f968aa6a91aaff6379a7af08d8749e21",
-  "releasedAt": "2026-12-16T18:29:04.893Z",
+  "version": "11.51",
+  "tag": "v11.51",
+  "zipPath": "releases/kumo-pokecatch-v11.51.zip",
+  "zipName": "蛛-v11.51-缝合版.zip",
+  "sha256": "a3c04d1abcceb231bec20a6c12a106d686fc4ef78b6f1a92cebe2421c56154d4",
+  "releasedAt": "2026-12-16T18:38:02.733Z",
   "changelog": [
-    "游戏城、宝可方块、地下通道的所有折叠面板在游戏数据刷新重绘后自动保持之前的展开/收起状态（游戏城逐转预测同步保留结果筛选与当前页码），不再自动合上。"
+    "优化喂糖模块「一键喂食库存」：点确定时改为按精灵最新实时经验值与库存重新计算并直接喂食，不再因队伍挂机涨经验导致反复提示「宝可梦状态已变化」需要点多次，同时严格防止神奇糖果浪费。"
   ]
 }
