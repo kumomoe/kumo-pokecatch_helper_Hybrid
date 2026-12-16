@@ -1399,12 +1399,7 @@
       const ownedShiny=new Set();
       for(const m of allOwnedMons(save)){
         if(!m?.shiny)continue;
-        const mid=Number(m.id);
-        ownedShiny.add(mid);
-        if(mid<70000){
-          const base=NS.FORMS?.baseOf?.(mid);
-          if(base)ownedShiny.add(Number(base));
-        }
+        ownedShiny.add(Number(m.id));
       }
       const allZones=[...(NS.LegendZones?.ZONES||[]),...(NS.LegendZones?.ROAM_ZONES||[]),...(NS.LegendZones?.MEGA_ZONES||[])];
       for(const z of allZones){
@@ -1412,7 +1407,7 @@
         if(!zid)continue;
         const foe=Number(NS.LegendZones?.eliteFoe?.(z)||z.foe||zid);
         const stage=Number(NS.LegendZones?.chromaStage?.(zid))||0;
-        const hasShiny=stage>=3||!!save.dex?.[foe]?.shiny||!!save.dex?.[zid]?.shiny||ownedShiny.has(foe)||ownedShiny.has(zid);
+        const hasShiny=stage>=3||!!save.dex?.[foe]?.shiny||ownedShiny.has(foe);
         if(hasShiny)shinyCaught[String(zid)]=true;
         chromaStage[String(zid)]=stage;
         const isOpen=NS.LegendZones?.eliteOpen?!!NS.LegendZones.eliteOpen(z):true;
