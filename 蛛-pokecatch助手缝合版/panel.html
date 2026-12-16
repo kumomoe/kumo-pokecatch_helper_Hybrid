@@ -1049,12 +1049,9 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.10 更新公告</h2>
+  <h2 id="release-notes-title">11.11 更新公告</h2>
   <ol>
-    <li>Mega 自动刷「当前选项」四项（搜索、简化显示、总览、自动确认）并排一行，修复点击「简化显示」卡片重叠乱码问题，开启后变为紧凑单行列表（勾选框+精灵名+剩余次数+刷取，无立绘）。</li>
-    <li>宝可方块预测模块 UI 全面压缩为紧凑横向表单，匹配结果改为单行列表并去掉性格名，绿/红徽章高亮显示加减属性。</li>
-    <li>修复洛托姆变体捕捉昼夜与实时天气判断（严格同步游戏 08:00–20:00 白天 / 20:00–08:00 夜晚与路线实时天气）。</li>
-    <li>交换页「想要的异色」弹窗「未收集过精灵」按钮选中后白字切深黑字，清晰辨识。</li>
+    <li>修复定点循环在连续战斗时未及时按所选精确草丛重置的问题：打完所选第 N 块草后立即切地图重开下一轮，不再继续打到后续节点。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

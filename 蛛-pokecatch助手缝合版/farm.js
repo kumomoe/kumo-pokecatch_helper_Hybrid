@@ -2153,7 +2153,7 @@
       }
       return;
     }
-    if(save.adv.battle||save.adv.pending||visible('.dexcard-modal')){
+    if(save.adv.pending||visible('.dexcard-modal')){
       clickAdvance(loopExecution.message);
       return;
     }
@@ -2183,11 +2183,15 @@
         else if(!wildQuest&&!fangOnly&&node?.type==='item'&&!node?.find)last=i;
       });
     }
-    if(index>last||index>=nodes.length){
+    if(last>=0&&(index>last||index>=nodes.length)){
       loopRun.rounds++;
       const button=tab('map')||visible('#side-chapter,#chapter-btn');
       click(button,'目标草丛完成，准备重开下一轮');
       loopRun.restart=true;
+      return;
+    }
+    if(save.adv.battle){
+      clickAdvance(loopExecution.message);
       return;
     }
     clickAdvance(loopExecution.message);
