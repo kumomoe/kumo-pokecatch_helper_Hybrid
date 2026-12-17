@@ -783,6 +783,18 @@
     }
   }
   function completeJob(save,summary){
+    if(job.queued&&!spotCycle&&job.variant){
+      const other=job.variant==='normal'?'shiny':'normal';
+      const nextTarget={key:job.key,variant:other};
+      const stillMissing=missing(save,nextTarget);
+      const alreadyQueued=queueTargets.some(t=>targetId(t)===targetId(nextTarget));
+      if(stillMissing&&!alreadyQueued&&R.canQueue(job.key)){
+        const idx=queueTargets.findIndex(t=>t.key===job.key&&t.variant===job.variant);
+        if(idx>=0)queueTargets.splice(idx,1,nextTarget);
+        else queueTargets.push(nextTarget);
+        try{chrome.storage?.local?.set({megaBatchTargets:queueTargets.filter(t=>missing(save,t))}).catch?.(()=>{});}catch{}
+      }
+    }
     if(job.queued&&queueTargets.some(target=>missing(save,target)))stop(summary,true);
     else if(job.queued)stopQueue(summary+' · 队列已完成');
     else stop(summary,true);

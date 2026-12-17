@@ -1,12 +1,12 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "11.54",
-  "tag": "v11.54",
-  "zipPath": "releases/kumo-pokecatch-v11.54.zip",
-  "zipName": "蛛-v11.54-缝合版.zip",
-  "sha256": "ea7088fc6bfcca18bc78b3d079cf42a0b33fbeba393c6cd6322762ae355b7564",
-  "releasedAt": "2026-12-16T21:57:04.303Z",
+  "version": "11.55",
+  "tag": "v11.55",
+  "zipPath": "releases/kumo-pokecatch-v11.55.zip",
+  "zipName": "蛛-v11.55-缝合版.zip",
+  "sha256": "6290329e725f1a371ca253c5d2afbb7e72973947f7a17a860c81852b8cff7e26",
+  "releasedAt": "2026-12-17T06:03:36.225Z",
   "changelog": [
-    "全面更新插件内使用指南与 GitHub 主页说明，同步所有最新模块与 v0.6.252 游戏规则适配内容。"
+    "优化 Mega 石自动刷队列：刷完某颗石头的普通版（或异色版）后，如果另一个版本尚未集齐，自动把另一个版本无缝接替加入刷取列表并同步更新界面，直到普通与异色全部集齐才移出队列。"
   ]
 }
