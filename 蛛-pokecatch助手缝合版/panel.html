@@ -93,7 +93,6 @@
   <div class="casino-scroll">
     <div class="mine-tools">
       <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
-      <button id="mine-recommend" class="primary" type="button" disabled>计算各通道推荐</button>
       <select id="mine-core-pct" class="mine-core-select" aria-label="计算核心占用比例" disabled>
         <option value="100" selected>计算核心：全部</option>
         <option value="75">计算核心：75%</option>
@@ -110,10 +109,6 @@
         <button id="mine-mode-precise" type="button" aria-pressed="false" disabled title="完整原版参数，精度无损">精准</button>
       </div>
       <button id="mine-legend-priority" class="btn-has-tip" type="button" aria-pressed="true" disabled><span>传说至尊优先</span><span class="info-tip tip-right" data-tip="开启（默认）：优先追求传说与至尊晶洞的期望产出；关闭：综合考虑所有品质晶洞的总期望价值与推进层数（更适合弱队稳定吃收益）。" aria-hidden="true">ⓘ</span></button>
-      <div class="mine-mode-seg" role="group" aria-label="起步层模式">
-        <button id="mine-start-150" type="button" aria-pressed="true" disabled>150层开始</button>
-        <button id="mine-start-free" type="button" aria-pressed="false" disabled title="模拟 1/25/50/75/100/150 各起步层的至尊与传说晶洞预测个数，由你自由选择起步层">自由选择</button>
-      </div>
     </div>
     <div id="mine-progress-row" class="mine-progress-row" hidden>
       <progress id="mine-progress" max="100" aria-label="配队模拟进度"></progress>
@@ -765,6 +760,7 @@
       <div id="filter-trade-sub" class="filter-sub-grid">
         <label class="filter-sub-item"><span>地区筛选</span><input id="filter-trade-region" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>收藏置顶</span><input id="filter-trade-fav" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item"><span>按热门程度排序</span><input id="filter-trade-heat" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
       </div>
     </div>
 
@@ -1117,9 +1113,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.75 更新公告</h2>
+  <h2 id="release-notes-title">11.76 更新公告</h2>
   <ol>
-    <li>地下通道「栏位出发计划」标题栏新增红字提示「【重点】必须按顺序出发，结果才准确」及默认开启的「顺序锁」开关：开启时必须先应用并出发上方顺位栏位，下方栏位才允许点击应用，防止误触打乱本地序号顺序。</li>
+    <li>优化模块「交换界面筛选」新增「按热门程度排序」开关：开启后在交换第 2 步「你的宝可梦」搜索栏右侧显示「按热度从大到小排序」按钮，点击即可将下方宝可梦按交换热度从 3 格到 0 格排序。</li>
+    <li>精简地下通道界面：移除「计算各通道推荐」与「150层开始 | 自由选择」按钮，默认固定为自由选择起步层模式。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

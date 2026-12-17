@@ -3,8 +3,7 @@
   const byId=id=>document.getElementById(id);
   const module=byId('mine-module'),results=byId('mine-results'),status=byId('mine-status');
   const planButton=byId('mine-plan'),stopButton=byId('mine-stop'),progress=byId('mine-progress');
-  const recommendButton=byId('mine-recommend');
-  const excludeButton=byId('mine-exclude'),startButton=byId('mine-start-150'),freeStartButton=byId('mine-start-free'),fastBtn=byId('mine-mode-fast'),preciseBtn=byId('mine-mode-precise'),legendButton=byId('mine-legend-priority'),coreSelect=byId('mine-core-pct');
+  const excludeButton=byId('mine-exclude'),fastBtn=byId('mine-mode-fast'),preciseBtn=byId('mine-mode-precise'),legendButton=byId('mine-legend-priority'),coreSelect=byId('mine-core-pct');
   const progressRow=byId('mine-progress-row'),percent=byId('mine-percent'),elapsed=byId('mine-elapsed');
   const excludeKey='mineExcludeDeep',startKey='mineStart150',fastKey='mineFastMode',legendKey='mineLegendPriority',coreKey='mineCorePct',orderLockKey='mineOrderLock',preTeamsKey='minePreTeamsV1';
   const THEMES=[['flooded','水淹洞窟'],['volcanic','火山洞窟'],['crystal','晶石洞窟'],['dark','幽暗洞窟'],['ancient','古代洞窟'],['galleries','矿坑通道']];
@@ -63,7 +62,8 @@
     ...geodes(group.geodes,true)
   ];
   function setup(send){
-    let request=0,reading=false,stamp='',selectedDay='',excludeDeep=false,start150=true,fastMode=true,legendPriority=true,corePct=100,orderLock=true,settingsReady=false;
+    let request=0,reading=false,stamp='',selectedDay='',excludeDeep=false,fastMode=true,legendPriority=true,corePct=100,orderLock=true,settingsReady=false;
+    const start150=false;
     let preTeams=[], lastData=null;
     const chosenStarts=new Map();
     let draftTheme='flooded', draftStart=150, draftUids=['','',''];
@@ -90,18 +90,13 @@
         showElapsed();
       }
     }
-    const syncStartButtons=()=>{
-      startButton.setAttribute('aria-pressed',String(start150));
-      if(freeStartButton)freeStartButton.setAttribute('aria-pressed',String(!start150));
-    };
     const syncFastButton=()=>{
       fastBtn.setAttribute('aria-pressed',String(fastMode));
       preciseBtn.setAttribute('aria-pressed',String(!fastMode));
     };
     const validCorePct=v=>[100,75,50,25].includes(Number(v))?Number(v):100;
-    const settings=chrome.storage.local.get([excludeKey,startKey,fastKey,legendKey,coreKey,orderLockKey,preTeamsKey]).then(data=>{
+    const settings=chrome.storage.local.get([excludeKey,fastKey,legendKey,coreKey,orderLockKey,preTeamsKey]).then(data=>{
       excludeDeep=data[excludeKey]===true;
-      start150=data[startKey]!==false;
       fastMode=data[fastKey]!==false;
       legendPriority=data[legendKey]!==false;
       corePct=validCorePct(data[coreKey]);
@@ -110,7 +105,6 @@
     }).catch(()=>{}).finally(()=>{
       settingsReady=true;
       excludeButton.setAttribute('aria-pressed',String(excludeDeep));
-      syncStartButtons();
       legendButton.setAttribute('aria-pressed',String(legendPriority));
       syncFastButton();
       coreSelect.value=String(corePct);
@@ -118,10 +112,8 @@
     });
     function updateButtons(data){
       const running=data?.progress!=null;
-      recommendButton.disabled=running||!data||!!data.error||!!data.start150Locked;
-      planButton.disabled=recommendButton.disabled||!data?.left;
-      excludeButton.disabled=startButton.disabled=fastBtn.disabled=preciseBtn.disabled=legendButton.disabled=coreSelect.disabled=running;
-      if(freeStartButton)freeStartButton.disabled=running;
+      planButton.disabled=running||!data||!!data.error||!data?.left;
+      excludeButton.disabled=fastBtn.disabled=preciseBtn.disabled=legendButton.disabled=coreSelect.disabled=running;
     }
     function savePreTeams(){
       void chrome.storage.local.set({[preTeamsKey]:preTeams}).catch(()=>{});
@@ -391,7 +383,7 @@
           history.append(card);
         }
       }else history.append(create('p','还没有可以显示的记录。'));
-      results.replaceChildren(overview,plans,presets,teams,away,fossils,history);
+      results.replaceChildren(overview,plans,presets,away,fossils,history);
     }
     async function perform(op,data={}){
       if(!settingsReady)await settings;
@@ -400,8 +392,7 @@
       reading=true;
       const starting=op==='plan'||op==='recommend';
       if(starting){
-        planButton.disabled=recommendButton.disabled=excludeButton.disabled=startButton.disabled=fastBtn.disabled=preciseBtn.disabled=legendButton.disabled=coreSelect.disabled=true;
-        if(freeStartButton)freeStartButton.disabled=true;
+        planButton.disabled=excludeButton.disabled=fastBtn.disabled=preciseBtn.disabled=legendButton.disabled=coreSelect.disabled=true;
       }
       let response;
       try{response=await send('mega-mine-'+(op==='filter'?'status':op),{day:selectedDay,excludeDeep,start150,fastMode,legendPriority,corePct,...data});}
@@ -422,17 +413,6 @@
       stamp='';
       void perform('filter');
     };
-    const setStart150=next=>{
-      if(start150===next)return;
-      start150=next;
-      chosenStarts.clear();
-      syncStartButtons();
-      void chrome.storage.local.set({[startKey]:start150}).catch(()=>{});
-      stamp='';
-      void perform('filter');
-    };
-    startButton.onclick=()=>setStart150(true);
-    if(freeStartButton)freeStartButton.onclick=()=>setStart150(false);
     const setFastMode=next=>{
       if(fastMode===next)return;
       fastMode=next;
@@ -456,7 +436,6 @@
       void chrome.storage.local.set({[coreKey]:corePct}).catch(()=>{});
     };
     planButton.onclick=()=>void perform('plan');
-    recommendButton.onclick=()=>void perform('recommend');
     stopButton.onclick=()=>void perform('stop');
     return {refresh:()=>perform('status')};
   }

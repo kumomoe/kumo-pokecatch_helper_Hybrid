@@ -5,6 +5,7 @@
     trade: 'spiderTradeFilterEnabled',
     tradeRegion: 'spiderTradeRegionEnabled',
     tradeFav: 'spiderTradeFavEnabled',
+    tradeHeat: 'spiderTradeHeatEnabled',
     pc: 'spiderPcFilterEnabled',
     pcItems: 'spiderPcFilterItems',
     penItems: 'spiderPenFilterItems',
@@ -24,6 +25,7 @@
     const tradeSub = byId('filter-trade-sub');
     const tradeRegion = byId('filter-trade-region');
     const tradeFav = byId('filter-trade-fav');
+    const tradeHeat = byId('filter-trade-heat');
     const pcToggle = byId('filter-pc-toggle');
     const pcSubCard = byId('filter-pc-subcard');
     const scopeTabs = [...document.querySelectorAll('[data-filter-scope]')];
@@ -61,6 +63,7 @@
       if (tradeSub) tradeSub.hidden = !tradeOn;
       tradeRegion.checked = data?.[KEYS.tradeRegion] !== false;
       tradeFav.checked = data?.[KEYS.tradeFav] !== false;
+      if (tradeHeat) tradeHeat.checked = data?.[KEYS.tradeHeat] !== false;
 
       const pcOn = data?.[KEYS.pc] !== false;
       pcToggle.checked = pcOn;
@@ -105,6 +108,13 @@
       await chrome.storage.local.set({ [KEYS.tradeFav]: tradeFav.checked }).catch(() => {});
       note.textContent = (tradeFav.checked ? '已开启' : '已关闭') + '交换页收藏置顶。';
     };
+
+    if (tradeHeat) {
+      tradeHeat.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.tradeHeat]: tradeHeat.checked }).catch(() => {});
+        note.textContent = (tradeHeat.checked ? '已开启' : '已关闭') + '交换页按热门程度排序。';
+      };
+    }
 
     pcToggle.onchange = async () => {
       const val = pcToggle.checked;

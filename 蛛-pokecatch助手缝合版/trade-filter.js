@@ -10,6 +10,7 @@
   const TRADE_ENABLED_KEY = 'spiderTradeFilterEnabled';
   const TRADE_REGION_EN_KEY = 'spiderTradeRegionEnabled';
   const TRADE_FAV_EN_KEY = 'spiderTradeFavEnabled';
+  const TRADE_HEAT_EN_KEY = 'spiderTradeHeatEnabled';
   const BERRY_EFFECT_KEY = 'spiderBerryEffectEnabled';
   const FAMILY_CAUGHT_KEY = 'spiderFamilyCaughtEnabled';
   const MEGA_TEAM_SCALE_KEY = 'spiderMegaTeamScale';
@@ -35,6 +36,7 @@
   let tradeEnabled = true;
   let tradeRegionEnabled = true;
   let tradeFavEnabled = true;
+  let tradeHeatEnabled = true;
   let pcEnabled = true;
   let pcFilterItems = {};
   let penFilterItems = {};
@@ -530,6 +532,76 @@
   }
 
   const observer = new MutationObserver(schedule);
+  function readHeatLevel(cell) {
+    const dem = cell?.querySelector?.('.ot-dem');
+    if (!dem) return -1;
+    if (dem.classList.contains('d3')) return 3;
+    if (dem.classList.contains('d2')) return 2;
+    if (dem.classList.contains('d1')) return 1;
+    if (dem.classList.contains('d0')) return 0;
+    return -1;
+  }
+
+  function applyTradeHeatSort(grid, active) {
+    if (!grid) return;
+    const cells = [...grid.querySelectorAll(':scope > .ot-cell')];
+    if (!cells.length) return;
+    for (let i = 0; i < cells.length; i++) {
+      if (cells[i].dataset.spiderOrigIdx == null) cells[i].dataset.spiderOrigIdx = String(i);
+    }
+    const sorted = [...cells].sort((a, b) => {
+      if (active) {
+        const diff = readHeatLevel(b) - readHeatLevel(a);
+        if (diff !== 0) return diff;
+      }
+      return Number(a.dataset.spiderOrigIdx) - Number(b.dataset.spiderOrigIdx);
+    });
+    let changed = false;
+    for (let i = 0; i < sorted.length; i++) {
+      if (sorted[i] !== cells[i]) { changed = true; break; }
+    }
+    if (!changed) return;
+    const frag = document.createDocumentFragment();
+    for (const c of sorted) frag.appendChild(c);
+    grid.appendChild(frag);
+  }
+
+  function ensureTradeHeatSort() {
+    const dlgs = document.querySelectorAll('.ot-pickdlg');
+    for (const dlg of dlgs) {
+      const searchBar = dlg.querySelector('.ot-pick-search');
+      const grid = dlg.querySelector('.ot-grid');
+      if (!searchBar || !grid) continue;
+      let btn = searchBar.querySelector('.spider-trade-heat-btn');
+      const hasHeat = !!grid.querySelector('.ot-dem');
+      if (!tradeEnabled || !tradeHeatEnabled || !hasHeat) {
+        if (btn) {
+          if (btn.getAttribute('aria-pressed') === 'true') applyTradeHeatSort(grid, false);
+          btn.remove();
+        }
+        searchBar.classList.remove('spider-has-heat-btn');
+        continue;
+      }
+      searchBar.classList.add('spider-has-heat-btn');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'spider-trade-heat-btn';
+        btn.textContent = '按热度从大到小排序';
+        btn.setAttribute('aria-pressed', 'false');
+        btn.onclick = () => {
+          const next = btn.getAttribute('aria-pressed') !== 'true';
+          btn.setAttribute('aria-pressed', String(next));
+          applyTradeHeatSort(grid, next);
+        };
+        searchBar.appendChild(btn);
+      }
+      if (btn.getAttribute('aria-pressed') === 'true') {
+        applyTradeHeatSort(grid, true);
+      }
+    }
+  }
+
   function schedule() {
     if (scheduled) return;
     scheduled = true;
@@ -539,6 +611,7 @@
       try {
         if (!tradeRoot || !tradeRoot.isConnected) tradeRoot = document.querySelector('#trade-root');
         updateGrid();
+        ensureTradeHeatSort();
       } finally {
         observer.observe(document.documentElement, { childList: true, subtree: true });
       }
@@ -551,6 +624,7 @@
       if (saved[TRADE_ENABLED_KEY] === false) tradeEnabled = false;
       if (saved[TRADE_REGION_EN_KEY] === false) tradeRegionEnabled = false;
       if (saved[TRADE_FAV_EN_KEY] === false) tradeFavEnabled = false;
+      if (saved[TRADE_HEAT_EN_KEY] === false) tradeHeatEnabled = false;
       if (saved[PC_ENABLED_KEY] === false) pcEnabled = false;
       if (saved[PC_ITEMS_KEY] && typeof saved[PC_ITEMS_KEY] === 'object') pcFilterItems = saved[PC_ITEMS_KEY];
       if (saved[PEN_ITEMS_KEY] && typeof saved[PEN_ITEMS_KEY] === 'object') penFilterItems = saved[PEN_ITEMS_KEY];
@@ -588,6 +662,7 @@
         if (key === TRADE_ENABLED_KEY) { tradeEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_REGION_EN_KEY) { tradeRegionEnabled = change.newValue !== false; if (regionBar) regionBar.hidden = !tradeRegionEnabled; dirty = true; }
         else if (key === TRADE_FAV_EN_KEY) { tradeFavEnabled = change.newValue !== false; dirty = true; }
+        else if (key === TRADE_HEAT_EN_KEY) { tradeHeatEnabled = change.newValue !== false; dirty = true; }
         else if (key === BERRY_EFFECT_KEY) { berryEffectEnabled = change.newValue !== false; applyVisualSettings(); }
         else if (key === FAMILY_CAUGHT_KEY) { familyCaughtEnabled = change.newValue !== false; dirty = true; }
         else if (key === MEGA_TEAM_SCALE_KEY) { megaTeamScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }

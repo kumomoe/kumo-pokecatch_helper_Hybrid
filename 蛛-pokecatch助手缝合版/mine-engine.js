@@ -2239,7 +2239,7 @@
         monitor();
         if(op==='stop'&&ugJob)ugJob.stop=true;
         const corePct=[100,75,50,25].includes(Number(event.data.corePct))?Number(event.data.corePct):100;
-        const scope={excludeDeep:event.data.excludeDeep===true,start150:event.data.start150!==false,fastMode:event.data.fastMode!==false,legendPriority:event.data.legendPriority!==false,corePct};
+        const scope={excludeDeep:event.data.excludeDeep===true,start150:event.data.start150===true,fastMode:event.data.fastMode!==false,legendPriority:event.data.legendPriority!==false,corePct};
         if((op==='plan'||op==='recommend')&&ugOpen())void startSearch(op,scope);
         if(op==='apply'){
           const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;
