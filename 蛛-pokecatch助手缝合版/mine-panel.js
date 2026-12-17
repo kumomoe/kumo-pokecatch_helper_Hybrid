@@ -157,20 +157,19 @@
         for(const m of shown.slice(0,80)){
           const uid=String(m.uid);
           const checked=excludedUids.has(uid);
-          const lbl=create('label',null,'mine-ex-chip'+(checked?' is-checked':''));
-          const cb=document.createElement('input');
-          cb.type='checkbox';
-          cb.checked=checked;
-          cb.disabled=running;
-          cb.onchange=()=>{
-            if(cb.checked)excludedUids.add(uid);
-            else excludedUids.delete(uid);
+          const btn=create('button',(m.shiny?'✦ ':'')+m.name+' '+m.level+(m.rank?'·'+m.rank+'阶':''),'mine-ex-chip'+(checked?' is-checked':''));
+          btn.type='button';
+          btn.setAttribute('aria-pressed',String(checked));
+          btn.disabled=running;
+          btn.title=checked?'已保留（点击取消保留）':'点击点亮以保留该宝可梦（不参与挖矿配队）';
+          btn.onclick=()=>{
+            if(excludedUids.has(uid))excludedUids.delete(uid);
+            else excludedUids.add(uid);
             saveExcludedUids();
             stamp='';
             if(lastData)render(lastData);
           };
-          lbl.append(cb,create('span',(m.shiny?'✦ ':'')+m.name+' Lv.'+m.level+(m.rank?' '+m.rank+'阶':'')));
-          frag.append(lbl);
+          frag.append(btn);
         }
         if(!shown.length)frag.append(create('span','没有匹配的宝可梦','mine-ex-empty'));
         else if(shown.length>80)frag.append(create('span','还有 '+(shown.length-80)+' 只未展开，请输入关键词筛选','mine-ex-empty'));
