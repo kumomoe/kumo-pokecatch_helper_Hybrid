@@ -932,40 +932,6 @@
     const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
     const xray = ugXray10(st, scope.scanDepth);
 
-    // 1. 构建「全日趟次表」：当前可见栏位 + 今日剩余的未来虚拟趟次（仅对含至尊的未来趟次做实体强队预留）
-    const visThemes = new Set(visibleBays.map((b) => b.next));
-    const futureThemePool = [...allowedThemes.filter((k) => !visThemes.has(k)), ...allowedThemes];
-    const dayTrips = [];
-    for (let i = 0; i < visibleBays.length; i++) {
-      const t = xray.trips[i];
-      dayTrips.push({
-        stepIdx: i,
-        bay: visibleBays[i].bay,
-        th: visibleBays[i].next,
-        runN: baseRunN + i,
-        future: false,
-        maxSup: t?.supreme || 0,
-        maxSupFloor: t?.supremeFloors?.length ? Math.max(...t.supremeFloors) : 0,
-        maxLeg: t?.legend || 0,
-      });
-    }
-    for (let i = visibleBays.length; i < maxToday; i++) {
-      const t = xray.trips[i];
-      if (!t || !(t.supreme > 0)) continue; // 未来无至尊趟次无需预留王牌
-      const th = futureThemePool.length ? futureThemePool[(i - visibleBays.length) % futureThemePool.length] : allowedThemes[0];
-      if (!th) continue;
-      dayTrips.push({
-        stepIdx: i,
-        bay: null,
-        th,
-        runN: baseRunN + i,
-        future: true,
-        maxSup: t.supreme,
-        maxSupFloor: t.supremeFloors?.length ? Math.max(...t.supremeFloors) : 0,
-        maxLeg: t.legend || 0,
-      });
-    }
-
     // 透视剪枝：仅搜索能拿满至尊（或传说最多）的起步层，定队后再补齐全部 6 个起步层展示
     const searchStartsOf = (stepIdx) => {
       const trip = xray.trips[stepIdx];
@@ -992,15 +958,6 @@
       if (Math.abs(a.powerSum - b.powerSum) > 1e-6) return a.powerSum - b.powerSum;
       return ob.depth - oa.depth;
     };
-
-    // 高效精准参数：结合透视剪枝 + 多核并发，单栏仅需极少场次即可达到无损精度
-    const LVis = { cands: 12, seeds: 16, rounds: 2, swaps: 8 };
-    const LFut = { cands: 10, seeds: 8, rounds: 1, swaps: 5 };
-    const estVis = (LVis.seeds + LVis.rounds * 3 * LVis.swaps) * 2 + starts.length;
-    const estFut = (LFut.seeds + LFut.rounds * 3 * LFut.swaps) * 2;
-    job.total = dayTrips.reduce((acc, tr) => acc + (tr.future ? estFut : estVis), 0) + dayTrips.length * 4;
-    job.exactMemo = new Map();
-    await ugPrepareSandbox(job);
 
     const keyOf = (ps) => ps.map((p) => p.mon.uid).sort().join('|');
     const sum = (f) => (ps) => ps.reduce((s, p) => s + f(p), 0);
@@ -1035,6 +992,105 @@
       }
       return { swapOrder, seedTeams };
     };
+
+    // 高效精准参数：结合透视剪枝 + 多核并发，单栏仅需极少场次即可达到无损精度
+    const LVis = { cands: 12, seeds: 16, rounds: 2, swaps: 8 };
+    const LFut = { cands: 10, seeds: 8, rounds: 1, swaps: 5 };
+    job.exactMemo = new Map();
+    await ugPrepareSandbox(job);
+
+    // 0. 多空闲栏位自动择优排序：同时有多个空闲洞时，快速探测每个空闲洞打第 1..F 趟的收益，
+    // 穷举 F! 种出发顺位（F <= 4 最多 24 种），把最容易吃满至尊/传说的空闲洞自动排到最前面先出发！
+    const freeCount = visibleBays.filter((b) => outEnd(b) === 0).length;
+    if (freeCount >= 2) {
+      const freeSlice = visibleBays.slice(0, freeCount);
+      const distinctThemes = new Set(freeSlice.map((b) => b.next));
+      if (distinctThemes.size >= 2) {
+        const probeTasks = [];
+        const probeBest = Array.from({ length: freeCount }, () => new Array(freeCount).fill(0));
+        for (let bi = 0; bi < freeCount; bi++) {
+          const th = freeSlice[bi].next;
+          const { seedTeams } = buildSeedTeams(pool, th, { cands: 10, seeds: 1 }, false);
+          if (!seedTeams.length) continue;
+          const mons = [...seedTeams[0]].sort((a, b) => b.power - a.power).map((p) => p.mon);
+          for (let slot = 0; slot < freeCount; slot++) {
+            const runN = baseRunN + slot;
+            for (const s of searchStartsOf(slot)) {
+              probeTasks.push({ bi, slot, mons, th, start: s, runN });
+            }
+          }
+        }
+        if (probeTasks.length) {
+          job.total = probeTasks.length + visibleBays.length * 60;
+          const probeRes = await ugRunPool(probeTasks, (t) => ugSimExact(t.mons, t.th, t.start, t.runN, job), job);
+          for (let i = 0; i < probeTasks.length; i++) {
+            const t = probeTasks[i], r = probeRes[i];
+            if (!r) continue;
+            const sc = scoreOpt(r);
+            if (sc > probeBest[t.bi][t.slot]) probeBest[t.bi][t.slot] = sc;
+          }
+          let bestPerm = null, bestTotal = -1;
+          const usedIdx = new Array(freeCount).fill(false);
+          const curPerm = [];
+          const dfsPerm = (slot, acc) => {
+            if (slot === freeCount) {
+              if (acc > bestTotal) { bestTotal = acc; bestPerm = [...curPerm]; }
+              return;
+            }
+            for (let bi = 0; bi < freeCount; bi++) {
+              if (usedIdx[bi]) continue;
+              usedIdx[bi] = true;
+              curPerm.push(bi);
+              dfsPerm(slot + 1, acc + probeBest[bi][slot]);
+              curPerm.pop();
+              usedIdx[bi] = false;
+            }
+          };
+          dfsPerm(0, 0);
+          if (bestPerm) {
+            for (let slot = 0; slot < freeCount; slot++) visibleBays[slot] = freeSlice[bestPerm[slot]];
+          }
+        }
+      }
+    }
+
+    // 1. 构建「全日趟次表」：已择优排序的可见栏位 + 今日剩余的未来虚拟趟次（仅对含至尊的未来趟次做实体强队预留）
+    const visThemes = new Set(visibleBays.map((b) => b.next));
+    const futureThemePool = [...allowedThemes.filter((k) => !visThemes.has(k)), ...allowedThemes];
+    const dayTrips = [];
+    for (let i = 0; i < visibleBays.length; i++) {
+      const t = xray.trips[i];
+      dayTrips.push({
+        stepIdx: i,
+        bay: visibleBays[i].bay,
+        th: visibleBays[i].next,
+        runN: baseRunN + i,
+        future: false,
+        maxSup: t?.supreme || 0,
+        maxSupFloor: t?.supremeFloors?.length ? Math.max(...t.supremeFloors) : 0,
+        maxLeg: t?.legend || 0,
+      });
+    }
+    for (let i = visibleBays.length; i < maxToday; i++) {
+      const t = xray.trips[i];
+      if (!t || !(t.supreme > 0)) continue; // 未来无至尊趟次无需预留王牌
+      const th = futureThemePool.length ? futureThemePool[(i - visibleBays.length) % futureThemePool.length] : allowedThemes[0];
+      if (!th) continue;
+      dayTrips.push({
+        stepIdx: i,
+        bay: null,
+        th,
+        runN: baseRunN + i,
+        future: true,
+        maxSup: t.supreme,
+        maxSupFloor: t.supremeFloors?.length ? Math.max(...t.supremeFloors) : 0,
+        maxLeg: t.legend || 0,
+      });
+    }
+
+    const estVis = (LVis.seeds + LVis.rounds * 3 * LVis.swaps) * 2 + starts.length;
+    const estFut = (LFut.seeds + LFut.rounds * 3 * LFut.swaps) * 2;
+    job.total = job.done + dayTrips.reduce((acc, tr) => acc + (tr.future ? estFut : estVis), 0) + dayTrips.length * 4;
 
     // 2. 全日按价值优先级排序（深层至尊 > 浅层至尊 > 高传说），可见栏位与未来至尊趟次同台公平竞选主力
     const allocOrder = [...dayTrips].sort((a, b) =>

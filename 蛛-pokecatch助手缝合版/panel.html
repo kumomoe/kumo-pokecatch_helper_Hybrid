@@ -1110,11 +1110,9 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.81 更新公告</h2>
+  <h2 id="release-notes-title">11.82 更新公告</h2>
   <ol>
-    <li>修复「晶洞透视（未来 10 趟）」额外掉落循环随机数消耗次数与游戏本体不一致的 bug，现已与游戏原版模拟 100% 零偏差对齐。</li>
-    <li>地下通道配队升级为全日排布与对调重排（DayPass）：为今日后续含至尊的虚拟趟次按泛用全地形克制实跑锁定强队，并做多核并发两两对调以最大化全天总至尊/传说收益，同时结合透视剪枝压低耗时。</li>
-    <li>预留主力黄色提示框新增逐趟明细，直接显示为后续含至尊趟次预留的 3 只宝可梦全名。</li>
+    <li>地下通道新增「多空闲栏位自动择优排序」：当同时有多个空闲栏位且通道主题不同时，自动并发探测并穷举最优出发顺位，将最容易吃满至尊/传说晶洞的空闲栏位自动排在最前面，配合顺序锁直接从上往下依次应用即可。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
