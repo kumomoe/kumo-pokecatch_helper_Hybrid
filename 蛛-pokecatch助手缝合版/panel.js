@@ -156,6 +156,7 @@
   const candyModule=byId('candy-module');
   const filterModule=byId('filter-module');
   const banModule=byId('ban-module');
+  const eggModule=byId('egg-module');
   const railEditModule=byId('rail-edit-module');
   const updatePanel=window.SpiderUpdatePanel.setup();
   const coyote=window.SpiderCoyoteControl.setup(send);
@@ -165,6 +166,7 @@
   const candy=window.SpiderCandyPanel.setup(send);
   const filterPanel=window.SpiderFilterPanel.setup();
   const banPanel=window.SpiderBanPanel.setup(send);
+  const eggPanel=window.SpiderEggPanel.setup();
   const spikyOutput=byId('spiky-result');
   let spikyBusy=false, spikyStamp='';
   async function refreshSpiky(){
@@ -210,6 +212,7 @@
     {key:'candy',el:candyModule,button:byId('toggle-candy')},
     {key:'filter',el:filterModule,button:byId('toggle-filter')},
     {key:'ban',el:banModule,button:byId('toggle-ban')},
+    {key:'egg',el:eggModule,button:byId('toggle-egg')},
     {key:'coyote',el:coyoteModule,button:byId('toggle-coyote')},
     {key:'railEdit',el:railEditModule,button:byId('toggle-rail-edit')},
     {key:'update',el:updateModule,button:byId('toggle-update')},
@@ -245,6 +248,7 @@
     if(name==='candy')void candy.refresh();
     if(name==='filter')void filterPanel.refresh();
     if(name==='ban')void banPanel.refresh();
+    if(name==='egg')void eggPanel.refresh();
     if(name==='update')updatePanel.refresh();
     coyote.setVisible(name==='coyote'&&panelExposed);
   }

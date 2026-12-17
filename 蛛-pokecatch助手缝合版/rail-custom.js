@@ -3,7 +3,7 @@
 
   const ORDER_KEY = 'spiderRailOrderV1';
   const HIDDEN_KEY = 'spiderRailHiddenV1';
-  const DEFAULT_ORDER = ['mega', 'casino', 'mine', 'pokeblock', 'elite', 'spiky', 'craft', 'sell', 'loop', 'candy', 'filter', 'ban'];
+  const DEFAULT_ORDER = ['mega', 'casino', 'mine', 'pokeblock', 'elite', 'spiky', 'craft', 'sell', 'loop', 'candy', 'filter', 'ban', 'egg'];
   const HIDEABLE_KEYS = new Set([...DEFAULT_ORDER, 'coyote']);
   const LABELS = {
     mega: 'Mega 石自动刷',
@@ -18,6 +18,7 @@
     candy: '自动喂糖',
     filter: '原生筛选增强',
     ban: '禁用技能精灵',
+    egg: '蛋闪（勿用，测试中）',
     coyote: '郊狼联动',
   };
 

@@ -18,6 +18,7 @@
     <button id="toggle-candy" class="module-shortcut" type="button" aria-expanded="false" aria-controls="candy-module" aria-label="自动喂糖" title="自动喂糖"><span aria-hidden="true">糖</span></button>
     <button id="toggle-filter" class="module-shortcut" type="button" aria-expanded="false" aria-controls="filter-module" aria-label="优化模块" title="优化模块"><span aria-hidden="true">优</span></button>
     <button id="toggle-ban" class="module-shortcut" type="button" aria-expanded="false" aria-controls="ban-module" aria-label="禁用技能精灵" title="禁用技能精灵"><span aria-hidden="true">技</span></button>
+    <button id="toggle-egg" class="module-shortcut" type="button" aria-expanded="false" aria-controls="egg-module" aria-label="蛋闪（勿用，测试中）" title="蛋闪（勿用，测试中）"><span aria-hidden="true">蛋</span></button>
     <button id="toggle-coyote" class="module-shortcut coyote-shortcut" type="button" aria-expanded="false" aria-controls="coyote-module" aria-label="郊狼联动" title="郊狼联动"><img class="coyote-logo" src="icons/coyote-gold.png" alt=""></button>
     <button id="toggle-rail-edit" class="module-shortcut rail-edit-shortcut" type="button" aria-expanded="false" aria-controls="rail-edit-module" aria-label="自定义侧边栏" title="自定义侧边栏"><svg class="rail-pen-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
     <button id="toggle-update" class="module-shortcut update-shortcut" type="button" aria-expanded="false" aria-controls="update-module" aria-label="检查更新" title="检查更新"><svg class="update-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.36-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.36 6.36L21 16"/><path d="M21 21v-5h-5"/></svg></button>
@@ -877,6 +878,24 @@
     <div id="ban-list" class="ban-grid"></div>
   </div>
 </section>
+<section id="egg-module" class="module-content casino-module" hidden aria-labelledby="egg-title">
+  <header class="module-header"><h2 id="egg-title">蛋闪（勿用，测试中）</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div class="casino-scroll filter-scroll">
+    <div class="elite-card filter-group-card">
+      <label class="filter-switch-row">
+        <strong>蛋闪预测</strong>
+        <input id="egg-predict-toggle" type="checkbox" class="filter-toggle">
+      </label>
+      <p id="egg-predict-status" class="loop-status" role="status">已关闭：打开上方「蛋闪预测」开关后，将在培育屋页面显示四栏内置预测 UI。</p>
+      <div class="loop-status" style="margin-top:6px;line-height:1.6;">
+        <div>• 第 1 栏：普通亲代（1/512）与紫色「吃果普通亲代」（1/256）预测</div>
+        <div>• 第 2 栏：闪光亲代（1/16）与金色「吃果闪光亲代」（1/8）预测</div>
+        <div>• 第 3 栏：未来 50 颗蛋逐颗总预测列表</div>
+        <div>• 第 4 栏：下一颗闪总结、吃果提醒与 5 颗内连闪防手快预警</div>
+      </div>
+    </div>
+  </div>
+</section>
 <section id="rail-edit-module" class="module-content casino-module" hidden aria-labelledby="rail-edit-title">
   <header class="module-header"><h2 id="rail-edit-title">自定义侧边栏</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll rail-edit-scroll">
@@ -1095,14 +1114,14 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.57 更新公告</h2>
+  <h2 id="release-notes-title">11.58 更新公告</h2>
   <ol>
-    <li>修复游戏城老虎机自动连转计数异常：改为按存档起始序列号绝对差值统计转数，彻底解决加速/快转时漏计或转完未停手的问题；同时放宽预测与连转转数上限至 5000，并解除表单校验对进度轮询的拦截，避免出现一直卡在 0/N 的情况。</li>
+    <li>新增「蛋闪（勿用，测试中）」模块与「蛋闪预测」开关：开启后在培育屋牧场内置四栏毛玻璃预测面板（普通亲代混排、闪光亲代混排、未来 50 颗蛋总览、孵蛋总结与 5 颗内连闪防手快预警），并自动高亮左侧下一颗蛋/必闪亲代位与右侧孵化器中的闪蛋。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
+<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
 </body></html>
 
 

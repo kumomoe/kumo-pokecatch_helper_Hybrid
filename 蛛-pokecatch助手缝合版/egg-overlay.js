@@ -1,0 +1,530 @@
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'spiderEggPredictEnabled';
+  const OVERLAY_ID = 'spider-egg-overlay';
+  const SAVE_KEY = 'gachamon-save-v1';
+
+  const NORMAL_RATE = 1 / 512;
+  const NORMAL_BERRY_RATE = 1 / 256;
+  const SHINY_RATE = 1 / 16;
+  const SHINY_BERRY_RATE = 1 / 8;
+
+  const DITTO_ID = 132;
+  const ALWAYS_NO_EGG = new Set([137, 556, 707]);
+  const QUEST_EGG_IDS = new Set([442, 479, 47901, 47902, 47903, 47904, 47905]);
+  const LEGEND_IDS = new Set([
+    144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 251,
+    377, 378, 379, 380, 381, 382, 383, 384, 385, 386,
+    480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494,
+    638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 649,
+    716, 717, 718, 719, 720, 721,
+  ]);
+
+  let enabled = false;
+  let lastStamp = '';
+  let lastData = null;
+  let pollTimer = null;
+
+  const nameById = new Map();
+  if (typeof pcShinySpecies !== 'undefined' && Array.isArray(pcShinySpecies)) {
+    for (const row of pcShinySpecies) {
+      if (Array.isArray(row) && row.length >= 2) {
+        nameById.set(Number(row[0]), String(row[1]));
+      }
+    }
+  }
+
+  function baseIdOf(id) {
+    const n = Number(id) || 0;
+    if (n >= 70000 && n < 80000) return Math.floor((n - 70000) / 10);
+    if (n >= 10000) return Math.floor(n / 100);
+    return n;
+  }
+
+  function monNameOf(mon, domNames) {
+    if (!mon) return '未知';
+    if (domNames && mon.uid && domNames.has(mon.uid)) return domNames.get(mon.uid);
+    const id = Number(mon.id) || 0;
+    return nameById.get(id) || nameById.get(baseIdOf(id)) || ('#' + id);
+  }
+
+  function readSave() {
+    try {
+      let raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+      if (typeof raw === 'string') raw = JSON.parse(raw);
+      return raw?.adv ? raw : raw?.data || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function hashStr(text) {
+    let a = 1779033703 ^ (24348 << 16 | 41597);
+    let b = 3144134277 ^ (15337 << 16 | 49222);
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      a = Math.imul(a ^ c, 2654435761);
+      b = Math.imul(b ^ c, 1597334677);
+    }
+    a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909);
+    b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)) / 9007199254740992;
+  }
+
+  function roll(save, k, channel) {
+    if (window.MegaModel && typeof window.MegaModel.roll === 'function') {
+      return window.MegaModel.roll(save, 'egg', k, channel);
+    }
+    const text = [String(save.trainer?.since ?? '') + ':' + String(save.trainer?.id ?? ''), 'egg', k, channel].join('|');
+    return hashStr(text);
+  }
+
+  function isIncubatorEggShiny(save, egg) {
+    if (!egg) return false;
+    if (Number.isInteger(egg.so)) return egg.so === 1;
+    if ('shiny' in egg) return !!egg.shiny;
+    const baseRate = egg.sp ? (+egg.sp === 2 ? SHINY_RATE : 0.1) : NORMAL_RATE;
+    const rate = baseRate * (egg.bx ? 2 : 1);
+    const r = Number.isInteger(egg.k) ? roll(save, egg.k, 0) : hashStr(String(egg.uid ?? egg.laidAt ?? ''));
+    return r < rate;
+  }
+
+  function readPenDomInfo() {
+    const offUids = new Set();
+    const domNames = new Map();
+    const screen = document.getElementById('screen-pension');
+    if (!screen) return { offUids, domNames };
+    const cards = screen.querySelectorAll('[data-uid], .pen-card, .pen-slot');
+    for (const card of cards) {
+      const uid = card.dataset?.uid || card.querySelector?.('[data-uid]')?.dataset?.uid;
+      if (!uid) continue;
+      if (card.querySelector('.pen-row.off')) offUids.add(uid);
+      const nameEl = card.querySelector('.pen-name, strong, .name');
+      const txt = nameEl?.textContent?.replace(/[✨★✦]/g, '').trim();
+      if (txt) domNames.set(uid, txt);
+    }
+    return { offUids, domNames };
+  }
+
+  function getLayers(save, offUids, domNames) {
+    const mons = Array.isArray(save?.pension?.mons) ? save.pension.mons : [];
+    const layers = [];
+    for (let i = 0; i < mons.length; i++) {
+      const mon = mons[i]?.mon;
+      if (!mon) continue;
+      const id = Number(mon.id) || 0;
+      const base = baseIdOf(id);
+      if (id === DITTO_ID || base === DITTO_ID) continue;
+      if (mon.noEgg) continue;
+      if (ALWAYS_NO_EGG.has(base)) continue;
+      if (LEGEND_IDS.has(base)) continue;
+      if (offUids.has(mon.uid)) continue;
+      if (QUEST_EGG_IDS.has(id) || QUEST_EGG_IDS.has(base)) {
+        // 若 DOM 未标 off 且未明确禁用，则按可产蛋处理
+      }
+      layers.push({
+        slot: i + 1,
+        mon,
+        shiny: !!mon.shiny,
+        name: monNameOf(mon, domNames),
+      });
+    }
+    return layers;
+  }
+
+  function getLaid(save) {
+    const pen = save?.pension || {};
+    if (Number.isFinite(pen.laid)) return Math.floor(pen.laid);
+    return Math.floor(Number(save?.stats?.hatched) || 0) + (Array.isArray(pen.eggs) ? pen.eggs.length : 0);
+  }
+
+  function predictAll(save) {
+    const { offUids, domNames } = readPenDomInfo();
+    const layers = getLayers(save, offUids, domNames);
+    const laid = getLaid(save);
+    const bx = Math.max(0, Math.floor(Number(save?.pension?.bx) || 0));
+
+    const normalHits = [];       // r < 1/512
+    const normalBerryHits = [];  // 1/512 <= r < 1/256
+    const shinyHits = [];        // r < 1/16
+    const shinyBerryHits = [];   // 1/16 <= r < 1/8
+    const list50 = [];
+
+    const maxScan = 3500;
+    const pickLayer = k => {
+      if (!layers.length) return null;
+      const idx = Math.floor(roll(save, k, 1) * layers.length);
+      return layers[Math.min(layers.length - 1, Math.max(0, idx))];
+    };
+
+    for (let offset = 0; offset < maxScan; offset++) {
+      const k = laid + offset;
+      const r = roll(save, k, 0);
+      const isN = r < NORMAL_RATE;
+      const isNB = !isN && r < NORMAL_BERRY_RATE;
+      const isS = r < SHINY_RATE;
+      const isSB = !isS && r < SHINY_BERRY_RATE;
+
+      const needRecord = offset < 50 ||
+        (isN && normalHits.length < 5) ||
+        (isNB && normalBerryHits.length < 5) ||
+        (isS && shinyHits.length < 10) ||
+        (isSB && shinyBerryHits.length < 10);
+
+      if (!needRecord) {
+        if (offset >= 50 && normalHits.length >= 5 && normalBerryHits.length >= 5 &&
+          shinyHits.length >= 10 && shinyBerryHits.length >= 10) {
+          break;
+        }
+        continue;
+      }
+
+      const layer = pickLayer(k);
+      const item = { offset, k, r, isN, isNB, isS, isSB, layer };
+
+      if (offset < 50) list50.push(item);
+      if (isN && normalHits.length < 5) normalHits.push(item);
+      if (isNB && normalBerryHits.length < 5) normalBerryHits.push(item);
+      if (isS && shinyHits.length < 10) shinyHits.push(item);
+      if (isSB && shinyBerryHits.length < 10) shinyBerryHits.push(item);
+    }
+
+    return { laid, bx, layers, normalHits, normalBerryHits, shinyHits, shinyBerryHits, list50 };
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function formatLayer(layer) {
+    if (!layer) return '无亲代';
+    return layer.slot + '号位 ' + layer.name;
+  }
+
+  function buildMergedRows(items, mode) {
+    const wrap = el('div', 'segg-rows');
+    if (!items.length) {
+      wrap.append(el('div', 'segg-empty', '3500 颗内未检出'));
+      return wrap;
+    }
+    for (const it of items) {
+      const isBerry = !!it.needBerry;
+      const rowCls = mode === 'normal'
+        ? (isBerry ? 'segg-row berry-normal' : 'segg-row')
+        : (isBerry ? 'segg-row berry-shiny' : 'segg-row shiny-base');
+      const row = el('div', rowCls);
+      row.title = 'k=' + it.k + ' · ' + formatLayer(it.layer);
+      const left = el('span', 'segg-row-left');
+      left.append(document.createTextNode('再过'), el('b', '', String(it.offset)), document.createTextNode('颗'));
+      const badgeText = mode === 'normal'
+        ? (isBerry ? '吃果闪' : '普通亲代')
+        : (isBerry ? '吃果闪' : '闪光');
+      const badgeCls = mode === 'normal'
+        ? (isBerry ? 'segg-tag segg-tag-nb' : 'segg-tag segg-tag-n')
+        : (isBerry ? 'segg-tag segg-tag-sb' : 'segg-tag segg-tag-s');
+      const mid = el('span', badgeCls, badgeText);
+      const mon = el('span', 'segg-mon', it.layer ? it.layer.name : '无亲代');
+      row.append(left, mid, mon);
+      wrap.append(row);
+    }
+    return wrap;
+  }
+
+  function findCloseChains(hits, maxGap = 5) {
+    const pairs = [];
+    for (let i = 0; i < hits.length - 1; i++) {
+      const diff = hits[i + 1].offset - hits[i].offset;
+      if (diff <= maxGap) {
+        pairs.push({ a: hits[i], b: hits[i + 1], diff });
+      }
+    }
+    return pairs;
+  }
+
+  function renderOverlay(container, data) {
+    container.replaceChildren();
+
+    // 第 1 栏：普通亲代（普通亲代 + 吃果闪 按颗数混排）
+    const normalMerged = [
+      ...data.normalHits.map(x => ({ ...x, needBerry: false })),
+      ...data.normalBerryHits.map(x => ({ ...x, needBerry: true })),
+    ].sort((a, b) => a.offset - b.offset).slice(0, 10);
+    const col1 = el('div', 'segg-col');
+    col1.append(
+      el('div', 'segg-pill segg-pill-normal', '普通亲代'),
+      buildMergedRows(normalMerged, 'normal')
+    );
+
+    // 第 2 栏：闪光亲代（闪光 + 吃果闪 按颗数混排）
+    const shinyMerged = [
+      ...data.shinyHits.map(x => ({ ...x, needBerry: false })),
+      ...data.shinyBerryHits.map(x => ({ ...x, needBerry: true })),
+    ].sort((a, b) => a.offset - b.offset).slice(0, 12);
+    const col2 = el('div', 'segg-col');
+    col2.append(
+      el('div', 'segg-pill segg-pill-shiny', '闪光亲代'),
+      buildMergedRows(shinyMerged, 'shiny')
+    );
+
+    // 第 3 栏：未来 50 颗蛋总预测列表
+    const col3 = el('div', 'segg-col');
+    col3.append(
+      el('div', 'segg-pill segg-pill-list', '未来 50 颗蛋总览'),
+      el('div', 'segg-meta', '当前 k=' + data.laid + (data.bx > 0 ? ' · 已吃果剩 ' + data.bx + ' 颗' : ' · 未吃果'))
+    );
+    const listWrap = el('div', 'segg-rows');
+    for (const it of data.list50) {
+      const cls = it.isN
+        ? ' hit-normal'
+        : it.isNB
+          ? ' hit-normal-berry'
+          : it.isS
+            ? ' hit-shiny'
+            : it.isSB
+              ? ' hit-shiny-berry'
+              : '';
+      const row = el('div', 'segg-50-row' + cls);
+      const left = el('div', 'segg-50-left');
+      left.append(
+        el('b', '', '+' + it.offset),
+        el('span', 'segg-k', 'k' + it.k),
+        el('span', 'segg-mon', it.layer ? (it.layer.slot + '·' + it.layer.name) : '—')
+      );
+      const tags = el('div', 'segg-50-tags');
+      if (it.isN) tags.append(el('span', 'segg-tag segg-tag-n', '普亲闪'));
+      else if (it.isNB) tags.append(el('span', 'segg-tag segg-tag-nb', '吃果普'));
+      if (it.isS) tags.append(el('span', 'segg-tag segg-tag-s', '闪亲'));
+      else if (it.isSB) tags.append(el('span', 'segg-tag segg-tag-sb', '吃果闪'));
+      if (!it.isN && !it.isNB && !it.isS && !it.isSB) {
+        tags.append(el('span', 'segg-tag-miss', '普通'));
+      }
+      row.append(left, tags);
+      listWrap.append(row);
+    }
+    col3.append(listWrap);
+
+    // 第 4 栏：总结与连闪提醒（紧凑零滚动）
+    const col4 = el('div', 'segg-col segg-col-summary');
+    col4.append(el('div', 'segg-pill segg-pill-summary', '孵蛋总结与提醒'));
+
+    const nextNormalAny = normalMerged[0] || null;
+    const nextShinyAny = shinyMerged[0] || null;
+
+    // 闪光亲代总结卡
+    if (nextShinyAny) {
+      const card = el('div', 'segg-card' + (nextShinyAny.needBerry ? ' segg-card-gold' : ''));
+      card.title = 'k=' + nextShinyAny.k + ' · ' + formatLayer(nextShinyAny.layer);
+      card.append(el('div', 'segg-card-title', '✨ 闪光亲代'));
+      const line1 = el('div', 'segg-card-line');
+      if (nextShinyAny.offset === 0) {
+        line1.innerHTML = '<span class="segg-hl-red">下一颗就是闪！</span>';
+      } else {
+        line1.innerHTML = '再孵 <span class="segg-hl-gold">' + nextShinyAny.offset + '</span> 颗，下一颗是闪';
+      }
+      card.append(line1);
+      if (nextShinyAny.needBerry) {
+        card.append(el('div', 'segg-card-line segg-hl-red', data.bx > nextShinyAny.offset
+          ? '提醒：必须吃果（已覆盖）'
+          : '提醒：这颗必须吃果'));
+      } else {
+        card.append(el('div', 'segg-card-line', '无需吃果'));
+      }
+      col4.append(card);
+    }
+
+    // 普通亲代总结卡
+    if (nextNormalAny) {
+      const card = el('div', 'segg-card' + (nextNormalAny.needBerry ? ' segg-card-berry' : ''));
+      card.title = 'k=' + nextNormalAny.k + ' · ' + formatLayer(nextNormalAny.layer);
+      card.append(el('div', 'segg-card-title', '🥚 普通亲代'));
+      const line1 = el('div', 'segg-card-line');
+      if (nextNormalAny.offset === 0) {
+        line1.innerHTML = '<span class="segg-hl-red">下一颗就是闪！</span>';
+      } else {
+        line1.innerHTML = '再孵 <span class="segg-hl-purple">' + nextNormalAny.offset + '</span> 颗，下一颗是闪';
+      }
+      card.append(line1);
+      if (nextNormalAny.needBerry) {
+        card.append(el('div', 'segg-card-line segg-hl-red', data.bx > nextNormalAny.offset
+          ? '提醒：必须吃果（已覆盖）'
+          : '提醒：这颗必须吃果'));
+      } else {
+        card.append(el('div', 'segg-card-line', '无需吃果'));
+      }
+      col4.append(card);
+    }
+
+    // 5 颗内连闪提醒（去掉括号，简洁防手快）
+    const shiny50 = data.list50.filter(it => it.isS || it.isSB);
+    const closePairs = findCloseChains(shiny50, 5);
+    if (closePairs.length) {
+      const warnCard = el('div', 'segg-card segg-card-warn');
+      warnCard.append(el('div', 'segg-card-title', '⚠️ 5颗内连闪 · 防手快'));
+      for (const p of closePairs.slice(0, 2)) {
+        warnCard.append(el(
+          'div',
+          'segg-card-line',
+          '+' + p.a.offset + ' 与 +' + p.b.offset + ' 颗仅隔 ' + p.diff + ' 颗！'
+        ));
+      }
+      col4.append(warnCard);
+    } else {
+      const okCard = el('div', 'segg-card segg-card-ok');
+      okCard.append(el('div', 'segg-card-line', '✅ 未来 50 颗内无连闪'));
+      col4.append(okCard);
+    }
+
+    container.append(col1, col2, col3, col4);
+  }
+
+  function clearSideHighlights() {
+    for (const card of document.querySelectorAll('#pen-res .pen-res')) {
+      card.classList.remove('segg-next-parent', 'segg-next-parent-shiny', 'segg-next-parent-berry');
+      card.querySelector('.segg-parent-badge')?.remove();
+    }
+    for (const card of document.querySelectorAll('#pen-eggs .pen-egg')) {
+      card.classList.remove('segg-egg-shiny');
+      card.querySelector('.segg-egg-badge')?.remove();
+    }
+  }
+
+  function updateSideHighlights(save, data) {
+    // 1. 左侧寄放中：高亮下一颗蛋亲代位置（若下一颗为闪/吃果闪则强高亮标注）
+    const nextItem = data.list50[0] || null;
+    const nextUid = nextItem?.layer?.mon?.uid || '';
+    const nextLayerShiny = !!nextItem?.layer?.shiny;
+    let nextState = 'normal';
+    let badgeText = '下一颗蛋';
+    if (nextItem) {
+      const hitBase = nextLayerShiny ? nextItem.isS : nextItem.isN;
+      const hitBerryOnly = nextLayerShiny ? nextItem.isSB : nextItem.isNB;
+      if (hitBase || (data.bx > 0 && hitBerryOnly)) {
+        nextState = 'shiny';
+        badgeText = '✨ 下一颗蛋必闪';
+      } else if (hitBerryOnly) {
+        nextState = 'berry';
+        badgeText = '🍇 吃果下颗必闪';
+      }
+    }
+    for (const card of document.querySelectorAll('#pen-res .pen-res[data-uid]')) {
+      const match = !!nextUid && card.dataset.uid === nextUid;
+      card.classList.toggle('segg-next-parent', match && nextState === 'normal');
+      card.classList.toggle('segg-next-parent-shiny', match && nextState === 'shiny');
+      card.classList.toggle('segg-next-parent-berry', match && nextState === 'berry');
+      let badge = card.querySelector('.segg-parent-badge');
+      if (match) {
+        if (!badge) {
+          badge = el('span', 'segg-parent-badge');
+          card.append(badge);
+        }
+        badge.className = 'segg-parent-badge ' + nextState;
+        badge.textContent = badgeText;
+      } else if (badge) {
+        badge.remove();
+      }
+    }
+
+    // 2. 右侧孵化器：若已产出的蛋是闪蛋，高亮标注「✨ 闪蛋」
+    const eggs = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
+    const shinyEggUids = new Set();
+    for (const egg of eggs) {
+      if (egg?.uid && isIncubatorEggShiny(save, egg)) {
+        shinyEggUids.add(String(egg.uid));
+      }
+    }
+    for (const card of document.querySelectorAll('#pen-eggs .pen-egg[data-egg]')) {
+      const isShiny = shinyEggUids.has(card.dataset.egg || '');
+      card.classList.toggle('segg-egg-shiny', isShiny);
+      let badge = card.querySelector('.segg-egg-badge');
+      if (isShiny) {
+        if (!badge) {
+          badge = el('span', 'segg-egg-badge', '✨ 闪蛋');
+          card.append(badge);
+        }
+      } else if (badge) {
+        badge.remove();
+      }
+    }
+  }
+
+  function removeOverlay() {
+    const old = document.getElementById(OVERLAY_ID);
+    if (old) old.remove();
+    clearSideHighlights();
+    lastStamp = '';
+    lastData = null;
+  }
+
+  function sync() {
+    if (!enabled) {
+      removeOverlay();
+      return;
+    }
+    const screen = document.getElementById('screen-pension');
+    if (!screen || !screen.classList.contains('active')) {
+      removeOverlay();
+      return;
+    }
+    const scene = document.getElementById('pen-scene');
+    if (!scene) return;
+    const save = readSave();
+    if (!save?.trainer) return;
+
+    const laid = getLaid(save);
+    const bx = Number(save?.pension?.bx) || 0;
+    const monsSig = (save?.pension?.mons || []).map(x => x?.mon ? (x.mon.uid + ':' + x.mon.id + ':' + (x.mon.shiny ? 1 : 0)) : '').join(',');
+    const eggsSig = (save?.pension?.eggs || []).map(e => e ? (e.uid + ':' + (e.k ?? '') + ':' + (e.sp ?? '') + ':' + (e.bx ?? '') + ':' + (e.so ?? '')) : '').join(',');
+    const stamp = [save.trainer.since, save.trainer.id, laid, bx, monsSig, eggsSig].join('|');
+
+    let overlay = document.getElementById(OVERLAY_ID);
+    if (!overlay || overlay.parentElement !== scene) {
+      if (overlay) overlay.remove();
+      overlay = document.createElement('div');
+      overlay.id = OVERLAY_ID;
+      scene.appendChild(overlay);
+      lastStamp = '';
+      lastData = null;
+    }
+    if (stamp === lastStamp && lastData) {
+      updateSideHighlights(save, lastData);
+      return;
+    }
+    lastStamp = stamp;
+    lastData = predictAll(save);
+    renderOverlay(overlay, lastData);
+    updateSideHighlights(save, lastData);
+  }
+
+  function startLoop() {
+    if (pollTimer) return;
+    pollTimer = setInterval(sync, 600);
+    sync();
+  }
+
+  function stopLoop() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    removeOverlay();
+  }
+
+  function applyEnabled(val) {
+    enabled = val === true;
+    if (enabled) startLoop();
+    else stopLoop();
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes[STORAGE_KEY]) return;
+    applyEnabled(changes[STORAGE_KEY].newValue);
+  });
+
+  chrome.storage.local.get([STORAGE_KEY]).then(data => {
+    applyEnabled(data?.[STORAGE_KEY]);
+  }, () => {});
+})();
