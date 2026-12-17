@@ -836,8 +836,7 @@
     }
 
     async function waitBattleDone(stopWhenCatchOff=false){
-      const startAt=Date.now();
-      while(!autoGoStop&&Date.now()-startAt<600000){
+      while(!autoGoStop){
         if(stopWhenCatchOff&&!sweepCatchShiny?.checked)return false;
         await new Promise(r=>setTimeout(r,2000));
         if(stopWhenCatchOff&&!sweepCatchShiny?.checked)return false;
@@ -913,32 +912,35 @@
             return z===zid&&(f?Number(f)===Number(activeFoe):Number(z)===Number(activeFoe));
           })||entry.item;
 
-          // Phase 1: Elites 1..5
+          // Phase 1: Elites 1..5 (retry indefinitely until cleared)
           let curBest=bossBestTier(activeItem);
           for(let tierNum=curBest+1;tierNum<=5;tierNum++){
             if(autoGoStop)return;
             const prefix=`${posText} ${shortName} · 精英 ${tierNum}`;
             const prep=await simulateAndApply({mode:'legend_elite',boss:activeItem.key,tier:tierNum},prefix);
             if(!prep.ok)return;
-            const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:tierNum}});
-            if(!launched?.started){
-              skippedCount++;
-              setApplyMsg(`${prefix} · 未能进入战斗：${launched?.error||'跳过'}`);
-              return;
-            }
-            status.textContent=`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
-            setApplyMsg(`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战，等待结算…`,'ok');
-            await waitBattleDone();
-            clearedCount++;
-            await new Promise(r=>setTimeout(r,800));
-            await readBox();
-            if(bossBestTier(activeItem)<tierNum){
-              setApplyMsg(`${prefix} · 未能通关，切换下一个目标`);
-              return;
+            let tries=0;
+            while(!autoGoStop){
+              tries++;
+              const trySuffix=tries>1?`（第 ${tries} 次）`:'';
+              const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:tierNum}});
+              if(!launched?.started){
+                skippedCount++;
+                setApplyMsg(`${prefix}${trySuffix} · 未能进入战斗：${launched?.error||'跳过'}`);
+                return;
+              }
+              status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
+              setApplyMsg(`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战，等待结算…`,'ok');
+              await waitBattleDone();
+              clearedCount++;
+              await new Promise(r=>setTimeout(r,800));
+              await readBox();
+              if(bossBestTier(activeItem)>=tierNum)break;
+              setApplyMsg(`${prefix} · 第 ${tries} 次未通关，继续自动重打…`);
             }
           }
 
-          // Phase 2: 6th-tier Shiny Challenge (stage === 1)
+          // Phase 2: 6th-tier Shiny Challenge (stage === 1, retry indefinitely until cleared)
           if(autoGoStop)return;
           await readBox();
           let stg=Number(cleared.chromaStage?.[zid])||0;
@@ -948,19 +950,26 @@
             const prep=await simulateAndApply({mode:'legend_elite',boss:activeItem.key,tier:6},prefix);
             if(!prep.ok)return;
             cachedChromaPrep=prep;
-            const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:6,allowCatch:false}});
-            if(!launched?.started){
-              skippedCount++;
-              setApplyMsg(`${prefix} · 未能进入闪光挑战：${launched?.error||'跳过'}`);
-              return;
+            let tries=0;
+            while(!autoGoStop){
+              tries++;
+              const trySuffix=tries>1?`（第 ${tries} 次）`:'';
+              const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:6,allowCatch:false}});
+              if(!launched?.started){
+                skippedCount++;
+                setApplyMsg(`${prefix}${trySuffix} · 未能进入闪光挑战：${launched?.error||'跳过'}`);
+                return;
+              }
+              status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
+              setApplyMsg(`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战第 6 阶闪光，等待结算…`,'ok');
+              await waitBattleDone();
+              clearedCount++;
+              await new Promise(r=>setTimeout(r,800));
+              await readBox();
+              stg=Number(cleared.chromaStage?.[zid])||0;
+              if(stg!==1||bossShinyCaught(activeItem))break;
+              setApplyMsg(`${prefix} · 第 ${tries} 次未通关，继续自动重打…`);
             }
-            status.textContent=`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
-            setApplyMsg(`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战第 6 阶闪光，等待结算…`,'ok');
-            await waitBattleDone();
-            clearedCount++;
-            await new Promise(r=>setTimeout(r,800));
-            await readBox();
-            stg=Number(cleared.chromaStage?.[zid])||0;
           }
 
           // Phase 3: Repeatable Shiny Catch (stage === 2) ONLY if 捕捉异色 is ON
@@ -1005,21 +1014,24 @@
             const prefix=`${posText} ${entry.reg.name} · 精英 ${tierNum}`;
             const prep=await simulateAndApply({mode:'league_elite',region:entry.key,tier:tierNum},prefix);
             if(!prep.ok)return;
-            const launched=await send('mega-elite-start-battle',{options:{mode:'league_elite',region:entry.key,tier:tierNum}});
-            if(!launched?.started){
-              skippedCount++;
-              setApplyMsg(`${prefix} · 未能进入联盟战：${launched?.error||'跳过'}`);
-              return;
-            }
-            status.textContent=`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
-            setApplyMsg(`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战，等待结算…`,'ok');
-            await waitBattleDone();
-            clearedCount++;
-            await new Promise(r=>setTimeout(r,800));
-            await readBox();
-            if(leagueBestTier(entry.key)<tierNum){
-              setApplyMsg(`${prefix} · 未能通关，切换下一个目标`);
-              return;
+            let tries=0;
+            while(!autoGoStop){
+              tries++;
+              const trySuffix=tries>1?`（第 ${tries} 次）`:'';
+              const launched=await send('mega-elite-start-battle',{options:{mode:'league_elite',region:entry.key,tier:tierNum}});
+              if(!launched?.started){
+                skippedCount++;
+                setApplyMsg(`${prefix}${trySuffix} · 未能进入联盟战：${launched?.error||'跳过'}`);
+                return;
+              }
+              status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
+              setApplyMsg(`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战，等待结算…`,'ok');
+              await waitBattleDone();
+              clearedCount++;
+              await new Promise(r=>setTimeout(r,800));
+              await readBox();
+              if(leagueBestTier(entry.key)>=tierNum)break;
+              setApplyMsg(`${prefix} · 第 ${tries} 次未通关，继续自动重打…`);
             }
           }
         }

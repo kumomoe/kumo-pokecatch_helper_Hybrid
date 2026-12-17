@@ -283,13 +283,19 @@
               btn.type='button';
               btn.setAttribute('aria-pressed',String(opt.start===selectedStart));
               const supN=Math.round(Number(opt.supreme)||0), legN=Math.round(Number(opt.legend)||0);
-              const geoParts=[];
-              if(supN>0)geoParts.push('至尊 ×'+supN);
-              if(legN>0)geoParts.push('传说 ×'+legN);
-              const geoLabel=opt.passed===false?'首层未过':(geoParts.length?geoParts.join(' · '):'无传说/至尊');
+              const sub=create('span',null,'mine-start-sub');
+              if(opt.passed===false){
+                sub.textContent='首层未过';
+              }else if(supN>0||legN>0){
+                if(supN>0)sub.append(create('span','至尊 ×'+supN,'mine-tier-supreme'));
+                if(supN>0&&legN>0)sub.append(document.createTextNode(' · '));
+                if(legN>0)sub.append(create('span','传说 ×'+legN,'mine-tier-legend'));
+              }else{
+                sub.textContent='无传说/至尊';
+              }
               btn.append(
                 create('b',opt.start+'层 → '+(opt.passed===false?'未过':opt.depth+'层')),
-                create('span',geoLabel)
+                sub
               );
               btn.onclick=()=>{
                 chosenStarts.set(plan.bay,opt.start);
