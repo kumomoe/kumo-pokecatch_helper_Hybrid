@@ -299,7 +299,7 @@
   function inspect(save,request){
     if(request.mode==='pusher')return {pusher:pusherStatus(save)};
     if(!hasTrainer(save))return {error:'本地存档缺少老虎机序列所需的数据'};
-    const count=Math.max(1,Math.min(1000,nonnegative(request.count)||50));
+    const count=Math.max(1,Math.min(5000,nonnegative(request.count)||50));
     const money=nonnegative(save.money);
     const budget=request.budget==null?money:Math.min(money,nonnegative(request.budget));
     const selected=MULTS.includes(request.mult)?request.mult:null;

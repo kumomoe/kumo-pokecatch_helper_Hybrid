@@ -1535,13 +1535,16 @@
       return;
     }
     const sequence=window.MegaCasino.seqOf(save,run.mult);
+    const actualDone=Math.min(run.count,Math.max(0,sequence-run.startSeq));
+    if(actualDone!==slotExecution.done){
+      slotExecution.done=actualDone;
+      slotExecution.message='锁定执行 ×'+run.mult+'（'+slotExecution.done+'/'+run.count+' 转）';
+    }
     if(run.pending){
       if(sequence<=run.pending.seq){
         if(Date.now()>run.pending.deadline)stopSlotRun('未检测到本转结算，自动连转已停止。');
         return;
       }
-      slotExecution.done=Math.min(run.count,slotExecution.done+Math.max(1,sequence-run.pending.seq));
-      slotExecution.message='锁定执行 ×'+run.mult+'（'+slotExecution.done+'/'+run.count+' 转）';
       run.pending=null;
       run.idleDeadline=Date.now()+15000;
     }
@@ -1579,7 +1582,7 @@
     if(slotRun)return slotExecution;
     const mult=Math.floor(Number(request.mult));
     const count=Math.floor(Number(request.count));
-    if(!window.MegaCasino.MULTS.includes(mult)||!(count>=1&&count<=1000)){
+    if(!window.MegaCasino.MULTS.includes(mult)||!(count>=1&&count<=5000)){
       return stopSlotRun('无效的倍率或转数。');
     }
     const save=read(), bundle=bundleSeen();
@@ -1594,7 +1597,8 @@
     if(Number(save.money)<unit){
       return stopSlotRun('余额不足，无法开始 ×'+mult+' 连转。');
     }
-    slotRun={mult,count,unit,account:accountOf(save),bundle,pending:null,multClicks:0,idleDeadline:Date.now()+15000};
+    const startSeq=window.MegaCasino.seqOf(save,mult);
+    slotRun={mult,count,unit,startSeq,account:accountOf(save),bundle,pending:null,multClicks:0,idleDeadline:Date.now()+15000};
     slotExecution={running:true,mult,done:0,count,message:'锁定执行 ×'+mult+'（0/'+count+' 转）'};
     runSlotStep();
     if(slotRun)scheduleSlotStep();

@@ -77,7 +77,7 @@
       <summary class="casino-fold-summary"><span>预算与预测参数</span></summary>
       <form id="casino-form" class="casino-form">
         <label>预算（₽）<input id="casino-budget" type="number" min="0" step="1" placeholder="当前余额"></label>
-        <label>预测转数<input id="casino-count" type="number" min="1" max="1000" value="50" required></label>
+        <label>预测转数<input id="casino-count" type="number" min="1" max="5000" value="50" required></label>
         <label>明细倍率<select id="casino-mult"><option value="">推荐倍率</option><option value="1">×1</option><option value="5">×5</option><option value="10">×10</option><option value="50">×50</option><option value="100">×100</option><option value="250">×250</option></select></label>
       </form>
     </details>
@@ -1095,9 +1095,9 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.56 更新公告</h2>
+  <h2 id="release-notes-title">11.57 更新公告</h2>
   <ol>
-    <li>修复 Mega 石地点判定最后一次命中后（已生成待拾取）可能被跳过或抢占切走的问题：待拾取状态不再受队伍/天气/时段拦截，也不会被队列复查抢占，并自动推进至「?」节点拾取或在路线缺失时重开章节刷出节点。</li>
+    <li>修复游戏城老虎机自动连转计数异常：改为按存档起始序列号绝对差值统计转数，彻底解决加速/快转时漏计或转完未停手的问题；同时放宽预测与连转转数上限至 5000，并解除表单校验对进度轮询的拦截，避免出现一直卡在 0/N 的情况。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

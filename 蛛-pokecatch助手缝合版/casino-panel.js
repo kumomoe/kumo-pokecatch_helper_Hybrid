@@ -268,15 +268,18 @@
       pusherOutput.replaceChildren(card);
     }
     async function refreshSlots(force=false){
-      if(slotsBusy||!form.checkValidity())return;
+      if(slotsBusy||(!force&&!form.checkValidity()))return;
       slotsBusy=true;
       const inputRevision=slotInputRevision;
-      const budget=byId('casino-budget').value;
+      const budgetRaw=byId('casino-budget').value;
+      const budget=budgetRaw===''?null:Math.max(0,Math.floor(Number(budgetRaw)||0));
+      const rawCount=Math.floor(Number(byId('casino-count').value)||50);
+      const count=Math.max(1,Math.min(5000,rawCount));
       if(!output.firstChild)slotStatus.textContent='正在读取本地存档…';
       let result;
       try{
-        result=await send('mega-casino',{mode:'slots',count:Number(byId('casino-count').value),
-          budget:budget===''?null:Number(budget),mult:Number(byId('casino-mult').value),revision:force?null:slotRevision});
+        result=await send('mega-casino',{mode:'slots',count,
+          budget,mult:Number(byId('casino-mult').value),revision:force?null:slotRevision});
       }finally{slotsBusy=false;}
       if(inputRevision!==slotInputRevision||module.hidden||mode!=='slots')return;
       const execStamp=JSON.stringify(result?.slotExecution||null);
