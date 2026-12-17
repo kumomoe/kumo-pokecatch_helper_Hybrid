@@ -4,7 +4,7 @@
   const module=byId('mine-module'),results=byId('mine-results'),status=byId('mine-status');
   const planButton=byId('mine-plan'),stopButton=byId('mine-stop'),progress=byId('mine-progress');
   const recommendButton=byId('mine-recommend');
-  const excludeButton=byId('mine-exclude'),startButton=byId('mine-start-150'),fastBtn=byId('mine-mode-fast'),preciseBtn=byId('mine-mode-precise'),legendButton=byId('mine-legend-priority'),coreSelect=byId('mine-core-pct');
+  const excludeButton=byId('mine-exclude'),startButton=byId('mine-start-150'),freeStartButton=byId('mine-start-free'),fastBtn=byId('mine-mode-fast'),preciseBtn=byId('mine-mode-precise'),legendButton=byId('mine-legend-priority'),coreSelect=byId('mine-core-pct');
   const progressRow=byId('mine-progress-row'),percent=byId('mine-percent'),elapsed=byId('mine-elapsed');
   const excludeKey='mineExcludeDeep',startKey='mineStart150',fastKey='mineFastMode',legendKey='mineLegendPriority',coreKey='mineCorePct',preTeamsKey='minePreTeamsV1';
   const THEMES=[['flooded','水淹洞窟'],['volcanic','火山洞窟'],['crystal','晶石洞窟'],['dark','幽暗洞窟'],['ancient','古代洞窟'],['galleries','矿坑通道']];
@@ -65,6 +65,7 @@
   function setup(send){
     let request=0,reading=false,stamp='',selectedDay='',excludeDeep=false,start150=true,fastMode=true,legendPriority=true,corePct=100,settingsReady=false;
     let preTeams=[], lastData=null;
+    const chosenStarts=new Map();
     let draftTheme='flooded', draftStart=150, draftUids=['','',''];
     let startedAt=null,clock=null;
     function showTime(element,milliseconds){
@@ -89,6 +90,10 @@
         showElapsed();
       }
     }
+    const syncStartButtons=()=>{
+      startButton.setAttribute('aria-pressed',String(start150));
+      if(freeStartButton)freeStartButton.setAttribute('aria-pressed',String(!start150));
+    };
     const syncFastButton=()=>{
       fastBtn.setAttribute('aria-pressed',String(fastMode));
       preciseBtn.setAttribute('aria-pressed',String(!fastMode));
@@ -104,7 +109,7 @@
     }).catch(()=>{}).finally(()=>{
       settingsReady=true;
       excludeButton.setAttribute('aria-pressed',String(excludeDeep));
-      startButton.setAttribute('aria-pressed',String(start150));
+      syncStartButtons();
       legendButton.setAttribute('aria-pressed',String(legendPriority));
       syncFastButton();
       coreSelect.value=String(corePct);
@@ -115,6 +120,7 @@
       recommendButton.disabled=running||!data||!!data.error||!!data.start150Locked;
       planButton.disabled=recommendButton.disabled||!data?.left;
       excludeButton.disabled=startButton.disabled=fastBtn.disabled=preciseBtn.disabled=legendButton.disabled=coreSelect.disabled=running;
+      if(freeStartButton)freeStartButton.disabled=running;
     }
     function savePreTeams(){
       void chrome.storage.local.set({[preTeamsKey]:preTeams}).catch(()=>{});
@@ -241,24 +247,67 @@
         progress.value=data.progress;
         percent.textContent=data.progress+'%';
       }
-      const overview=section('今日探险 · 剩 '+data.left+'／'+data.perDay+' 次');
-      overview.append(create('p','当前最高 '+data.best+' 层'));
+      const overview=create('section',null,'casino-block mine-overview-compact');
+      const ovHead=create('div',null,'mine-ov-head');
+      ovHead.append(create('h3','今日探险 · 剩 '+data.left+'／'+data.perDay+' 次'),create('span','当前最高 '+data.best+' 层','mine-ov-best'));
+      overview.append(ovHead);
       for(const bay of data.bays){
         const parts=[bay.status];
         if(bay.floor!=null)parts.push('第 '+bay.floor+'／'+bay.endFloor+' 层');
         if(bay.mins!=null)parts.push('剩 '+bay.mins+' 分钟');
         if(bay.next)parts.push('下一条 '+bay.next);
-        overview.append(row('栏位 '+(bay.bay+1)+' · '+bay.theme,parts.join(' · ')));
+        const line=create('div',null,'mine-ov-row');
+        line.append(create('strong','栏位 '+(bay.bay+1)+' · '+bay.theme),create('span',parts.join(' · ')));
+        overview.append(line);
       }
       const plans=section('栏位出发计划');
       for(const plan of data.plans){
-        const card=row('栏位 '+(plan.bay+1)+' · '+plan.theme,plan.occupied?'归来后可用':plan.ready?'当前可用':'暂不可用');
+        const card=create('div',null,'mine-row mine-plan-card');
+        const head=create('div',null,'mine-plan-head');
+        head.append(
+          create('strong','栏位 '+(plan.bay+1)+' · '+plan.theme),
+          create('span',plan.occupied?'归来后可用':plan.ready?'当前可用':'暂不可用','mine-plan-state')
+        );
+        card.append(head);
         if(plan.team.length){
-          card.append(create('p',nameTeam(plan.team)),chips(preview(plan)));
-          const button=create('button',plan.applied?'已应用':plan.floorPending?'等待同步起始层':'应用队伍','mine-apply-btn');
+          card.append(create('p',nameTeam(plan.team)));
+          const opts=!start150&&Array.isArray(plan.startOptions)&&plan.startOptions.length?plan.startOptions:null;
+          let selectedStart=plan.start;
+          if(opts){
+            const saved=chosenStarts.get(plan.bay);
+            if(opts.some(o=>o.start===saved))selectedStart=saved;
+            else chosenStarts.set(plan.bay,plan.start);
+            const grid=create('div',null,'mine-start-choices');
+            for(const opt of opts){
+              const btn=create('button',null,'mine-start-choice'+(opt.start===selectedStart?' is-selected':''));
+              btn.type='button';
+              btn.setAttribute('aria-pressed',String(opt.start===selectedStart));
+              const supN=Math.round(Number(opt.supreme)||0), legN=Math.round(Number(opt.legend)||0);
+              const geoParts=[];
+              if(supN>0)geoParts.push('至尊 ×'+supN);
+              if(legN>0)geoParts.push('传说 ×'+legN);
+              const geoLabel=opt.passed===false?'首层未过':(geoParts.length?geoParts.join(' · '):'无传说/至尊');
+              btn.append(
+                create('b',opt.start+'层 → '+(opt.passed===false?'未过':opt.depth+'层')),
+                create('span',geoLabel)
+              );
+              btn.onclick=()=>{
+                chosenStarts.set(plan.bay,opt.start);
+                stamp='';
+                if(lastData)render(lastData);
+              };
+              grid.append(btn);
+            }
+            card.append(grid);
+          }else{
+            card.append(create('div',plan.start+' 层起步 · 预计到 '+plan.depth+' 层','mine-plan-summary'));
+          }
+          const isApplied=plan.applied&&selectedStart===plan.start;
+          const btnLabel=isApplied?'已应用':plan.floorPending?'等待同步起始层':opts?('应用队伍（'+selectedStart+'层起步）'):'应用队伍';
+          const button=create('button',btnLabel,'mine-apply-btn');
           button.type='button';
-          button.disabled=!plan.ready||plan.applied||plan.floorPending||running;
-          button.onclick=()=>void perform('apply',{bay:plan.bay});
+          button.disabled=!plan.ready||isApplied||plan.floorPending||running;
+          button.onclick=()=>void perform('apply',{bay:plan.bay,start:selectedStart});
           card.append(button);
         }else card.append(create('p','可用剩余队伍补位。'));
         plans.append(card);
@@ -321,7 +370,10 @@
       const ticket=++request;
       reading=true;
       const starting=op==='plan'||op==='recommend';
-      if(starting)planButton.disabled=recommendButton.disabled=excludeButton.disabled=startButton.disabled=fastBtn.disabled=preciseBtn.disabled=legendButton.disabled=coreSelect.disabled=true;
+      if(starting){
+        planButton.disabled=recommendButton.disabled=excludeButton.disabled=startButton.disabled=fastBtn.disabled=preciseBtn.disabled=legendButton.disabled=coreSelect.disabled=true;
+        if(freeStartButton)freeStartButton.disabled=true;
+      }
       let response;
       try{response=await send('mega-mine-'+(op==='filter'?'status':op),{day:selectedDay,excludeDeep,start150,fastMode,legendPriority,corePct,...data});}
       finally{if(ticket===request)reading=false;}
@@ -341,13 +393,17 @@
       stamp='';
       void perform('filter');
     };
-    startButton.onclick=()=>{
-      start150=!start150;
-      startButton.setAttribute('aria-pressed',String(start150));
+    const setStart150=next=>{
+      if(start150===next)return;
+      start150=next;
+      chosenStarts.clear();
+      syncStartButtons();
       void chrome.storage.local.set({[startKey]:start150}).catch(()=>{});
       stamp='';
       void perform('filter');
     };
+    startButton.onclick=()=>setStart150(true);
+    if(freeStartButton)freeStartButton.onclick=()=>setStart150(false);
     const setFastMode=next=>{
       if(fastMode===next)return;
       fastMode=next;

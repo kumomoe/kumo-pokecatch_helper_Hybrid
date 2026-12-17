@@ -105,12 +105,15 @@
     </div>
     <div class="mine-options">
       <button id="mine-exclude" type="button" aria-pressed="false" disabled>排除远古幽暗</button>
-      <button id="mine-start-150" type="button" aria-pressed="true" disabled>150层开始</button>
       <div class="mine-mode-seg" role="group" aria-label="计算模式">
         <button id="mine-mode-fast" type="button" aria-pressed="true" disabled title="精简搜索轮次，速度更快">快速</button>
         <button id="mine-mode-precise" type="button" aria-pressed="false" disabled title="完整原版参数，精度无损">精准</button>
       </div>
       <button id="mine-legend-priority" class="btn-has-tip" type="button" aria-pressed="true" disabled><span>传说至尊优先</span><span class="info-tip tip-right" data-tip="开启（默认）：优先追求传说与至尊晶洞的期望产出；关闭：综合考虑所有品质晶洞的总期望价值与推进层数（更适合弱队稳定吃收益）。" aria-hidden="true">ⓘ</span></button>
+      <div class="mine-mode-seg" role="group" aria-label="起步层模式">
+        <button id="mine-start-150" type="button" aria-pressed="true" disabled>150层开始</button>
+        <button id="mine-start-free" type="button" aria-pressed="false" disabled title="模拟 1/25/50/75/100/150 各起步层的至尊与传说晶洞预测个数，由你自由选择起步层">自由选择</button>
+      </div>
     </div>
     <div id="mine-progress-row" class="mine-progress-row" hidden>
       <progress id="mine-progress" max="100" aria-label="配队模拟进度"></progress>
@@ -1114,9 +1117,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.71 更新公告</h2>
+  <h2 id="release-notes-title">11.72 更新公告</h2>
   <ol>
-    <li>优化「蛋闪（测试中）」侧边栏「闪」字图标为高对比度文字配金色泛光框；开启「蛋闪预测」总开关后新增第 1~4 栏独立子开关，可分别控制各栏显隐。</li>
+    <li>地下通道模块升级：顶部选项重排并新增「150层开始 | 自由选择」分段切换开关；「自由选择」模式下模拟 1/25/50/75/100/150 六个起步层的预计层数与至尊/传说晶洞具体个数，支持自由点选起步层一键应用；同时压缩「今日探险」为紧凑单行排版，并移除栏位出发计划冗余的样本与概率胶囊。</li>
+    <li>精简蛋闪预测培育屋内置 UI 前三栏：去掉每行多余的精灵名字，只保留颗数与闪光/吃果标签，界面更清爽。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

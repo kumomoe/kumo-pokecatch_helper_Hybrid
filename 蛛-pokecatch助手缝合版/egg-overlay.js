@@ -229,8 +229,7 @@
         ? (isBerry ? 'segg-tag segg-tag-nb' : 'segg-tag segg-tag-n')
         : (isBerry ? 'segg-tag segg-tag-sb' : 'segg-tag segg-tag-s');
       const mid = el('span', badgeCls, badgeText);
-      const mon = el('span', 'segg-mon', it.layer ? it.layer.name : '无亲代');
-      row.append(left, mid, mon);
+      row.append(left, mid);
       wrap.append(row);
     }
     return wrap;
@@ -293,8 +292,7 @@
       const left = el('div', 'segg-50-left');
       left.append(
         el('b', '', '+' + it.offset),
-        el('span', 'segg-k', 'k' + it.k),
-        el('span', 'segg-mon', it.layer ? (it.layer.slot + '·' + it.layer.name) : '—')
+        el('span', 'segg-k', 'k' + it.k)
       );
       const tags = el('div', 'segg-50-tags');
       if (it.isN) tags.append(el('span', 'segg-tag segg-tag-n', '普亲闪'));

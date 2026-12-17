@@ -757,7 +757,18 @@
       const remNums = nums.slice(at.length);
       const remVals = await ugRunPool(remNums, (n) => ugSim(mons, th, best.start, n, job), job);
       for (const v of remVals) at.push(v);
-      return { mons, start: best.start, nums, at, floors: Math.round(ugMean(at)), value: ugValue(gain(best.start, at), legendPri) };
+      const startMap = new Map();
+      const addOpt = (s, samples) => {
+        const depth = Math.round(ugMean(samples));
+        if (depth < s) return;
+        const g = expectedGeodes({ start: s, floors: depth });
+        startMap.set(s, { start: s, depth, legend: g[3] || 0, supreme: g[4] || 0 });
+      };
+      addOpt(firstStart, x.at.slice(0, P.nums));
+      for (const c of tried) addOpt(c.start, c.at);
+      addOpt(best.start, at);
+      const startOptions = [...startMap.values()].sort((a, b) => a.start - b.start);
+      return { mons, start: best.start, nums, at, floors: Math.round(ugMean(at)), value: ugValue(gain(best.start, at), legendPri), startOptions };
     };
     const first = await pick(new Set()), second = first && await pick(new Set(first.ps.map((p) => p.mon.uid)));
     const teams = [];
@@ -824,7 +835,7 @@
       for (const [k, team] of b.teams.entries()) {
         const uids = team.mons.map((m) => m.uid);
         if (uids.some((u) => taken.has(u))) continue;
-        uids.forEach((u) => taken.add(u)); picks.push({ i, k, value: team.value, start: team.start, floors: team.floors, at: team.at });
+        uids.forEach((u) => taken.add(u)); picks.push({ i, k, value: team.value, start: team.start, floors: team.floors, at: team.at, startOptions: team.startOptions || [] });
         walk(i + 1, score + team.value - usual, sum + team.value);
         picks.pop(); uids.forEach((u) => taken.delete(u));
       }
@@ -853,17 +864,42 @@
         if (!top || (y.k != null && y.value >= top.value)) continue;
         // Those three may be a team of its tunnel after all, named so
         const k = b.teams.findIndex((t) => key(t.mons) === key(top.mons));
-        Object.assign(y, { value: top.value, start: top.start, floors: top.floors, at: top.at }, k >= 0 ? { k, rest: null } : { k: null, rest: top.mons });
+        Object.assign(y, { value: top.value, start: top.start, floors: top.floors, at: top.at, startOptions: top.startOptions || [] }, k >= 0 ? { k, rest: null } : { k: null, rest: top.mons });
       }
       const sum = redo.reduce((s, x) => s + alt.get(x).value, 0);
       if (!sent || sum > sent.sum) sent = { sum, alt };
     }
     if (sent) for (const x of chosen) Object.assign(x, sent.alt.get(x));
     // Free bays first, then those out in the order they come back
-    const steps = chosen.map((x) => {
+    const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
+    const allUnlockedStarts = ugStarts(st);
+    const steps = [];
+    for (const [stepIdx, x] of chosen.entries()) {
       const b = bays[x.i];
-      return { bay: b.bay, th: b.th, k: x.k, mons: x.k == null ? x.rest || null : b.teams[x.k].mons, start: x.start || starts[0], floors: x.floors || 0, at: x.at || [] };
-    });
+      const mons = x.k == null ? x.rest || null : b.teams[x.k].mons;
+      let startOptions = x.startOptions || (x.k != null ? b.teams[x.k]?.startOptions || [] : []);
+      if (!job.scope.start150 && mons && mons.length === 3 && typeof NS.Underground?.simulate === 'function') {
+        const themeObj = ugTheme(b.th);
+        const runN = baseRunN + stepIdx;
+        const localOpts = [];
+        for (const s of allUnlockedStarts) {
+          try {
+            const sim = await NS.Underground.simulate(mons, themeObj, s, String(runN));
+            const depth = Math.max(0, Math.floor(Number(sim?.floors) || 0));
+            const tally = ugTally(sim?.loot || [], depth);
+            localOpts.push({
+              start: s,
+              depth,
+              passed: depth >= s,
+              supreme: Math.max(0, Math.floor(Number(tally.geodes?.[4]) || 0)),
+              legend: Math.max(0, Math.floor(Number(tally.geodes?.[3]) || 0)),
+            });
+          } catch {}
+        }
+        if (localOpts.length) startOptions = localOpts;
+      }
+      steps.push({ bay: b.bay, th: b.th, k: x.k, mons, start: x.start || starts[0], floors: x.floors || 0, at: x.at || [], startOptions });
+    }
     return { steps };
   }
   // The plan's bays still to send, at most as many as the runs left today. A bay leaves the plan once it has gone since
@@ -928,11 +964,14 @@
     return true;
   }
   // Puts a bay's planned team in it when the bay is free or back and its three can still go together
-  function ugApply(bay, scope) {
+  function ugApply(bay, scope, customStart) {
     const best = ugMatches(ugResults.plan,scope) ? ugResults.plan : null;
     const G = NS.Game, st = ugState(), x = st && ugLive(st,best).by.get(bay);
     const b = x?.mons && ugBays(st).find((y) => y.bay === x.bay);
-    if (!b || !ugStarts(st).includes(x.start) || (b.slot && !b.prog?.done) || !ugStepOk(st, x)) return false;
+    const allowedStarts = st ? ugStarts(st) : [];
+    const targetStart = Number.isInteger(customStart) && allowedStarts.includes(customStart) ? customStart : x?.start;
+    if (!b || !allowedStarts.includes(targetStart) || (b.slot && !b.prog?.done) || !ugStepOk(st, x)) return false;
+    x.start = targetStart;
     const uids = x.mons.map((m) => m.uid);
     for (const y of ugBays(st)) {
       const team = y.bay === x.bay ? null : G.S.eventTeams?.[ugTeamKey(y.bay)];
@@ -943,7 +982,7 @@
     G.save();
     // Its start floor: now on the Underground screen, else once that is on the page
     ugFromWant.delete(x.bay);
-    if (!ugPickFrom(st, x.bay, x.start) && ugFromOf(st, x.bay) !== x.start) ugFromWant.set(x.bay, x.start);
+    if (!ugPickFrom(st, x.bay, targetStart) && ugFromOf(st, x.bay) !== targetStart) ugFromWant.set(x.bay, targetStart);
     try { NS.App.refresh(); } catch {}
     return true;
   }
@@ -1170,6 +1209,7 @@
       const held=!!step.mons&&ugHolds(step);
       return {bay:step.bay,theme:labelTheme(step.th),ready:go.includes(step),occupied,start:step.start,depth:step.floors,
         team:safeTeam(step.mons),samples:step.at,geodes:step.mons?expectedGeodes(step):[],
+        startOptions:step.startOptions||[],
         applied:held&&ugFromOf(st,step.bay)===step.start,floorPending:ugFromWant.has(step.bay)};
     });
     const teams=(recommendations?.rows||[]).map(row=>({theme:labelTheme(row.th),types:ugTheme(row.th)?.types||[],
@@ -2174,7 +2214,8 @@
         if((op==='plan'||op==='recommend')&&ugOpen())void startSearch(op,scope);
         if(op==='apply'){
           const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;
-          notice=allowed&&!ugJob&&ugApply(bay,scope)?'已应用队伍，出发仍由你确认。':'这组配队当前无法应用，请刷新计划或确认栏位状态。';
+          const customStart=Number.isInteger(Number(event.data.start))&&Number(event.data.start)>0?Number(event.data.start):null;
+          notice=allowed&&!ugJob&&ugApply(bay,scope,customStart)?'已应用队伍，出发仍由你确认。':'这组配队当前无法应用，请刷新计划或确认栏位状态。';
         }
         if(op==='apply-preset'){
           const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;
