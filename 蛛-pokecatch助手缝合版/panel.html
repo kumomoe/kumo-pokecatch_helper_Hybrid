@@ -8,7 +8,7 @@
   <nav class="module-rail" aria-label="插件模块">
     <button id="toggle-mega" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mega-module" aria-label="Mega 石自动刷" title="Mega 石自动刷"><img src="icons/spider-128.png" alt=""></button>
     <button id="toggle-casino" class="module-shortcut" type="button" aria-expanded="false" aria-controls="casino-module" aria-label="游戏城预测" title="游戏城预测"><span aria-hidden="true">7</span></button>
-    <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道" title="地下通道"><span aria-hidden="true">⛏</span></button>
+    <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道（测试中）" title="地下通道（测试中）"><span aria-hidden="true">⛏</span></button>
     <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
     <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英联盟模拟" title="传说精英联盟模拟"><span aria-hidden="true">模</span></button>
     <button id="toggle-spiky" class="module-shortcut" type="button" aria-expanded="false" aria-controls="spiky-module" aria-label="刺刺耳预测" title="刺刺耳预测"><span class="spiky-pichu-icon" aria-hidden="true"></span></button>
@@ -89,7 +89,7 @@
   </div>
 </section>
 <section id="mine-module" class="module-content casino-module" hidden aria-labelledby="mine-title">
-<header class="module-header"><h2 id="mine-title">地下通道</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+<header class="module-header"><h2 id="mine-title">地下通道（测试中）</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
     <div class="mine-tools">
       <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
@@ -953,7 +953,7 @@
         <p>完整适配游戏 v0.6.252 四类 Mega 石保底机制（野外击败 100/75/50 次起 +0.5%、地下至尊晶洞第 10 个起 +2.5%、定点判定第 35 次起 +0.5%、章节团战普通第 30 次起 +0.5% / 闪光第 10 次起 +1%），并预告未来天气窗口。0 表示已获得或待领取，— 表示目前无法确认次数。</p>
         <ul>
           <li><strong>折叠列表与简化显示</strong> 「当前列表」与「当前选项」均可折叠；开启「简化显示」后改为单行紧凑条目（勾选框 + 名字 + 剩余次数 + 刷取），隐藏立绘更省空间。</li>
-          <li><strong>刷一颗 / 刷多个</strong> 卡片点「一键刷取」单刷；勾选多项后点「开刷」队列刷。「全选当前 / 全部 / 清空」可快速批量勾选，支持「天气优先 / 异色优先 / 次数↑」及拖动排序。</li>
+          <li><strong>刷一颗 / 刷多个</strong> 卡片点「一键刷取」单刷；勾选多项后点「开刷」队列刷，刷完普通或异色石头后自动将另一版本加入队列。「全选当前 / 全部 / 清空」可快速批量勾选，支持「天气优先 / 异色优先 / 次数↑」及拖动排序。</li>
           <li><strong>单点穿插 / 整圈穿插 / 巨人 ⓘ</strong> 踩完定点进入 15 场冷却后，可穿插队列野外目标或前往合众「巨人洞窟」补足冷却（三者灵活组合，中途暂停或切完限时事件回来也会自动续补）。</li>
           <li><strong>限时事件自动优化与原路返回</strong> 默认开启「自动优化 ⓘ」补齐 6 人团战队伍；限时 Mega 触发时自动中断当前任务（含传说神兽捕捉）先打限时事件，打完自动原路返回；刷取途中遇五人群战或 NPC 训练家不再原地死等。</li>
           <li><strong>自动吃果 ⓘ 与自动确认</strong> 开启「自动吃果」后刷路边击败类型时自动补吃对应常见/少见/稀有树果（不足 30 分钟自动补，谨慎防浪费）；「自动确认」自动点掉 Mega 石获得与路闪继续弹窗。</li>
@@ -965,18 +965,19 @@
       <div class="help-copy">
         <ul>
           <li><strong>看预测与状态记忆</strong> 常驻展示「哪个倍率最赚」，其余预算计划、各倍率未来转数与逐转预测均可折叠，且数据刷新后自动保持展开状态、结果筛选与当前页码。</li>
-          <li><strong>锁定连转 ⓘ</strong> 「最赚方案」右侧按钮可锁定推荐倍率与转数自动连转，跑完即停，期间无视预测变动，可随时点击停止。</li>
+          <li><strong>锁定连转 ⓘ</strong> 「最赚方案」右侧按钮可锁定推荐倍率与转数自动连转（最高支持 5000 转），跑完即停，期间无视预测变动，可随时点击停止。</li>
           <li><strong>推币机</strong> 实时显示胡地进化石普通/异色持有状态及距离上台还差的有效投币次数。</li>
         </ul>
       </div>
     </details>
     <details class="help-section" name="help-guides">
-      <summary>地下通道（⛏） <span class="help-arrow" aria-hidden="true"></span></summary>
+      <summary>地下通道（测试中）（⛏） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
-          <li><strong>多核并行与快速/精准模式</strong> 内置多核 Web Worker 沙盒并行池，支持选择 <strong>全部 / 75% / 50% / 25%</strong> CPU 核心占比，不卡游戏画面；支持一键切换「快速（约 10 秒）」与「精准（完整复测）」。</li>
-          <li><strong>策略开关</strong> 支持「传说至尊优先 ⓘ」「150 层起步与防出门暴毙保护」「排除远古幽暗」。</li>
-          <li><strong>预配队与折叠记录</strong> 支持自定义预配队（出现对应矿道时应用按钮高亮，自动排除今日已用精灵）；化石异色预测、挖矿记录、探险结果均可折叠，数据刷新后保持展开状态。</li>
+          <li><strong>晶洞透视（未来 10 趟）</strong> 纯本地公式毫秒级直出未来 10 趟精确至尊掉落楼层与传说数量（默认展开，可自选 200 / 250 / 300 / 350 / 400 层，默认 400 层）；点击任意一行可原地展开全部 6 个起步层的详细掉落。</li>
+          <li><strong>纯本地精准全日配队</strong> 内置多核 Web Worker 并行池（可选全部 / 75% / 50% / 25% 核心占比），结合透视剪枝、「够用就好」最小战力吃满收益规则、多空闲栏位自动择优排序与全日并发对调重排；为今日后续含至尊趟次自动实跑预留强队并明示预留名单。</li>
+          <li><strong>远古幽暗三态 & 顺序锁</strong> 顶部支持「远古幽暗：自动判断 / 照常参选 / 始终排除」（默认自动判断，打不穿本趟至尊或收益偏低自动跳过并提示）；「栏位出发计划」默认开启「顺序锁」，保证按预测序号从上往下依次出发零偏差，且每个栏位支持自由切换 1–150 任意起步层。</li>
+          <li><strong>保留宝可梦 & 预配队 & 持久化折叠</strong> 内置「保留宝可梦（不参与配队）」紧凑点亮面板，点亮红底置顶即手动保留主力；支持「探险结果」（默认展开）、自定义「预配队」（默认折叠）、化石异色预测与挖矿记录，所有折叠状态自动持久化记忆。</li>
         </ul>
       </div>
     </details>
@@ -984,7 +985,7 @@
       <summary>宝可方块预测（▧） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
-          <li><strong>自动选中</strong> 开启后自动识别游戏内当前打开的精灵详情弹窗并自动填入，无需手动搜索。</li>
+          <li><strong>自动选中</strong> 开启后自动识别游戏内当前打开的精灵详情弹窗并精准匹配形态（含 Mega / 原始回归 / 多形态）自动填入，无需手动搜索。</li>
           <li><strong>预测这只 / 扫描全盒</strong> 横向紧凑表单，单行以绿加红减徽章直出后续彩虹方块口味命中位置；下方「全部预测」折叠面板在刷新时自动保持展开状态。</li>
         </ul>
       </div>
@@ -996,7 +997,7 @@
           <li><strong>本地内置离线秒开</strong> 完整内置 Ranni 原版 C++20/WASM 战斗模拟与配队引擎（原作者：<strong>Shiao Quranni0225</strong>），<strong>无需梯子离线秒开</strong>，算法与原站 100% 一致，实时按玩家 6 大地区真实闪光图鉴收集率加成计算。</li>
           <li><strong>8 大模式</strong> 覆盖 <strong>传说精英、精英联盟、世界首领（阿尔宙斯）、传说团体战、糖果工厂、宝可方块首领、对战塔（单层/全盒接力）、红色「一键扫荡」</strong>。结果表紧凑单行展示，顶部同步原站红色「⚡ 变化技优化提醒」。</li>
           <li><strong>自动禁技能 ⓘ</strong> 在传说精英、精英联盟、一键扫荡中开启后，一键应用或扫荡出发时自动按推荐方案禁用变化技；击败、中途退出、切换其他战斗或刷新页面后自动原样复原初始技能状态。</li>
-          <li><strong>一键扫荡与后台运行</strong> 传说神兽按 6 大地区分类多选（严格按精确形态独立判定，酋雷姆三形态等互不误藏），支持 50%/75%/90% 胜率阈值、<strong>「捕捉异色」</strong>开关（关闭后绝不误入抓闪，中途关闭自动退出捕捉循环）、<strong>「跳过宝石选择」</strong>（打完联盟自动点稍后选择不卡住）；所有选项自动记忆，收起悬浮窗后后台持续扫荡。</li>
+          <li><strong>一键扫荡与后台运行</strong> 传说神兽按 6 大地区分类多选（严格按精确形态独立判定，含合众<strong>盖诺赛克特 4 个卡带关卡</strong>），支持 50%/75%/90% 胜率阈值、失败无限自动重打且无时间上限、<strong>「捕捉普通传说」</strong>（先捉遍未捉普通神兽，游走自动配队写入 5 号位预设队且游走果不足 1 小时自动补吃，再切回精英挑战）、<strong>「捕捉异色」</strong>与<strong>「跳过宝石选择」</strong>；所有选项自动记忆，收起悬浮窗后后台持续扫荡。</li>
           <li><strong>筛选与一键应用</strong> 支持「隐藏已有闪光」「隐藏已过难度」「忽略挖矿」「禁用宝可梦」；除对战塔外均支持一键应用队伍。</li>
         </ul>
       </div>
@@ -1043,10 +1044,19 @@
       <summary>优化模块（优）与禁用技能（技） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
-          <li><strong>交换界面筛选</strong> 独立开关控制地区筛选、收藏置顶、未列出精灵面板，并在「想要的异色」弹窗新增「未收集过精灵」筛选按钮（按闪光图鉴记录判定）。</li>
+          <li><strong>交换界面筛选</strong> 独立开关控制地区筛选、收藏置顶、未列出精灵面板，并在「想要的异色」弹窗新增「未收集过精灵」筛选按钮，交换第 2 步支持「按热门程度排序」（热度 3 格 → 0 格一键排序）。</li>
           <li><strong>蛋屋与电脑页面筛选</strong> 独立分标签控制「电脑」与「培育屋」快捷筛选按钮（含五阶无性格、闪光 mega、已升阶未满级、已有性格、可升阶、已升阶无性格、忽略满级、只看未收藏、异色重复家族）。</li>
           <li><strong>界面增强</strong> 支持树果效果角标、精灵详情页家族已捉过标记，以及「mega 巨大」4 项独立倍率缩放（box 队伍图标 / box 下方图标 / 对战队友模型 / 对战敌人模型）。</li>
           <li><strong>禁用技能管理（技）</strong> 小方块网格展示全部已禁技能的精灵，点击展开详情并直达精灵页；支持一键解除全部禁招，以及一键禁用所有无伤害麻痹 / 中毒 / 混乱变化技能（完整含进化前继承招式）。</li>
+        </ul>
+      </div>
+    </details>
+    <details class="help-section" name="help-guides">
+      <summary>蛋闪（测试中）（闪） <span class="help-arrow" aria-hidden="true"></span></summary>
+      <div class="help-copy">
+        <ul>
+          <li><strong>培育屋内置四栏预测浮层</strong> 开启「蛋闪预测」后自动在培育屋页面渲染毛玻璃四栏浮层：普通亲代（普闪/吃果闪混排）、闪光亲代（闪/吃果闪混排）、未来 50 颗蛋总览、孵蛋总结与 5 颗内连闪防手快提醒，支持第 1–4 栏各自独立开关。</li>
+          <li><strong>无闪烁实时高亮</strong> 左侧「寄放中」自动高亮下一颗蛋亲代位置（必闪/吃果必闪强提示），右侧「孵化器」自动高亮已产出的闪蛋；完整支持玛纳霏与霏欧纳产蛋计算。</li>
         </ul>
       </div>
     </details>
@@ -1114,9 +1124,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.84 更新公告</h2>
+  <h2 id="release-notes-title">11.85 更新公告</h2>
   <ol>
-    <li>优化地下通道「保留宝可梦（不参与配队）」面板 UI：取消复选框方块，改为紧凑单行标签按钮，点击点亮（红底高亮并置顶）即保留不参与配队，再点取消。</li>
+    <li>地下通道模块更名为「地下通道（测试中）」。</li>
+    <li>同步更新插件内「使用指南」与 GitHub 主页说明，完整收录地下通道透视与全日精准配队、蛋闪（测试中）、一键扫荡捕捉普通传说与盖诺赛克特卡带关卡、交换热度排序等全部新功能。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

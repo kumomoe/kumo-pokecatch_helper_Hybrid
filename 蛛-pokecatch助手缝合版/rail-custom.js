@@ -8,7 +8,7 @@
   const LABELS = {
     mega: 'Mega 石自动刷',
     casino: '游戏城预测',
-    mine: '地下通道',
+    mine: '地下通道（测试中）',
     pokeblock: '宝可方块预测',
     elite: '传说精英联盟模拟',
     spiky: '刺刺耳预测',

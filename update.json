@@ -1,12 +1,13 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "11.84",
-  "tag": "v11.84",
-  "zipPath": "releases/kumo-pokecatch-v11.84.zip",
-  "zipName": "蛛-v11.84-缝合版.zip",
-  "sha256": "c970c8d7688aa2796f6161f7333a67ffb7406b46783e1a7300e8d03fd8ed3e5b",
-  "releasedAt": "2026-12-17T16:22:48.347Z",
+  "version": "11.85",
+  "tag": "v11.85",
+  "zipPath": "releases/kumo-pokecatch-v11.85.zip",
+  "zipName": "蛛-v11.85-缝合版.zip",
+  "sha256": "3121110703841eb1d73509e58fb62a7e8def535bbfac70d8037f189adbee1028",
+  "releasedAt": "2026-12-17T17:27:12.658Z",
   "changelog": [
-    "优化地下通道「保留宝可梦（不参与配队）」面板 UI：取消复选框方块，改为紧凑单行标签按钮，点击点亮（红底高亮并置顶）即保留不参与配队，再点取消。"
+    "地下通道模块更名为「地下通道（测试中）」。",
+    "同步更新插件内「使用指南」与 GitHub 主页说明，完整收录地下通道透视与全日精准配队、蛋闪（测试中）、一键扫荡捕捉普通传说与盖诺赛克特卡带关卡、交换热度排序等全部新功能。"
   ]
 }
