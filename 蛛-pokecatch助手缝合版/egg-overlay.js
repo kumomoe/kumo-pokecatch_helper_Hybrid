@@ -26,7 +26,12 @@
   let colPrefs = { c1: true, c2: true, c3: true, c4: true };
   let lastStamp = '';
   let lastData = null;
+  let lastSave = null;
   let pollTimer = null;
+  let sideObserver = null;
+  let observedRes = null;
+  let observedEggs = null;
+  let applyingHighlights = false;
 
   const nameById = new Map();
   if (typeof pcShinySpecies !== 'undefined' && Array.isArray(pcShinySpecies)) {
@@ -387,82 +392,137 @@
     container.append(...colsToMount);
   }
 
-  function clearSideHighlights() {
-    for (const card of document.querySelectorAll('#pen-res .pen-res')) {
-      card.classList.remove('segg-next-parent', 'segg-next-parent-shiny', 'segg-next-parent-berry');
-      card.querySelector('.segg-parent-badge')?.remove();
+  function disconnectSideObserver() {
+    if (sideObserver) {
+      sideObserver.disconnect();
+      sideObserver = null;
     }
-    for (const card of document.querySelectorAll('#pen-eggs .pen-egg')) {
-      card.classList.remove('segg-egg-shiny');
-      card.querySelector('.segg-egg-badge')?.remove();
+    observedRes = null;
+    observedEggs = null;
+  }
+
+  function ensureSideObserver() {
+    const resEl = document.getElementById('pen-res');
+    const eggsEl = document.getElementById('pen-eggs');
+    if (resEl === observedRes && eggsEl === observedEggs && sideObserver) return;
+    disconnectSideObserver();
+    if (!resEl && !eggsEl) return;
+    sideObserver = new MutationObserver(() => {
+      if (applyingHighlights || !enabled || !lastData || !lastSave) return;
+      // 游戏每 5 秒会通过 UI.morph 重写 #pen-res 和 #pen-eggs，在微任务阶段立即补回样式与角标，避免渲染出闪烁帧
+      updateSideHighlights(lastSave, lastData);
+    });
+    const opts = { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] };
+    if (resEl) sideObserver.observe(resEl, opts);
+    if (eggsEl) sideObserver.observe(eggsEl, opts);
+    observedRes = resEl;
+    observedEggs = eggsEl;
+  }
+
+  function clearSideHighlights() {
+    applyingHighlights = true;
+    try {
+      for (const card of document.querySelectorAll('#pen-res .pen-res')) {
+        card.classList.remove('segg-next-parent', 'segg-next-parent-shiny', 'segg-next-parent-berry');
+        card.querySelector('.segg-parent-badge')?.remove();
+      }
+      for (const card of document.querySelectorAll('#pen-eggs .pen-egg')) {
+        card.classList.remove('segg-egg-shiny');
+        card.querySelector('.segg-egg-badge')?.remove();
+      }
+    } finally {
+      sideObserver?.takeRecords();
+      applyingHighlights = false;
     }
   }
 
   function updateSideHighlights(save, data) {
-    // 1. 左侧寄放中：高亮下一颗蛋亲代位置（若下一颗为闪/吃果闪则强高亮标注）
-    const nextItem = data.list50[0] || null;
-    const nextUid = nextItem?.layer?.mon?.uid || '';
-    const nextLayerShiny = !!nextItem?.layer?.shiny;
-    let nextState = 'normal';
-    let badgeText = '下一颗蛋';
-    if (nextItem) {
-      const hitBase = nextLayerShiny ? nextItem.isS : nextItem.isN;
-      const hitBerryOnly = nextLayerShiny ? nextItem.isSB : nextItem.isNB;
-      if (hitBase || (data.bx > 0 && hitBerryOnly)) {
-        nextState = 'shiny';
-        badgeText = '✨ 下一颗蛋必闪';
-      } else if (hitBerryOnly) {
-        nextState = 'berry';
-        badgeText = '🍇 吃果下颗必闪';
-      }
-    }
-    for (const card of document.querySelectorAll('#pen-res .pen-res[data-uid]')) {
-      const match = !!nextUid && card.dataset.uid === nextUid;
-      card.classList.toggle('segg-next-parent', match && nextState === 'normal');
-      card.classList.toggle('segg-next-parent-shiny', match && nextState === 'shiny');
-      card.classList.toggle('segg-next-parent-berry', match && nextState === 'berry');
-      let badge = card.querySelector('.segg-parent-badge');
-      if (match) {
-        if (!badge) {
-          badge = el('span', 'segg-parent-badge');
-          card.append(badge);
+    if (!save || !data) return;
+    applyingHighlights = true;
+    try {
+      // 1. 左侧寄放中：高亮下一颗蛋亲代位置（若下一颗为闪/吃果闪则强高亮标注）
+      const nextItem = data.list50[0] || null;
+      const nextUid = nextItem?.layer?.mon?.uid || '';
+      const nextLayerShiny = !!nextItem?.layer?.shiny;
+      let nextState = 'normal';
+      let badgeText = '下一颗蛋';
+      if (nextItem) {
+        const hitBase = nextLayerShiny ? nextItem.isS : nextItem.isN;
+        const hitBerryOnly = nextLayerShiny ? nextItem.isSB : nextItem.isNB;
+        if (hitBase || (data.bx > 0 && hitBerryOnly)) {
+          nextState = 'shiny';
+          badgeText = '✨ 下一颗蛋必闪';
+        } else if (hitBerryOnly) {
+          nextState = 'berry';
+          badgeText = '🍇 吃果下颗必闪';
         }
-        badge.className = 'segg-parent-badge ' + nextState;
-        badge.textContent = badgeText;
-      } else if (badge) {
-        badge.remove();
       }
-    }
+      const targetBadgeClass = 'segg-parent-badge ' + nextState;
+      for (const card of document.querySelectorAll('#pen-res .pen-res[data-uid]')) {
+        const match = !!nextUid && card.dataset.uid === nextUid;
+        const wantNormal = match && nextState === 'normal';
+        const wantShiny = match && nextState === 'shiny';
+        const wantBerry = match && nextState === 'berry';
+        if (card.classList.contains('segg-next-parent') !== wantNormal) {
+          card.classList.toggle('segg-next-parent', wantNormal);
+        }
+        if (card.classList.contains('segg-next-parent-shiny') !== wantShiny) {
+          card.classList.toggle('segg-next-parent-shiny', wantShiny);
+        }
+        if (card.classList.contains('segg-next-parent-berry') !== wantBerry) {
+          card.classList.toggle('segg-next-parent-berry', wantBerry);
+        }
+        let badge = card.querySelector('.segg-parent-badge');
+        if (match) {
+          if (!badge) {
+            badge = el('span', targetBadgeClass, badgeText);
+            card.append(badge);
+          } else {
+            if (badge.className !== targetBadgeClass) badge.className = targetBadgeClass;
+            if (badge.textContent !== badgeText) badge.textContent = badgeText;
+          }
+        } else if (badge) {
+          badge.remove();
+        }
+      }
 
-    // 2. 右侧孵化器：若已产出的蛋是闪蛋，高亮标注「✨ 闪蛋」
-    const eggs = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
-    const shinyEggUids = new Set();
-    for (const egg of eggs) {
-      if (egg?.uid && isIncubatorEggShiny(save, egg)) {
-        shinyEggUids.add(String(egg.uid));
-      }
-    }
-    for (const card of document.querySelectorAll('#pen-eggs .pen-egg[data-egg]')) {
-      const isShiny = shinyEggUids.has(card.dataset.egg || '');
-      card.classList.toggle('segg-egg-shiny', isShiny);
-      let badge = card.querySelector('.segg-egg-badge');
-      if (isShiny) {
-        if (!badge) {
-          badge = el('span', 'segg-egg-badge', '✨ 闪蛋');
-          card.append(badge);
+      // 2. 右侧孵化器：若已产出的蛋是闪蛋，高亮标注「✨ 闪蛋」
+      const eggs = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
+      const shinyEggUids = new Set();
+      for (const egg of eggs) {
+        if (egg?.uid && isIncubatorEggShiny(save, egg)) {
+          shinyEggUids.add(String(egg.uid));
         }
-      } else if (badge) {
-        badge.remove();
       }
+      for (const card of document.querySelectorAll('#pen-eggs .pen-egg[data-egg]')) {
+        const isShiny = shinyEggUids.has(card.dataset.egg || '');
+        if (card.classList.contains('segg-egg-shiny') !== isShiny) {
+          card.classList.toggle('segg-egg-shiny', isShiny);
+        }
+        let badge = card.querySelector('.segg-egg-badge');
+        if (isShiny) {
+          if (!badge) {
+            badge = el('span', 'segg-egg-badge', '✨ 闪蛋');
+            card.append(badge);
+          }
+        } else if (badge) {
+          badge.remove();
+        }
+      }
+    } finally {
+      sideObserver?.takeRecords();
+      applyingHighlights = false;
     }
   }
 
   function removeOverlay() {
+    disconnectSideObserver();
     const old = document.getElementById(OVERLAY_ID);
     if (old) old.remove();
     clearSideHighlights();
     lastStamp = '';
     lastData = null;
+    lastSave = null;
   }
 
   function sync() {
@@ -496,6 +556,8 @@
       lastStamp = '';
       lastData = null;
     }
+    ensureSideObserver();
+    lastSave = save;
     if (stamp === lastStamp && lastData) {
       updateSideHighlights(save, lastData);
       return;

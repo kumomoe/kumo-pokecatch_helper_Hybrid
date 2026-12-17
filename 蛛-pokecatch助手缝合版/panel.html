@@ -1113,10 +1113,9 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.76 更新公告</h2>
+  <h2 id="release-notes-title">11.77 更新公告</h2>
   <ol>
-    <li>优化模块「交换界面筛选」新增「按热门程度排序」开关：开启后在交换第 2 步「你的宝可梦」搜索栏右侧显示「按热度从大到小排序」按钮，点击即可将下方宝可梦按交换热度从 3 格到 0 格排序。</li>
-    <li>精简地下通道界面：移除「计算各通道推荐」与「150层开始 | 自由选择」按钮，默认固定为自由选择起步层模式。</li>
+    <li>修复培育屋「寄放中」与「孵化器」金色高亮提示框每 5 秒闪烁一次的问题：通过监听游戏 DOM 刷新在绘制前即时补回高亮与角标，彻底消除视觉闪烁且不影响预测准确度。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
