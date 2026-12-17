@@ -917,18 +917,21 @@
   }
   async function ugPlanLocal(st, job) {
     const { scope } = job;
-    const pool = ugPool(st);
+    const excludedSet = new Set(Array.isArray(scope.excludedUids) ? scope.excludedUids.map(String) : []);
+    const pool = ugPool(st).filter((p) => !excludedSet.has(String(p.mon.uid)));
     const starts = ugStarts(st);
     const outEnd = (b) => (b.slot && !b.prog?.done ? +b.slot.end || 0 : 0);
     const maxToday = Math.min(st.left, 10);
-    const visibleBays = ugBays(st)
-      .filter((b) => b.next && ugAllowedTheme(b.next, scope.excludeDeep))
+    const deepMode = ['auto', 'allow', 'exclude'].includes(scope.deepMode) ? scope.deepMode : (scope.excludeDeep ? 'exclude' : 'auto');
+    const isDeepTheme = (k) => k === 'ancient' || k === 'dark';
+    let visibleBays = ugBays(st)
+      .filter((b) => b.next && (deepMode !== 'exclude' || !isDeepTheme(b.next)))
       .sort((a, b) => outEnd(a) - outEnd(b) || a.bay - b.bay)
       .slice(0, maxToday);
     const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope };
     if (pool.length < 3 || !visibleBays.length) return out;
 
-    const allowedThemes = st.C.THEMES.map((x) => x.key).filter((k) => ugAllowedTheme(k, scope.excludeDeep));
+    const allowedThemes = st.C.THEMES.map((x) => x.key).filter((k) => deepMode !== 'exclude' || !isDeepTheme(k));
     const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
     const xray = ugXray10(st, scope.scanDepth);
 
@@ -999,7 +1002,54 @@
     job.exactMemo = new Map();
     await ugPrepareSandbox(job);
 
-    // 0. 多空闲栏位自动择优排序：同时有多个空闲洞时，快速探测每个空闲洞打第 1..F 趟的收益，
+    // 0-A. 远古/幽暗「自动判断」：若存在普通洞可替代，探测远古/幽暗栏位能否吃下该趟的至尊（或半数以上传说）；
+    // 打不穿至尊或收益远低于普通洞时自动跳过该远古/幽暗栏位，留给普通洞吃满收益！
+    const autoSkippedDeep = [];
+    if (deepMode === 'auto') {
+      const nonDeepCount = visibleBays.filter((b) => !isDeepTheme(b.next)).length;
+      if (nonDeepCount > 0) {
+        const deepChecks = [];
+        for (let i = 0; i < visibleBays.length; i++) {
+          const b = visibleBays[i];
+          if (!isDeepTheme(b.next)) continue;
+          const { seedTeams } = buildSeedTeams(pool, b.next, { cands: 10, seeds: 2 }, false);
+          if (!seedTeams.length) continue;
+          const t = xray.trips[i];
+          const runN = baseRunN + i;
+          const probeStarts = searchStartsOf(i);
+          for (const ps of seedTeams) {
+            const mons = [...ps].sort((a, b) => b.power - a.power).map((p) => p.mon);
+            for (const s of probeStarts) deepChecks.push({ bayIdx: i, bay: b, mons, th: b.next, start: s, runN, targetSup: t?.supreme || 0, targetLeg: t?.legend || 0 });
+          }
+        }
+        if (deepChecks.length) {
+          job.total = deepChecks.length + visibleBays.length * 60;
+          const resList = await ugRunPool(deepChecks, (c) => ugSimExact(c.mons, c.th, c.start, c.runN, job), job);
+          const bestByBay = new Map();
+          for (let i = 0; i < deepChecks.length; i++) {
+            const c = deepChecks[i], r = resList[i];
+            if (!r) continue;
+            const prev = bestByBay.get(c.bay.bay);
+            if (!prev || scoreOpt(r) > scoreOpt(prev.r)) bestByBay.set(c.bay.bay, { r, c });
+          }
+          const dropBays = new Set();
+          for (const [bayId, { r, c }] of bestByBay.entries()) {
+            if (c.targetSup > 0 && r.supreme < c.targetSup) {
+              dropBays.add(bayId);
+              autoSkippedDeep.push({ bay: bayId, theme: labelTheme(c.th), reason: `未能打穿本趟至尊（仅到 ${r.depth} 层）` });
+            } else if (c.targetSup === 0 && c.targetLeg >= 3 && r.legend < Math.ceil(c.targetLeg * 0.5)) {
+              dropBays.add(bayId);
+              autoSkippedDeep.push({ bay: bayId, theme: labelTheme(c.th), reason: `收益偏低（传说 ×${r.legend}/${c.targetLeg}）` });
+            }
+          }
+          if (dropBays.size && visibleBays.length - dropBays.size > 0) {
+            visibleBays = visibleBays.filter((b) => !dropBays.has(b.bay));
+          }
+        }
+      }
+    }
+
+    // 0-B. 多空闲栏位自动择优排序：同时有多个空闲洞时，快速探测每个空闲洞打第 1..F 趟的收益，
     // 穷举 F! 种出发顺位（F <= 4 最多 24 种），把最容易吃满至尊/传说的空闲洞自动排到最前面先出发！
     const freeCount = visibleBays.filter((b) => outEnd(b) === 0).length;
     if (freeCount >= 2) {
@@ -1296,6 +1346,7 @@
 
     out.plan = {
       steps,
+      autoSkippedDeep,
       reserveInfo: reservedTrips.length
         ? {
             futureTrips: reservedTrips.map((r) => r.tripNum),
@@ -1790,8 +1841,9 @@
     const usedUids=Object.keys(st.used||{}).filter(u=>st.used[u]);
     const xray=ugXray10(st,scope.scanDepth);
     const reserveInfo=best?.plan?.reserveInfo||null;
+    const autoSkippedDeep=best?.plan?.autoSkippedDeep||[];
     return {day:st.day,left:st.left,perDay:st.perDay,best:st.best,bays:summaries,plans,unplanned:live.more,teams,active,fossils,log,notice,
-      xray,reserveInfo,
+      xray,reserveInfo,autoSkippedDeep,
       starts:ugStarts(st),availableMons:availPool,usedUids,
       partial:!!recommendations?.partial,stale:!!best&&(best.day!==st.day||live.since)||!!recommendations&&recommendations.day!==st.day,
       planCalculated:!!best,start150Locked,elapsedMs:!start150Locked&&ugMatches(ugCompleted,scope)?ugCompleted.elapsedMs:null,
@@ -2854,7 +2906,9 @@
         if(op==='stop'&&ugJob)ugJob.stop=true;
         const corePct=[100,75,50,25].includes(Number(event.data.corePct))?Number(event.data.corePct):100;
         const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
-        const scope={excludeDeep:event.data.excludeDeep===true,start150:false,fastMode:false,legendPriority:true,corePct,scanDepth};
+        const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:(event.data.excludeDeep===true?'exclude':'auto');
+        const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];
+        const scope={deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:true,corePct,scanDepth,excludedUids};
         if((op==='plan'||op==='recommend')&&ugOpen())void startSearch(op,scope);
         if(op==='apply'){
           const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;

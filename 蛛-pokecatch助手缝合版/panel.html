@@ -93,7 +93,11 @@
   <div class="casino-scroll">
     <div class="mine-tools">
       <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
-      <button id="mine-exclude" type="button" aria-pressed="false" disabled>排除远古幽暗</button>
+      <select id="mine-deep-mode" class="mine-core-select" aria-label="远古幽暗处理方式" disabled>
+        <option value="auto" selected>远古幽暗：自动判断</option>
+        <option value="allow">远古幽暗：照常参选</option>
+        <option value="exclude">远古幽暗：始终排除</option>
+      </select>
       <select id="mine-core-pct" class="mine-core-select" aria-label="计算核心占用比例" disabled>
         <option value="100" selected>计算核心：全部</option>
         <option value="75">计算核心：75%</option>
@@ -1110,9 +1114,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.82 更新公告</h2>
+  <h2 id="release-notes-title">11.83 更新公告</h2>
   <ol>
-    <li>地下通道新增「多空闲栏位自动择优排序」：当同时有多个空闲栏位且通道主题不同时，自动并发探测并穷举最优出发顺位，将最容易吃满至尊/传说晶洞的空闲栏位自动排在最前面，配合顺序锁直接从上往下依次应用即可。</li>
+    <li>地下通道「排除远古幽暗」升级为三态选择（自动判断 / 照常参选 / 始终排除，默认自动判断）：自动判断模式下，若远古/幽暗打不穿本趟至尊或传说收益偏低会自动跳过并提示原因，能稳吃收益则正常参选。</li>
+    <li>「晶洞透视（未来 10 趟）」支持点击任意一行展开查看该趟全部 6 个起步层的至尊掉落楼层与传说数量明细。</li>
+    <li>新增「保留宝可梦（不参与配队）」折叠面板：支持搜索勾选手动保留主力，自动持久化记忆，挖矿配队与未来至尊预留均自动避开。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
