@@ -1458,6 +1458,8 @@
     const openElite={};
     const openChroma={};
     const chromaStage={};
+    const normalState={};
+    const isRoam={};
     const openLeague={};
     for(const [zid,rec] of Object.entries(save.elite||{})){
       const idNum=Number(zid);
@@ -1479,6 +1481,15 @@
         const hasShiny=stage>=3||!!save.dex?.[foe]?.shiny||ownedShiny.has(foe);
         if(hasShiny)shinyCaught[String(zid)]=true;
         chromaStage[String(zid)]=stage;
+        const zState=String(NS.LegendZones?.state?.(z)||'locked');
+        if(z.roam){
+          isRoam[String(zid)]=true;
+          if(zState==='done')normalState[String(zid)]='done';
+          else if(NS.Roaming?.free?.(zid))normalState[String(zid)]='roam_open';
+          else normalState[String(zid)]='locked';
+        }else{
+          normalState[String(zid)]=zState;
+        }
         const isOpen=NS.LegendZones?.eliteOpen?!!NS.LegendZones.eliteOpen(z):true;
         if(isOpen)openElite[String(zid)]=foe;
         if(isOpen&&(stage===1||stage===2)&&!hasShiny)openChroma[String(zid)]=true;
@@ -1495,7 +1506,7 @@
         if(NS.LegendZones?.leagueOpen?!!NS.LegendZones.leagueOpen(reg):true)openLeague[reg]=true;
       }
     }catch{}
-    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,openElite,openChroma,chromaStage,openLeague}};
+    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,openElite,openChroma,chromaStage,normalState,isRoam,openLeague}};
   }
   async function applyEliteTeam(options){
     const game=NS.Game, save=game.S;
@@ -1526,6 +1537,15 @@
       target=game.eventTeam(teamKey);
       maxSize=Number(NS.CONFIG?.BLOC_BOSS?.TEAM)||10;
       label='宝可方块首领专属队伍';
+    }else if(mode==='roam_team'){
+      const sets=save.teamSets??={list:[[...(save.team||[])]],on:0};
+      while(sets.list.length<5)sets.list.push(null);
+      if(sets.on!=null&&sets.on>=0&&sets.on<sets.list.length){
+        sets.list[sets.on]=[...(save.team||[])];
+      }
+      if(!Array.isArray(sets.list[4]))sets.list[4]=[];
+      target=sets.list[4];
+      label='5号位预设队伍（游走捕捉）';
     }else{
       return {error:'当前模式暂不支持一键应用。'};
     }
@@ -1553,6 +1573,9 @@
       if(checkZone){
         const why=game.can(mon,'zone',checkZone);
         if(why)return {error:'推荐阵容中有宝可梦无法加入该区域队伍：'+String(why)};
+      }else if(mode==='roam_team'){
+        const why=game.can(mon);
+        if(why)return {error:'推荐阵容中有宝可梦无法加入 5 号位主队：'+String(why)};
       }
       if(game.holdsOne(team,mon)){
         return {error:'推荐阵容中存在重复个体或同队互斥（如多只 Mega）宝可梦，请重新模拟。'};
@@ -1564,8 +1587,14 @@
     }
     const previous=[...target];
     target.splice(0,target.length,...team);
+    if(mode==='roam_team'){
+      save.teamSets.on=4;
+      save.team=[...team];
+      save.road=[...team];
+      try{game.healTeam?.();}catch{}
+    }
     let autoBanCount=0;
-    if(autoBan&&(mode==='legend_elite'||mode==='league_elite')){
+    if(autoBan&&(mode==='legend_elite'||mode==='league_elite'||mode==='roam_team')){
       restoreEliteTempBans();
       const entries=[];
       const dex=game.DEX||NS.DEX||{};
@@ -2142,11 +2171,64 @@
     }
     return {ate:false,berry};
   }
+  function ensureRoamBerry(){
+    const game=NS?.Game, save=game?.S;
+    if(!game||!save)return {ate:false};
+    const now=typeof game.time==='function'?game.time():Date.now();
+    const cur=typeof game.buff==='function'?game.buff('roam',now):save.buffs?.roam;
+    const left=cur?Math.max(0,Number(cur.until||0)-now):0;
+    if(left>=60*60*1000)return {ate:false,left};
+    const have=typeof game.itemCount==='function'?Number(game.itemCount('rowap-berry'))||0:(Number(save.items?.['rowap-berry'])||0);
+    if(have<=0)return {ate:false,left,reason:'库存不足'};
+    if(typeof game.useBuffBerry==='function'){
+      const res=game.useBuffBerry('rowap-berry');
+      if(res){
+        try{game.save?.();}catch{}
+        try{NS.App?.refresh?.();}catch{}
+        return {ate:true,left:Math.max(0,Number(res.until||0)-now)};
+      }
+    }
+    return {ate:false,left};
+  }
   function eliteStartBattle(options){
     const mode=String(options?.mode||'');
     const adv=NS?.Screens?.adventure;
     if(!adv)return {error:'游戏冒险界面尚未就绪'};
     try{
+      if(mode==='legend_normal'){
+        const zid=Number(options?.zoneId);
+        const z=NS.LegendZones?.get?.(zid);
+        if(!z)return {error:'找不到目标传说神兽'};
+        const st=String(NS.LegendZones?.state?.(z)||'locked');
+        if(st==='done')return {caught:true};
+        if(st!=='open')return {error:st==='sealed'?'该神兽需先解谜开门':(st==='closed'||st==='wait')?'该神兽当前时段/天气未开放':'该神兽尚未解锁'};
+        adv.goZone(zid,0);
+        try{NS.App?.show?.('adventure');}catch{}
+        return {started:true};
+      }
+      if(mode==='roam_normal'){
+        const zid=Number(options?.zoneId);
+        const z=NS.LegendZones?.get?.(zid);
+        if(!z||!z.roam)return {error:'找不到目标游走神兽'};
+        const st=String(NS.LegendZones?.state?.(z)||'locked');
+        if(st==='done')return {caught:true};
+        const berry=ensureRoamBerry();
+        const active=NS.Roaming?.update?.()||[];
+        const loc=active.find(x=>Number(x.id)===zid);
+        if(!loc){
+          if(String(NS.LegendZones?.state?.(z)||'')==='done')return {caught:true};
+          return {error:'该游走神兽暂未刷新或尚未解锁'};
+        }
+        const curAdv=NS?.Game?.S?.adv;
+        const needGo=!curAdv||Number(curAdv.chapter)!==Number(loc.ch)||!!curAdv.zone||!!curAdv.event||!!curAdv.league||!!curAdv.tower;
+        if(needGo){
+          adv.goChapter(loc.ch);
+          try{NS.App?.show?.('adventure');}catch{}
+        }
+        const chObj=NS.STORY?.CHAPTERS?.[loc.ch];
+        const chName=chObj?.name?String(chObj.name):('章节 #'+loc.ch);
+        return {started:true,chapter:loc.ch,chapterName:chName,until:loc.until,ateBerry:!!berry.ate,berryLeftMs:berry.left||0};
+      }
       if(mode==='legend_elite'){
         const zid=Number(options?.zoneId), tier=Math.max(1,Math.floor(Number(options?.tier)||1));
         const z=NS.LegendZones?.get?.(zid);

@@ -28,6 +28,7 @@
     const submitRow=byId('elite-submit-row'),applyBtn=byId('elite-apply-btn'),applyMsg=byId('elite-apply-msg');
     const autoGoWrap=byId('elite-autogo-wrap'),autoGoBtn=byId('elite-autogo-btn');
     const autoGoRateBtns=[...document.querySelectorAll('[data-autogo-rate]')];
+    const sweepCatchNormal=byId('elite-sweep-catch-normal');
     const sweepCatchShiny=byId('elite-sweep-catch-shiny'),sweepShinyHint=byId('elite-sweep-shiny-hint');
     const sweepLegendList=byId('elite-sweep-legend-list'),sweepLeagueList=byId('elite-sweep-league-list');
     const sweepLegendAll=byId('elite-sweep-legend-all'),sweepLegendClear=byId('elite-sweep-legend-clear');
@@ -41,6 +42,7 @@
     const ignoreMiningKey='spiderEliteIgnoreMining';
     const hideClearedKey='spiderEliteHideCleared';
     const hideTiersKey='spiderEliteHideTiers';
+    const sweepCatchNormalKey='spiderEliteSweepCatchNormal';
     const sweepCatchShinyKey='spiderEliteSweepCatchShiny';
     const sweepLegendsKey='spiderEliteSweepLegends';
     const sweepLeaguesKey='spiderEliteSweepLeagues';
@@ -55,14 +57,14 @@
     const sweepSelectedLeagues=new Set();
     let activeMode='legend_elite';
     let catalog=null;
-    let cleared={elite:{},league:{},shinyCaught:{},openElite:{},openChroma:{},chromaStage:{},openLeague:{}};
+    let cleared={elite:{},league:{},shinyCaught:{},openElite:{},openChroma:{},chromaStage:{},normalState:{},isRoam:{},openLeague:{}};
     let pendingApply=null;
     let daily={candy:null,bloc:null};
     let dailyRetryTimer=null;
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
     let searchTimer=null;
-    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey]).then(data=>{
+    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
       }
@@ -75,6 +77,7 @@
       ignoreMining.checked=!!data[ignoreMiningKey];
       hideCleared.checked=!!data[hideClearedKey];
       if(hideTiers)hideTiers.checked=!!data[hideTiersKey];
+      if(sweepCatchNormal)sweepCatchNormal.checked=!!data[sweepCatchNormalKey];
       if(sweepCatchShiny)sweepCatchShiny.checked=!!data[sweepCatchShinyKey];
       if(autoBanToggle)autoBanToggle.checked=!!data[autoBanKey];
       if(skipGemToggle)skipGemToggle.checked=!!data[skipGemKey];
@@ -208,30 +211,41 @@
 
     function updateSweepHint(){
       if(!sweepShinyHint||!sweepCatchShiny)return;
-      const on=sweepCatchShiny.checked;
-      const base=on
-        ?'已开启捕捉异色：扫荡完精英 1–6 阶后，将继续重复捕捉该神兽异色精灵直到捕获。'
-        :'关闭捕捉异色：仅扫荡精英 1–5 阶与第 6 阶闪光挑战，不继续抓异色精灵。';
+      const normalOn=!!sweepCatchNormal?.checked;
+      const shinyOn=sweepCatchShiny.checked;
+      const parts=[];
+      if(normalOn){
+        parts.push('已开启捕捉普通传说：先捕获勾选的未捉普通神兽（游走神兽剩余游走果 <1 小时自动补吃），再进行精英挑战');
+      }
+      parts.push(shinyOn
+        ?'已开启捕捉异色：扫荡完精英 1–6 阶后，将继续重复捕捉该神兽异色精灵直到捕获'
+        :'关闭捕捉异色：仅扫荡精英 1–5 阶与第 6 阶闪光挑战，不继续抓异色精灵');
+      const base=parts.join('；')+'。';
       sweepShinyHint.textContent=isFloating
         ?base+'（收起悬浮窗后后台持续运行）'
         :base+'（请用网页「蛛」悬浮窗开启，收起后后台不中断）';
-      sweepShinyHint.classList.toggle('is-on',on);
+      sweepShinyHint.classList.toggle('is-on',shinyOn||normalOn);
     }
 
     function getSweepLegendEntries(){
       if(!catalog?.legendBosses)return [];
       const byZone=new Map();
       const hasOpen=Object.keys(cleared.openElite||{}).length>0;
+      const hasNormal=Object.keys(cleared.normalState||{}).length>0;
+      const catchNormalOn=!!sweepCatchNormal?.checked;
       for(const item of catalog.legendBosses){
         const [zid,fid]=String(item.key||'').split(':');
         if(!zid)continue;
         if(bossShinyCaught(item))continue;
         const activeFoe=cleared.openElite?.[zid];
-        const isOpen=hasOpen?!!activeFoe:true;
+        const eliteOpen=hasOpen?!!activeFoe:true;
+        const normSt=hasNormal?(cleared.normalState?.[zid]||'locked'):'done';
+        const normalOpen=normSt==='open'||normSt==='roam_open';
+        const isOpen=catchNormalOn?(normSt==='done'?eliteOpen:normalOpen):eliteOpen;
         const matchesActive=activeFoe&&(fid?Number(fid)===Number(activeFoe):Number(zid)===Number(activeFoe));
         const prev=byZone.get(zid);
         if(!prev||(matchesActive&&!prev.matchesActive)){
-          byZone.set(zid,{zid,item,isOpen,matchesActive});
+          byZone.set(zid,{zid,item,isOpen,eliteOpen,normSt,normalOpen,isRoam:!!cleared.isRoam?.[zid],matchesActive});
         }
       }
       return [...byZone.values()].sort((a,b)=>Number(b.isOpen)-Number(a.isOpen));
@@ -310,9 +324,17 @@
           const best=bossBestTier(entry.item);
           const stg=Number(cleared.chromaStage?.[entry.zid])||0;
           const maxTier=entry.item.chroma?6:5;
-          const badge=!entry.isOpen
-            ?'暂不可打'
-            :(best<5?`精英${best+1}→${maxTier}`:(stg>=2?'可捉异色':(entry.item.chroma?'精英6':'已通关')));
+          let badge;
+          if(sweepCatchNormal?.checked&&entry.normSt&&entry.normSt!=='done'){
+            if(entry.normalOpen)badge=`普通→精英${maxTier}`;
+            else if(entry.normSt==='closed'||entry.normSt==='wait')badge='普通(待开放)';
+            else if(entry.normSt==='sealed')badge='需解谜';
+            else badge='未解锁';
+          }else{
+            badge=!entry.isOpen
+              ?'暂不可打'
+              :(best<5?`精英${best+1}→${maxTier}`:(stg>=2?'可捉异色':(entry.item.chroma?'精英6':'已通关')));
+          }
           label.append(cb,node('span',shortName),node('small',badge));
           chips.append(label);
         }
@@ -494,6 +516,8 @@
           openElite:box.cleared.openElite||{},
           openChroma:box.cleared.openChroma||{},
           chromaStage:box.cleared.chromaStage||{},
+          normalState:box.cleared.normalState||{},
+          isRoam:box.cleared.isRoam||{},
           openLeague:box.cleared.openLeague||{}
         };
         rebuildClearedDropdowns();
@@ -710,7 +734,7 @@
     leagueRegion.onchange=()=>updateLeagueTier();
     megaBoss.onchange=()=>updateChromaTier(megaBoss,megaTier,catalog?.megaZoneBosses);
     form.addEventListener('change',event=>{
-      if(event.target===autoBanToggle||event.target===skipGemToggle)return;
+      if(event.target===autoBanToggle||event.target===skipGemToggle||event.target===sweepCatchNormal||event.target===sweepCatchShiny)return;
       result.replaceChildren();resetApplyBtn();
     });
 
@@ -787,6 +811,13 @@
       void chrome.storage.local.set({[runsKey]:runs.value}).catch(()=>{});
     };
 
+    if(sweepCatchNormal){
+      sweepCatchNormal.onchange=()=>{
+        updateSweepHint();
+        void chrome.storage.local.set({[sweepCatchNormalKey]:sweepCatchNormal.checked}).catch(()=>{});
+        renderSweepLists();
+      };
+    }
     if(sweepCatchShiny){
       sweepCatchShiny.onchange=()=>{
         updateSweepHint();
@@ -872,7 +903,7 @@
         autoGoBtn.classList.add('is-running');
         let clearedCount=0, skippedCount=0;
 
-        async function simulateAndApply(reqPayload,progressPrefix){
+        async function simulateAndApply(reqPayload,progressPrefix,opts={}){
           status.textContent=progressPrefix+' · 正在模拟配队…';
           setApplyMsg(progressPrefix+' · 计算胜率中…');
           const box=await readBox();
@@ -887,19 +918,93 @@
           const value=await request('run',{...reqPayload,runs:runCount,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
           if(autoGoStop)return {stopped:true};
           const winRate=Number(value?.summary?.winRate)||0;
-          if(winRate<autoGoThreshold){
+          if(!opts.ignoreWinRate&&winRate<autoGoThreshold){
             skippedCount++;
             setApplyMsg(`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} < ${Math.round(autoGoThreshold*100)}%，跳过后续档位`);
             return {skip:true};
           }
           const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny,banKeys:Array.isArray(mon.banKeys)?mon.banKeys:[]}));
-          const applied=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,mode:value.mode,zoneId:value.zoneId,region:value.region,silent:true,autoBan:!!autoBanToggle?.checked,manualRestore:true}});
+          const applied=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,mode:opts.applyMode||value.mode,zoneId:value.zoneId,region:value.region,silent:true,autoBan:!!autoBanToggle?.checked,manualRestore:true}});
           if(!applied?.applied){
             skippedCount++;
             setApplyMsg(`${progressPrefix} · 配队失败：${applied?.error||'跳过'}`,'err');
             return {skip:true};
           }
           return {ok:true,value,winRate};
+        }
+
+        async function runOneNormalLegend(entry,posText){
+          const zid=entry.zid;
+          const shortName=entry.item.name.replace(/\s*\(Lv\.\d+\).*$/,'').trim();
+          await readBox();
+          const st=cleared.normalState?.[zid];
+          if(st==='done')return;
+          if(cleared.isRoam?.[zid]){
+            const prepPrefix=`${posText} ${shortName} · 游走配队（5号位）`;
+            await simulateAndApply({mode:'legend_elite',boss:entry.item.key,tier:1},prepPrefix,{ignoreWinRate:true,applyMode:'roam_team'});
+            if(autoGoStop)return;
+            let lastCh=null;
+            while(!autoGoStop){
+              const res=await send('mega-elite-start-battle',{options:{mode:'roam_normal',zoneId:Number(zid)}});
+              if(res?.caught){
+                setApplyMsg(`${shortName}（游走）已成功捕获！`,'ok');
+                await readBox();
+                return;
+              }
+              if(!res?.started){
+                skippedCount++;
+                setApplyMsg(`${posText} ${shortName} · 游走捕捉跳过：${res?.error||'暂未开放'}`);
+                return;
+              }
+              const movedNote=lastCh!==null&&lastCh!==res.chapter?'（已追踪切换章节）':'';
+              lastCh=res.chapter;
+              const berryNote=res.ateBerry?' · 已自动补吃游走果子':'';
+              const minLeft=res.berryLeftMs?`（游走果剩 ${Math.ceil(res.berryLeftMs/60000)} 分钟）`:'';
+              status.textContent=`${posText} ${shortName} · 追踪游走捕捉中 · ${res.chapterName}${movedNote}`;
+              setApplyMsg(`${posText} ${shortName} · 在「${res.chapterName}」自动遇敌捕捉中${berryNote}${minLeft}…`,'ok');
+              for(let i=0;i<5&&!autoGoStop;i++){
+                await new Promise(r=>setTimeout(r,500));
+              }
+            }
+            return;
+          }
+
+          // Static normal legendary zone
+          if(st!=='open'){
+            skippedCount++;
+            setApplyMsg(`${posText} ${shortName} · 普通传说暂不可捉（${st==='sealed'?'需解谜':(st==='closed'||st==='wait')?'时段/天气未开放':'未解锁'}）`);
+            return;
+          }
+          const prefix=`${posText} ${shortName} · 捕捉普通传说`;
+          await simulateAndApply({mode:'legend_elite',boss:entry.item.key,tier:1},prefix,{ignoreWinRate:true});
+          if(autoGoStop)return;
+          let tries=0;
+          while(!autoGoStop){
+            tries++;
+            const trySuffix=tries>1?`（第 ${tries} 次）`:'';
+            const launched=await send('mega-elite-start-battle',{options:{mode:'legend_normal',zoneId:Number(zid)}});
+            if(launched?.caught){
+              setApplyMsg(`${shortName}（普通）已成功捕获！`,'ok');
+              await readBox();
+              return;
+            }
+            if(!launched?.started){
+              skippedCount++;
+              setApplyMsg(`${prefix}${trySuffix} · 未能进入普通捕捉：${launched?.error||'跳过'}`);
+              return;
+            }
+            status.textContent=`${prefix}${trySuffix} · 战斗捕捉中…`;
+            setApplyMsg(`${prefix}${trySuffix} · 正在挑战捕捉普通传说，等待结算…`,'ok');
+            await waitBattleDone();
+            clearedCount++;
+            await new Promise(r=>setTimeout(r,800));
+            await readBox();
+            if(cleared.normalState?.[zid]==='done'){
+              setApplyMsg(`${shortName}（普通）已成功捕获！`,'ok');
+              return;
+            }
+            setApplyMsg(`${prefix} · 第 ${tries} 次未捕获，继续自动重试…`);
+          }
         }
 
         async function runOneLegend(entry,posText){
@@ -1038,6 +1143,22 @@
 
         try{
           await readBox();
+          // Stage 0: Catch all uncaught normal legendaries first if 捕捉普通传说 is ON
+          if(sweepCatchNormal?.checked&&initialLegends.length){
+            const normalTargets=initialLegends.filter(e=>cleared.normalState?.[e.zid]&&cleared.normalState[e.zid]!=='done');
+            for(let i=0;i<normalTargets.length;i++){
+              if(autoGoStop)break;
+              const entry=normalTargets[i];
+              const posText=`[普通 ${i+1}/${normalTargets.length}]`;
+              try{
+                await runOneNormalLegend(entry,posText);
+              }finally{
+                if(autoBanToggle?.checked)await send('mega-elite-restore-bans').catch(()=>{});
+              }
+            }
+            if(!autoGoStop)await readBox();
+          }
+
           const pendingPool=[
             ...initialLegends.map(e=>({kind:'legend',zid:e.zid,entry:e})),
             ...initialLeagues.map(e=>({kind:'league',key:e.key,entry:e}))

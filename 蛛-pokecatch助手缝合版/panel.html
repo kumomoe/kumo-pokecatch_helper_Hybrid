@@ -204,6 +204,10 @@
                 <span>隐藏已过难度</span>
                 <input id="elite-hide-tiers" type="checkbox" role="switch">
               </label>
+              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-sweep-normal-wrap" data-modes="sweep" hidden title="开启后，列表变为普通→精英6，先将勾选的未捕获普通传说全部捉一遍（含游走神兽并自动补吃游走果子），再按原逻辑打精英挑战">
+                <span>捕捉普通传说</span>
+                <input id="elite-sweep-catch-normal" type="checkbox" role="switch">
+              </label>
               <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-sweep-shiny-wrap" data-modes="sweep" hidden title="开启后，扫荡完精英 1–5 阶与第 6 阶闪光挑战后，继续重复捕捉该神兽的异色精灵">
                 <span>捕捉异色</span>
                 <input id="elite-sweep-catch-shiny" type="checkbox" role="switch">
@@ -1113,9 +1117,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.77 更新公告</h2>
+  <h2 id="release-notes-title">11.78 更新公告</h2>
   <ol>
-    <li>修复培育屋「寄放中」与「孵化器」金色高亮提示框每 5 秒闪烁一次的问题：通过监听游戏 DOM 刷新在绘制前即时补回高亮与角标，彻底消除视觉闪烁且不影响预测准确度。</li>
+    <li>一键扫荡新增「捕捉普通传说」开关：开启后未捕获的传说神兽标签自动切换为「普通→精英6」，扫荡时先逐一捕获勾选的未捉普通神兽，再切回原有精英 1–6 阶挑战流程。</li>
+    <li>游走神兽普通捕捉支持自动模拟配队并写入 5 号位预设队伍（不覆盖 1–4 号位现有队伍），追踪期间自动检测游走树果剩余时间，不足 1 小时自动补吃 1 颗（延长游走停留 15 → 30 分钟），并自动跟随切换章节直至捕获。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
