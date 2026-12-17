@@ -428,7 +428,7 @@
       if(mode==='raid'&&variant==='normal'&&rule.shiny)return {reason:'此章节战仅掉异色版，普通版来自剧情'};
       const candidates=D.candidates[key].filter(route=>route.i<=save.adv.unlocked);
       if (!candidates.length) return {reason:'目标章节尚未解锁'};
-      if(cycleSpot&&mode==='spot'&&predict(save,key)?.left===0){
+      if(mode==='spot'&&predict(save,key)?.left===0){
         const target=candidates[0];
         return {ready:true,mode,target,location:region[D.chapters[target.i].r]+' · '+target.n,reason:'地点奖励等待拾取'};
       }

@@ -592,6 +592,17 @@
       clickAdvance(job.mode==='spot'?'地点循环 · '+place:'补足地点冷却 · '+place);
       return;
     }
+    if(job.mode==='spot'&&decision.prediction?.left===0){
+      if(gemIndex>=index){
+        message='地点进化石已生成 · 前往拾取（节点 '+(gemIndex+1)+'）';
+        clickAdvance();
+        return;
+      }
+      const button=tab('map')||visible('#side-chapter,#chapter-btn');
+      click(button,'未在当前剩余路线看到待拾取进化石，重开目标章节',350);
+      job.restart=true;
+      return;
+    }
     if(job.mode==='spot'&&decision.prediction?.cool>0){
       if(job.queued&&Number(save.mega?.q?.[job.key])>0
         &&decision.prediction.left!==0&&(gemIndex<0||gemIndex<index)){
@@ -869,7 +880,8 @@
     }
     try{
       const priority=effectivePriority(job.priority);
-      if(job.queued&&!job.cycle&&now>=nextReview&&priority>0&&!save.adv.zone){
+      const pickingUpSpot=job.mode==='spot'&&M.predict(save,job.key)?.left===0;
+      if(job.queued&&!job.cycle&&!pickingUpSpot&&now>=nextReview&&priority>0&&!save.adv.zone){
         nextReview=now+jitter(3500,0.8,1.45);
         const inFiller=isInterleaveGuest(job)||(giantEnabled&&(giantCooldown||giantSingle))||(cycleInterleaveEnabled&&interleaveCycle);
         const higher=chooseTarget(save,now,inFiller?{limit:1,skipSpots:true}:{limit:priority,current:job,skipCoolingSpots:true});
@@ -1324,7 +1336,9 @@
         giantNode=null;
         nextReview=now+jitter(3500,0.8,1.45);
         groupReleased=null;
-        startJob(save,home.target.key,home.target.variant,home.decision,true,group,prediction?.left!==0);
+        const savedItem=prediction?.left===0&&save.adv.chapter===home.decision.target.i&&
+          (save.adv.nodes||[]).some((node,idx)=>idx>=Number(save.adv.node||0)&&node.find?.gem===home.target.key);
+        startJob(save,home.target.key,home.target.variant,home.decision,true,group,!savedItem);
         return;
       }
       giantSingle=null;
@@ -1346,7 +1360,9 @@
           giantNode=null;
           nextReview=now+jitter(3500,0.8,1.45);
           groupReleased=null;
-          startJob(save,pickup.target.key,pickup.target.variant,pickup.decision,true,group,false);
+          const savedItem=save.adv.chapter===pickup.decision.target.i&&
+            (save.adv.nodes||[]).some((node,idx)=>idx>=Number(save.adv.node||0)&&node.find?.gem===pickup.target.key);
+          startJob(save,pickup.target.key,pickup.target.variant,pickup.decision,true,group,!savedItem);
           return;
         }
         if(giantCooldown.phase==='fill'){
@@ -1402,7 +1418,9 @@
           interleaveCycle.guest=null;
           nextReview=now+jitter(3500,0.8,1.45);
           groupReleased=null;
-          startJob(save,pickup.target.key,pickup.target.variant,pickup.decision,true,group,false);
+          const savedItem=save.adv.chapter===pickup.decision.target.i&&
+            (save.adv.nodes||[]).some((node,idx)=>idx>=Number(save.adv.node||0)&&node.find?.gem===pickup.target.key);
+          startJob(save,pickup.target.key,pickup.target.variant,pickup.decision,true,group,!savedItem);
           return;
         }
         if(interleaveCycle.phase==='fill'){
@@ -1466,6 +1484,11 @@
     if(choice){
       nextReview=now+jitter(3500,0.8,1.45);
       groupReleased=null;
+      if(choice.decision.mode==='spot'&&M.predict(save,choice.target.key)?.left===0){
+        const savedItem=save.adv.chapter===choice.decision.target.i&&
+          (save.adv.nodes||[]).some((node,idx)=>idx>=Number(save.adv.node||0)&&node.find?.gem===choice.target.key);
+        freshRoute=!savedItem;
+      }
       startJob(save,choice.target.key,choice.target.variant,choice.decision,true,group,freshRoute);
       return;
     }
