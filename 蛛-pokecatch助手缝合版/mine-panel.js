@@ -6,7 +6,7 @@
   const recommendButton=byId('mine-recommend');
   const excludeButton=byId('mine-exclude'),startButton=byId('mine-start-150'),freeStartButton=byId('mine-start-free'),fastBtn=byId('mine-mode-fast'),preciseBtn=byId('mine-mode-precise'),legendButton=byId('mine-legend-priority'),coreSelect=byId('mine-core-pct');
   const progressRow=byId('mine-progress-row'),percent=byId('mine-percent'),elapsed=byId('mine-elapsed');
-  const excludeKey='mineExcludeDeep',startKey='mineStart150',fastKey='mineFastMode',legendKey='mineLegendPriority',coreKey='mineCorePct',preTeamsKey='minePreTeamsV1';
+  const excludeKey='mineExcludeDeep',startKey='mineStart150',fastKey='mineFastMode',legendKey='mineLegendPriority',coreKey='mineCorePct',orderLockKey='mineOrderLock',preTeamsKey='minePreTeamsV1';
   const THEMES=[['flooded','水淹洞窟'],['volcanic','火山洞窟'],['crystal','晶石洞窟'],['dark','幽暗洞窟'],['ancient','古代洞窟'],['galleries','矿坑通道']];
   const THEME_LABEL=Object.fromEntries(THEMES);
   const completedTime=byId('mine-completed-time'),finished=byId('mine-finished');
@@ -63,7 +63,7 @@
     ...geodes(group.geodes,true)
   ];
   function setup(send){
-    let request=0,reading=false,stamp='',selectedDay='',excludeDeep=false,start150=true,fastMode=true,legendPriority=true,corePct=100,settingsReady=false;
+    let request=0,reading=false,stamp='',selectedDay='',excludeDeep=false,start150=true,fastMode=true,legendPriority=true,corePct=100,orderLock=true,settingsReady=false;
     let preTeams=[], lastData=null;
     const chosenStarts=new Map();
     let draftTheme='flooded', draftStart=150, draftUids=['','',''];
@@ -99,12 +99,13 @@
       preciseBtn.setAttribute('aria-pressed',String(!fastMode));
     };
     const validCorePct=v=>[100,75,50,25].includes(Number(v))?Number(v):100;
-    const settings=chrome.storage.local.get([excludeKey,startKey,fastKey,legendKey,coreKey,preTeamsKey]).then(data=>{
+    const settings=chrome.storage.local.get([excludeKey,startKey,fastKey,legendKey,coreKey,orderLockKey,preTeamsKey]).then(data=>{
       excludeDeep=data[excludeKey]===true;
       start150=data[startKey]!==false;
       fastMode=data[fastKey]!==false;
       legendPriority=data[legendKey]!==false;
       corePct=validCorePct(data[coreKey]);
+      orderLock=data[orderLockKey]!==false;
       if(Array.isArray(data[preTeamsKey]))preTeams=data[preTeamsKey].filter(p=>p&&p.id&&p.theme&&Array.isArray(p.uids));
     }).catch(()=>{}).finally(()=>{
       settingsReady=true;
@@ -260,8 +261,29 @@
         line.append(create('strong','栏位 '+(bay.bay+1)+' · '+bay.theme),create('span',parts.join(' · ')));
         overview.append(line);
       }
-      const plans=section('栏位出发计划');
-      for(const plan of data.plans){
+      const plans=create('section',null,'casino-block');
+      const planBar=create('div',null,'mine-plans-bar');
+      planBar.append(
+        create('h3','栏位出发计划'),
+        create('span','【重点】必须按顺序出发，结果才准确','mine-plans-warn')
+      );
+      const lockLabel=create('label',null,'mine-order-lock');
+      lockLabel.title='开启后必须先完成上方栏位出发，下方栏位按钮才允许点击应用';
+      const lockInput=document.createElement('input');
+      lockInput.type='checkbox';
+      lockInput.className='filter-toggle filter-toggle-sm';
+      lockInput.checked=orderLock;
+      lockInput.onchange=()=>{
+        orderLock=lockInput.checked;
+        void chrome.storage.local.set({[orderLockKey]:orderLock}).catch(()=>{});
+        stamp='';
+        if(lastData)render(lastData);
+      };
+      lockLabel.append(create('span','顺序锁'),lockInput);
+      planBar.append(lockLabel);
+      plans.append(planBar);
+      for(const [planIdx,plan] of data.plans.entries()){
+        const lockedByOrder=orderLock&&planIdx>0;
         const card=create('div',null,'mine-row mine-plan-card');
         const head=create('div',null,'mine-plan-head');
         head.append(
@@ -309,10 +331,11 @@
             card.append(create('div',plan.start+' 层起步 · 预计到 '+plan.depth+' 层','mine-plan-summary'));
           }
           const isApplied=plan.applied&&selectedStart===plan.start;
-          const btnLabel=isApplied?'已应用':plan.floorPending?'等待同步起始层':opts?('应用队伍（'+selectedStart+'层起步）'):'应用队伍';
+          const btnLabel=lockedByOrder?'请先出发上一栏位':isApplied?'已应用':plan.floorPending?'等待同步起始层':opts?('应用队伍（'+selectedStart+'层起步）'):'应用队伍';
           const button=create('button',btnLabel,'mine-apply-btn');
           button.type='button';
-          button.disabled=!plan.ready||isApplied||plan.floorPending||running;
+          button.disabled=lockedByOrder||!plan.ready||isApplied||plan.floorPending||running;
+          if(lockedByOrder)button.title='顺序锁已开启：请先应用并出发上方栏位，避免打乱预测序号';
           button.onclick=()=>void perform('apply',{bay:plan.bay,start:selectedStart});
           card.append(button);
         }else card.append(create('p','可用剩余队伍补位。'));

@@ -1117,10 +1117,9 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.74 更新公告</h2>
+  <h2 id="release-notes-title">11.75 更新公告</h2>
   <ol>
-    <li>地下通道「自由选择」大幅提速：将 6 个起步层的本地单次预测全部并入多核沙盒 Worker 池并行计算，摆脱主线程节流，显著缩短计算耗时。</li>
-    <li>修复宝可方块预测「自动选中」对 Mega / 原始回归 / 多形态宝可梦（如 Mega 闪巨钳螳螂、喷火龙 X/Y、酋雷姆等）可能错选成普通形态的问题，改为优先按精确个体 UID 与立绘形态 ID 匹配。</li>
+    <li>地下通道「栏位出发计划」标题栏新增红字提示「【重点】必须按顺序出发，结果才准确」及默认开启的「顺序锁」开关：开启时必须先应用并出发上方顺位栏位，下方栏位才允许点击应用，防止误触打乱本地序号顺序。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
