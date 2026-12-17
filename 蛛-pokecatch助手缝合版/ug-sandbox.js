@@ -171,13 +171,22 @@
         const floors = Math.max(0, Math.floor(+r?.floors || 0));
         if (!withLoot) return floors;
         let legend = 0, supreme = 0;
+        const U = G.S?.under || {};
+        const megaOpen = !!ns.Mega?.open?.();
         const loot = Array.isArray(r?.loot) ? r.loot.slice(0, floors) : [];
         for (const entries of loot) {
           if (!Array.isArray(entries)) continue;
           for (const e of entries) {
-            if (e && e.k === 'geode') {
-              if (e.t === 4) supreme++;
+            if (!e) continue;
+            if (e.k === 'geode') {
+              if (e.t === 4 && megaOpen) supreme++;
               else if (e.t === 3) legend++;
+            } else if (e.k === 'plate' && e.type) {
+              const owned = !!(U.plates?.[e.type] || (ns.FORMS?.plateForm && G.owns?.(ns.FORMS.plateForm(e.type))));
+              if (owned) {
+                if (e.t === 4 && megaOpen) supreme++;
+                else if (e.t === 3) legend++;
+              }
             }
           }
         }

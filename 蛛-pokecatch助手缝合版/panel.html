@@ -212,10 +212,6 @@
                 <span>捕捉异色</span>
                 <input id="elite-sweep-catch-shiny" type="checkbox" role="switch">
               </label>
-              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-auto-ban-wrap" data-modes="legend_elite league_elite sweep" title="开启后，一键应用配队或一键扫荡出发时，自动禁用推荐的变化技；BOSS 击败或挑战结束后自动复原之前的技能禁用状态">
-                <span>自动禁技能 <i class="elite-info-ico" aria-hidden="true">ⓘ</i></span>
-                <input id="elite-auto-ban" type="checkbox" role="switch">
-              </label>
               <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-skip-gem-wrap" data-modes="league_elite sweep" hidden title="开启后，打完精英联盟弹出选择传说宝石窗口时，自动点击放弃/稍后选择，避免卡住（宝石会保留在联盟奖励条中，随时可补领）">
                 <span>跳过宝石选择</span>
                 <input id="elite-skip-gem" type="checkbox" role="switch">
@@ -225,6 +221,10 @@
               <label class="elite-mining-toggle" title="开启后将正在地下矿洞挖矿的宝可梦一并纳入模拟计算">
                 <span>忽略挖矿</span>
                 <input id="elite-ignore-mining" type="checkbox" role="switch">
+              </label>
+              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-auto-ban-wrap" data-modes="legend_elite league_elite sweep" title="开启后，一键应用配队或一键扫荡出发时，自动禁用推荐的变化技；BOSS 击败或挑战结束后自动复原之前的技能禁用状态">
+                <span>自动禁技能 <i class="elite-info-ico" aria-hidden="true">ⓘ</i></span>
+                <input id="elite-auto-ban" type="checkbox" role="switch">
               </label>
               <details id="elite-exclusions-wrap" class="elite-exclusions-wrap">
                 <summary><span>禁用宝可梦</span><span id="elite-exclusion-count" role="status">已禁用 0 只</span></summary>
@@ -1117,10 +1117,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.78 更新公告</h2>
+  <h2 id="release-notes-title">11.79 更新公告</h2>
   <ol>
-    <li>一键扫荡新增「捕捉普通传说」开关：开启后未捕获的传说神兽标签自动切换为「普通→精英6」，扫荡时先逐一捕获勾选的未捉普通神兽，再切回原有精英 1–6 阶挑战流程。</li>
-    <li>游走神兽普通捕捉支持自动模拟配队并写入 5 号位预设队伍（不覆盖 1–4 号位现有队伍），追踪期间自动检测游走树果剩余时间，不足 1 小时自动补吃 1 颗（延长游走停留 15 → 30 分钟），并自动跟随切换章节直至捕获。</li>
+    <li>地下通道升级为纯本地精准配队：直接按真实本地序号实算各起步层的至尊/传说晶洞产出（含重复石板折算），并按价值优先级先为含至尊栏位分配最强主力。</li>
+    <li>地下通道新增「晶洞透视（未来 10 趟）」：秒看未来 10 趟的最优起步层与至尊具体掉落楼层，并自动为今日后续含至尊趟次预留主力，避免前几趟无至尊时提前消耗主力。</li>
+    <li>一键扫荡合众分组新增盖诺赛克特 4 个卡带关卡（水流/闪电/火焰/冰冻卡带），支持普通捕捉与异色捕捉；同时优化传说精英模拟模块左右开关排版，分布更均衡。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

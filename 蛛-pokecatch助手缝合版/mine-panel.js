@@ -274,6 +274,9 @@
       lockLabel.append(create('span','顺序锁'),lockInput);
       planBar.append(lockLabel);
       plans.append(planBar);
+      if(data.reserveInfo?.futureTrips?.length){
+        plans.append(create('p','⚡ 已为今日后续含至尊趟次（第 '+data.reserveInfo.futureTrips.join('、')+' 趟）自动预留 '+data.reserveInfo.reservedCount+' 只主力','mine-reserve-note'));
+      }
       for(const [planIdx,plan] of data.plans.entries()){
         const lockedByOrder=orderLock&&planIdx>0;
         const card=create('div',null,'mine-row mine-plan-card');
@@ -383,7 +386,39 @@
           history.append(card);
         }
       }else history.append(create('p','还没有可以显示的记录。'));
-      results.replaceChildren(overview,plans,presets,away,fossils,history);
+      let xraySec=null;
+      if(data.xray?.trips?.length){
+        const supList=data.xray.trips.filter(t=>t.supreme>0).map(t=>'第'+(t.offset+1)+'趟');
+        const metaText=supList.length?('含至尊：'+supList.join('、')):'未来 10 趟无至尊';
+        xraySec=foldSection('晶洞透视（未来 10 趟 · F'+data.xray.scanDepth+'内）',metaText);
+        const list=create('div',null,'mine-xray-list');
+        for(const t of data.xray.trips){
+          const rowEl=create('div',null,'mine-xray-row'+(t.supreme>0?' has-supreme':'')+(t.isToday?'':' is-nextday'));
+          const leftEl=create('span',null,'mine-xray-idx');
+          leftEl.append(
+            create('b','第 '+(t.offset+1)+' 趟'),
+            create('small',t.isToday?'今日':'次日','mine-xray-day')
+          );
+          const midEl=create('span',t.bestStart+'层起','mine-xray-start');
+          const rightEl=create('span',null,'mine-xray-loot');
+          if(t.supreme>0){
+            const flText=t.supremeFloors?.length?('（F'+t.supremeFloors.join('/F')+'）'):'';
+            rightEl.append(create('span','至尊 ×'+t.supreme+flText,'mine-tier-supreme'));
+            if(t.legend>0){
+              rightEl.append(document.createTextNode(' · '));
+              rightEl.append(create('span','传说 ×'+t.legend,'mine-tier-legend'));
+            }
+          }else if(t.legend>0){
+            rightEl.append(create('span','传说 ×'+t.legend,'mine-tier-legend'));
+          }else{
+            rightEl.textContent='无传说/至尊';
+          }
+          rowEl.append(leftEl,midEl,rightEl);
+          list.append(rowEl);
+        }
+        xraySec.append(list);
+      }
+      results.replaceChildren(...[overview,xraySec,plans,presets,away,fossils,history].filter(Boolean));
     }
     async function perform(op,data={}){
       if(!settingsReady)await settings;

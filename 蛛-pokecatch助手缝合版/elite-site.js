@@ -17,7 +17,7 @@
       json('game_data.json'),json('reachability_battles.json')
     ]);
     const gameData=utils.indexGameData(raw);
-    const legendFights=(reach.legend_fights||[]).filter(fight=>fight.elite_template);
+    const legendFights=(reach.legend_fights||[]).filter(fight=>fight.elite_template||(fight.zone_id>=64901&&fight.zone_id<=64904));
     const megaZoneFights=reach.mega_zone_fights||[];
     const arceusFight=(reach.legend_fights||[]).find(fight=>fight.foe_id===493)||null;
     const workerPool=new worker.EngineWorkerPool(1,{gameDataBytes:worker.buildSlimEngineDataBytes(raw)});
@@ -42,7 +42,7 @@
     return {
       version:meta?.version,
       build:meta?.build,
-      legendBosses:legendFights.map(fight=>({key:key(fight),name:clean(fight.desc),region:fight.region,chroma:chroma(fight)})),
+      legendBosses:legendFights.map(fight=>({key:key(fight),name:clean(fight.desc),region:fight.region,chroma:fight.elite_template?chroma(fight):true,noElite:!fight.elite_template})),
       leagueRegions,
       megaZoneBosses:megaZoneFights.map(fight=>({key:key(fight),name:clean(fight.desc),region:fight.region||'kalos',chroma:chroma(fight)})),
       hasArceusBattle:!!arceusFight,
@@ -62,10 +62,36 @@
     const isTowerClimb=mode==='tower'&&options?.towerSubMode==='climb';
     if(mode!=='candy'&&mode!=='bloc'&&!isTowerClimb&&![100,300,1000].includes(runs))throw Error('请选择有效的复测场数。');
 
+    if(mode==='legend_capture'){
+      const fight=legendFights.find(item=>key(item)===options?.boss);
+      if(!fight)throw Error('找不到目标传说首领数据。');
+      const cfgSnapshot={...baseCfg,legendKey:key(fight)};
+      return {mode:'legend_capture',runs,cfgSnapshot,modeCtx:modes.resolveModeContext('legend_capture',cfgSnapshot,gameData,reach),zoneId:fight.zone_id};
+    }
     if(mode==='legend_elite'){
       const fight=legendFights.find(item=>key(item)===options?.boss);
       const tier=Number(options?.tier);
-      if(!fight||!Number.isInteger(tier)||tier<1||tier>(chroma(fight)?6:5))throw Error('这个首领没有所选档位。');
+      if(!fight)throw Error('这个首领没有所选档位。');
+      if(!fight.elite_template){
+        if(tier!==6)throw Error('该卡带形态仅支持普通捕捉或异色捕捉。');
+        const cfgSnapshot={...baseCfg,legendKey:key(fight)};
+        const capCtx=modes.resolveModeContext('legend_capture',cfgSnapshot,gameData,reach);
+        const b={...(capCtx.battles?.[0]||fight.battle||{}),elite:6,level_cap:100};
+        const cleanDesc=modes.stripLegendZoneTag?modes.stripLegendZoneTag(fight.desc):fight.desc;
+        return {
+          mode:'legend_elite',runs,cfgSnapshot,zoneId:fight.zone_id,
+          modeCtx:{
+            ...capCtx,
+            mode:'legend_elite',
+            maxLegends:gameData.config?.ELITE?.LEGENDS??1,
+            eliteTier:6,
+            hasRankAura:false,
+            battles:[b],
+            title:`${cleanDesc} · ✦ 异色捕捉（限带 1 只传说宝可梦）`
+          }
+        };
+      }
+      if(!Number.isInteger(tier)||tier<1||tier>(chroma(fight)?6:5))throw Error('这个首领没有所选档位。');
       const cfgSnapshot={...baseCfg,legendEliteKey:key(fight),legendEliteTier:tier};
       return {mode,runs,cfgSnapshot,modeCtx:modes.resolveModeContext('legend_elite',cfgSnapshot,gameData,reach),zoneId:fight.zone_id};
     }

@@ -139,9 +139,10 @@
 
     function fillGroupedBosses(select,items,shinyOnly=false){
       const prev=select.value;
+      const base=(items||[]).filter(item=>!item.noElite);
       const filtered=hideCleared.checked
-        ?(items||[]).filter(item=>shinyOnly?!bossShinyCaught(item):bossBestTier(item)<bossMaxTier(item))
-        :(items||[]);
+        ?base.filter(item=>shinyOnly?!bossShinyCaught(item):bossBestTier(item)<bossMaxTier(item))
+        :base;
       select.replaceChildren();
       if(!filtered.length){
         const opt=new Option(shinyOnly?'已全部拥有闪光':'已全部通关','');
@@ -326,10 +327,12 @@
           const maxTier=entry.item.chroma?6:5;
           let badge;
           if(sweepCatchNormal?.checked&&entry.normSt&&entry.normSt!=='done'){
-            if(entry.normalOpen)badge=`普通→精英${maxTier}`;
+            if(entry.normalOpen)badge=entry.item.noElite?'普通→异色':`普通→精英${maxTier}`;
             else if(entry.normSt==='closed'||entry.normSt==='wait')badge='普通(待开放)';
             else if(entry.normSt==='sealed')badge='需解谜';
             else badge='未解锁';
+          }else if(entry.item.noElite){
+            badge=entry.isOpen&&stg>=2?'可捉异色':'暂不可打';
           }else{
             badge=!entry.isOpen
               ?'暂不可打'
@@ -976,7 +979,10 @@
             return;
           }
           const prefix=`${posText} ${shortName} · 捕捉普通传说`;
-          await simulateAndApply({mode:'legend_elite',boss:entry.item.key,tier:1},prefix,{ignoreWinRate:true});
+          const simPayload=entry.item.noElite
+            ?{mode:'legend_capture',boss:entry.item.key}
+            :{mode:'legend_elite',boss:entry.item.key,tier:1};
+          await simulateAndApply(simPayload,prefix,{ignoreWinRate:true,applyMode:'legend_elite'});
           if(autoGoStop)return;
           let tries=0;
           while(!autoGoStop){
@@ -1017,31 +1023,33 @@
             return z===zid&&(f?Number(f)===Number(activeFoe):Number(z)===Number(activeFoe));
           })||entry.item;
 
-          // Phase 1: Elites 1..5 (retry indefinitely until cleared)
+          // Phase 1: Elites 1..5 (retry indefinitely until cleared; skip for noElite Drive forms)
           let curBest=bossBestTier(activeItem);
-          for(let tierNum=curBest+1;tierNum<=5;tierNum++){
-            if(autoGoStop)return;
-            const prefix=`${posText} ${shortName} · 精英 ${tierNum}`;
-            const prep=await simulateAndApply({mode:'legend_elite',boss:activeItem.key,tier:tierNum},prefix);
-            if(!prep.ok)return;
-            let tries=0;
-            while(!autoGoStop){
-              tries++;
-              const trySuffix=tries>1?`（第 ${tries} 次）`:'';
-              const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:tierNum}});
-              if(!launched?.started){
-                skippedCount++;
-                setApplyMsg(`${prefix}${trySuffix} · 未能进入战斗：${launched?.error||'跳过'}`);
-                return;
+          if(!activeItem.noElite){
+            for(let tierNum=curBest+1;tierNum<=5;tierNum++){
+              if(autoGoStop)return;
+              const prefix=`${posText} ${shortName} · 精英 ${tierNum}`;
+              const prep=await simulateAndApply({mode:'legend_elite',boss:activeItem.key,tier:tierNum},prefix);
+              if(!prep.ok)return;
+              let tries=0;
+              while(!autoGoStop){
+                tries++;
+                const trySuffix=tries>1?`（第 ${tries} 次）`:'';
+                const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:tierNum}});
+                if(!launched?.started){
+                  skippedCount++;
+                  setApplyMsg(`${prefix}${trySuffix} · 未能进入战斗：${launched?.error||'跳过'}`);
+                  return;
+                }
+                status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
+                setApplyMsg(`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战，等待结算…`,'ok');
+                await waitBattleDone();
+                clearedCount++;
+                await new Promise(r=>setTimeout(r,800));
+                await readBox();
+                if(bossBestTier(activeItem)>=tierNum)break;
+                setApplyMsg(`${prefix} · 第 ${tries} 次未通关，继续自动重打…`);
               }
-              status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
-              setApplyMsg(`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战，等待结算…`,'ok');
-              await waitBattleDone();
-              clearedCount++;
-              await new Promise(r=>setTimeout(r,800));
-              await readBox();
-              if(bossBestTier(activeItem)>=tierNum)break;
-              setApplyMsg(`${prefix} · 第 ${tries} 次未通关，继续自动重打…`);
             }
           }
 
