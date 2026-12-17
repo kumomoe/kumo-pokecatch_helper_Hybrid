@@ -14,6 +14,7 @@
   const TRADE_FAV_EN_KEY = 'spiderTradeFavEnabled';
   const TRADE_HEAT_EN_KEY = 'spiderTradeHeatEnabled';
   const BERRY_EFFECT_KEY = 'spiderBerryEffectEnabled';
+  const BATTLE_OPT_KEY = 'spiderBattleOptEnabled';
   const FAMILY_CAUGHT_KEY = 'spiderFamilyCaughtEnabled';
   const MEGA_TEAM_SCALE_KEY = 'spiderMegaTeamScale';
   const MEGA_PC_SCALE_KEY = 'spiderMegaPcScale';
@@ -45,6 +46,7 @@
   let pcFilterItems = {};
   let penFilterItems = {};
   let berryEffectEnabled = true;
+  let battleOptEnabled = true;
   let familyCaughtEnabled = true;
   let megaTeamScale = 1;
   let megaPcScale = 1;
@@ -377,15 +379,18 @@
 
   function applyVisualSettings() {
     const root = document.documentElement;
-    root.dataset.spiderBerryTags = berryEffectEnabled ? '1' : '0';
+    const effBerry = battleOptEnabled && berryEffectEnabled;
+    const effAlly = battleOptEnabled ? megaAllyScale : 1;
+    const effEnemy = battleOptEnabled ? megaEnemyScale : 1;
+    root.dataset.spiderBerryTags = effBerry ? '1' : '0';
     root.dataset.spiderMegaTeam = megaTeamScale > 1 ? String(megaTeamScale) : '1';
     root.dataset.spiderMegaPc = megaPcScale > 1 ? String(megaPcScale) : '1';
-    root.dataset.spiderMegaAlly = megaAllyScale > 1 ? String(megaAllyScale) : '1';
-    root.dataset.spiderMegaEnemy = megaEnemyScale > 1 ? String(megaEnemyScale) : '1';
+    root.dataset.spiderMegaAlly = effAlly > 1 ? String(effAlly) : '1';
+    root.dataset.spiderMegaEnemy = effEnemy > 1 ? String(effEnemy) : '1';
     root.style.setProperty('--spider-mega-team-scale', String(megaTeamScale));
     root.style.setProperty('--spider-mega-pc-scale', String(megaPcScale));
-    root.style.setProperty('--spider-mega-ally-scale', String(megaAllyScale));
-    root.style.setProperty('--spider-mega-enemy-scale', String(megaEnemyScale));
+    root.style.setProperty('--spider-mega-ally-scale', String(effAlly));
+    root.style.setProperty('--spider-mega-enemy-scale', String(effEnemy));
   }
 
   function tagMegaSprites() {
@@ -637,6 +642,7 @@
       if (saved[PC_ITEMS_KEY] && typeof saved[PC_ITEMS_KEY] === 'object') pcFilterItems = saved[PC_ITEMS_KEY];
       if (saved[PEN_ITEMS_KEY] && typeof saved[PEN_ITEMS_KEY] === 'object') penFilterItems = saved[PEN_ITEMS_KEY];
       if (saved[BERRY_EFFECT_KEY] === false) berryEffectEnabled = false;
+      if (saved[BATTLE_OPT_KEY] === false) battleOptEnabled = false;
       if (saved[FAMILY_CAUGHT_KEY] === false) familyCaughtEnabled = false;
       const clampS = v => [1, 2, 3, 4, 5].includes(Number(v)) ? Number(v) : 1;
       const legacyBox = clampS(saved[MEGA_BOX_SCALE_KEY]);
@@ -672,6 +678,7 @@
         else if (key === TRADE_FAV_EN_KEY) { tradeFavEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_HEAT_EN_KEY) { tradeHeatEnabled = change.newValue !== false; dirty = true; }
         else if (key === BERRY_EFFECT_KEY) { berryEffectEnabled = change.newValue !== false; applyVisualSettings(); }
+        else if (key === BATTLE_OPT_KEY) { battleOptEnabled = change.newValue !== false; applyVisualSettings(); dirty = true; }
         else if (key === FAMILY_CAUGHT_KEY) { familyCaughtEnabled = change.newValue !== false; dirty = true; }
         else if (key === PEN_ENABLED_KEY) { penEnabled = change.newValue !== false; dirty = true; }
         else if (key === PEN_XP_ETA_KEY) {

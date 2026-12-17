@@ -6,6 +6,7 @@
     tradeRegion: 'spiderTradeRegionEnabled',
     tradeFav: 'spiderTradeFavEnabled',
     tradeHeat: 'spiderTradeHeatEnabled',
+    battle: 'spiderBattleOptEnabled',
     pc: 'spiderPcFilterEnabled',
     pen: 'spiderPenFilterEnabled',
     penXpEta: 'spiderPenXpEtaEnabled',
@@ -29,6 +30,8 @@
     const tradeRegion = byId('filter-trade-region');
     const tradeFav = byId('filter-trade-fav');
     const tradeHeat = byId('filter-trade-heat');
+    const battleToggle = byId('filter-battle-toggle');
+    const battleSub = byId('filter-battle-sub');
     const pcToggle = byId('filter-pc-toggle');
     const pcSubCard = byId('filter-pc-subcard');
     const penToggle = byId('filter-pen-toggle');
@@ -46,7 +49,7 @@
     const note = byId('filter-status');
 
     // Prevent clicking switches inside <summary> from toggling fold
-    for (const sw of [tradeToggle, pcToggle, penToggle]) {
+    for (const sw of [tradeToggle, battleToggle, pcToggle, penToggle]) {
       if (sw) sw.onclick = e => e.stopPropagation();
     }
 
@@ -70,6 +73,10 @@
       tradeRegion.checked = data?.[KEYS.tradeRegion] !== false;
       tradeFav.checked = data?.[KEYS.tradeFav] !== false;
       if (tradeHeat) tradeHeat.checked = data?.[KEYS.tradeHeat] !== false;
+
+      const battleOn = data?.[KEYS.battle] !== false;
+      if (battleToggle) battleToggle.checked = battleOn;
+      if (battleSub) battleSub.hidden = !battleOn;
 
       const pcOn = data?.[KEYS.pc] !== false;
       pcToggle.checked = pcOn;
@@ -99,7 +106,7 @@
       if (foldMap) {
         for (const el of foldEls) {
           const k = el.dataset.filterFold;
-          if (k in foldMap) el.open = foldMap[k] !== false;
+          if (k in foldMap) el.open = foldMap[k] === true;
         }
       }
     }
@@ -135,6 +142,15 @@
       };
     }
 
+    if (battleToggle) {
+      battleToggle.onchange = async () => {
+        const val = battleToggle.checked;
+        if (battleSub) battleSub.hidden = !val;
+        await chrome.storage.local.set({ [KEYS.battle]: val }).catch(() => {});
+        note.textContent = val ? '已开启战斗页面优化。' : '已关闭战斗页面优化。';
+      };
+    }
+
     pcToggle.onchange = async () => {
       const val = pcToggle.checked;
       if (pcSubCard) pcSubCard.hidden = !val;
@@ -154,7 +170,7 @@
     if (penXpEtaToggle) {
       penXpEtaToggle.onchange = async () => {
         await chrome.storage.local.set({ [KEYS.penXpEta]: penXpEtaToggle.checked }).catch(() => {});
-        note.textContent = (penXpEtaToggle.checked ? '已开启' : '已关闭') + '寄养中经验满级时间显示。';
+        note.textContent = (penXpEtaToggle.checked ? '已开启' : '已关闭') + '寄养中满级时间显示。';
       };
     }
 
