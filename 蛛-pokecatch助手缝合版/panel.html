@@ -887,11 +887,11 @@
         <input id="egg-predict-toggle" type="checkbox" class="filter-toggle">
       </label>
       <p id="egg-predict-status" class="loop-status" role="status">已关闭：打开上方「蛋闪预测」开关后，将在培育屋页面显示四栏内置预测 UI。</p>
-      <div class="loop-status" style="margin-top:6px;line-height:1.6;">
-        <div>• 第 1 栏：普通亲代（1/512）与紫色「吃果普通亲代」（1/256）预测</div>
-        <div>• 第 2 栏：闪光亲代（1/16）与金色「吃果闪光亲代」（1/8）预测</div>
-        <div>• 第 3 栏：未来 50 颗蛋逐颗总预测列表</div>
-        <div>• 第 4 栏：下一颗闪总结、吃果提醒与 5 颗内连闪防手快预警</div>
+      <div id="egg-predict-sub" class="filter-sub-grid" hidden style="margin-top:8px;grid-template-columns:1fr;">
+        <label class="filter-sub-item"><span>第 1 栏开启 · 普通亲代（普通 / 吃果闪混排）</span><input id="egg-col-1" data-egg-col="c1" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item"><span>第 2 栏开启 · 闪光亲代（闪光 / 吃果闪混排）</span><input id="egg-col-2" data-egg-col="c2" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item"><span>第 3 栏开启 · 未来 50 颗蛋总览</span><input id="egg-col-3" data-egg-col="c3" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item"><span>第 4 栏开启 · 孵蛋总结与 5 颗内连闪提醒</span><input id="egg-col-4" data-egg-col="c4" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
       </div>
     </div>
   </div>
@@ -1114,9 +1114,9 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.70 更新公告</h2>
+  <h2 id="release-notes-title">11.71 更新公告</h2>
   <ol>
-    <li>新增「蛋闪（测试中）」模块（侧边栏泛金光「闪」字图标）与「蛋闪预测」开关：开启后在培育屋牧场内置四栏毛玻璃预测面板（普通亲代混排、闪光亲代混排、未来 50 颗蛋总览、零滚动孵蛋总结与 5 颗内连闪防手快预警），支持玛纳霏/霏欧纳产蛋槽位预测，并自动高亮左侧下一颗蛋/必闪亲代位与右侧孵化器中的闪蛋。</li>
+    <li>优化「蛋闪（测试中）」侧边栏「闪」字图标为高对比度文字配金色泛光框；开启「蛋闪预测」总开关后新增第 1~4 栏独立子开关，可分别控制各栏显隐。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

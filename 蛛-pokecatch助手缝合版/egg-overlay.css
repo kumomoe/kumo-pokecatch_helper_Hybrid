@@ -43,6 +43,11 @@
   scrollbar-color: rgba(80, 80, 80, 0.35) transparent;
 }
 
+.segg-col-hidden {
+  pointer-events: none;
+  visibility: hidden;
+}
+
 .segg-col::-webkit-scrollbar {
   width: 4px;
 }

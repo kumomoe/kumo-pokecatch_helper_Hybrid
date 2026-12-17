@@ -2,6 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'spiderEggPredictEnabled';
+  const COLS_KEY = 'spiderEggPredictCols';
   const OVERLAY_ID = 'spider-egg-overlay';
   const SAVE_KEY = 'gachamon-save-v1';
 
@@ -22,6 +23,7 @@
   ]);
 
   let enabled = false;
+  let colPrefs = { c1: true, c2: true, c3: true, c4: true };
   let lastStamp = '';
   let lastData = null;
   let pollTimer = null;
@@ -378,7 +380,13 @@
       col4.append(okCard);
     }
 
-    container.append(col1, col2, col3, col4);
+    const colsToMount = [
+      colPrefs.c1 !== false ? col1 : el('div', 'segg-col-hidden'),
+      colPrefs.c2 !== false ? col2 : el('div', 'segg-col-hidden'),
+      colPrefs.c3 !== false ? col3 : el('div', 'segg-col-hidden'),
+      colPrefs.c4 !== false ? col4 : el('div', 'segg-col-hidden'),
+    ];
+    container.append(...colsToMount);
   }
 
   function clearSideHighlights() {
@@ -478,7 +486,8 @@
     const bx = Number(save?.pension?.bx) || 0;
     const monsSig = (save?.pension?.mons || []).map(x => x?.mon ? (x.mon.uid + ':' + x.mon.id + ':' + (x.mon.shiny ? 1 : 0)) : '').join(',');
     const eggsSig = (save?.pension?.eggs || []).map(e => e ? (e.uid + ':' + (e.k ?? '') + ':' + (e.sp ?? '') + ':' + (e.bx ?? '') + ':' + (e.so ?? '')) : '').join(',');
-    const stamp = [save.trainer.since, save.trainer.id, laid, bx, monsSig, eggsSig].join('|');
+    const colsSig = [colPrefs.c1 !== false, colPrefs.c2 !== false, colPrefs.c3 !== false, colPrefs.c4 !== false].map(Number).join('');
+    const stamp = [save.trainer.since, save.trainer.id, laid, bx, monsSig, eggsSig, colsSig].join('|');
 
     let overlay = document.getElementById(OVERLAY_ID);
     if (!overlay || overlay.parentElement !== scene) {
@@ -519,12 +528,25 @@
     else stopLoop();
   }
 
+  function applyCols(val) {
+    const map = val && typeof val === 'object' ? val : {};
+    colPrefs = {
+      c1: map.c1 !== false,
+      c2: map.c2 !== false,
+      c3: map.c3 !== false,
+      c4: map.c4 !== false,
+    };
+    if (enabled) sync();
+  }
+
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !changes[STORAGE_KEY]) return;
-    applyEnabled(changes[STORAGE_KEY].newValue);
+    if (area !== 'local') return;
+    if (changes[COLS_KEY]) applyCols(changes[COLS_KEY].newValue);
+    if (changes[STORAGE_KEY]) applyEnabled(changes[STORAGE_KEY].newValue);
   });
 
-  chrome.storage.local.get([STORAGE_KEY]).then(data => {
+  chrome.storage.local.get([STORAGE_KEY, COLS_KEY]).then(data => {
+    applyCols(data?.[COLS_KEY]);
     applyEnabled(data?.[STORAGE_KEY]);
   }, () => {});
 })();
