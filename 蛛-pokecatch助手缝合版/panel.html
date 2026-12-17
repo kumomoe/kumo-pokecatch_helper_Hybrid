@@ -18,7 +18,7 @@
     <button id="toggle-candy" class="module-shortcut" type="button" aria-expanded="false" aria-controls="candy-module" aria-label="自动喂糖" title="自动喂糖"><span aria-hidden="true">糖</span></button>
     <button id="toggle-filter" class="module-shortcut" type="button" aria-expanded="false" aria-controls="filter-module" aria-label="优化模块" title="优化模块"><span aria-hidden="true">优</span></button>
     <button id="toggle-ban" class="module-shortcut" type="button" aria-expanded="false" aria-controls="ban-module" aria-label="禁用技能精灵" title="禁用技能精灵"><span aria-hidden="true">技</span></button>
-    <button id="toggle-egg" class="module-shortcut" type="button" aria-expanded="false" aria-controls="egg-module" aria-label="蛋闪（勿用，测试中）" title="蛋闪（勿用，测试中）"><span aria-hidden="true">蛋</span></button>
+    <button id="toggle-egg" class="module-shortcut" type="button" aria-expanded="false" aria-controls="egg-module" aria-label="蛋闪（测试中）" title="蛋闪（测试中）"><span class="egg-shiny-glyph" aria-hidden="true">闪</span></button>
     <button id="toggle-coyote" class="module-shortcut coyote-shortcut" type="button" aria-expanded="false" aria-controls="coyote-module" aria-label="郊狼联动" title="郊狼联动"><img class="coyote-logo" src="icons/coyote-gold.png" alt=""></button>
     <button id="toggle-rail-edit" class="module-shortcut rail-edit-shortcut" type="button" aria-expanded="false" aria-controls="rail-edit-module" aria-label="自定义侧边栏" title="自定义侧边栏"><svg class="rail-pen-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
     <button id="toggle-update" class="module-shortcut update-shortcut" type="button" aria-expanded="false" aria-controls="update-module" aria-label="检查更新" title="检查更新"><svg class="update-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.36-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.36 6.36L21 16"/><path d="M21 21v-5h-5"/></svg></button>
@@ -879,7 +879,7 @@
   </div>
 </section>
 <section id="egg-module" class="module-content casino-module" hidden aria-labelledby="egg-title">
-  <header class="module-header"><h2 id="egg-title">蛋闪（勿用，测试中）</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <header class="module-header"><h2 id="egg-title">蛋闪（测试中）</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll filter-scroll">
     <div class="elite-card filter-group-card">
       <label class="filter-switch-row">
@@ -1114,9 +1114,9 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.58 更新公告</h2>
+  <h2 id="release-notes-title">11.70 更新公告</h2>
   <ol>
-    <li>新增「蛋闪（勿用，测试中）」模块与「蛋闪预测」开关：开启后在培育屋牧场内置四栏毛玻璃预测面板（普通亲代混排、闪光亲代混排、未来 50 颗蛋总览、孵蛋总结与 5 颗内连闪防手快预警），并自动高亮左侧下一颗蛋/必闪亲代位与右侧孵化器中的闪蛋。</li>
+    <li>新增「蛋闪（测试中）」模块（侧边栏泛金光「闪」字图标）与「蛋闪预测」开关：开启后在培育屋牧场内置四栏毛玻璃预测面板（普通亲代混排、闪光亲代混排、未来 50 颗蛋总览、零滚动孵蛋总结与 5 颗内连闪防手快预警），支持玛纳霏/霏欧纳产蛋槽位预测，并自动高亮左侧下一颗蛋/必闪亲代位与右侧孵化器中的闪蛋。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
