@@ -93,6 +93,7 @@
   <div class="casino-scroll">
     <div class="mine-tools">
       <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
+      <button id="mine-exclude" type="button" aria-pressed="false" disabled>排除远古幽暗</button>
       <select id="mine-core-pct" class="mine-core-select" aria-label="计算核心占用比例" disabled>
         <option value="100" selected>计算核心：全部</option>
         <option value="75">计算核心：75%</option>
@@ -101,14 +102,6 @@
       </select>
       <button id="mine-stop" type="button" hidden>停止计算</button>
       <span id="mine-completed-time" class="mine-timer" hidden>已用时 <time id="mine-finished">00:00</time></span>
-    </div>
-    <div class="mine-options">
-      <button id="mine-exclude" type="button" aria-pressed="false" disabled>排除远古幽暗</button>
-      <div class="mine-mode-seg" role="group" aria-label="计算模式">
-        <button id="mine-mode-fast" type="button" aria-pressed="true" disabled title="精简搜索轮次，速度更快">快速</button>
-        <button id="mine-mode-precise" type="button" aria-pressed="false" disabled title="完整原版参数，精度无损">精准</button>
-      </div>
-      <button id="mine-legend-priority" class="btn-has-tip" type="button" aria-pressed="true" disabled><span>传说至尊优先</span><span class="info-tip tip-right" data-tip="开启（默认）：优先追求传说与至尊晶洞的期望产出；关闭：综合考虑所有品质晶洞的总期望价值与推进层数（更适合弱队稳定吃收益）。" aria-hidden="true">ⓘ</span></button>
     </div>
     <div id="mine-progress-row" class="mine-progress-row" hidden>
       <progress id="mine-progress" max="100" aria-label="配队模拟进度"></progress>
@@ -1117,11 +1110,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.79 更新公告</h2>
+  <h2 id="release-notes-title">11.80 更新公告</h2>
   <ol>
-    <li>地下通道升级为纯本地精准配队：直接按真实本地序号实算各起步层的至尊/传说晶洞产出（含重复石板折算），并按价值优先级先为含至尊栏位分配最强主力。</li>
-    <li>地下通道新增「晶洞透视（未来 10 趟）」：秒看未来 10 趟的最优起步层与至尊具体掉落楼层，并自动为今日后续含至尊趟次预留主力，避免前几趟无至尊时提前消耗主力。</li>
-    <li>一键扫荡合众分组新增盖诺赛克特 4 个卡带关卡（水流/闪电/火焰/冰冻卡带），支持普通捕捉与异色捕捉；同时优化传说精英模拟模块左右开关排版，分布更均衡。</li>
+    <li>精简地下通道顶部工具栏：移除「快速/精准」与「传说至尊优先」按钮，默认固定为精准模式与至尊/传说收益最大化，并加入「够用就好」最小战力吃满收益规则与透视剪枝提速。</li>
+    <li>「晶洞透视（未来 10 趟）」改为默认展开，标题栏新增自选模拟层数（200 / 250 / 300 / 350 / 400 层，默认 400 层）。</li>
+    <li>「探险结果」默认展开并上移至计划区下方，「预配队」改为默认折叠并移至探险结果下方；所有地下通道折叠面板状态自动持久化记忆。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
