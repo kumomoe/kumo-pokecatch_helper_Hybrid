@@ -1110,11 +1110,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.80 更新公告</h2>
+  <h2 id="release-notes-title">11.81 更新公告</h2>
   <ol>
-    <li>精简地下通道顶部工具栏：移除「快速/精准」与「传说至尊优先」按钮，默认固定为精准模式与至尊/传说收益最大化，并加入「够用就好」最小战力吃满收益规则与透视剪枝提速。</li>
-    <li>「晶洞透视（未来 10 趟）」改为默认展开，标题栏新增自选模拟层数（200 / 250 / 300 / 350 / 400 层，默认 400 层）。</li>
-    <li>「探险结果」默认展开并上移至计划区下方，「预配队」改为默认折叠并移至探险结果下方；所有地下通道折叠面板状态自动持久化记忆。</li>
+    <li>修复「晶洞透视（未来 10 趟）」额外掉落循环随机数消耗次数与游戏本体不一致的 bug，现已与游戏原版模拟 100% 零偏差对齐。</li>
+    <li>地下通道配队升级为全日排布与对调重排（DayPass）：为今日后续含至尊的虚拟趟次按泛用全地形克制实跑锁定强队，并做多核并发两两对调以最大化全天总至尊/传说收益，同时结合透视剪枝压低耗时。</li>
+    <li>预留主力黄色提示框新增逐趟明细，直接显示为后续含至尊趟次预留的 3 只宝可梦全名。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

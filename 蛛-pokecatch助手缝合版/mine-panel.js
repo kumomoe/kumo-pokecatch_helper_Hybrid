@@ -280,7 +280,19 @@
       planBar.append(lockLabel);
       plans.append(planBar);
       if(data.reserveInfo?.futureTrips?.length){
-        plans.append(create('p','⚡ 已为今日后续含至尊趟次（第 '+data.reserveInfo.futureTrips.join('、')+' 趟）自动预留 '+data.reserveInfo.reservedCount+' 只主力','mine-reserve-note'));
+        const box=create('div',null,'mine-reserve-note');
+        if(Array.isArray(data.reserveInfo.trips)&&data.reserveInfo.trips.length){
+          box.append(create('div','⚡ 全日排布已为今日后续含至尊趟次预留强队：'));
+          for(const rt of data.reserveInfo.trips){
+            box.append(create('div','· 第 '+rt.tripNum+' 趟（预留）：'+nameTeam(rt.mons)));
+          }
+        }else{
+          const monsText=Array.isArray(data.reserveInfo.mons)&&data.reserveInfo.mons.length
+            ?'：'+nameTeam(data.reserveInfo.mons)
+            :'';
+          box.textContent='⚡ 已为今日后续含至尊趟次（第 '+data.reserveInfo.futureTrips.join('、')+' 趟）预留 '+data.reserveInfo.reservedCount+' 只泛用主力'+monsText;
+        }
+        plans.append(box);
       }
       for(const [planIdx,plan] of data.plans.entries()){
         const lockedByOrder=orderLock&&planIdx>0;

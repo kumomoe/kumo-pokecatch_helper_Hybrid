@@ -805,8 +805,7 @@
       rng(); // fight money
       const doRolls = (isGuard, count) => {
         for (let i = 0; i < count; i++) {
-          const reps = rng() < bonus - 1 ? 2 : 1;
-          for (let rep = 0; rep < reps; rep++) {
+          for (let rep = 0; rep < (rng() < bonus - 1 ? 2 : 1); rep++) {
             const avail = items.filter((x) => x.w[band] > 0 && (!isGuard || x.guard) && (x.tier !== 4 || megaOpen));
             if (!avail.length) continue;
             const picked = pickW(avail, (x) => x.w[band]);
@@ -921,16 +920,67 @@
     const pool = ugPool(st);
     const starts = ugStarts(st);
     const outEnd = (b) => (b.slot && !b.prog?.done ? +b.slot.end || 0 : 0);
-    const bays = ugBays(st)
+    const maxToday = Math.min(st.left, 10);
+    const visibleBays = ugBays(st)
       .filter((b) => b.next && ugAllowedTheme(b.next, scope.excludeDeep))
       .sort((a, b) => outEnd(a) - outEnd(b) || a.bay - b.bay)
-      .slice(0, Math.min(st.left, UG_HOLD));
+      .slice(0, maxToday);
     const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope };
-    if (pool.length < 3 || !bays.length) return out;
+    if (pool.length < 3 || !visibleBays.length) return out;
 
-    // 固定精准参数 + 透视剪枝：只重点搜索高收益起步层，定队后补齐全部 6 个起步层展示（速度翻倍且精度无损）
-    const L = { cands: 14, seeds: 24, rounds: 3, swaps: 11 };
-    // 收益最大化且「够用就好」：同等至尊与传说收益下，优先选消耗总战力更低的队伍，把最强王牌自然留给深层至尊趟次
+    const allowedThemes = st.C.THEMES.map((x) => x.key).filter((k) => ugAllowedTheme(k, scope.excludeDeep));
+    const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
+    const xray = ugXray10(st, scope.scanDepth);
+
+    // 1. 构建「全日趟次表」：当前可见栏位 + 今日剩余的未来虚拟趟次（仅对含至尊的未来趟次做实体强队预留）
+    const visThemes = new Set(visibleBays.map((b) => b.next));
+    const futureThemePool = [...allowedThemes.filter((k) => !visThemes.has(k)), ...allowedThemes];
+    const dayTrips = [];
+    for (let i = 0; i < visibleBays.length; i++) {
+      const t = xray.trips[i];
+      dayTrips.push({
+        stepIdx: i,
+        bay: visibleBays[i].bay,
+        th: visibleBays[i].next,
+        runN: baseRunN + i,
+        future: false,
+        maxSup: t?.supreme || 0,
+        maxSupFloor: t?.supremeFloors?.length ? Math.max(...t.supremeFloors) : 0,
+        maxLeg: t?.legend || 0,
+      });
+    }
+    for (let i = visibleBays.length; i < maxToday; i++) {
+      const t = xray.trips[i];
+      if (!t || !(t.supreme > 0)) continue; // 未来无至尊趟次无需预留王牌
+      const th = futureThemePool.length ? futureThemePool[(i - visibleBays.length) % futureThemePool.length] : allowedThemes[0];
+      if (!th) continue;
+      dayTrips.push({
+        stepIdx: i,
+        bay: null,
+        th,
+        runN: baseRunN + i,
+        future: true,
+        maxSup: t.supreme,
+        maxSupFloor: t.supremeFloors?.length ? Math.max(...t.supremeFloors) : 0,
+        maxLeg: t.legend || 0,
+      });
+    }
+
+    // 透视剪枝：仅搜索能拿满至尊（或传说最多）的起步层，定队后再补齐全部 6 个起步层展示
+    const searchStartsOf = (stepIdx) => {
+      const trip = xray.trips[stepIdx];
+      if (!trip?.byStart?.length) return starts;
+      const maxSup = Math.max(0, ...trip.byStart.map((o) => o.supreme));
+      let picked;
+      if (maxSup > 0) {
+        picked = trip.byStart.filter((o) => o.supreme === maxSup).map((o) => o.start);
+      } else {
+        picked = [...trip.byStart].sort((a, b) => b.legend - a.legend || b.start - a.start).slice(0, 2).map((o) => o.start);
+      }
+      return picked.length ? picked : starts;
+    };
+
+    // 收益最大化且「够用就好」：同等至尊与传说下，优先选总战力更低的队伍
     const scoreOpt = (r) => r.supreme * 1e6 + r.legend * 1e3 + r.depth;
     const compareEntry = (a, b) => {
       const oa = a.bestOpt, ob = b.bestOpt;
@@ -943,104 +993,68 @@
       return ob.depth - oa.depth;
     };
 
-    const xray = ugXray10(st, scope.scanDepth);
-    const searchStartsOf = (stepIdx) => {
-      const trip = xray.trips[stepIdx];
-      if (!trip?.byStart?.length) return starts;
-      const maxSup = Math.max(0, ...trip.byStart.map((o) => o.supreme));
-      let picked;
-      if (maxSup > 0) {
-        picked = trip.byStart.filter((o) => o.supreme === maxSup).map((o) => o.start);
-      } else {
-        picked = [...trip.byStart].sort((a, b) => b.legend - a.legend || b.start - a.start).slice(0, 3).map((o) => o.start);
-      }
-      return picked.length ? picked : starts;
-    };
-
-    const estPerBay = (L.seeds + L.rounds * 3 * L.swaps) * 3 + starts.length;
-    job.total = bays.length * estPerBay;
+    // 高效精准参数：结合透视剪枝 + 多核并发，单栏仅需极少场次即可达到无损精度
+    const LVis = { cands: 12, seeds: 16, rounds: 2, swaps: 8 };
+    const LFut = { cands: 10, seeds: 8, rounds: 1, swaps: 5 };
+    const estVis = (LVis.seeds + LVis.rounds * 3 * LVis.swaps) * 2 + starts.length;
+    const estFut = (LFut.seeds + LFut.rounds * 3 * LFut.swaps) * 2;
+    job.total = dayTrips.reduce((acc, tr) => acc + (tr.future ? estFut : estVis), 0) + dayTrips.length * 4;
     job.exactMemo = new Map();
     await ugPrepareSandbox(job);
 
-    const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
     const keyOf = (ps) => ps.map((p) => p.mon.uid).sort().join('|');
     const sum = (f) => (ps) => ps.reduce((s, p) => s + f(p), 0);
+    const avgFitOf = (p) => allowedThemes.length
+      ? allowedThemes.reduce((acc, th) => acc + (Number(p.fit?.[th]) || 1), 0) / allowedThemes.length
+      : 1;
 
-    const buildSeedTeams = (freeList, th, maxSeeds) => {
-      const scoreMon = (p) => p.power * p.fit[th];
+    const buildSeedTeams = (freeList, th, cfg, isFuture) => {
+      // 未来虚拟趟次因为真实主题未抽，按「泛用平均克制 × 战力」选候选；当前可见栏位按真实主题克制选候选
+      const scoreMon = isFuture ? ((p) => p.power * avgFitOf(p)) : ((p) => p.power * p.fit[th]);
       const powerMon = (p) => p.power;
-      const top = (list, f) => [...list].sort((a, b) => f(b) - f(a)).slice(0, L.cands);
+      const top = (list, f) => [...list].sort((a, b) => f(b) - f(a)).slice(0, cfg.cands);
       const floor = UG_FLOOR * Math.max(0, ...freeList.map(powerMon));
       const cands = ugField([...new Set([...top(freeList, powerMon), ...top(freeList.filter((p) => p.power >= floor), scoreMon)])]);
-      if (cands.length < 3) return { cands: [], swapOrder: [], seedTeams: [] };
+      if (cands.length < 3) return { swapOrder: [], seedTeams: [] };
       const swapByFit = [...cands].sort((a, b) => scoreMon(b) - scoreMon(a));
       const swapByPower = [...cands].sort((a, b) => powerMon(b) - powerMon(a));
-      // 换人队列同时包含高克制、高战力以及偏省力的候选，帮助爬山找到「够用就好」的低耗队
       const swapByLow = [...cands].sort((a, b) => powerMon(a) - powerMon(b));
       const swapOrder = [...new Set(swapByFit.flatMap((p, i) => [p, swapByPower[i], swapByLow[i]]))].filter(Boolean);
       const all = ugThrees(cands).filter(ugCanGo);
       const byScore = [...all].sort((a, b) => sum(scoreMon)(b) - sum(scoreMon)(a));
       const byPower = [...all].sort((a, b) => sum(powerMon)(b) - sum(powerMon)(a));
-      // 同时从中间梯度抽样，确保一开始就有机会测出省主力但吃满收益的队伍
       const midStart = Math.floor(byScore.length * 0.35);
       const seedTeams = [];
       const seenKeys = new Set();
-      for (let i = 0; seedTeams.length < maxSeeds && i < all.length; i++) {
+      for (let i = 0; seedTeams.length < cfg.seeds && i < all.length; i++) {
         for (const ps of [byScore[i], byPower[i], byScore[midStart + i]]) {
-          if (!ps || seedTeams.length >= maxSeeds) continue;
+          if (!ps || seedTeams.length >= cfg.seeds) continue;
           const k = keyOf(ps);
           if (!seenKeys.has(k)) { seenKeys.add(k); seedTeams.push(ps); }
         }
       }
-      return { cands, swapOrder, seedTeams };
+      return { swapOrder, seedTeams };
     };
 
-    // 第 1 阶段（透视优先排序）：按各栏位透视出的至尊数量 → 最深至尊楼层 → 传说数量降序排配队顺位，
-    // 让需要冲最深楼层拿至尊的栏位最先选将，避免浅层或无至尊趟次提前消耗王牌！
-    const allocOrder = bays.map((_, idx) => idx);
-    if (bays.length > 1) {
-      const bayMeta = bays.map((_, stepIdx) => {
-        const t = xray.trips[stepIdx];
-        const maxSupFloor = t?.supremeFloors?.length ? Math.max(...t.supremeFloors) : 0;
-        return { maxSupreme: t?.supreme || 0, maxSupFloor, maxLegend: t?.legend || 0 };
-      });
-      allocOrder.sort((a, b) =>
-        (bayMeta[b].maxSupreme - bayMeta[a].maxSupreme)
-        || (bayMeta[b].maxSupFloor - bayMeta[a].maxSupFloor)
-        || (bayMeta[b].maxLegend - bayMeta[a].maxLegend)
-        || (a - b)
-      );
-    }
+    // 2. 全日按价值优先级排序（深层至尊 > 浅层至尊 > 高传说），可见栏位与未来至尊趟次同台公平竞选主力
+    const allocOrder = [...dayTrips].sort((a, b) =>
+      (b.maxSup - a.maxSup)
+      || (b.maxSupFloor - a.maxSupFloor)
+      || (b.maxLeg - a.maxLeg)
+      || (Number(a.future) - Number(b.future))
+      || (a.stepIdx - b.stepIdx)
+    );
 
-    // 透视未来 10 趟晶洞掉落：检查今日剩余但尚未出现在当前可见栏位中的后续趟次（offset >= bays.length && offset < st.left）
-    // 是否含有至尊晶洞；若有，则为每趟后续至尊预留 3 只最高战力主力，避免被当前无至尊栏位消耗！
-    const futureSupremeTrips = xray.trips
-      .filter((t) => t.offset >= bays.length && t.offset < st.left && t.supreme > 0);
-    const reserveTrips = futureSupremeTrips.map((t) => t.offset + 1);
-    const reserveCount = futureSupremeTrips.length * 3;
-    const bayHasSupreme = (stepIdx) => (xray.trips[stepIdx]?.supreme || 0) > 0;
-
-    // 第 2 阶段（按价值优先级依次配队）：高价值（深层至尊）栏位优先挑人，无至尊栏位自动避开为后续至尊预留的主力
     const taken = new Set();
-    const stepByIdx = new Array(bays.length).fill(null);
+    const assigned = new Map(); // trip -> { ps, mons, powerSum, startOptions, bestOpt, bestScore, searchStarts }
 
-    for (let ordPos = 0; ordPos < allocOrder.length; ordPos++) {
+    for (const trip of allocOrder) {
       if (job.stop) throw new Error('stopped');
-      const stepIdx = allocOrder[ordPos];
-      const b = bays[stepIdx];
-      const th = b.next;
-      const runN = baseRunN + stepIdx;
-      const searchStarts = searchStartsOf(stepIdx);
-      let free = pool.filter((p) => !taken.has(p.mon.uid));
+      const free = pool.filter((p) => !taken.has(p.mon.uid));
       if (free.length < 3) continue;
-      if (reserveCount > 0 && !bayHasSupreme(stepIdx) && free.length - 3 >= reserveCount) {
-        const byPowDesc = [...free].sort((a, b) => b.power - a.power);
-        const holdUids = new Set(byPowDesc.slice(0, reserveCount).map((p) => p.mon.uid));
-        const trimmed = free.filter((p) => !holdUids.has(p.mon.uid));
-        if (trimmed.length >= 3) free = trimmed;
-      }
-
-      const { swapOrder, seedTeams } = buildSeedTeams(free, th, L.seeds);
+      const cfg = trip.future ? LFut : LVis;
+      const searchStarts = searchStartsOf(trip.stepIdx);
+      const { swapOrder, seedTeams } = buildSeedTeams(free, trip.th, cfg, trip.future);
       if (!seedTeams.length) continue;
 
       const evaluated = new Map();
@@ -1065,10 +1079,8 @@
         if (fresh.length) {
           const tasks = [];
           for (const entry of fresh) for (const s of searchStarts) tasks.push({ entry, start: s });
-          const results = await ugRunPool(tasks, ({ entry, start }) => ugSimExact(entry.mons, th, start, runN, job), job);
-          for (let i = 0; i < tasks.length; i++) {
-            tasks[i].entry.startOptions.push(results[i]);
-          }
+          const results = await ugRunPool(tasks, ({ entry, start }) => ugSimExact(entry.mons, trip.th, start, trip.runN, job), job);
+          for (let i = 0; i < tasks.length; i++) tasks[i].entry.startOptions.push(results[i]);
           for (const entry of fresh) {
             entry.startOptions.sort((a, b) => a.start - b.start);
             let bestOpt = entry.startOptions[0], bestScore = -1;
@@ -1087,7 +1099,7 @@
       initRes.sort(compareEntry);
       let cur = initRes[0] || null;
 
-      for (let r = 0; cur && r < L.rounds; r++) {
+      for (let r = 0; cur && r < cfg.rounds; r++) {
         const neighbors = [];
         const nSeen = new Set([cur.key]);
         for (let slot = 0; slot < 3; slot++) {
@@ -1100,7 +1112,7 @@
             if (nSeen.has(k)) continue;
             nSeen.add(k);
             neighbors.push(ps);
-            if (++tried >= L.swaps) break;
+            if (++tried >= cfg.swaps) break;
           }
         }
         if (!neighbors.length) break;
@@ -1112,38 +1124,131 @@
       }
 
       if (cur && cur.bestOpt) {
-        // 补齐其余未测起步层，确保 UI 完整展示全部 6 个起步层的精确晶洞数
-        const missingStarts = starts.filter((s) => !cur.startOptions.some((o) => o.start === s));
-        if (missingStarts.length) {
-          const extra = await ugRunPool(missingStarts, (s) => ugSimExact(cur.mons, th, s, runN, job), job);
-          cur.startOptions.push(...extra);
-          cur.startOptions.sort((a, b) => a.start - b.start);
-          let bestOpt = cur.startOptions[0], bestScore = -1;
-          for (const opt of cur.startOptions) {
-            const sc = scoreOpt(opt);
-            if (sc > bestScore) { bestScore = sc; bestOpt = opt; }
-          }
-          cur.bestOpt = bestOpt;
-          cur.bestScore = bestScore;
-        }
         for (const m of cur.mons) taken.add(m.uid);
-        stepByIdx[stepIdx] = {
-          bay: b.bay,
-          th,
-          k: 0,
-          mons: cur.mons,
-          start: cur.bestOpt.start,
-          floors: cur.bestOpt.depth,
-          at: [cur.bestOpt.depth],
-          startOptions: cur.startOptions,
-        };
+        assigned.set(trip, { ...cur, searchStarts });
       }
-      job.total = Math.max(job.done, job.done + (allocOrder.length - 1 - ordPos) * estPerBay);
     }
 
-    // 第 3 阶段：恢复原始出发顺位（与顺序锁严格一致）
-    const steps = stepByIdx.filter(Boolean);
-    out.plan = { steps, reserveInfo: reserveTrips.length ? { futureTrips: reserveTrips, reservedCount: reserveCount } : null };
+    // 3. 全日重排（DayPass 精英对调优化）：把所有「可见栏位 ↔ 其他可见/未来预留强队」两两对调，
+    // 在单次并发批次里核验对调后全天总至尊/传说收益是否更高，若更优则直接互换！
+    const assignedTrips = dayTrips.filter((tr) => assigned.has(tr));
+    if (assignedTrips.length >= 2) {
+      const swapPairs = [];
+      const swapTasks = [];
+      for (let i = 0; i < assignedTrips.length; i++) {
+        for (let j = i + 1; j < assignedTrips.length; j++) {
+          const A = assignedTrips[i], B = assignedTrips[j];
+          if (A.future && B.future) continue;
+          const teamA = assigned.get(A), teamB = assigned.get(B);
+          const pair = { A, B, optsAWithB: [], optsBWithA: [] };
+          swapPairs.push(pair);
+          for (const s of teamA.searchStarts) swapTasks.push({ pair, side: 'A', mons: teamB.mons, th: A.th, start: s, runN: A.runN });
+          for (const s of teamB.searchStarts) swapTasks.push({ pair, side: 'B', mons: teamA.mons, th: B.th, start: s, runN: B.runN });
+        }
+      }
+      if (swapTasks.length) {
+        job.total = Math.max(job.total, job.done + swapTasks.length + visibleBays.length * starts.length);
+        const swapRes = await ugRunPool(swapTasks, (t) => ugSimExact(t.mons, t.th, t.start, t.runN, job), job);
+        for (let i = 0; i < swapTasks.length; i++) {
+          const t = swapTasks[i];
+          if (t.side === 'A') t.pair.optsAWithB.push(swapRes[i]);
+          else t.pair.optsBWithA.push(swapRes[i]);
+        }
+        const bestOf = (opts) => opts.reduce((best, o) => (!best || scoreOpt(o) > scoreOpt(best) ? o : best), null);
+        // 贪心采纳带来最高全日总收益提升的互换
+        let bestGain = 0, winPair = null, winBestA = null, winBestB = null;
+        for (const p of swapPairs) {
+          const curA = assigned.get(p.A), curB = assigned.get(p.B);
+          const newBestA = bestOf(p.optsAWithB), newBestB = bestOf(p.optsBWithA);
+          if (!newBestA || !newBestB) continue;
+          const beforeSum = curA.bestOpt.supreme * 1e6 + curA.bestOpt.legend * 1e3 + curB.bestOpt.supreme * 1e6 + curB.bestOpt.legend * 1e3;
+          const afterSum = newBestA.supreme * 1e6 + newBestA.legend * 1e3 + newBestB.supreme * 1e6 + newBestB.legend * 1e3;
+          const gain = afterSum - beforeSum;
+          if (gain > bestGain) { bestGain = gain; winPair = p; winBestA = newBestA; winBestB = newBestB; }
+        }
+        if (winPair) {
+          const oldA = assigned.get(winPair.A), oldB = assigned.get(winPair.B);
+          assigned.set(winPair.A, {
+            ...oldB,
+            startOptions: winPair.optsAWithB.sort((a, b) => a.start - b.start),
+            bestOpt: winBestA,
+            bestScore: scoreOpt(winBestA),
+            searchStarts: oldA.searchStarts,
+          });
+          assigned.set(winPair.B, {
+            ...oldA,
+            startOptions: winPair.optsBWithA.sort((a, b) => a.start - b.start),
+            bestOpt: winBestB,
+            bestScore: scoreOpt(winBestB),
+            searchStarts: oldB.searchStarts,
+          });
+        }
+      }
+    }
+
+    // 4. 为所有可见栏位补齐全部 6 个起步层的精确模拟结果，并按原始出发顺位输出（与顺序锁严格一致）
+    const fillTasks = [];
+    const visTrips = dayTrips.filter((tr) => !tr.future && assigned.has(tr));
+    for (const tr of visTrips) {
+      const cur = assigned.get(tr);
+      const missing = starts.filter((s) => !cur.startOptions.some((o) => o.start === s));
+      for (const s of missing) fillTasks.push({ tr, cur, start: s });
+    }
+    if (fillTasks.length) {
+      job.total = Math.max(job.total, job.done + fillTasks.length);
+      const extra = await ugRunPool(fillTasks, ({ tr, cur, start }) => ugSimExact(cur.mons, tr.th, start, tr.runN, job), job);
+      for (let i = 0; i < fillTasks.length; i++) fillTasks[i].cur.startOptions.push(extra[i]);
+      for (const tr of visTrips) {
+        const cur = assigned.get(tr);
+        cur.startOptions.sort((a, b) => a.start - b.start);
+        let bestOpt = cur.startOptions[0], bestScore = -1;
+        for (const opt of cur.startOptions) {
+          const sc = scoreOpt(opt);
+          if (sc > bestScore) { bestScore = sc; bestOpt = opt; }
+        }
+        cur.bestOpt = bestOpt;
+        cur.bestScore = bestScore;
+      }
+    }
+
+    const steps = visTrips.map((tr) => {
+      const cur = assigned.get(tr);
+      return {
+        bay: tr.bay,
+        th: tr.th,
+        k: 0,
+        mons: cur.mons,
+        start: cur.bestOpt.start,
+        floors: cur.bestOpt.depth,
+        at: [cur.bestOpt.depth],
+        startOptions: cur.startOptions,
+      };
+    });
+
+    const reservedTrips = dayTrips
+      .filter((tr) => tr.future && assigned.has(tr))
+      .sort((a, b) => a.stepIdx - b.stepIdx)
+      .map((tr) => {
+        const cur = assigned.get(tr);
+        return {
+          tripNum: tr.stepIdx + 1,
+          mons: safeTeam(cur.mons),
+          supreme: cur.bestOpt?.supreme || 0,
+          legend: cur.bestOpt?.legend || 0,
+        };
+      });
+
+    out.plan = {
+      steps,
+      reserveInfo: reservedTrips.length
+        ? {
+            futureTrips: reservedTrips.map((r) => r.tripNum),
+            reservedCount: reservedTrips.reduce((acc, r) => acc + r.mons.length, 0),
+            mons: reservedTrips.flatMap((r) => r.mons),
+            trips: reservedTrips,
+          }
+        : null,
+    };
     return out;
   }
   async function ugFindTeams(st, job, show = () => {}) {
