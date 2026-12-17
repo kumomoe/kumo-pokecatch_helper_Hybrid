@@ -5,6 +5,8 @@
   const PC_FILTER_KEY = 'spiderPcFilter';
   const PEN_FILTER_KEY = 'spiderPenFilter';
   const PC_ENABLED_KEY = 'spiderPcFilterEnabled';
+  const PEN_ENABLED_KEY = 'spiderPenFilterEnabled';
+  const PEN_XP_ETA_KEY = 'spiderPenXpEtaEnabled';
   const PC_ITEMS_KEY = 'spiderPcFilterItems';
   const PEN_ITEMS_KEY = 'spiderPenFilterItems';
   const TRADE_ENABLED_KEY = 'spiderTradeFilterEnabled';
@@ -38,6 +40,8 @@
   let tradeFavEnabled = true;
   let tradeHeatEnabled = true;
   let pcEnabled = true;
+  let penEnabled = true;
+  let penXpEtaEnabled = true;
   let pcFilterItems = {};
   let penFilterItems = {};
   let berryEffectEnabled = true;
@@ -126,16 +130,16 @@
   }
 
   function ensurePcFilterBar() {
-    if (!pcEnabled) {
-      pcBar?.remove();
-      pcBar = null;
-      if (pcFilter) syncPcFilterToPage('');
-      if (penFilter) syncPenFilterToPage('');
-      return;
-    }
     const sticky = document.querySelector('.pc-sticky');
     if (!sticky) return;
     const isPen = sticky.nextElementSibling?.id === 'pen-grid' || !!sticky.closest('#screen-pension');
+    if (isPen ? !penEnabled : !pcEnabled) {
+      pcBar?.remove();
+      pcBar = null;
+      if (!pcEnabled && pcFilter) syncPcFilterToPage('');
+      if (!penEnabled && penFilter) syncPenFilterToPage('');
+      return;
+    }
     const context = isPen ? 'pension' : 'pc';
     if (pcBar?.isConnected && pcBar.parentElement === sticky && pcBar.dataset.context === context) {
       updatePcBarButtons();
@@ -626,6 +630,10 @@
       if (saved[TRADE_FAV_EN_KEY] === false) tradeFavEnabled = false;
       if (saved[TRADE_HEAT_EN_KEY] === false) tradeHeatEnabled = false;
       if (saved[PC_ENABLED_KEY] === false) pcEnabled = false;
+      penEnabled = saved[PEN_ENABLED_KEY] != null ? saved[PEN_ENABLED_KEY] !== false : pcEnabled;
+      penXpEtaEnabled = saved[PEN_XP_ETA_KEY] !== false;
+      document.documentElement.dataset.spiderPenXpEta = penXpEtaEnabled ? '1' : '0';
+      window.dispatchEvent(new CustomEvent('spider-pen-eta-toggle'));
       if (saved[PC_ITEMS_KEY] && typeof saved[PC_ITEMS_KEY] === 'object') pcFilterItems = saved[PC_ITEMS_KEY];
       if (saved[PEN_ITEMS_KEY] && typeof saved[PEN_ITEMS_KEY] === 'object') penFilterItems = saved[PEN_ITEMS_KEY];
       if (saved[BERRY_EFFECT_KEY] === false) berryEffectEnabled = false;
@@ -665,6 +673,12 @@
         else if (key === TRADE_HEAT_EN_KEY) { tradeHeatEnabled = change.newValue !== false; dirty = true; }
         else if (key === BERRY_EFFECT_KEY) { berryEffectEnabled = change.newValue !== false; applyVisualSettings(); }
         else if (key === FAMILY_CAUGHT_KEY) { familyCaughtEnabled = change.newValue !== false; dirty = true; }
+        else if (key === PEN_ENABLED_KEY) { penEnabled = change.newValue !== false; dirty = true; }
+        else if (key === PEN_XP_ETA_KEY) {
+          penXpEtaEnabled = change.newValue !== false;
+          document.documentElement.dataset.spiderPenXpEta = penXpEtaEnabled ? '1' : '0';
+          window.dispatchEvent(new CustomEvent('spider-pen-eta-toggle'));
+        }
         else if (key === MEGA_TEAM_SCALE_KEY) { megaTeamScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
         else if (key === MEGA_PC_SCALE_KEY) { megaPcScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
         else if (key === MEGA_ALLY_SCALE_KEY) { megaAllyScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }

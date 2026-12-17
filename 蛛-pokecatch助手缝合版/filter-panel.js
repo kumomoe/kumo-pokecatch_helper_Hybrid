@@ -7,6 +7,8 @@
     tradeFav: 'spiderTradeFavEnabled',
     tradeHeat: 'spiderTradeHeatEnabled',
     pc: 'spiderPcFilterEnabled',
+    pen: 'spiderPenFilterEnabled',
+    penXpEta: 'spiderPenXpEtaEnabled',
     pcItems: 'spiderPcFilterItems',
     penItems: 'spiderPenFilterItems',
     berry: 'spiderBerryEffectEnabled',
@@ -17,6 +19,7 @@
     megaEnemyScale: 'spiderMegaEnemyScale',
     legacyMegaBoxScale: 'spiderMegaBoxScale',
     legacyMegaBattleScale: 'spiderMegaBattleScale',
+    folds: 'spiderFilterFolds',
   };
 
   function setup() {
@@ -28,9 +31,10 @@
     const tradeHeat = byId('filter-trade-heat');
     const pcToggle = byId('filter-pc-toggle');
     const pcSubCard = byId('filter-pc-subcard');
-    const scopeTabs = [...document.querySelectorAll('[data-filter-scope]')];
-    const scopePc = byId('filter-scope-pc');
-    const scopePen = byId('filter-scope-pen');
+    const penToggle = byId('filter-pen-toggle');
+    const penSubCard = byId('filter-pen-subcard');
+    const penXpEtaToggle = byId('filter-pen-xp-eta');
+    const foldEls = [...document.querySelectorAll('[data-filter-fold]')];
     const pcItemToggles = [...document.querySelectorAll('[data-pc-item]')];
     const penItemToggles = [...document.querySelectorAll('[data-pen-item]')];
     const berryToggle = byId('filter-berry-toggle');
@@ -41,15 +45,17 @@
     const megaEnemySel = byId('filter-mega-enemy-scale');
     const note = byId('filter-status');
 
-    function setScope(scope) {
-      const isPen = scope === 'pen';
-      for (const tab of scopeTabs) tab.setAttribute('aria-pressed', String(tab.dataset.filterScope === scope));
-      if (scopePc) scopePc.hidden = isPen;
-      if (scopePen) scopePen.hidden = !isPen;
+    // Prevent clicking switches inside <summary> from toggling fold
+    for (const sw of [tradeToggle, pcToggle, penToggle]) {
+      if (sw) sw.onclick = e => e.stopPropagation();
     }
 
-    for (const tab of scopeTabs) {
-      tab.onclick = () => setScope(tab.dataset.filterScope);
+    for (const det of foldEls) {
+      det.addEventListener('toggle', () => {
+        const map = {};
+        for (const el of foldEls) map[el.dataset.filterFold] = el.open;
+        void chrome.storage.local.set({ [KEYS.folds]: map }).catch(() => {});
+      });
     }
 
     function clampScale(v) {
@@ -69,6 +75,11 @@
       pcToggle.checked = pcOn;
       if (pcSubCard) pcSubCard.hidden = !pcOn;
 
+      const penOn = data?.[KEYS.pen] != null ? data[KEYS.pen] !== false : pcOn;
+      if (penToggle) penToggle.checked = penOn;
+      if (penSubCard) penSubCard.hidden = !penOn;
+      if (penXpEtaToggle) penXpEtaToggle.checked = data?.[KEYS.penXpEta] !== false;
+
       const pcMap = data?.[KEYS.pcItems] && typeof data[KEYS.pcItems] === 'object' ? data[KEYS.pcItems] : {};
       for (const el of pcItemToggles) el.checked = pcMap[el.dataset.pcItem] !== false;
 
@@ -83,6 +94,14 @@
       megaPcSel.value = String(data?.[KEYS.megaPcScale] != null ? clampScale(data[KEYS.megaPcScale]) : legacyBox);
       megaAllySel.value = String(data?.[KEYS.megaAllyScale] != null ? clampScale(data[KEYS.megaAllyScale]) : legacyBattle);
       megaEnemySel.value = String(data?.[KEYS.megaEnemyScale] != null ? clampScale(data[KEYS.megaEnemyScale]) : legacyBattle);
+
+      const foldMap = data?.[KEYS.folds] && typeof data[KEYS.folds] === 'object' ? data[KEYS.folds] : null;
+      if (foldMap) {
+        for (const el of foldEls) {
+          const k = el.dataset.filterFold;
+          if (k in foldMap) el.open = foldMap[k] !== false;
+        }
+      }
     }
 
     async function refresh() {
@@ -96,7 +115,7 @@
       const val = tradeToggle.checked;
       if (tradeSub) tradeSub.hidden = !val;
       await chrome.storage.local.set({ [KEYS.trade]: val }).catch(() => {});
-      note.textContent = val ? '已开启交换界面筛选。' : '已关闭交换界面筛选。';
+      note.textContent = val ? '已开启交换界面优化。' : '已关闭交换界面优化。';
     };
 
     tradeRegion.onchange = async () => {
@@ -120,8 +139,24 @@
       const val = pcToggle.checked;
       if (pcSubCard) pcSubCard.hidden = !val;
       await chrome.storage.local.set({ [KEYS.pc]: val }).catch(() => {});
-      note.textContent = val ? '已开启蛋屋与电脑页面筛选。' : '已关闭蛋屋与电脑页面筛选。';
+      note.textContent = val ? '已开启电脑快捷筛选。' : '已关闭电脑快捷筛选。';
     };
+
+    if (penToggle) {
+      penToggle.onchange = async () => {
+        const val = penToggle.checked;
+        if (penSubCard) penSubCard.hidden = !val;
+        await chrome.storage.local.set({ [KEYS.pen]: val }).catch(() => {});
+        note.textContent = val ? '已开启培育屋快捷筛选。' : '已关闭培育屋快捷筛选。';
+      };
+    }
+
+    if (penXpEtaToggle) {
+      penXpEtaToggle.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.penXpEta]: penXpEtaToggle.checked }).catch(() => {});
+        note.textContent = (penXpEtaToggle.checked ? '已开启' : '已关闭') + '寄养中经验满级时间显示。';
+      };
+    }
 
     for (const el of pcItemToggles) {
       el.onchange = async () => {

@@ -2929,6 +2929,109 @@
     }
     window.postMessage({type:'pc-ch:d',id,data},location.origin);
   });
+
+  // ---- 培育屋「寄放中」满级经验时间显示（严格按游戏原版 pensionTick / feedFamily 规则推算） ----
+  let penEtaObserver=null, penEtaEl=null, penEtaApplying=false;
+  function formatPenEta(ms){
+    if(!Number.isFinite(ms)||ms<=0)return '即将满级';
+    const totalMin=Math.ceil(ms/60000);
+    if(totalMin<60)return '满级约 '+totalMin+'分';
+    const totalHours=Math.floor(totalMin/60);
+    const remMin=totalMin%60;
+    if(totalHours<24)return '满级约 '+totalHours+'时'+(remMin?remMin+'分':'');
+    const days=Math.floor(totalHours/24);
+    const remHours=totalHours%24;
+    return '满级约 '+days+'天'+(remHours?remHours+'时':'');
+  }
+  function calcPenMonEta(slot,allSlots){
+    const G=NS?.Game, P=NS?.CONFIG?.PENSION;
+    const mon=slot?.mon;
+    if(!G||!P||!mon)return null;
+    if(typeof G.eggMaker==='function'&&G.eggMaker(mon))return null;
+    if(Number(mon.level)>=100)return {text:'已满级',max:true};
+    const famId=typeof G.candyFamily==='function'?G.candyFamily(mon.id):mon.id;
+    const col=typeof G.collection==='function'?G.collection(mon.reg):(G.S?.mons||[]);
+    const famMembers=(Array.isArray(col)?col:[]).filter(m=>m&&Number(m.level)<100&&(typeof G.candyFamily==='function'?G.candyFamily(m.id):m.id)===famId);
+    const splitCount=Math.max(1,famMembers.length);
+    const shinyMult=Number(P.SHINY_CANDY_MULT)||10;
+    const tickMs=(Number(P.CANDY_MIN)||5)*60000;
+    // 统计同家族同地区寄放在培育屋里的全部贡献者
+    let totalVo=0;
+    for(const s of allSlots){
+      const m=s?.mon;
+      if(!m||(typeof G.eggMaker==='function'&&G.eggMaker(m)))continue;
+      const fId=typeof G.candyFamily==='function'?G.candyFamily(m.id):m.id;
+      if(fId===famId&&m.reg===mon.reg)totalVo+=m.shiny?shinyMult:1;
+    }
+    if(totalVo<=0)totalVo=mon.shiny?shinyMult:1;
+    const baseCandyXp=typeof G.candyXp==='function'?Number(G.candyXp(mon))||0:0;
+    const xpPerTick=Math.round(baseCandyXp*totalVo/splitCount);
+    if(xpPerTick<=0||typeof G.xpForNext!=='function')return null;
+    let remXp=-Math.max(0,Number(mon.xp)||0);
+    for(let lv=Math.max(1,Math.floor(Number(mon.level)||1));lv<100;lv++){
+      remXp+=Math.max(0,Number(G.xpForNext(lv,mon))||0);
+    }
+    if(remXp<=0)return {text:'已满级',max:true};
+    const ticks=Math.ceil(remXp/xpPerTick);
+    const carried=Math.max(0,Math.min(tickMs,Number(slot.candy)||0));
+    const totalMs=Math.max(0,ticks*tickMs-carried);
+    return {text:formatPenEta(totalMs),max:false};
+  }
+  function updatePenXpEta(){
+    const on=document.documentElement.dataset.spiderPenXpEta!=='0';
+    const resEl=document.getElementById('pen-res');
+    if(!resEl)return;
+    penEtaApplying=true;
+    try{
+      if(!on||!nativeReady()){
+        for(const tag of resEl.querySelectorAll('.spider-pen-eta'))tag.remove();
+        return;
+      }
+      const slots=Array.isArray(NS.Game?.S?.pension?.mons)?NS.Game.S.pension.mons:[];
+      const byUid=new Map();
+      for(const s of slots)if(s?.mon?.uid)byUid.set(String(s.mon.uid),s);
+      for(const card of resEl.querySelectorAll('.pen-res[data-uid]')){
+        const uid=String(card.dataset.uid||'');
+        const slot=byUid.get(uid);
+        const nameEl=card.querySelector('.meta > b');
+        if(!nameEl)continue;
+        const info=slot?calcPenMonEta(slot,slots):null;
+        let tag=nameEl.querySelector('.spider-pen-eta');
+        if(!info){
+          if(tag)tag.remove();
+          continue;
+        }
+        if(!tag){
+          tag=document.createElement('span');
+          tag.className='spider-pen-eta'+(info.max?' is-max':'');
+          tag.textContent=info.text;
+          nameEl.appendChild(tag);
+        }else{
+          const cls='spider-pen-eta'+(info.max?' is-max':'');
+          if(tag.className!==cls)tag.className=cls;
+          if(tag.textContent!==info.text)tag.textContent=info.text;
+        }
+      }
+    }catch{}finally{
+      penEtaObserver?.takeRecords?.();
+      penEtaApplying=false;
+    }
+  }
+  function ensurePenEtaObserver(){
+    const resEl=document.getElementById('pen-res');
+    if(resEl===penEtaEl&&penEtaObserver)return;
+    if(penEtaObserver){penEtaObserver.disconnect();penEtaObserver=null;}
+    penEtaEl=resEl;
+    if(!resEl)return;
+    penEtaObserver=new MutationObserver(()=>{
+      if(penEtaApplying)return;
+      updatePenXpEta();
+    });
+    penEtaObserver.observe(resEl,{childList:true,subtree:true});
+    updatePenXpEta();
+  }
+  window.addEventListener('spider-pen-eta-toggle',()=>updatePenXpEta());
+  setInterval(()=>{try{ensurePenEtaObserver();updatePenXpEta();}catch{}},2500);
 })();
 
 

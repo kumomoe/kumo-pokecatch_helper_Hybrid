@@ -314,3 +314,27 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
   color: #052e16;
   box-shadow: 0 0 10px rgba(34, 197, 94, 0.45);
 }
+
+#pen-res .pen-res .meta > b {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.spider-pen-eta {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #047857;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.spider-pen-eta.is-max {
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.4);
+}

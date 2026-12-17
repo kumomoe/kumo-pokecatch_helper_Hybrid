@@ -753,109 +753,118 @@
 <section id="filter-module" class="module-content casino-module" hidden aria-labelledby="filter-title">
   <header class="module-header"><h2 id="filter-title">优化模块</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll filter-scroll">
-    <div class="elite-card filter-group-card">
-      <label class="filter-switch-row">
-        <strong>交换界面筛选</strong>
+    <details class="elite-card filter-group-card filter-fold" data-filter-fold="trade" open>
+      <summary class="filter-fold-summary">
+        <span class="filter-fold-title">交换界面</span>
         <input id="filter-trade-toggle" type="checkbox" class="filter-toggle" checked>
-      </label>
-      <div id="filter-trade-sub" class="filter-sub-grid">
+      </summary>
+      <div id="filter-trade-sub" class="filter-sub-grid filter-fold-body">
         <label class="filter-sub-item"><span>地区筛选</span><input id="filter-trade-region" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>收藏置顶</span><input id="filter-trade-fav" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>按热门程度排序</span><input id="filter-trade-heat" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
       </div>
-    </div>
+    </details>
 
-    <div class="elite-card filter-group-card">
-      <label class="filter-switch-row">
-        <strong>蛋屋电脑页面筛选</strong>
+    <details class="elite-card filter-group-card filter-fold" data-filter-fold="battle" open>
+      <summary class="filter-fold-summary">
+        <span class="filter-fold-title">战斗页面</span>
+      </summary>
+      <div class="filter-fold-body">
+        <label class="filter-sub-item"><span>树果效果显示</span><input id="filter-berry-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <div class="filter-sub-label">Mega 巨大化（战斗）</div>
+        <div class="filter-mega-grid">
+          <label class="filter-mega-field">
+            <span>对战页面队友模型</span>
+            <select id="filter-mega-ally-scale">
+              <option value="1">关闭（1x）</option>
+              <option value="2">2 倍</option>
+              <option value="3">3 倍</option>
+              <option value="4">4 倍</option>
+              <option value="5">5 倍</option>
+            </select>
+          </label>
+          <label class="filter-mega-field">
+            <span>对战页面敌人模型</span>
+            <select id="filter-mega-enemy-scale">
+              <option value="1">关闭（1x）</option>
+              <option value="2">2 倍</option>
+              <option value="3">3 倍</option>
+              <option value="4">4 倍</option>
+              <option value="5">5 倍</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </details>
+
+    <details class="elite-card filter-group-card filter-fold" data-filter-fold="pc" open>
+      <summary class="filter-fold-summary">
+        <span class="filter-fold-title">电脑队伍页面</span>
         <input id="filter-pc-toggle" type="checkbox" class="filter-toggle" checked>
-      </label>
-      <div id="filter-pc-subcard" class="filter-sub-wrap">
-        <div class="filter-scope-tabs" role="tablist" aria-label="筛选页面">
-          <button type="button" class="filter-scope-tab" data-filter-scope="pc" aria-pressed="true">电脑</button>
-          <button type="button" class="filter-scope-tab" data-filter-scope="pen" aria-pressed="false">培育屋</button>
+      </summary>
+      <div class="filter-fold-body">
+        <label class="filter-sub-item"><span>精灵页面显示获得</span><input id="filter-family-caught-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <div class="filter-sub-label">Mega 巨大化（电脑 / 队伍）</div>
+        <div class="filter-mega-grid">
+          <label class="filter-mega-field">
+            <span>box队伍图标</span>
+            <select id="filter-mega-team-scale">
+              <option value="1">关闭（1x）</option>
+              <option value="2">2 倍</option>
+              <option value="3">3 倍</option>
+              <option value="4">4 倍</option>
+              <option value="5">5 倍</option>
+            </select>
+          </label>
+          <label class="filter-mega-field">
+            <span>box下方图标</span>
+            <select id="filter-mega-pc-scale">
+              <option value="1">关闭（1x）</option>
+              <option value="2">2 倍</option>
+              <option value="3">3 倍</option>
+              <option value="4">4 倍</option>
+              <option value="5">5 倍</option>
+            </select>
+          </label>
         </div>
-        <div id="filter-scope-pc" class="filter-sub-grid">
-          <label class="filter-sub-item"><span>五阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="rank5-no-block" checked></label>
-          <label class="filter-sub-item"><span>闪光mega</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="shiny-mega" checked></label>
-          <label class="filter-sub-item"><span>已升阶未满级</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ranked-under-100" checked></label>
-          <label class="filter-sub-item"><span>已有性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="has-nature" checked></label>
-          <label class="filter-sub-item"><span>可升阶精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="rankable" checked></label>
-          <label class="filter-sub-item"><span>已升阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ranked-no-nature" checked></label>
-          <label class="filter-sub-item"><span>忽略满级</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ignore-max-lv" checked></label>
-          <label class="filter-sub-item"><span>只看未收藏</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="unfav-only" checked></label>
-        </div>
-        <div id="filter-scope-pen" class="filter-sub-grid" hidden>
-          <label class="filter-sub-item"><span>异色重复精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="shiny-dup-family" checked></label>
-          <label class="filter-sub-item"><span>五阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="rank5-no-block" checked></label>
-          <label class="filter-sub-item"><span>闪光mega</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="shiny-mega" checked></label>
-          <label class="filter-sub-item"><span>已升阶未满级</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="ranked-under-100" checked></label>
-          <label class="filter-sub-item"><span>已有性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="has-nature" checked></label>
-          <label class="filter-sub-item"><span>可升阶精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="rankable" checked></label>
-          <label class="filter-sub-item"><span>已升阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="ranked-no-nature" checked></label>
-          <label class="filter-sub-item"><span>只看未收藏</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="unfav-only" checked></label>
+        <div id="filter-pc-subcard">
+          <div class="filter-sub-label">电脑快捷筛选</div>
+          <div id="filter-scope-pc" class="filter-sub-grid">
+            <label class="filter-sub-item"><span>五阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="rank5-no-block" checked></label>
+            <label class="filter-sub-item"><span>闪光mega</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="shiny-mega" checked></label>
+            <label class="filter-sub-item"><span>已升阶未满级</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ranked-under-100" checked></label>
+            <label class="filter-sub-item"><span>已有性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="has-nature" checked></label>
+            <label class="filter-sub-item"><span>可升阶精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="rankable" checked></label>
+            <label class="filter-sub-item"><span>已升阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ranked-no-nature" checked></label>
+            <label class="filter-sub-item"><span>忽略满级</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ignore-max-lv" checked></label>
+            <label class="filter-sub-item"><span>只看未收藏</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="unfav-only" checked></label>
+          </div>
         </div>
       </div>
-    </div>
+    </details>
 
-    <div class="elite-card filter-group-card">
-      <label class="filter-switch-row">
-        <strong>树果效果显示</strong>
-        <input id="filter-berry-toggle" type="checkbox" class="filter-toggle" checked>
-      </label>
-      <label class="filter-switch-row">
-        <strong>精灵页面显示获得</strong>
-        <input id="filter-family-caught-toggle" type="checkbox" class="filter-toggle" checked>
-      </label>
-    </div>
-
-    <div class="elite-card filter-group-card">
-      <div class="filter-switch-row">
-        <strong>mega巨大</strong>
+    <details class="elite-card filter-group-card filter-fold" data-filter-fold="pen" open>
+      <summary class="filter-fold-summary">
+        <span class="filter-fold-title">培育屋页面</span>
+        <input id="filter-pen-toggle" type="checkbox" class="filter-toggle" checked>
+      </summary>
+      <div class="filter-fold-body">
+        <label class="filter-sub-item"><span>显示寄养中经验时间</span><input id="filter-pen-xp-eta" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <div id="filter-pen-subcard">
+          <div class="filter-sub-label">培育屋快捷筛选</div>
+          <div id="filter-scope-pen" class="filter-sub-grid">
+            <label class="filter-sub-item"><span>异色重复精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="shiny-dup-family" checked></label>
+            <label class="filter-sub-item"><span>五阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="rank5-no-block" checked></label>
+            <label class="filter-sub-item"><span>闪光mega</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="shiny-mega" checked></label>
+            <label class="filter-sub-item"><span>已升阶未满级</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="ranked-under-100" checked></label>
+            <label class="filter-sub-item"><span>已有性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="has-nature" checked></label>
+            <label class="filter-sub-item"><span>可升阶精灵</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="rankable" checked></label>
+            <label class="filter-sub-item"><span>已升阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="ranked-no-nature" checked></label>
+            <label class="filter-sub-item"><span>只看未收藏</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="unfav-only" checked></label>
+          </div>
+        </div>
       </div>
-      <div class="filter-mega-grid">
-        <label class="filter-mega-field">
-          <span>box队伍图标</span>
-          <select id="filter-mega-team-scale">
-            <option value="1">关闭（1x）</option>
-            <option value="2">2 倍</option>
-            <option value="3">3 倍</option>
-            <option value="4">4 倍</option>
-            <option value="5">5 倍</option>
-          </select>
-        </label>
-        <label class="filter-mega-field">
-          <span>box下方图标</span>
-          <select id="filter-mega-pc-scale">
-            <option value="1">关闭（1x）</option>
-            <option value="2">2 倍</option>
-            <option value="3">3 倍</option>
-            <option value="4">4 倍</option>
-            <option value="5">5 倍</option>
-          </select>
-        </label>
-        <label class="filter-mega-field">
-          <span>对战页面队友模型</span>
-          <select id="filter-mega-ally-scale">
-            <option value="1">关闭（1x）</option>
-            <option value="2">2 倍</option>
-            <option value="3">3 倍</option>
-            <option value="4">4 倍</option>
-            <option value="5">5 倍</option>
-          </select>
-        </label>
-        <label class="filter-mega-field">
-          <span>对战页面敌人模型</span>
-          <select id="filter-mega-enemy-scale">
-            <option value="1">关闭（1x）</option>
-            <option value="2">2 倍</option>
-            <option value="3">3 倍</option>
-            <option value="4">4 倍</option>
-            <option value="5">5 倍</option>
-          </select>
-        </label>
-      </div>
-    </div>
+    </details>
     <p id="filter-status" class="loop-status" role="status"></p>
   </div>
 </section>
@@ -1124,10 +1133,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.85 更新公告</h2>
+  <h2 id="release-notes-title">11.86 更新公告</h2>
   <ol>
-    <li>地下通道模块更名为「地下通道（测试中）」。</li>
-    <li>同步更新插件内「使用指南」与 GitHub 主页说明，完整收录地下通道透视与全日精准配队、蛋闪（测试中）、一键扫荡捕捉普通传说与盖诺赛克特卡带关卡、交换热度排序等全部新功能。</li>
+    <li>重构优化模块为 4 个独立折叠栏：「交换界面」「战斗页面」「电脑队伍页面」「培育屋页面」，按游戏页面归类树果效果、Mega 巨大化、精灵获得标记与快捷筛选，并自动记忆折叠状态。</li>
+    <li>优化模块「培育屋页面」新增「显示寄养中经验时间」开关：开启后在培育屋左侧「寄放中」原生 UI 名字右侧实时显示各精灵经验堆至 Lv.100 所需时间（按游戏原版家族经验分摊与闪光 ×10 规则精确计算）。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
