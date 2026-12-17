@@ -121,8 +121,8 @@
       (async()=>{
         try{
           if(!sbPort)throw new Error('sandbox not ready');
-          const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed},20000);
-          window.postMessage({type:'pc-ch:mr',id:msg.id,ok:true,floors:res.floors},location.origin);
+          const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed,withLoot:!!msg.withLoot},20000);
+          window.postMessage({type:'pc-ch:mr',id:msg.id,ok:true,floors:res.floors,supreme:res.supreme,legend:res.legend},location.origin);
         }catch(err){
           window.postMessage({type:'pc-ch:mr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
         }

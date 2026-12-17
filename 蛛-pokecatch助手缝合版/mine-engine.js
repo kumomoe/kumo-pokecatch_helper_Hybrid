@@ -152,7 +152,8 @@
     if(api?.UI&&typeof api.UI.monDetail==='function'){
       const origDetail=api.UI.monDetail;
       api.UI.monDetail=function(uid){
-        if(typeof uid==='string'&&uid)lastOpenedMonUid=uid;
+        const resolvedUid=typeof uid==='string'?uid:(uid&&typeof uid.uid==='string'?uid.uid:'');
+        if(resolvedUid)lastOpenedMonUid=resolvedUid;
         return origDetail.apply(this,arguments);
       };
     }
@@ -873,32 +874,50 @@
     // Free bays first, then those out in the order they come back
     const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
     const allUnlockedStarts = ugStarts(st);
-    const steps = [];
-    for (const [stepIdx, x] of chosen.entries()) {
+    const steps = chosen.map((x) => {
       const b = bays[x.i];
       const mons = x.k == null ? x.rest || null : b.teams[x.k].mons;
-      let startOptions = x.startOptions || (x.k != null ? b.teams[x.k]?.startOptions || [] : []);
-      if (!job.scope.start150 && mons && mons.length === 3 && typeof NS.Underground?.simulate === 'function') {
-        const themeObj = ugTheme(b.th);
-        const runN = baseRunN + stepIdx;
-        const localOpts = [];
-        for (const s of allUnlockedStarts) {
+      const startOptions = x.startOptions || (x.k != null ? b.teams[x.k]?.startOptions || [] : []);
+      return { bay: b.bay, th: b.th, k: x.k, mons, start: x.start || starts[0], floors: x.floors || 0, at: x.at || [], startOptions };
+    });
+    if (!job.scope.start150 && steps.length) {
+      const tasks = [];
+      for (const [stepIdx, step] of steps.entries()) {
+        if (!step.mons || step.mons.length !== 3) continue;
+        const runN = String(baseRunN + stepIdx);
+        for (const s of allUnlockedStarts) tasks.push({ step, start: s, runN });
+      }
+      const simOneLocal = async ({ step, start: s, runN }) => {
+        if (job.useSandbox) {
+          const res = await ugSbCall('pc-ch:m', { uids: step.mons.map((m) => m.uid), themeKey: step.th, start: s, seed: runN, withLoot: true }, 20000);
+          if (res?.ok && Number.isFinite(res.floors)) {
+            const depth = Math.max(0, Math.floor(res.floors));
+            return { start: s, depth, passed: depth >= s, supreme: Math.max(0, Math.floor(+res.supreme || 0)), legend: Math.max(0, Math.floor(+res.legend || 0)) };
+          }
+        }
+        if (typeof NS.Underground?.simulate === 'function') {
           try {
-            const sim = await NS.Underground.simulate(mons, themeObj, s, String(runN));
+            const sim = await NS.Underground.simulate(step.mons, ugTheme(step.th), s, runN);
             const depth = Math.max(0, Math.floor(Number(sim?.floors) || 0));
             const tally = ugTally(sim?.loot || [], depth);
-            localOpts.push({
-              start: s,
-              depth,
-              passed: depth >= s,
-              supreme: Math.max(0, Math.floor(Number(tally.geodes?.[4]) || 0)),
-              legend: Math.max(0, Math.floor(Number(tally.geodes?.[3]) || 0)),
-            });
+            return { start: s, depth, passed: depth >= s, supreme: Math.max(0, Math.floor(Number(tally.geodes?.[4]) || 0)), legend: Math.max(0, Math.floor(Number(tally.geodes?.[3]) || 0)) };
           } catch {}
         }
-        if (localOpts.length) startOptions = localOpts;
+        return null;
+      };
+      const results = await ugRunPool(tasks, simOneLocal, job);
+      const byStep = new Map();
+      for (let i = 0; i < tasks.length; i++) {
+        const r = results[i];
+        if (!r) continue;
+        const list = byStep.get(tasks[i].step) || [];
+        list.push(r);
+        byStep.set(tasks[i].step, list);
       }
-      steps.push({ bay: b.bay, th: b.th, k: x.k, mons, start: x.start || starts[0], floors: x.floors || 0, at: x.at || [], startOptions });
+      for (const [step, list] of byStep.entries()) {
+        list.sort((a, b) => a.start - b.start);
+        step.startOptions = list;
+      }
     }
     return { steps };
   }
@@ -1276,12 +1295,22 @@
           const noMatch=/No\.?\s*(\d+)/i.exec(headText);
           const dexNo=noMatch?Number(noMatch[1]):0;
           const isShiny=!!modal.querySelector('.dc-head .shiny-mk, .dc-head .shiny-ico');
-          const lvMatch=/(?:Lv\.?|Nv\.?|等级)\s*(\d+)/i.exec(modal.textContent||'');
+          const modalText=modal.textContent||'';
+          const lvMatch=/(?:Lv\.?|Nv\.?|等级)\s*(\d+)/i.exec(modalText);
           const lv=lvMatch?Number(lvMatch[1]):0;
-          if(dexNo>0){
-            const hit=owned.find(m=>(Number(m.id)===dexNo||Number(NS.FORMS?.baseOf?.(m.id))===dexNo)&&!!m.shiny===isShiny&&(!lv||Number(m.level)===lv))
-              ||owned.find(m=>(Number(m.id)===dexNo||Number(NS.FORMS?.baseOf?.(m.id))===dexNo)&&!!m.shiny===isShiny)
-              ||owned.find(m=>Number(m.id)===dexNo||Number(NS.FORMS?.baseOf?.(m.id))===dexNo);
+          const isMegaModal=/超级|Mega|Méga|原始|Primal|Primo/i.test(modalText);
+          const imgSrc=modal.querySelector('img[src*="/pokemon/"]')?.getAttribute('src')||'';
+          const formMatch=/\/pokemon\/(?:shiny\/)?(\d+)\./i.exec(imgSrc);
+          const formId=formMatch?Number(formMatch[1]):0;
+          const isMonMega=m=>Number(m.id)>=70000||!!NS.FORMS?.isMega?.(m.id);
+          if(formId>0||dexNo>0){
+            const byForm=formId>0?owned.filter(m=>Number(m.id)===formId):[];
+            const byDex=dexNo>0?owned.filter(m=>Number(m.id)===dexNo||Number(NS.FORMS?.baseOf?.(m.id))===dexNo):[];
+            const pickBest=pool=>pool.find(m=>!!m.shiny===isShiny&&(!lv||Number(m.level)===lv))
+              ||pool.find(m=>!!m.shiny===isShiny)
+              ||pool[0];
+            const byMega=byDex.filter(m=>isMonMega(m)===isMegaModal);
+            const hit=pickBest(byForm)||pickBest(byMega)||pickBest(byDex);
             if(hit)openMonUid=hit.uid;
           }
         }

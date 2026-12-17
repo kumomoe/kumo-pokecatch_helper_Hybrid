@@ -1117,10 +1117,10 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.73 更新公告</h2>
+  <h2 id="release-notes-title">11.74 更新公告</h2>
   <ol>
-    <li>修复地下通道「自由选择」应用队伍时未透传所选起步层（如选 150 层仍按 100 层应用）的问题，并把奖励预览里的「至尊」改为炫彩字体、「传说」改为金色字体。</li>
-    <li>修复模拟模块一键扫荡两处异常：取消所有战斗等待时间上限（避免捕捉异色超过 10 分钟被超时强退），且传说精英 1~6 与精英联盟 1~5 单场失败后无限重打直到通关，不再输 1 把就停。</li>
+    <li>地下通道「自由选择」大幅提速：将 6 个起步层的本地单次预测全部并入多核沙盒 Worker 池并行计算，摆脱主线程节流，显著缩短计算耗时。</li>
+    <li>修复宝可方块预测「自动选中」对 Mega / 原始回归 / 多形态宝可梦（如 Mega 闪巨钳螳螂、喷火龙 X/Y、酋雷姆等）可能错选成普通形态的问题，改为优先按精确个体 UID 与立绘形态 ID 匹配。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
