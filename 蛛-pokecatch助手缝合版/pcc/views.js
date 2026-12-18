@@ -527,14 +527,15 @@
   }
 
   /* ---------- 本地模拟（s.under.n + fixedRoll + awayDice） ---------- */
-  function geodePillsHtml(geodes, gShort) {
+  function geodePillsHtml(geodes, gShort, showLow = true) {
     const out = [];
     const n = Math.max((gShort || []).length, (geodes || []).length, 4);
-    for (let t = n - 1; t >= 0; t--) {
+    const minT = showLow ? 0 : 3;
+    for (let t = n - 1; t >= minT; t--) {
       const c = (geodes && geodes[t]) || 0;
-      if (c > 0) out.push('<span class="up-g up-g' + t + '">' + esc((gShort && gShort[t]) || ('晶洞' + t)) + '×' + c + '</span>');
+      if (c > 0) out.push('<span class="up-g up-g' + t + '">' + c + esc((gShort && gShort[t]) || ('晶洞' + t)) + '</span>');
     }
-    return out.length ? '<span class="up-geodes">' + out.join('') + '</span>' : '<span class="dim">无晶洞</span>';
+    return out.length ? '<span class="up-geodes">' + out.join('') + '</span>' : '<span class="up-g up-g0">' + (showLow ? '无晶洞' : '无传说/至尊') + '</span>';
   }
 
   function exactRunHtml(out, s) {
@@ -634,27 +635,27 @@
         const line=entry?'<span class="up-yield'+(entry.now?' now':'')+'">'+(entry.now?'本轮 ':'预留 ≈')+
           Number((entry.x.geodes[3]+entry.x.geodes[4]).toFixed(2))+'</span>':'';
         const label = tr.offset === 0 ? '下一趟' : '+' + tr.offset + '趟';
-        let bTxt = '折合' + Math.round(tr.shardEq), bCls = '';
-        if (tr.freshShiny && tr.plateCount) { bTxt = '✨+石板'; bCls = 'ok'; }
-        else if (tr.freshShiny) { bTxt = '✨新闪' + (tr.freshShiny > 1 ? '×' + tr.freshShiny : ''); bCls = 'ok'; }
-        else if (tr.shinyCount) { bTxt = '✨异色' + (tr.shinyCount > 1 ? '×' + tr.shinyCount : ''); bCls = 'ok'; }
-        else if (tr.plateCount) { bTxt = '石板×' + tr.plateCount; bCls = 'gold'; }
-        else if (tr.superGeodes) { bTxt = gShort[4] + '×' + tr.superGeodes; bCls = 'hot'; }
-        else if (tr.legendGeodes) { bTxt = gShort[3] + '×' + tr.legendGeodes; bCls = 'hot'; }
-        else if (tr.rareGeodes) { bTxt = gShort[2] + '×' + tr.rareGeodes; bCls = 'acc'; }
-        return '<button type="button" class="up-rt' + (tr.offset === offset ? ' on' : '') + '" data-act="under-pred-offset" data-offset="' + tr.offset + '">' +
+        const parts = [];
+        if (tr.plateCount) parts.push('<span class="up-g up-g3">' + tr.plateCount + '石板</span>');
+        if (tr.superGeodes) parts.push('<span class="up-g up-g4">' + tr.superGeodes + '至尊</span>');
+        if (tr.legendGeodes) parts.push('<span class="up-g up-g3">' + tr.legendGeodes + '传说</span>');
+        if (!parts.length && tr.rareGeodes) parts.push('<span class="up-g up-g2">' + tr.rareGeodes + '稀有</span>');
+        if (!parts.length) parts.push('<span class="up-g up-g0">无传说/至尊</span>');
+        return '<button type="button" class="up-rt' + (tr.superGeodes ? ' has-sup' : '') + (tr.offset === offset ? ' on' : '') + '" data-act="under-pred-offset" data-offset="' + tr.offset + '">' +
           '<span class="rt-h"><b>' + label + '</b><span class="rn">#' + tr.runN + '</span></span>' +
-          '<span class="rb' + (bCls ? ' ' + bCls : '') + '">' + esc(bTxt) + '</span>'+line+'</button>';
+          '<span class="rb up-rb-tags">' + parts.join('') + '</span>'+line+'</button>';
       }).join('') + '</div>';
     }
 
-    // 2. 预测目标层数条 + 快捷预设
+    // 2. 预测目标层数条 + 「显示低价值」开关
+    const showLow = !!st.underPredLowValue;
     const presetSet = new Set();
     const rawPresets = [q.best, 100, 200, 300, maxF].filter((v) => v >= 1 && v <= maxF);
     rawPresets.forEach((v) => presetSet.add(v));
     const presets = Array.from(presetSet).sort((a, b) => a - b);
     h += '<div class="up-bar">' +
       '<label>预测到第 <input class="up-num" type="number" min="1" max="' + maxF + '" value="' + to + '" data-set="underPredTo" data-num> 层</label>' +
+      '<button type="button" class="up-auto-btn' + (showLow ? ' on' : '') + '" data-act="under-pred-low" aria-pressed="' + (showLow ? 'true' : 'false') + '" title="开启后显示稀有、少见、普通晶洞与神奇糖果数量"><span>显示低价值</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
       '<span class="up-presets">' + presets.map((f) => {
         const txt = (f === q.best && q.best > 0) ? '最深' + f : String(f);
         return '<button type="button" class="up-pre' + (f === to ? ' on' : '') + '" data-act="under-pred-to" data-to="' + f + '">' + esc(txt) + '</button>';
@@ -686,10 +687,12 @@
       const rightTag = isBest
         ? tag('推荐', 'gold')
         : (r.bonus > 1 ? '<span class="tag">×' + r.bonus.toFixed(2) + '</span>' : '');
+      const rCandy = (r.sum && r.sum.items && r.sum.items['rare-candy']) || 0;
+      const rCandyHtml = showLow && rCandy > 0 ? ' <span class="up-g up-g-candy">' + Math.round(rCandy) + '糖果</span>' : '';
       return '<button type="button" class="up-sc' + (isBest ? ' best' : '') + (isOn ? ' on' : '') + '" data-act="under-pred-from" data-from="' + r.from + '">' +
         '<div class="up-sc-h"><b>第 ' + r.from + ' 层起</b>' + rightTag + '</div>' +
         (badges.length ? '<div class="up-sc-b">' + badges.join('') + '</div>' : '') +
-        geodePillsHtml((r.sum && r.sum.geodes) || [], gShort) +
+        '<div class="up-sc-b">' + geodePillsHtml((r.sum && r.sum.geodes) || [], gShort, showLow) + rCandyHtml + '</div>' +
         '<div class="up-sc-f"><span>折合 <b>' + Math.round(r.shardEq) + '</b> 碎片</span>' +
         (r.peakFloor ? '<span>· 最后大奖@<b>' + r.peakFloor + '</b>层</span>' : '') + '</div></button>';
     }).join('') + '</div>';
@@ -718,9 +721,6 @@
       '<button type="button" class="up-auto-btn' + (autoTheme ? ' on' : '') + '" data-act="under-pred-all" aria-pressed="' + (autoTheme ? 'true' : 'false') + '" title="开启：自动筛选当前空闲且非远古/幽暗的主题；关闭：显示全部主题">' +
       '<span>自动</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
       themeBtns + autoEmptyHint + '</div>';
-    if (!hasPlate) {
-      h += '<div class="meta" style="margin:-2px 0 6px;font-size:11.5px">本趟无石板，各主题掉落一致（切换主题仅查看守卫路线）。</div>';
-    }
 
     // 5. 当前选中组合的结构化明细区
     const keyDrops = ex.drops.filter((d) => d.k === 'geode' && d.t >= 3);
@@ -735,8 +735,8 @@
     }
 
     const predCandy = (ex.sum && ex.sum.items && ex.sum.items['rare-candy']) || 0;
-    h += '<div class="up-sum">' + geodePillsHtml(ex.sum.geodes, gShort) +
-      (predCandy ? '<span>🍬 糖果 <b>' + Math.round(predCandy) + '</b></span>' : '') + '</div>';
+    h += '<div class="up-sum">' + geodePillsHtml(ex.sum.geodes, gShort, showLow) +
+      (showLow && predCandy ? '<span class="up-g up-g-candy">' + Math.round(predCandy) + '糖果</span>' : '') + '</div>';
 
     // 关键掉落（仅显示传说与至尊）
     h += '<div class="seg compact">' +
@@ -744,15 +744,15 @@
       '</div>';
 
     if (tab === 'drops') {
-      if (!keyDrops.length) {
+      const supFloors = keyDrops.filter((d) => d.t === 4).map((d) => d.floor + '层');
+      const legFloors = keyDrops.filter((d) => d.t === 3).map((d) => d.floor + '层');
+      if (!supFloors.length && !legFloors.length) {
         h += '<div class="meta" style="text-align:center;padding:8px 0">该区间没有传说或至尊晶洞。</div>';
       } else {
-        h += '<div class="up-list"><ul class="rows">' + keyDrops.map((d) => {
-          const what = d.k === 'plate' ? '石板：<b>' + esc(d.name) + '</b>'
-            : d.k === 'fossil' ? '化石：<b>' + esc(d.name) + '</b>' + (d.shiny ? ' ' + tag(d.dup ? '✨重复闪' : '✨新闪', 'ok') : '')
-            : '<span class="up-g up-g' + d.t + '">' + esc(gShort[d.t]) + '</span>' + (d.gem ? ' → ' + gem(d.gem.key) + (d.gem.up ? ' ' + tag('升档', 'gold') : '') + (d.gem.isNew ? ' ' + tag('首次', 'ok') : '') : '');
-          return '<li><span class="n">F' + d.floor + (d.guard ? '<span class="up-fl">守</span>' : '') + '</span><span class="m">' + what + '</span></li>';
-        }).join('') + '</ul></div>';
+        h += '<div class="up-drops-compact">' +
+          (supFloors.length ? '<div class="up-drop-line"><span class="up-g up-g4">至尊</span>（' + supFloors.join('、') + '）</div>' : '') +
+          (legFloors.length ? '<div class="up-drop-line"><span class="up-g up-g3">传说</span>（' + legFloors.join('、') + '）</div>' : '') +
+          '</div>';
       }
     } else if (tab === 'geodes') {
       if (!ex.geodeGems.length) {
@@ -796,18 +796,15 @@
       }
     }
 
-    // 针对当前已精准预测主题的统一配队操作条：模拟搜队 + 自选模拟 + 预选池
+    // 针对当前已精准预测主题的配队操作条：仅保留模拟搜队
     const ps = PCC.app && PCC.app.predSearch;
     const psMatch = ps && ps.theme === ex.theme && ps.from === ex.from && ps.runN === ex.runN;
-    const preCnt = PCC.preselect ? PCC.preselect.underPool(ex.theme, s).length : 0;
-    const simBtn = PCC.sim ? '<button type="button" class="btn small" data-act="sim-under-open" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" title="选 3 只宝可梦，按该主题和出发层模拟探险">自选模拟</button>' : '';
-    const preBtn = PCC.preselect ? '<button type="button" class="btn small" data-act="pre-open" data-cat="under" data-key="' + esc(ex.theme) + '" title="限定该主题搜队时的候选宝可梦池">' + (preCnt ? '预选池 (' + preCnt + ')' : '预选池') + '</button>' : '';
     if (PCC.engine && PCC.engine.supported) {
       h += '<div class="acts" style="margin-top:8px">' +
         (ps && ps.running
           ? '<button type="button" class="btn small" data-act="under-pred-search-cancel">取消搜队（' + (ps.used || 0) + ' / ' + (ps.budget || 20) + '）</button>'
           : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
-        simBtn + preBtn + '</div>';
+        '</div>';
       if (psMatch) {
         if (ps.running && ps.review) {
           h+='<div class="meta">已选定候选队伍，正在独立复核 '+ps.review+' / '+ps.reviewTotal+' 次。</div>';
@@ -827,7 +824,6 @@
       if (quick && quick.team.length) {
         h += '<div class="meta" style="margin-top:8px">简易推荐（无实战引擎，按属性克制与等级粗排）：</div>' + monCards(quick.team, 'mini');
       }
-      if (preBtn) h += '<div class="acts" style="margin-top:6px">' + preBtn + '</div>';
     }
 
     h += '</div></div>';

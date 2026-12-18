@@ -173,6 +173,7 @@
     'under-pred-from': (d) => { store.put('underPredFrom', +d.from || 0); ui.render(true); },
     'under-pred-theme': (d) => { store.put('underPredTheme', d.theme || ''); ui.render(true); },
     'under-pred-all': () => { store.put('underPredAll', !store.settings.underPredAll); ui.render(true); },
+    'under-pred-low': () => { store.put('underPredLowValue', !store.settings.underPredLowValue); ui.render(true); },
     'under-pred-tab': (d) => { store.put('underPredTab', d.tab || 'drops'); ui.render(true); },
     'under-pred-hi': () => { store.put('underPredOnlyHi', !store.settings.underPredOnlyHi); ui.render(true); },
     'preset-open': (d) => { PCC.presets.edit = { kind: d.kind, key: d.key, slot: d.kind === 'under' ? (+d.slot || 0) : 0, back: 'under' }; ui.setTab('preset'); updateBackBar(); },
@@ -304,9 +305,14 @@
         width: 100% !important;
         box-sizing: border-box !important;
       }
-      .up-rt:has(.rb.hot) {
+      .up-rt.has-sup {
         background: linear-gradient(90deg, rgba(254, 243, 199, 0.62), rgba(253, 230, 138, 0.25)) !important;
         border-color: rgba(245, 158, 11, 0.4) !important;
+      }
+      .up-rt .rb.up-rb-tags {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
       }
       .up-rt:hover {
         background: rgba(255, 255, 255, 0.88) !important;
@@ -385,6 +391,7 @@
       .up-g2 { color: #7c3aed !important; }
       .up-g1 { color: #2563eb !important; }
       .up-g0 { color: #64748b !important; font-weight: 600 !important; }
+      .up-g-candy { color: #0d9488 !important; }
       .tag, .chip, .pill {
         background: rgba(0, 0, 0, 0.06) !important;
         color: #334155 !important;
@@ -449,6 +456,18 @@
         font-size: 11px;
         color: #64748b;
         font-weight: 600;
+      }
+      .up-drops-compact {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 4px 2px 2px;
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: #334155;
+      }
+      .up-drop-line {
+        word-break: break-word;
       }
       .pcc-embed-back {
         display: flex; align-items: center; gap: 6px; padding: 4px 2px 6px;
