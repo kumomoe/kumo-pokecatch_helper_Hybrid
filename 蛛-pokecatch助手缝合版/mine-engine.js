@@ -959,8 +959,8 @@
       return picked.length ? picked : starts;
     };
 
-    // 收益最大化且「够用就好」：同等至尊与传说下，优先选总战力更低的队伍
-    const scoreOpt = (r) => r.supreme * 1e6 + r.legend * 1e3 + r.depth;
+    // 收益最大化且「够用就好」：优先吃满至尊与传说；含至尊趟次优先高起步层（倍率高、耗时短），同等收益下再选总战力更省的队伍
+    const scoreOpt = (r) => r.supreme * 1e6 + r.legend * 1e3 + r.start * 2 + r.depth * 0.1;
     const compareEntry = (a, b) => {
       const oa = a.bestOpt, ob = b.bestOpt;
       if (!oa && !ob) return 0;
@@ -968,6 +968,7 @@
       if (!ob) return -1;
       if (ob.supreme !== oa.supreme) return ob.supreme - oa.supreme;
       if (ob.legend !== oa.legend) return ob.legend - oa.legend;
+      if (oa.supreme > 0 && ob.start !== oa.start) return ob.start - oa.start;
       if (Math.abs(a.powerSum - b.powerSum) > 1e-6) return a.powerSum - b.powerSum;
       return ob.depth - oa.depth;
     };
@@ -1152,12 +1153,16 @@
     const estFut = (LFut.seeds + LFut.rounds * 3 * LFut.swaps) * 2;
     job.total = job.done + dayTrips.reduce((acc, tr) => acc + (tr.future ? estFut : estVis), 0) + dayTrips.length * 4;
 
-    // 2. 全日按价值优先级排序（深层至尊 > 浅层至尊 > 高传说），可见栏位与未来至尊趟次同台公平竞选主力
+    // 2. 分层优先级排序：
+    //    Tier 0: 当前可见的含至尊栏位（马上要出发的至尊洞绝不被未知主题的未来虚拟趟次抢走主力）
+    //    Tier 1: 未来虚拟含至尊趟次（用剩余主力为后续至尊趟次做预留）
+    //    Tier 2: 当前可见的无至尊栏位（用剩余二队/三队打，不浪费主力）
+    const allocTier = (tr) => (!tr.future && tr.maxSup > 0 ? 0 : tr.future ? 1 : 2);
     const allocOrder = [...dayTrips].sort((a, b) =>
-      (b.maxSup - a.maxSup)
+      (allocTier(a) - allocTier(b))
+      || (b.maxSup - a.maxSup)
       || (b.maxSupFloor - a.maxSupFloor)
       || (b.maxLeg - a.maxLeg)
-      || (Number(a.future) - Number(b.future))
       || (a.stepIdx - b.stepIdx)
     );
 
