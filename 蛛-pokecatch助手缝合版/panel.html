@@ -222,8 +222,8 @@
                 <span>忽略挖矿</span>
                 <input id="elite-ignore-mining" type="checkbox" role="switch">
               </label>
-              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-auto-ban-wrap" data-modes="legend_elite league_elite sweep" title="开启后，一键应用配队或一键扫荡出发时，自动禁用推荐的变化技；BOSS 击败或挑战结束后自动复原之前的技能禁用状态">
-                <span>自动禁技能 <i class="elite-info-ico" aria-hidden="true">ⓘ</i></span>
+              <label class="elite-mining-toggle elite-hide-cleared-wrap btn-has-tip" id="elite-auto-ban-wrap" data-modes="legend_elite league_elite sweep">
+                <span>自动禁技能 <span class="info-tip tip-right" aria-hidden="true" data-tip="开启后，一键应用配队或一键扫荡出发时，自动禁用推荐的变化技；BOSS 击败或挑战结束后自动复原之前的技能禁用状态。">ⓘ</span></span>
                 <input id="elite-auto-ban" type="checkbox" role="switch">
               </label>
               <details id="elite-exclusions-wrap" class="elite-exclusions-wrap">
@@ -1137,11 +1137,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.11 更新公告</h2>
+  <h2 id="release-notes-title">12.12 更新公告</h2>
   <ol>
-    <li>地下通道「新」版拉高至尊打分权重（严格至尊优先于传说），并在未来 12 趟横条右侧的至尊后直接显示层数括号（如 2至尊（F280/F390） 2传说）。</li>
-    <li>「自动」开启且当前没有可出发的非远古/幽暗空闲槽位时，自动禁用「模拟搜队」（关闭「自动」自选主题后可正常模拟）。</li>
-    <li>清理新版顶部残留的两颗图鉴机小红点装饰。</li>
+    <li>地下通道「新」版顶部新增「透视 3 / 5 / 10」互斥选择按钮（默认 5 趟），并联动「显示低价值」开关在横条右侧同步展示稀有/少见/普通与糖果数量。</li>
+    <li>移除重复的高阶晶洞掉落层提示框，并在「只拿至尊」开关旁新增同款黑底悬浮 ⓘ 功能说明。</li>
+    <li>全插件内所有 ⓘ 提示统一为自动 Mega 同款深灰圆角悬浮气泡样式。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

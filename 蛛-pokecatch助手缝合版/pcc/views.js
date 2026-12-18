@@ -577,13 +577,14 @@
     if (!PCC.underground || !PCC.underground.nextMatrix) return '';
     const D = PCC.data, U = D.under, st = PCC.store.settings, q = u.quota;
     const now = PCC.now();
-    const offset = Math.max(0, Math.min(11, Math.floor(+st.underPredOffset || 0)));
+    const radarCount = [3, 5, 10].includes(+st.underPredCount) ? +st.underPredCount : 5;
+    const offset = Math.max(0, Math.min(radarCount - 1, Math.floor(+st.underPredOffset || 0)));
     const baseN = PCC.underground.nextRunIndex(s);
     const runN = baseN + offset;
     const maxF = U.floors || 500;
     const to = Math.max(1, Math.min(maxF, Math.floor(st.underPredTo > 0 ? st.underPredTo : (q.best || 100))));
     const pending = PCC.underground.pendingCounters(s, now);
-    const radar = PCC.underground.nextRadar ? PCC.underground.nextRadar(s, now, { count: 12, to, pending }) : null;
+    const radar = PCC.underground.nextRadar ? PCC.underground.nextRadar(s, now, { count: radarCount, to, pending }) : null;
     const autoTheme = !st.underPredAll;
     const mx = PCC.underground.nextMatrix(s, now, { offset, to, allThemes: !autoTheme, pending });
     if (!mx.ready) return '<div class="note">' + esc(mx.why) + '</div>';
@@ -605,7 +606,8 @@
         '<br>预计传说 ×'+Number(entry.geodes[3].toFixed(2))+' · 至尊 ×'+Number(entry.geodes[4].toFixed(2))+'</div>';
     }
     if(D.solo&&!q.left)h+='<div class="meta">今日次数已用完，仍可查看后续序号。重置后按可用队员和实际洞位重新规划。</div>';
-    // 1. 未来 12 趟雷达分段网格（4 列 × 3 行，窄屏 3 列 × 4 行）
+    const showLow = !!st.underPredLowValue;
+    // 1. 未来 N 趟雷达横条列表
     if (radar && radar.ready && radar.trips.length) {
       if(assigned82.size)h+='<div class="meta">彩色标签为预览。下方「本轮」「预留」显示配队后预计拿到的传说与至尊合计。</div>';
       h += '<div class="up-radar">' + radar.trips.map((tr) => {
@@ -620,6 +622,12 @@
           parts.push('<span class="up-g up-g4">' + tr.superGeodes + '至尊' + supFl + '</span>');
         }
         if (tr.legendGeodes) parts.push('<span class="up-g up-g3">' + tr.legendGeodes + '传说</span>');
+        if (showLow) {
+          if (tr.rareGeodes) parts.push('<span class="up-g up-g2">' + tr.rareGeodes + '稀有</span>');
+          if (tr.uncommonGeodes) parts.push('<span class="up-g up-g1">' + tr.uncommonGeodes + '少见</span>');
+          if (tr.commonGeodes) parts.push('<span class="up-g up-g0">' + tr.commonGeodes + '普通</span>');
+          if (tr.candy) parts.push('<span class="up-g up-g-candy">' + tr.candy + '糖果</span>');
+        }
         if (!parts.length && tr.rareGeodes) parts.push('<span class="up-g up-g2">' + tr.rareGeodes + '稀有</span>');
         if (!parts.length) parts.push('<span class="up-g up-g0">无传说/至尊</span>');
         return '<button type="button" class="up-rt' + (tr.superGeodes ? ' has-sup' : '') + (tr.offset === offset ? ' on' : '') + '" data-act="under-pred-offset" data-offset="' + tr.offset + '">' +
@@ -629,7 +637,6 @@
     }
 
     // 2. 预测目标层数条 + 「显示低价值」开关
-    const showLow = !!st.underPredLowValue;
     const presetSet = new Set();
     const rawPresets = [q.best, 100, 200, 300, maxF].filter((v) => v >= 1 && v <= maxF);
     rawPresets.forEach((v) => presetSet.add(v));
@@ -678,17 +685,6 @@
         (r.peakFloor ? '<span>· 最后大奖@<b>F' + r.peakFloor + '</b></span>' : '') + '</div></button>';
     }).join('') + '</div>';
 
-    const high82=ex.drops.filter(x=>x.k==='geode'&&x.t>=3);
-    if(D.solo){
-      const hiSup=high82.filter(x=>x.t===4).map(x=>'F'+x.floor);
-      const hiLeg=high82.filter(x=>x.t===3).map(x=>'F'+x.floor);
-      const hiParts=[];
-      if(hiSup.length)hiParts.push('<span class="up-g up-g4">至尊</span>（'+hiSup.join('、')+'）');
-      if(hiLeg.length)hiParts.push('<span class="up-g up-g3">传说</span>（'+hiLeg.join('、')+'）');
-      h+='<div class="guide-tip"><b>#'+runN+' · F'+ex.from+' 起</b>　'+
-        (hiParts.length?'高阶晶洞掉落层<br>'+hiParts.join('<br>'):'到 F'+to+' 没有传说或至尊晶洞')+
-        '<div class="meta">推荐起点按预览区间综合排序，实际派遣还会比较本轮与后续队伍。</div></div>';
-    }
     // 4. 主题切换条 + 「自动」开关（开=自动判断空闲主题并排除远古/幽暗；关=全部主题横排无序号）
     const hasPlate = curStart.plates.length > 0;
     const themeBtns = (autoTheme ? autoFilteredThemes : mx.themes).map((item) => {
@@ -799,7 +795,7 @@
           : ps && ps.running
             ? '<button type="button" class="btn small" data-act="under-pred-search-cancel">取消搜队（' + (ps.used || 0) + ' / ' + (ps.budget || 20) + '）</button>'
             : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-supfloor="' + maxSupFloor + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
-        '<button type="button" class="up-auto-btn' + (supOnly ? ' on' : '') + '" data-act="under-pred-supreme-only" aria-pressed="' + (supOnly ? 'true' : 'false') + '" title="开启后只配一队稳过最深至尊层（' + (maxSupFloor ? 'F' + maxSupFloor : '当前无至尊') + '）且最省战力的队伍，不浪费主力去追后面的传说"><span>只拿至尊</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
+        '<button type="button" class="up-auto-btn btn-has-tip' + (supOnly ? ' on' : '') + '" data-act="under-pred-supreme-only" aria-pressed="' + (supOnly ? 'true' : 'false') + '"><span>只拿至尊</span><span class="info-tip" aria-hidden="true" data-tip="开启后只配一队稳过本趟最深至尊层（' + (maxSupFloor ? 'F' + maxSupFloor + '，预留 15 层余量' : '当前区间无至尊') + '）且总战力最省的队伍，不浪费顶级主力去追后面的传说。">ⓘ</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
         '</div>';
       if (psMatch && !autoBlocked) {
         if (ps.running && ps.review) {
@@ -915,8 +911,12 @@
 
     let h = '';
     if (!u.unlocked) h += '<div class="note warn">地下通道还没开放（要神奥地区的森林徽章）。</div>';
-    h += '<div class="meta">今天已派 <b>' + q.sent + '</b> / ' + q.perDay + ' 趟' + (q.left ? '' : '（已用完）') + ' · 最深 <b>F' + q.best + '</b>' +
-      (q.resetAt ? ' · ' + eta(q.resetAt) + '后重置' : '') + '</div>';
+    const radarCount = [3, 5, 10].includes(+st.underPredCount) ? +st.underPredCount : 5;
+    h += '<div class="meta up-top-meta"><span>今天已派 <b>' + q.sent + '</b> / ' + q.perDay + ' 趟' + (q.left ? '' : '（已用完）') + ' · 最深 <b>F' + q.best + '</b>' +
+      (q.resetAt ? ' · ' + eta(q.resetAt) + '后重置' : '') + '</span>' +
+      '<span class="up-rcnt"><span>透视</span>' +
+      [3, 5, 10].map((n) => '<button type="button" class="up-rcnt-btn' + (radarCount === n ? ' on' : '') + '" data-act="under-pred-count" data-n="' + n + '" aria-pressed="' + (radarCount === n ? 'true' : 'false') + '">' + n + '</button>').join('') +
+      '</span></div>';
     h += '<div class="seg" style="margin:6px 0 8px">' + tabs.map((t) =>
       '<button type="button" data-act="under-tab" data-tab="' + t.id + '" class="' + (t.id === curTab ? 'on' : '') + '">' + esc(t.label) + '</button>'
     ).join('') + '</div>';

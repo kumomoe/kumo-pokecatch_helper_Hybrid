@@ -827,7 +827,9 @@
           best = {
             offset: o, runN, from, to, score: meta.score, freshShiny: meta.freshShiny,
             shinyCount: arr(res.shinyFossils).length, plateCount: arr(res.plates).length,
-            legendGeodes: geo[3] || 0, rareGeodes: geo[2] || 0, superGeodes: geo[4] || 0,
+            legendGeodes: geo[3] || 0, rareGeodes: geo[2] || 0, uncommonGeodes: geo[1] || 0, commonGeodes: geo[0] || 0,
+            superGeodes: geo[4] || 0,
+            candy: Math.round((res.sum && res.sum.items && res.sum.items['rare-candy']) || 0),
             superFloors: arr(res.drops).filter((d) => d && d.k === 'geode' && d.t === 4).map((d) => d.floor),
             shardEq: res.shardEq || 0, peakFloor: meta.peakFloor,
           };
@@ -835,7 +837,7 @@
       }
       trips.push(best || {
         offset: o, runN, from: starts[0] || 1, to, score: 0, freshShiny: 0,
-        shinyCount: 0, plateCount: 0, legendGeodes: 0, rareGeodes: 0, superGeodes: 0, superFloors: [], shardEq: 0, peakFloor: 0,
+        shinyCount: 0, plateCount: 0, legendGeodes: 0, rareGeodes: 0, uncommonGeodes: 0, commonGeodes: 0, superGeodes: 0, candy: 0, superFloors: [], shardEq: 0, peakFloor: 0,
       });
     }
     const out = { ready: true, baseN, to, trips };
