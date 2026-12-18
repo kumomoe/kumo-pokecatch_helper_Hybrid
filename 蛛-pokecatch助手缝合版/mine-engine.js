@@ -778,7 +778,7 @@
     return { teams, pick, team };
   }
   const ugAllowedTheme = (theme, excludeDeep) => !excludeDeep || (theme !== 'ancient' && theme !== 'dark');
-  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false);
+  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort());
   let ugXrayCache = { key: '', data: null };
   function ugXrayLoot(runN, start, maxFloor, lootPool) {
     const G = NS.Game, U = UGC(), L = U.LOOT;
@@ -1870,11 +1870,18 @@
     }))};
     return {active,log};
   }
+  function mineAvailableMons(st){
+    const availPool=ugPool(st).map(({mon})=>({
+      uid:mon.uid,id:mon.id,name:NS.Game.DEX?.[mon.id]?.name||'#'+mon.id,
+      shiny:!!mon.shiny,level:Number(mon.level)||1,rank:Number(NS.Game.rankOf?.(mon)??mon.rank)||0
+    })).sort((a,b)=>(b.rank-a.rank)||(b.level-a.level)||(b.shiny-a.shiny)||(a.id-b.id));
+    return availPool;
+  }
   function readMineReports(day){
     if(!ugOpen())return {error:'地下通道尚未开放。'};
     const st=ugState();
     if(!st)return {error:'请先打开一次游戏内的地下通道页面。'};
-    return mineReports(ugBays(st),day);
+    return {...mineReports(ugBays(st),day),availableMons:mineAvailableMons(st)};
   }
   function snapshot(day,scope){
     if(!ugOpen())return {error:'地下通道尚未开放，需要先取得'+(UGC()?.OPEN_BADGE||'对应')+'徽章。'};
@@ -1904,10 +1911,7 @@
     const fossils=fossilShiny(st);
     if(fossils)fossils.groups=fossils.groups.map(g=>({...g,regs:g.regs.map(r=>({kanto:'关都',johto:'城都',hoenn:'丰缘',sinnoh:'神奥',unova:'合众',kalos:'卡洛斯'})[r]||r)}));
     const {active,log}=mineReports(bays,day);
-    const availPool=ugPool(st).map(({mon})=>({
-      uid:mon.uid,id:mon.id,name:NS.Game.DEX?.[mon.id]?.name||'#'+mon.id,
-      shiny:!!mon.shiny,level:Number(mon.level)||1,rank:Number(NS.Game.rankOf?.(mon)??mon.rank)||0
-    })).sort((a,b)=>(b.rank-a.rank)||(b.level-a.level)||(b.shiny-a.shiny)||(a.id-b.id));
+    const availPool=mineAvailableMons(st);
     const usedUids=Object.keys(st.used||{}).filter(u=>st.used[u]);
     const xray=ugXray10(st,scope.scanDepth);
     const reserveInfo=best?.plan?.reserveInfo||null;

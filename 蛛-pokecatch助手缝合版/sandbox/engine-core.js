@@ -821,7 +821,6 @@
     function cmpExactResult(a, b, goal) {
       if (!a) return -1;
       if (!b) return 1;
-      if (goal === 'supreme' && a.superGeodes !== b.superGeodes) return a.superGeodes - b.superGeodes;
       if (goal === 'reward') {
         if (a.rewardScore !== b.rewardScore) return a.rewardScore - b.rewardScore;
         if (a.floors !== b.floors) return a.floors - b.floors;
@@ -842,12 +841,14 @@
       const theme = a.theme;
       const curN = Number.isInteger(G.S.under && G.S.under.n) && G.S.under.n >= 0 ? G.S.under.n : 0;
       const runN = Number.isInteger(a.runN) && a.runN >= 0 ? a.runN : curN;
-      const goal = ['reward', 'supreme'].includes(a.goal) ? a.goal : 'floors';
+      const goal = a.goal === 'reward' ? 'reward' : 'floors';
       const customTarget = Math.max(0, Math.floor(+a.customTargetFloor || 0));
       const supremeOnly = !customTarget && !!a.supremeOnly && Math.floor(+a.supremeTargetFloor || 0) > 0;
       const targetMode = customTarget > 0 ? 'custom' : (supremeOnly ? 'supreme' : '');
       const supremeTarget = customTarget > 0 ? customTarget : (supremeOnly ? Math.floor(+a.supremeTargetFloor || 0) : 0);
       const supremeSafe = supremeTarget ? supremeTarget + 15 : 0;
+      const requiredSupremes = Math.max(1, Math.floor(+a.supremeTargetCount || 1));
+      const reachesSupremeTarget = result => result.floors >= supremeTarget && result.superGeodes >= requiredSupremes;
       const baseFrom = Math.max(1, Math.floor(+a.from || 1));
       const startsRaw = Array.isArray(a.starts) && a.starts.length ? a.starts.map((x) => Math.max(1, Math.floor(+x || 1))) : [baseFrom];
       const starts = Array.from(new Set(startsRaw)).sort((x, y) => x - y);
@@ -860,22 +861,8 @@
       let used = 0;
       const evalOne = async (team, from) => {
         used++;
-        let result;
-        if (a.referenceRoutes === true) {
-          // Use the same two reference routes for every candidate, independently of the live expedition counter.
-          const samples = [];
-          for (const reference of [0, 1]) {
-            if (samples.length && stop()) break;
-            const route = await exactSimulate(team, theme, from, reference);
-            samples.push(Object.assign(route, evalExactReward(route, fossilBase, ownedShinySet)));
-          }
-          const mean = key => samples.reduce((sum, route) => sum + route[key], 0) / samples.length;
-          result = { from, floors: mean('floors'), superGeodes: mean('superGeodes'),
-            legendGeodes: mean('legendGeodes'), rewardScore: mean('rewardScore'), ms: mean('ms') };
-        } else {
-          const route = await exactSimulate(team, theme, from, runN);
-          result = Object.assign(route, evalExactReward(route, fossilBase, ownedShinySet));
-        }
+        const route = await exactSimulate(team, theme, from, runN);
+        const result = Object.assign(route, evalExactReward(route, fossilBase, ownedShinySet));
         const item = Object.assign({ team: team.slice() }, result);
         if (io.progress) io.progress({ used, budget, theme, bestFloors: item.floors });
         if (io.pause && used % 2 === 0) await io.pause();
@@ -948,8 +935,9 @@
       const cmpCandidate = (x, y) => {
         if (!targetMode) return cmpExactResult(x, y, goal);
         if (targetMode === 'supreme') {
-          const xs = (x.geodes && x.geodes[4]) || 0, ys = (y.geodes && y.geodes[4]) || 0;
-          if (xs !== ys) return xs - ys;
+          const xMeets = reachesSupremeTarget(x), yMeets = reachesSupremeTarget(y);
+          if (xMeets !== yMeets) return Number(xMeets) - Number(yMeets);
+          if (!xMeets && x.superGeodes !== y.superGeodes) return x.superGeodes - y.superGeodes;
         }
         const xHit = x.floors >= supremeTarget ? 1 : 0, yHit = y.floors >= supremeTarget ? 1 : 0;
         if (xHit !== yHit) return xHit - yHit;
@@ -962,19 +950,6 @@
         }
         return x.floors - y.floors;
       };
-      const ranked = [];
-      function trackCandidate(result) {
-        if (a.topTeams !== 2 || result.team.length !== U.TEAM) return;
-        const key = keyOf(result.team);
-        const index = ranked.findIndex(entry => keyOf(entry.team) === key);
-        if (index >= 0) {
-          if (cmpCandidate(result, ranked[index]) <= 0) return;
-          ranked.splice(index, 1);
-        }
-        ranked.push(result);
-        ranked.sort((x, y) => cmpCandidate(y, x));
-        ranked.splice(2);
-      }
       const score = PRIORS.pgw;
       const top = (key, n) => sig.slice().sort((x, y) => y[key] - x[key]).slice(0, n);
       const pw1 = (x) => x.p * Math.sqrt(Math.max(0.01, x.g * x.w));
@@ -985,7 +960,6 @@
         top('w', 6),
         top('p', 6),
         byPw1.slice(0, 8),
-        targetMode ? byPw1.slice(8, 22) : [],
         sig.filter((x) => x.r > 0).sort((x, y) => pw1(y) - pw1(x)).slice(0, 3),
         sig.filter((x) => inc.indexOf(x.m.uid) >= 0),
         sig.filter((x) => (a.pool || []).indexOf(x.m.uid) >= 0),
@@ -999,6 +973,8 @@
           .forEach((x) => cand.set(x.m.uid, x));
       }
 
+      const primaryUids = new Set(cand.keys());
+      if (targetMode) byPw1.slice(8, 22).forEach(entry => cand.set(entry.m.uid, entry));
       const cl = Array.from(cand.values());
       const beings = cl.map((x) => G.beingOf(x.m) || x.m.uid);
       const keyOf = (uids) => uids.slice().sort().join(',');
@@ -1014,30 +990,39 @@
             if (bk === bi || bk === bj || G.teamApart(xi.m, xk.m) || G.teamApart(xj.m, xk.m)) continue;
             const uids = [xi.m.uid, xj.m.uid, xk.m.uid];
             if (keyOf(uids) === incKey) continue;
-            trios.push({ team: uids, score: score([xi, xj, xk]), rank: xi.r + xj.r + xk.r });
+            trios.push({ team: uids, score: score([xi, xj, xk]), rank: xi.r + xj.r + xk.r,
+              primary: uids.every(uid => primaryUids.has(uid)) });
           }
         }
       }
       trios.sort((x, y) => (y.score - x.score) || (y.rank - x.rank));
 
       // 5. 在 searchFrom 上逐一精确推演前 budget 支候选队
-      let evalList = trios;
-      if (targetMode && trios.length > budget) {
-        // 只拿至尊模式：均匀跨战力档抽样（从高到低覆盖二队/三队），找稳过目标层且最省战力的组合
-        const picked = [];
-        const step = Math.max(1, Math.floor(trios.length / budget));
-        for (let idx = trios.length - 1; idx >= 0 && picked.length < budget; idx -= step) {
-          picked.push(trios[idx]);
+      let evalList = targetMode === 'supreme' ? trios.filter(trio => trio.primary).slice(0, budget) : trios.slice(0, budget);
+      if (targetMode === 'custom' && trios.length > budget) {
+        const stride = Math.max(1, Math.floor(trios.length / budget));
+        evalList = [];
+        for (let index = trios.length - 1; index >= 0 && evalList.length < budget; index -= stride) {
+          evalList.push(trios[index]);
         }
-        evalList = picked;
       }
-      incByStart.forEach(trackCandidate);
-      let tested = 1;
-      const limit = Math.min(evalList.length, budget);
-      for (let i = 0; i < limit && !stop(); i++) {
-        const res = await evalOne(evalList[i].team, searchFrom);
+      if (targetMode === 'supreme') {
+        const picked = new Set(evalList);
+        const extra = Math.ceil(budget / 2);
+        for (let i = 0; i < extra && trios.length; i++) {
+          const index = Math.min(trios.length - 1, Math.floor(i * trios.length / extra));
+          const trio = trios[index];
+          if (!picked.has(trio)) {
+            picked.add(trio);
+            evalList.push(trio);
+          }
+        }
+      }
+      let tested = incByStart.size;
+      for (const candidate of evalList) {
+        if (stop()) break;
+        const res = await evalOne(candidate.team, searchFrom);
         tested++;
-        trackCandidate(res);
         if (cmpCandidate(res, best) > 0) best = res;
       }
 
@@ -1049,7 +1034,6 @@
           if (s0 === searchFrom || stop()) continue;
           const res = await evalOne(winTeam, s0);
           bestStarts.push(res);
-          trackCandidate(res);
           if (cmpCandidate(res, best) > 0) best = res;
         }
       }
@@ -1059,7 +1043,7 @@
         team: best.team, from: best.from, best,
         incumbent: incByStart.get(searchFrom) || null,
         starts: bestStarts, tested,
-        ...(a.topTeams === 2 ? { ranked } : {}),
+        supremeTargetMet: targetMode !== 'supreme' || reachesSupremeTarget(best),
       };
     }
 

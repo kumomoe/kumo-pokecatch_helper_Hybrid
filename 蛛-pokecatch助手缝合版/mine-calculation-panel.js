@@ -105,21 +105,100 @@
     return history;
   }
 
-  function setupReports(send,container){
+  function buildExcludeSection(data,running,editor){
+    const excludedUids=editor.uids;
+    const avail=Array.isArray(data.availableMons)?data.availableMons:[];
+    const availUids=new Set(avail.map(m=>String(m.uid)));
+    const activeCount=[...excludedUids].filter(u=>availUids.has(u)).length;
+    const sec=foldSection('保留宝可梦（不参与配队）',activeCount?('已保留 '+activeCount+' 只'):'未保留',editor.foldKey||'mine-exclude-fold',false);
+    const tools=create('div',null,'mine-ex-tools');
+    const searchInput=document.createElement('input');
+    searchInput.type='search';
+    searchInput.placeholder='搜索名字或编号筛选…';
+    searchInput.value=editor.query;
+    searchInput.className='mine-ex-search';
+    const listWrap=create('div',null,'mine-ex-list');
+    const renderList=()=>{
+      const q=editor.query.trim().toLowerCase();
+      const sorted=[...avail].sort((a,b)=>{
+        const ea=excludedUids.has(String(a.uid))?1:0, eb=excludedUids.has(String(b.uid))?1:0;
+        return eb-ea;
+      });
+      const shown=q?sorted.filter(m=>(m.name+' #'+m.id).toLowerCase().includes(q)):sorted;
+      const frag=document.createDocumentFragment();
+      for(const m of shown.slice(0,80)){
+        const uid=String(m.uid);
+        const checked=excludedUids.has(uid);
+        const btn=create('button',(m.shiny?'✦ ':'')+m.name+' '+m.level+(m.rank?'·'+m.rank+'阶':''),'mine-ex-chip'+(checked?' is-checked':''));
+        btn.type='button';
+        btn.setAttribute('aria-pressed',String(checked));
+        btn.disabled=running;
+        btn.title=checked?'已保留（点击取消保留）':'点击点亮以保留该宝可梦（不参与挖矿配队）';
+        btn.onclick=()=>{
+          if(excludedUids.has(uid))excludedUids.delete(uid);
+          else excludedUids.add(uid);
+          editor.changed();
+        };
+        frag.append(btn);
+      }
+      if(!shown.length)frag.append(create('span','没有匹配的宝可梦','mine-ex-empty'));
+      else if(shown.length>80)frag.append(create('span','还有 '+(shown.length-80)+' 只未展开，请输入关键词筛选','mine-ex-empty'));
+      listWrap.replaceChildren(frag);
+    };
+    searchInput.oninput=()=>{
+      editor.query=searchInput.value;
+      renderList();
+    };
+    const clearBtn=create('button','清空','mine-preset-del');
+    clearBtn.type='button';
+    clearBtn.disabled=running||!excludedUids.size;
+    clearBtn.onclick=()=>{
+      excludedUids.clear();
+      editor.changed();
+    };
+    tools.append(searchInput,clearBtn);
+    renderList();
+    sec.append(tools,listWrap);
+    return sec;
+  }
+  function setupReports(send,container,isSearching=()=>false){
+    const manualExcludedKey='mineManualExcludedUids';
+    let lastReport=null;
+    const editor={
+      query:'',uids:new Set(),foldKey:'mine-manual-exclude-fold',
+      changed(){
+        void chrome.storage.local.set({[manualExcludedKey]:[...editor.uids]}).catch(()=>{});
+        stamp='';
+        if(lastReport)render(lastReport);
+      }
+    };
+    const loadExcluded=value=>{
+      editor.uids.clear();
+      for(const uid of Array.isArray(value)?value:[])if(typeof uid==='string'&&uid)editor.uids.add(uid);
+    };
+    chrome.storage.onChanged?.addListener((changes,area)=>{
+      if(area!=='local'||!changes[manualExcludedKey])return;
+      loadExcluded(changes[manualExcludedKey].newValue);
+      stamp='';
+      if(lastReport)render(lastReport);
+    });
     let selectedDay='', stamp='', generation=0, loading=false;
-    const foldsReady=chrome.storage.local.get(foldKey).then(data=>{
+    const foldsReady=chrome.storage.local.get([foldKey,manualExcludedKey]).then(data=>{
+      loadExcluded(data[manualExcludedKey]);
       if(data[foldKey]&&typeof data[foldKey]==='object'){
         for(const [key,value] of Object.entries(data[foldKey])) foldStates.set(key,Boolean(value));
       }
     }).catch(()=>{});
 
     function render(data){
+      lastReport=data;
       const active=Array.isArray(data?.active)?data.active:[];
       const log=data?.log||{days:[],day:'',runs:[]};
       const away=expeditionResults(active);
       const records=miningHistory(log,day=>{selectedDay=day;void refresh(true);});
-      if(data?.error) container.replaceChildren(create('p',data.error,'mine-report-status'),away,records);
-      else container.replaceChildren(away,records);
+      const exclusions=buildExcludeSection(data,isSearching(),editor);
+      if(data?.error) container.replaceChildren(exclusions,create('p',data.error,'mine-report-status'),away,records);
+      else container.replaceChildren(exclusions,away,records);
     }
 
     async function refresh(force=false){
@@ -131,7 +210,7 @@
         const response=await send('mega-mine-reports',{day:selectedDay});
         if(ticket!==generation)return;
         const data=response||{error:'还没连接到游戏页。'};
-        const next=JSON.stringify(data);
+        const next=JSON.stringify([data,!!isSearching()]);
         if(next===stamp)return;
         stamp=next;
         render(data);
@@ -154,7 +233,21 @@
     const chosenStarts=new Map();
     const expandedXray=new Set();
     const excludedUids=new Set();
-    let excludeQuery='';
+    const calculationExclusions={
+      query:'',
+      uids:excludedUids,
+      changed(){
+        void chrome.storage.local.set({[excludedKey]:[...excludedUids]}).catch(()=>{});
+        stamp='';
+        if(lastData)render(lastData);
+      }
+    };
+    chrome.storage.onChanged?.addListener((changes,area)=>{
+      if(area!=='local'||!changes[excludedKey])return;
+      excludedUids.clear();
+      for(const uid of changes[excludedKey].newValue||[])if(typeof uid==='string'&&uid)excludedUids.add(uid);
+      stamp='';
+    });
     let draftTheme='flooded', draftStart=150, draftUids=['','',''];
     let startedAt=null,clock=null;
     function showTime(element,milliseconds){
@@ -208,68 +301,6 @@
     }
     function savePreTeams(){
       void chrome.storage.local.set({[preTeamsKey]:preTeams}).catch(()=>{});
-    }
-    function saveExcludedUids(){
-      void chrome.storage.local.set({[excludedKey]:[...excludedUids]}).catch(()=>{});
-    }
-    function buildExcludeSection(data,running){
-      const avail=Array.isArray(data.availableMons)?data.availableMons:[];
-      const availUids=new Set(avail.map(m=>String(m.uid)));
-      const activeCount=[...excludedUids].filter(u=>availUids.has(u)).length;
-      const sec=foldSection('保留宝可梦（不参与配队）',activeCount?('已保留 '+activeCount+' 只'):'未保留','mine-exclude-fold',false);
-      const tools=create('div',null,'mine-ex-tools');
-      const searchInput=document.createElement('input');
-      searchInput.type='search';
-      searchInput.placeholder='搜索名字或编号筛选…';
-      searchInput.value=excludeQuery;
-      searchInput.className='mine-ex-search';
-      const listWrap=create('div',null,'mine-ex-list');
-      const renderList=()=>{
-        const q=excludeQuery.trim().toLowerCase();
-        const sorted=[...avail].sort((a,b)=>{
-          const ea=excludedUids.has(String(a.uid))?1:0, eb=excludedUids.has(String(b.uid))?1:0;
-          return eb-ea;
-        });
-        const shown=q?sorted.filter(m=>(m.name+' #'+m.id).toLowerCase().includes(q)):sorted;
-        const frag=document.createDocumentFragment();
-        for(const m of shown.slice(0,80)){
-          const uid=String(m.uid);
-          const checked=excludedUids.has(uid);
-          const btn=create('button',(m.shiny?'✦ ':'')+m.name+' '+m.level+(m.rank?'·'+m.rank+'阶':''),'mine-ex-chip'+(checked?' is-checked':''));
-          btn.type='button';
-          btn.setAttribute('aria-pressed',String(checked));
-          btn.disabled=running;
-          btn.title=checked?'已保留（点击取消保留）':'点击点亮以保留该宝可梦（不参与挖矿配队）';
-          btn.onclick=()=>{
-            if(excludedUids.has(uid))excludedUids.delete(uid);
-            else excludedUids.add(uid);
-            saveExcludedUids();
-            stamp='';
-            if(lastData)render(lastData);
-          };
-          frag.append(btn);
-        }
-        if(!shown.length)frag.append(create('span','没有匹配的宝可梦','mine-ex-empty'));
-        else if(shown.length>80)frag.append(create('span','还有 '+(shown.length-80)+' 只未展开，请输入关键词筛选','mine-ex-empty'));
-        listWrap.replaceChildren(frag);
-      };
-      searchInput.oninput=()=>{
-        excludeQuery=searchInput.value;
-        renderList();
-      };
-      const clearBtn=create('button','清空','mine-preset-del');
-      clearBtn.type='button';
-      clearBtn.disabled=running||!excludedUids.size;
-      clearBtn.onclick=()=>{
-        excludedUids.clear();
-        saveExcludedUids();
-        stamp='';
-        if(lastData)render(lastData);
-      };
-      tools.append(searchInput,clearBtn);
-      renderList();
-      sec.append(tools,listWrap);
-      return sec;
     }
     function buildPreTeamsSection(data,running){
       const sec=foldSection('预配队（出现对应矿道自动高亮）',preTeams.length?preTeams.length+' 组':'','mine-presets-fold',false);
@@ -529,7 +560,7 @@
       }
       if(!data.teams.length)teams.append(create('p','点击「计算各通道推荐」开始本地模拟。'));
       const presets=buildPreTeamsSection(data,running);
-      const excludeSec=buildExcludeSection(data,running);
+      const exclusions=buildExcludeSection(data,running,calculationExclusions);
       const away=expeditionResults(data.active);
       const fossils=foldSection('化石异色预测',data.fossils?('已复活 '+data.fossils.n+' 次'):'');
       if(data.fossils){
@@ -657,7 +688,7 @@
         }
         xraySec.append(list);
       }
-      results.replaceChildren(...[overview,xraySec,plans,away,presets,excludeSec,fossils,history].filter(Boolean));
+      results.replaceChildren(...[overview,xraySec,plans,away,presets,exclusions,fossils,history].filter(Boolean));
     }
     async function perform(op,data={}){
       if(!settingsReady)await settings;

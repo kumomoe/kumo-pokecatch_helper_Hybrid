@@ -7,13 +7,15 @@
     const modeToggle = document.getElementById('mine-mode-toggle');
     const calculationView = document.getElementById('mine-calculation-view');
     const manualView = document.getElementById('mine-manual-view');
+    const loadingCard = document.getElementById('mine-manual-loading');
+    const loadingText = document.getElementById('mine-manual-message');
+    const retryButton = document.getElementById('mine-manual-retry');
     const guideButton = document.getElementById('mine-guide-open');
     const labels = [...module.querySelectorAll('.mine-ver-lbl')];
     const modeKey = 'spiderMineMode';
     let mode = 'manual';
     let userSelectedMode = false;
     let calculation;
-    let reports;
 
     function showMode(value) {
       mode = value === 'calculation' ? 'calculation' : 'manual';
@@ -38,6 +40,25 @@
     const frameOrigin = frameUrl.slice(0, frameUrl.lastIndexOf('/'));
     let loaded = false;
     let ready = false;
+    let loadTimer;
+
+    function loadManual() {
+      loaded = true;
+      ready = false;
+      frame.hidden = true;
+      loadingCard.hidden = false;
+      loadingText.textContent = '正在加载地下通道手动版…';
+      retryButton.hidden = true;
+      frame.src = frameUrl;
+      clearTimeout(loadTimer);
+      loadTimer = setTimeout(() => {
+        if (ready) return;
+        loadingText.textContent = '手动版暂时未能加载。';
+        retryButton.hidden = false;
+      }, 8000);
+    }
+
+    retryButton.onclick = loadManual;
 
     async function refresh() {
       if (module.hidden) return;
@@ -47,12 +68,7 @@
         calculation ||= window.SpiderMineCalculation.setup(send);
         return calculation.refresh();
       }
-      reports ||= window.SpiderMineCalculation.setupReports(send,document.getElementById('mine-manual-reports'));
-      void reports.refresh();
-      if (!loaded) {
-        loaded = true;
-        frame.src = frameUrl;
-      }
+      if (!loaded) loadManual();
       if (!ready) return;
       try {
         const info = await send('mega-mine-pcc-info', {});
@@ -65,16 +81,18 @@
 
     window.addEventListener('message', async event => {
       if (event.source !== frame.contentWindow || event.origin !== frameOrigin) return;
-      if (event.data?.type === 'pcc-host:height') {
-        const height = event.data.height;
-        if (mode === 'manual' && Number.isFinite(height) && height >= 32 && height <= 30000) {
-          frame.style.height = Math.ceil(height) + 'px';
-        }
+      if (event.data?.type === 'pcc-host:reports-request' && mode === 'manual') {
+        const {id,day}=event.data;
+        let data;
+        try { data=await send('mega-mine-reports',{day}); } catch {}
+        frame.contentWindow.postMessage({type:'pcc-host:reports-result',id,data},frameOrigin);
         return;
       }
       if (event.data?.type === 'pcc-host:ready') {
         ready = true;
-        frame.contentWindow.postMessage({type:'pcc-host:layout',autoHeight:true},frameOrigin);
+        clearTimeout(loadTimer);
+        loadingCard.hidden = true;
+        frame.hidden = false;
         await refresh();
         return;
       }

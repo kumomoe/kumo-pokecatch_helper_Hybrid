@@ -1118,10 +1118,8 @@ body.embedded .raid-strip{padding-right:134px}
 .mine-ver-switch{white-space:nowrap;cursor:pointer}
 .mine-ver-lbl{cursor:inherit}
 .mine-content{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0 3px 3px}
-.mine-frame{display:block;flex:none;width:100%;height:460px;border:0;background:transparent}
-#mine-manual-reports{flex:none}
-#mine-manual-reports>.casino-block:first-child{margin-top:0}
-.mine-report-status{margin:5px 0;color:var(--muted);font-size:12px}
+.mine-frame{flex:1 1 auto;width:100%;min-height:460px;height:100%;border:0;background:transparent}
+
 .filter-fold > summary {
   display: flex;
   align-items: center;
