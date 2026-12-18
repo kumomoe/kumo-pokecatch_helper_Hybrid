@@ -150,16 +150,15 @@
   }
 
   Object.assign(ui.actions, {
-    'under-tab': (d) => {
-      const t = (d.tab === 'pred' || d.tab === 'geode') ? d.tab : 'runs';
-      store.put('underTab', t);
+    'under-tab': () => {
+      store.put('underTab', 'pred');
       ui.setTab('under', true);
-      updateNavActive();
+      updateBackBar();
     },
     'under-reset-tab': () => {
       store.put('underTab', 'pred');
       ui.setTab('under', true);
-      updateNavActive();
+      updateBackBar();
     },
     'under-pred-search': (d) => predExactSearch(d.theme, +d.from, +d.runn, d.goal),
     'under-pred-search-cancel': () => {
@@ -176,25 +175,21 @@
     'under-pred-all': () => { store.put('underPredAll', !store.settings.underPredAll); ui.render(true); },
     'under-pred-tab': (d) => { store.put('underPredTab', d.tab || 'drops'); ui.render(true); },
     'under-pred-hi': () => { store.put('underPredOnlyHi', !store.settings.underPredOnlyHi); ui.render(true); },
-    'geode-tier': (d) => { store.putMany({ geodeTier: +d.tier, geodeCount: 48 }); ui.render(true); },
-    'geode-more': () => { store.put('geodeCount', Math.min(300, store.settings.geodeCount + 48)); ui.render(true); },
-    'preset-open': (d) => { PCC.presets.edit = { kind: d.kind, key: d.key, slot: d.kind === 'under' ? (+d.slot || 0) : 0, back: d.back || 'under' }; ui.setTab('preset'); updateNavActive(); },
+    'preset-open': (d) => { PCC.presets.edit = { kind: d.kind, key: d.key, slot: d.kind === 'under' ? (+d.slot || 0) : 0, back: 'under' }; ui.setTab('preset'); updateBackBar(); },
     'preset-slot': (d) => { const e = PCC.presets.edit; if (e && e.kind === 'under') { e.slot = +d.slot || 0; ui.render(true); } },
     'preset-toggle': (d) => { PCC.presets.toggle(d.uid); ui.render(true); },
     'preset-clear': () => { const e = PCC.presets.edit; if (e) PCC.presets.set(e.kind, e.key, [], e.slot || 0); },
-    goto: (d) => { ui.setTab(d.tab || 'under', true); updateNavActive(); },
+    goto: (d) => {
+      const target = d.tab || 'under';
+      if (target === 'under') store.put('underTab', 'pred');
+      ui.setTab(target, true);
+      updateBackBar();
+    },
     'data-sync': () => { void syncData(); },
-    'host-nav': (d) => {
-      const k = d.k;
-      if (k === 'pred' || k === 'runs' || k === 'geode') {
-        store.put('underTab', k);
-        ui.setTab('under', true);
-      } else if (k === 'plan') {
-        ui.setTab('plan', true);
-      } else if (k === 'sim') {
-        ui.setTab('sim', true);
-      }
-      updateNavActive();
+    'host-back': () => {
+      store.put('underTab', 'pred');
+      ui.setTab('under', true);
+      updateBackBar();
     },
   });
 
@@ -210,86 +205,110 @@
     if (el.src !== url) el.src = url;
   }
 
-  let navBar = null;
-  function updateNavActive() {
-    if (!navBar) return;
-    const cur = ui.tab === 'plan' ? 'plan'
-      : ui.tab === 'sim' ? 'sim'
-      : ui.tab === 'under' ? (store.settings.underTab || 'pred')
-      : '';
-    for (const btn of navBar.querySelectorAll('button[data-k]')) {
-      btn.classList.toggle('on', btn.dataset.k === cur);
-    }
+  let backBar = null;
+  function updateBackBar() {
+    if (!backBar) return;
+    backBar.hidden = ui.tab === 'under';
   }
 
   function applyEmbeddedChrome() {
     if (!ui.shadow) return;
     const style = doc.createElement('style');
     style.textContent = `
-      .root { position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important; }
+      .root {
+        position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+        --bg: transparent !important;
+        --bg2: rgba(255, 255, 255, 0.56) !important;
+        --card: rgba(255, 255, 255, 0.72) !important;
+        --surface: rgba(255, 255, 255, 0.72) !important;
+        --line: rgba(15, 23, 42, 0.11) !important;
+        --border: rgba(15, 23, 42, 0.11) !important;
+        --fg: #1f2937 !important;
+        --text: #1f2937 !important;
+        --muted: #52606d !important;
+        --accent: #1d6947 !important;
+        --accent-bg: rgba(29, 105, 71, 0.12) !important;
+        --accent-soft: rgba(29, 105, 71, 0.12) !important;
+      }
       .launcher, .restore, .panel > .head, .screen > .base { display: none !important; }
       .panel {
         position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important;
-        max-width: none !important; max-height: none !important; border-radius: 10px !important;
+        max-width: none !important; max-height: none !important; border-radius: 0 !important;
         box-shadow: none !important; padding: 0 !important; background: transparent !important;
         display: flex !important; flex-direction: column !important; opacity: 1 !important;
         transform: none !important; pointer-events: auto !important; border: none !important;
       }
       .screen {
         flex: 1 1 auto !important; min-height: 0 !important; height: 100% !important;
-        padding: 0 !important; border-radius: 10px !important; background: transparent !important;
+        padding: 0 !important; border-radius: 0 !important; background: transparent !important;
         box-shadow: none !important; display: flex !important; flex-direction: column !important;
       }
       .display {
         flex: 1 1 auto !important; min-height: 0 !important; height: 100% !important;
-        border-radius: 10px !important; display: flex !important; flex-direction: column !important;
+        border-radius: 0 !important; background: transparent !important;
+        display: flex !important; flex-direction: column !important;
       }
-      .pcc-embed-nav {
-        display: flex; align-items: center; gap: 4px; padding: 6px 8px;
-        border-bottom: 1px solid var(--line, rgba(128,128,128,0.22));
-        background: var(--bg2, var(--bg, transparent)); flex: none; flex-wrap: wrap;
+      .body {
+        flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important;
+        background: transparent !important; padding: 4px 2px 10px !important;
       }
-      .pcc-embed-nav button {
-        padding: 4px 9px; border-radius: 7px; font: 700 12px/1.2 system-ui, sans-serif;
-        border: 1px solid var(--line, rgba(128,128,128,0.28));
-        background: transparent; color: var(--fg, inherit); cursor: pointer;
+      /* 隐藏原「探险 / 本地预测 / 晶洞」内层切换条，只保留本地预测 */
+      .body > .seg { display: none !important; }
+      .body > .meta:first-child {
+        margin: 0 0 6px !important; padding: 4px 8px !important;
+        border-radius: 8px !important; background: rgba(255, 255, 255, 0.62) !important;
+        border: 1px solid rgba(15, 23, 42, 0.08) !important; font-size: 11.5px !important;
       }
-      .pcc-embed-nav button.on {
-        background: var(--accent, #2563eb); color: #fff; border-color: transparent;
+      .card {
+        background: rgba(255, 255, 255, 0.68) !important;
+        border: 1px solid rgba(15, 23, 42, 0.09) !important;
+        border-radius: 10px !important;
+        box-shadow: none !important;
       }
-      .pcc-embed-nav .sp { flex: 1; }
-      .pcc-embed-nav button.sub { font-weight: 600; font-size: 11px; opacity: 0.85; padding: 3px 7px; }
-      .body { flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; }
+      .btn.main, .seg button.on, .up-to button.on, .up-themes button.on {
+        background: #1d6947 !important;
+        border-color: #18583b !important;
+        color: #fff !important;
+      }
+      .up-radar button.on, .up-card.on {
+        background: rgba(29, 105, 71, 0.13) !important;
+        border-color: #1d6947 !important;
+      }
+      .pcc-embed-back {
+        display: flex; align-items: center; gap: 6px; padding: 4px 2px 6px;
+        flex: none;
+      }
+      .pcc-embed-back[hidden] { display: none !important; }
+      .pcc-embed-back button {
+        padding: 4px 10px; border-radius: 8px; font: 700 12px/1.2 system-ui, sans-serif;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        background: rgba(255, 255, 255, 0.85); color: #1f2937; cursor: pointer;
+      }
+      .pcc-embed-back button:hover { background: #fff; }
     `;
     ui.shadow.appendChild(style);
     const display = ui.shadow.querySelector('.display');
     if (display) {
-      navBar = doc.createElement('div');
-      navBar.className = 'pcc-embed-nav';
-      navBar.innerHTML =
-        '<button type="button" data-act="host-nav" data-k="pred">本地预测</button>' +
-        '<button type="button" data-act="host-nav" data-k="plan">每日规划</button>' +
-        '<button type="button" data-act="host-nav" data-k="runs">探险</button>' +
-        '<button type="button" data-act="host-nav" data-k="geode">晶洞</button>' +
-        '<button type="button" data-act="host-nav" data-k="sim">模拟搜队</button>' +
-        '<span class="sp"></span>' +
-        '<button type="button" class="sub" data-act="theme" title="切换浅色/深色主题">浅/深</button>' +
-        '<button type="button" class="sub" data-act="data-sync" title="按当前游戏脚本重新同步规则">同步</button>';
-      display.prepend(navBar);
+      backBar = doc.createElement('div');
+      backBar.className = 'pcc-embed-back';
+      backBar.hidden = true;
+      backBar.innerHTML = '<button type="button" data-act="host-back">‹ 返回本地预测</button>';
+      display.prepend(backBar);
     }
   }
 
   let mounted = false;
   async function boot() {
     await store.ready;
-    if (!store.settings.underTab) store.settings.underTab = 'pred';
+    store.settings.underTab = 'pred';
+    store.settings.theme = 'light';
     store.settings.open = true;
     app.history = arr(store.get('history'));
     ui.mount();
     applyEmbeddedChrome();
     ui.el.classList.add('open');
     ui.setTab('under', true);
-    updateNavActive();
+    updateBackBar();
     mounted = true;
     try { window.parent.postMessage({ type: 'pcc-host:ready' }, '*'); } catch {}
   }
@@ -307,14 +326,14 @@
       app.save = PCC.save.read();
       updateHistory(app.save, PCC.now());
       checkBundle();
-      if (mounted) { ui.invalidate(); ui.render(true); updateNavActive(); }
+      if (mounted) { ui.invalidate(); ui.render(true); updateBackBar(); }
     } else if (mounted && !app.save && msg.saveJson) {
       try { localStorage.setItem('gachamon-save-v1', msg.saveJson); } catch {}
       app.save = PCC.save.read();
       checkBundle();
       ui.invalidate();
       ui.render(true);
-      updateNavActive();
+      updateBackBar();
     }
   });
 
