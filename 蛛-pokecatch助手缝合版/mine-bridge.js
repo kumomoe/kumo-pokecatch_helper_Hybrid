@@ -159,7 +159,7 @@
     return new Promise(resolve=>{
       const id=crypto.randomUUID();
       function settle(data){clearTimeout(timeout);pending.delete(id);resolve(data);}
-      const timeout=setTimeout(()=>settle({error:localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),op==='candy-feed'?60000:1400);
+      const timeout=setTimeout(()=>settle({error:localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),op==='candy-feed'||(op==='pokeblock'&&request.options?.op==='feed')?60000:1400);
       pending.set(id,settle);
       const details = calculation ? {
         day:request.day,start:request.start,deepMode:request.deepMode,

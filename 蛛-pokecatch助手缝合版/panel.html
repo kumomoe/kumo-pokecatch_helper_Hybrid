@@ -126,6 +126,19 @@
 <section id="pokeblock-module" class="module-content casino-module" hidden aria-labelledby="pokeblock-title">
 <header class="module-header"><h2 id="pokeblock-title">宝可方块预测</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
+    <section class="block-feeder" aria-labelledby="block-feed-title">
+      <h3 id="block-feed-title">彩色宝可方块喂养</h3>
+      <div class="block-form">
+        <div class="block-field"><span>当前宝可梦</span><strong id="block-feed-mon">请在游戏里打开宝可梦详情</strong></div>
+        <label class="block-field"><span>提升属性</span><select id="block-feed-stat" disabled><option value="">选择属性</option></select></label>
+        <div class="block-actions">
+          <button id="block-feed-start" class="primary" type="button" disabled>喂到满</button>
+          <button id="block-feed-stop" type="button" hidden>停止</button>
+          <span id="block-feed-plan" aria-live="polite"></span>
+        </div>
+      </div>
+      <p id="block-feed-result" role="status" hidden></p>
+    </section>
     <p id="pokeblock-status" role="status"></p>
     <form id="pokeblock-form" class="block-form" hidden>
       <label class="block-field"><span>筛选</span><input id="block-search" type="search" placeholder="名称/编号" autocomplete="off"></label>

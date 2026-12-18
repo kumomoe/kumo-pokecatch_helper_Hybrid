@@ -238,6 +238,12 @@ body.embedded .raid-strip{padding-right:134px}
   background:#fff0f0;color:#a61616;font-size:12px;font-weight:700;line-height:1.3}
 #build-note{flex:1;min-width:0}
 #verify-build{flex:none;padding:2px 9px;font-size:12px;color:#861414;font-weight:750;white-space:nowrap}
+.block-feeder{margin:0 0 10px;padding:8px;border:1px solid var(--glass-rim);border-radius:12px;background:rgba(255,255,255,.28)}
+.block-feeder h3{margin:0 0 5px;font-size:14px}
+.block-feeder .block-field strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.block-feeder .block-actions{align-items:center}
+.block-feeder p{margin:5px 0 0}
+#block-feed-plan,#block-feed-result{font-size:12px;color:var(--muted)}
 .block-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:5px 0 6px}
 .block-form .block-field{min-width:0;display:flex;align-items:center;gap:5px;padding:3px 6px;border:1px solid var(--glass-rim);border-radius:10px;background:rgba(255,255,255,.55);font-size:12px}
 .block-form .block-field>span{flex:none;color:var(--muted);font-weight:650;white-space:nowrap}

@@ -23,6 +23,93 @@
     let refreshedAt=-Infinity;
     let loading=false;
     let calculating=false;
+    const feedMon=byId('block-feed-mon');
+    const feedStat=byId('block-feed-stat');
+    const feedStart=byId('block-feed-start');
+    const feedStop=byId('block-feed-stop');
+    const feedPlan=byId('block-feed-plan');
+    const feedResult=byId('block-feed-result');
+    let feedState=null;
+    let feedTicket=0;
+    let feedLoading=false;
+    let feeding=false;
+
+    function paintFeed() {
+      const target=feedState?.mon;
+      feedMon.textContent=target ? (target.shiny?'✨ ':'')+target.name+' · Lv.'+target.level : '请在游戏里打开宝可梦详情';
+      feedStat.disabled=feeding||!target;
+      const plan=feedState?.plan;
+      feedStart.disabled=feeding||!target||!plan||!!plan.error||!plan.steps||!plan.stock;
+      feedStop.hidden=!feeding;
+      let summary='';
+      if(plan){
+        if(plan.error)summary=plan.error;
+        else if(!plan.steps)summary='这项加成已满。';
+        else{
+          summary=plan.block+' · 库存 '+plan.stock+' 颗 · 当前 +'+plan.pct+'% · 喂满预计 '+plan.steps+' 颗';
+          if(plan.changesOther)summary+=' · 可能降低其他属性加成';
+        }
+      }
+      feedPlan.textContent=summary;
+    }
+
+    async function refreshFeed(force=false) {
+      if(module.hidden||feeding||(!force&&feedLoading))return;
+      const ticket=++feedTicket;
+      const stat=feedStat.value;
+      feedLoading=true;
+      try{
+        const data=await send('mega-pokeblock',{options:{op:'feed-state',stat}});
+        if(ticket!==feedTicket)return;
+        if(data?.options&&!feedStat.options[1]){
+          feedStat.append(...data.options.map(item=>new Option(item.name+' · '+item.block,item.stat)));
+        }
+        feedState=data;
+        paintFeed();
+      }finally{
+        if(ticket===feedTicket)feedLoading=false;
+      }
+    }
+
+    function showFeedResult(message) {
+      feedResult.hidden=!message;
+      feedResult.textContent=message;
+    }
+
+    feedStat.onchange=()=>{
+      feedState=feedState ? {...feedState,plan:null} : null;
+      paintFeed();
+      showFeedResult('');
+      void refreshFeed(true);
+    };
+    feedStart.onclick=async()=>{
+      const target=feedState?.mon;
+      if(feeding||feedStart.disabled||!target)return;
+      feeding=true;
+      feedTicket++;
+      feedLoading=false;
+      paintFeed();
+      feedStop.disabled=false;
+      showFeedResult('正在给 '+target.name+' 喂养…');
+      try{
+        const result=await send('mega-pokeblock',{options:{op:'feed',uid:target.uid,stat:feedStat.value}});
+        const reason=result?.error||{
+          full:'所选属性已喂满',stock:'所选方块库存用完',stopped:'已停止喂养'
+        }[result?.reason]||'未收到喂养结果，请查看游戏库存。';
+        const boost=result?.pct==null?'':' · 当前加成 +'+result.pct+'%';
+        showFeedResult(target.name+' · '+reason+(result?.used?' · 已喂 '+result.used+' 颗':'')+boost);
+      }finally{
+        feeding=false;
+        feedState=feedState ? {...feedState,plan:null} : null;
+        paintFeed();
+        void refresh(true);
+      }
+    };
+    feedStop.onclick=async()=>{
+      feedStop.disabled=true;
+      const data=await send('mega-pokeblock',{options:{op:'feed-stop'}});
+      if(feeding&&!data?.stopped)feedStop.disabled=false;
+    };
 
     function element(tag, text, className) {
       const item=document.createElement(tag);
@@ -53,7 +140,9 @@
     }
 
     async function refresh(force=false) {
-      if(module.hidden||loading||calculating||(!force&&performance.now()-refreshedAt<15000))return;
+      if(module.hidden)return;
+      void refreshFeed();
+      if(loading||calculating||(!force&&performance.now()-refreshedAt<15000))return;
       loading=true;
       refreshedAt=performance.now();
       form.hidden=!stats.length;

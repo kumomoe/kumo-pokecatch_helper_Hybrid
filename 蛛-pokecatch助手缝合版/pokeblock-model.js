@@ -340,7 +340,7 @@
   }
 
   Object.defineProperty(window, Symbol.for('pc.pb.m'), {
-    value: {ORDER,META,formatTaste,findMatches,comparePlans,inventory,scanRoster},
+    value: {ORDER,META,CFG,eff,planFeed,formatTaste,findMatches,comparePlans,inventory,scanRoster},
     configurable: true,
     enumerable: false,
     writable: false

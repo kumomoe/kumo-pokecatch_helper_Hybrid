@@ -147,14 +147,18 @@
   }
   const PC_FILTER_MODES=new Set(['rank5-no-block','shiny-mega','ranked-under-100','has-nature','rankable','ranked-no-nature','ignore-max-lv','unfav-only']);
   let lastPcCountsSig='', lastPcCounts=null;
-  let lastOpenedMonUid='';
+  let lastOpenedMonUid='', lastOpenedMonModal=null;
   function installPcGridFilter(api){
     if(api?.UI&&typeof api.UI.monDetail==='function'){
       const origDetail=api.UI.monDetail;
       api.UI.monDetail=function(uid){
         const resolvedUid=typeof uid==='string'?uid:(uid&&typeof uid.uid==='string'?uid.uid:'');
-        if(resolvedUid)lastOpenedMonUid=resolvedUid;
-        return origDetail.apply(this,arguments);
+        const previous=document.querySelector('#modal-root .mon-modal');
+        const result=origDetail.apply(this,arguments);
+        const opened=document.querySelector('#modal-root .mon-modal');
+        lastOpenedMonUid=resolvedUid;
+        lastOpenedMonModal=opened&&opened!==previous?opened:null;
+        return result;
       };
     }
     if(!api||typeof api.VGrid!=='function')return;
@@ -2010,12 +2014,99 @@
     });
     return {day,mons};
   }
+  let colorFeedJob=null;
+
+  function currentColorFeedMon(game) {
+    const modal=document.querySelector('#modal-root .mon-modal');
+    if(!modal)return null;
+    if(modal===lastOpenedMonModal&&lastOpenedMonUid)return game.getMon?.(lastOpenedMonUid);
+    const src=modal.querySelector('.dc-hero img[src*="/pokemon/"]')?.getAttribute('src')||'';
+    const match=/\/pokemon\/(shiny\/)?(\d+)\./i.exec(src);
+    const level=/(?:Lv\.?|Nv\.?|等级)\s*(\d+)/i.exec(modal.textContent||'');
+    if(!match||!level)return null;
+    const matches=allOwnedMons(game.S).filter(mon=>
+      Number(mon.id)===Number(match[2])&&Boolean(mon.shiny??mon.s)===Boolean(match[1])&&Number(mon.level)===Number(level[1]));
+    return matches.length===1?game.getMon?.(matches[0].uid):null;
+  }
+
+  function colorFeedState(stat) {
+    const game=NS.Game,model=pokeblockModel;
+    const mon=currentColorFeedMon(game);
+    const options=model.ORDER.map(key=>model.META[key]);
+    if(!mon)return {options};
+    const target={...monInfo(mon),uid:mon.uid};
+    if(!model.ORDER.includes(stat))return {options,mon:target};
+    const plan=model.planFeed(mon.taste,stat);
+    const {block,item}=model.META[stat];
+    const stock=Math.max(0,Number(game.itemCount?.(item))||0);
+    const warnings={'none':'这只宝可梦尚未开启口味。','hate':'这只宝可梦讨厌这个口味。'};
+    const changesOther=model.ORDER.some(key=>key!==stat&&Number(mon.taste?.up?.[key])>0);
+    const error=warnings[plan.no]||(game.tastesOpen?.()===false?'当前还没解锁宝可方块喂养。':'');
+    return {options,mon:target,stat,plan:{
+      block,stock,steps:plan.steps,pct:plan.startPct,changesOther,error
+    }};
+  }
+
+  async function feedColorToMax({uid,stat}={}) {
+    const game=NS.Game,model=pokeblockModel;
+    const result={used:0};
+    if(colorFeedJob)return {...result,error:'已有一项方块喂养正在进行。'};
+    if(!model.ORDER.includes(stat))return {...result,error:'请选择要提升的属性。'};
+    if(typeof game.feedTaste!=='function'||typeof game.itemCount!=='function'){
+      return {...result,error:'游戏喂养接口暂不可用，请刷新游戏。'};
+    }
+    const mon=currentColorFeedMon(game);
+    if(typeof uid!=='string'||!mon||mon.uid!==uid){
+      return {...result,error:'当前打开的宝可梦已变更，请重新确认。'};
+    }
+    const {item}=model.META[stat];
+    if(NS.TASTES?.ITEM?.[stat]!==item){
+      return {...result,error:'游戏的彩色方块规则已变化，请更新插件。'};
+    }
+    const job=colorFeedJob={cancelled:false};
+    try {
+      for(let step=0;step<=80;step++){
+        if(job.cancelled){result.reason='stopped';break;}
+        if(NS.TabLock?.mine?.()===false)throw new Error('请在负责存档的游戏标签页喂养。');
+        if(NS.CatchUp?.held)throw new Error('游戏正在补算离线进度。');
+        const live=game.getMon(uid);
+        if(!live)throw new Error('宝可梦当前不可用。');
+        const taste=live.taste;
+        if(!taste?.h)throw new Error('这只宝可梦尚未开启口味。');
+        if(taste.h===stat)throw new Error('这只宝可梦讨厌这个口味。');
+        const level=Number(taste.up?.[stat])||0;
+        result.pct=Math.round(model.eff(level)*10000)/100;
+        if(level>=model.CFG.MAX-1e-9){result.reason='full';break;}
+        if(step===80)throw new Error('已达到本次喂养上限。');
+        const before=game.itemCount(item);
+        if(before<=0){result.reason='stock';break;}
+        const outcome=game.feedTaste(uid,stat);
+        const spent=before-game.itemCount(item);
+        if(spent>0)result.used+=spent;
+        if(!outcome?.t||spent!==1)throw new Error('游戏没有确认这次喂养。');
+        result.pct=Math.round(model.eff(outcome.t.up?.[stat])*10000)/100;
+        await new Promise(resolve=>setTimeout(resolve,80));
+      }
+    } catch(error) {
+      result.error=String(error?.message||error);
+    } finally {
+      colorFeedJob=null;
+      if(result.used)try{NS.App?.refresh?.();}catch{}
+    }
+    return result;
+  }
+
   function pokeblockRead(options){
     const model=pokeblockModel,game=NS.Game,save=game.S;
     const owned=[...(save.mons||[]),...(save.pension?.mons||[]).map(entry=>entry.mon),
       ...(save.under?.slots||[]).flatMap(entry=>entry?.mons||[])].filter(mon=>typeof mon?.uid==='string');
     const monName=mon=>({...monInfo(mon),uid:mon.uid,id:mon.id});
     const input={trainer:save.trainer,items:save.items,tower:save.tower,roll:(...args)=>game.fixedRoll(...args)};
+    if(options?.op==='feed-state')return colorFeedState(options.stat);
+    if(options?.op==='feed-stop'){
+      if(colorFeedJob)colorFeedJob.cancelled=true;
+      return {stopped:!!colorFeedJob};
+    }
     if(options?.op==='roster'){
       let openMonUid='';
       const modal=document.querySelector('#modal-root .dexcard-modal');
@@ -3047,14 +3138,16 @@
       return;
     }
     if(type!=='pc-ch:r' || typeof id!=='string'||!operations.has(op))return;
-    if(op==='candy-feed'||op==='elite-apply'){
+    const colorFeed=op==='pokeblock'&&options?.op==='feed';
+    if(op==='candy-feed'||op==='elite-apply'||colorFeed){
       (async()=>{
         let data;
         try{
           if(!nativeReady())data={error:'暂未读到游戏运行数据，请刷新游戏页。'};
+          else if(colorFeed)data=await feedColorToMax(options);
           else data=op==='candy-feed'?await candyFeed(options):await applyEliteTeam(options);
         }catch{
-          data={error:op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':'喂糖失败，请刷新重试。'};
+          data={error:colorFeed?'喂养失败，请刷新重试。':op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':'喂糖失败，请刷新重试。'};
         }
         window.postMessage({type:'pc-ch:d',id,data},location.origin);
       })();
