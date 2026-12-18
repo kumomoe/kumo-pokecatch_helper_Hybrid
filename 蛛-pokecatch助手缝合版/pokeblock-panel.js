@@ -23,6 +23,7 @@
     let refreshedAt=-Infinity;
     let loading=false;
     let calculating=false;
+    const feedSearch=byId('block-feed-search');
     const feedMon=byId('block-feed-mon');
     const feedStat=byId('block-feed-stat');
     const feedStart=byId('block-feed-start');
@@ -35,13 +36,13 @@
     let feeding=false;
 
     function paintFeed() {
-      const target=feedState?.mon;
-      feedMon.textContent=target ? (target.shiny?'✨ ':'')+target.name+' · Lv.'+target.level : '请在游戏里打开宝可梦详情';
-      feedStat.disabled=feeding||!target;
+      feedSearch.disabled=feeding;
+      feedMon.disabled=feeding||feedMon.options.length<2;
+      feedStat.disabled=feeding||!feedMon.value;
       const plan=feedState?.plan;
-      feedStart.disabled=feeding||!target||!plan||!!plan.error||!plan.steps||!plan.stock;
+      feedStart.disabled=feeding||!feedMon.value||!plan||!!plan.error||!plan.steps||!plan.stock;
       feedStop.hidden=!feeding;
-      let summary='';
+      let summary=feedState?.error||'';
       if(plan){
         if(plan.error)summary=plan.error;
         else if(!plan.steps)summary='这项加成已满。';
@@ -54,17 +55,15 @@
     }
 
     async function refreshFeed(force=false) {
-      if(module.hidden||feeding||(!force&&feedLoading))return;
-      const ticket=++feedTicket;
+      const uid=feedMon.value;
       const stat=feedStat.value;
+      if(module.hidden||feeding||!uid||!stat||(!force&&feedLoading))return;
+      const ticket=++feedTicket;
       feedLoading=true;
       try{
-        const data=await send('mega-pokeblock',{options:{op:'feed-state',stat}});
+        const data=await send('mega-pokeblock',{options:{op:'feed-state',uid,stat}});
         if(ticket!==feedTicket)return;
-        if(data?.options&&!feedStat.options[1]){
-          feedStat.append(...data.options.map(item=>new Option(item.name+' · '+item.block,item.stat)));
-        }
-        feedState=data;
+        feedState=data||{error:'暂未读到所选宝可梦的喂养数据。'};
         paintFeed();
       }finally{
         if(ticket===feedTicket)feedLoading=false;
@@ -76,14 +75,41 @@
       feedResult.textContent=message;
     }
 
-    feedStat.onchange=()=>{
-      feedState=feedState ? {...feedState,plan:null} : null;
+    function feedSelectionChanged(){
+      feedTicket++;
+      feedLoading=false;
+      feedState=null;
       paintFeed();
       showFeedResult('');
       void refreshFeed(true);
-    };
+    }
+
+    function renderFeedRoster(){
+      const previous=feedMon.value;
+      const query=feedSearch.value.trim().toLowerCase();
+      const entries=matchingMons(query).map(mon=>({
+        uid:mon.uid,
+        label:monLabel(mon)+' · '+(mon.rank||0)+' 阶'
+      }));
+      const counts=new Map();
+      for(const entry of entries)counts.set(entry.label,(counts.get(entry.label)||0)+1);
+      const positions=new Map();
+      const choices=entries.map(({uid,label})=>{
+        const at=(positions.get(label)||0)+1;
+        positions.set(label,at);
+        return new Option(counts.get(label)>1 ? label+' · 个体 '+at : label,uid);
+      });
+      feedMon.replaceChildren(new Option(choices.length?'选择宝可梦':query?'没有匹配的宝可梦':'暂无宝可梦',''),...choices);
+      if(entries.some(entry=>entry.uid===previous))feedMon.value=previous;
+      if(previous!==feedMon.value)feedSelectionChanged();
+      else paintFeed();
+    }
+
+    feedSearch.addEventListener('input',renderFeedRoster);
+    feedMon.onchange=feedSelectionChanged;
+    feedStat.onchange=feedSelectionChanged;
     feedStart.onclick=async()=>{
-      const target=feedState?.mon;
+      const target=roster.find(mon=>mon.uid===feedMon.value);
       if(feeding||feedStart.disabled||!target)return;
       feeding=true;
       feedTicket++;
@@ -100,7 +126,7 @@
         showFeedResult(target.name+' · '+reason+(result?.used?' · 已喂 '+result.used+' 颗':'')+boost);
       }finally{
         feeding=false;
-        feedState=feedState ? {...feedState,plan:null} : null;
+        feedState=null;
         paintFeed();
         void refresh(true);
       }
@@ -118,16 +144,17 @@
       return item;
     }
 
+    const monLabel=mon=>(mon.shiny?'异色 ':'')+mon.name+' · Lv.'+(mon.level??'—');
+    function matchingMons(query) {
+      return roster.filter(mon=>!query||monLabel(mon).toLowerCase().includes(query)||
+        String(mon.id)===query.replace(/^#/,''));
+    }
+
     function renderRoster() {
       const selected=pokemon.value;
       const query=search.value.trim().toLowerCase();
       const options=document.createDocumentFragment();
-      for(const mon of roster) {
-        const label=(mon.shiny?'异色 ':'')+mon.name+' · Lv.'+(mon.level??'—');
-        if(!query||label.toLowerCase().includes(query)||String(mon.id)===query) {
-          options.append(new Option(label,mon.uid));
-        }
-      }
+      for(const mon of matchingMons(query))options.append(new Option(monLabel(mon),mon.uid));
       if(!options.childNodes.length)options.append(new Option(query?'没有匹配的宝可梦':'暂无宝可梦',''));
       pokemon.replaceChildren(options);
       if([...pokemon.options].some(option=>option.value===selected))pokemon.value=selected;
@@ -157,11 +184,13 @@
         if(!stats.length) {
           stats=state.stats;
           renderHates();
+          feedStat.append(...stats.map(item=>new Option(item.name+' · '+item.block,item.stat)));
         }
         const nextSignature=JSON.stringify(state.mons);
         if(nextSignature!==signature) {
           signature=nextSignature;
           roster=state.mons;
+          renderFeedRoster();
           renderRoster();
           results.replaceChildren();
         }

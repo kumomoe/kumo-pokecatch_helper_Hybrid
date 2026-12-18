@@ -147,18 +147,14 @@
   }
   const PC_FILTER_MODES=new Set(['rank5-no-block','shiny-mega','ranked-under-100','has-nature','rankable','ranked-no-nature','ignore-max-lv','unfav-only']);
   let lastPcCountsSig='', lastPcCounts=null;
-  let lastOpenedMonUid='', lastOpenedMonModal=null;
+  let lastOpenedMonUid='';
   function installPcGridFilter(api){
     if(api?.UI&&typeof api.UI.monDetail==='function'){
       const origDetail=api.UI.monDetail;
       api.UI.monDetail=function(uid){
         const resolvedUid=typeof uid==='string'?uid:(uid&&typeof uid.uid==='string'?uid.uid:'');
-        const previous=document.querySelector('#modal-root .mon-modal');
-        const result=origDetail.apply(this,arguments);
-        const opened=document.querySelector('#modal-root .mon-modal');
-        lastOpenedMonUid=resolvedUid;
-        lastOpenedMonModal=opened&&opened!==previous?opened:null;
-        return result;
+        if(resolvedUid)lastOpenedMonUid=resolvedUid;
+        return origDetail.apply(this,arguments);
       };
     }
     if(!api||typeof api.VGrid!=='function')return;
@@ -2016,33 +2012,18 @@
   }
   let colorFeedJob=null;
 
-  function currentColorFeedMon(game) {
-    const modal=document.querySelector('#modal-root .mon-modal');
-    if(!modal)return null;
-    if(modal===lastOpenedMonModal&&lastOpenedMonUid)return game.getMon?.(lastOpenedMonUid);
-    const src=modal.querySelector('.dc-hero img[src*="/pokemon/"]')?.getAttribute('src')||'';
-    const match=/\/pokemon\/(shiny\/)?(\d+)\./i.exec(src);
-    const level=/(?:Lv\.?|Nv\.?|等级)\s*(\d+)/i.exec(modal.textContent||'');
-    if(!match||!level)return null;
-    const matches=allOwnedMons(game.S).filter(mon=>
-      Number(mon.id)===Number(match[2])&&Boolean(mon.shiny??mon.s)===Boolean(match[1])&&Number(mon.level)===Number(level[1]));
-    return matches.length===1?game.getMon?.(matches[0].uid):null;
-  }
-
-  function colorFeedState(stat) {
+  function colorFeedState({uid,stat}) {
     const game=NS.Game,model=pokeblockModel;
-    const mon=currentColorFeedMon(game);
-    const options=model.ORDER.map(key=>model.META[key]);
-    if(!mon)return {options};
-    const target={...monInfo(mon),uid:mon.uid};
-    if(!model.ORDER.includes(stat))return {options,mon:target};
+    const mon=typeof uid==='string'&&uid ? game.getMon?.(uid) : null;
+    if(!mon)return {error:'所选宝可梦当前不可用。'};
+    if(!model.ORDER.includes(stat))return {error:'请选择要提升的属性。'};
     const plan=model.planFeed(mon.taste,stat);
     const {block,item}=model.META[stat];
     const stock=Math.max(0,Number(game.itemCount?.(item))||0);
     const warnings={'none':'这只宝可梦尚未开启口味。','hate':'这只宝可梦讨厌这个口味。'};
     const changesOther=model.ORDER.some(key=>key!==stat&&Number(mon.taste?.up?.[key])>0);
     const error=warnings[plan.no]||(game.tastesOpen?.()===false?'当前还没解锁宝可方块喂养。':'');
-    return {options,mon:target,stat,plan:{
+    return {plan:{
       block,stock,steps:plan.steps,pct:plan.startPct,changesOther,error
     }};
   }
@@ -2055,9 +2036,8 @@
     if(typeof game.feedTaste!=='function'||typeof game.itemCount!=='function'){
       return {...result,error:'游戏喂养接口暂不可用，请刷新游戏。'};
     }
-    const mon=currentColorFeedMon(game);
-    if(typeof uid!=='string'||!mon||mon.uid!==uid){
-      return {...result,error:'当前打开的宝可梦已变更，请重新确认。'};
+    if(typeof uid!=='string'||!uid||!game.getMon?.(uid)){
+      return {...result,error:'所选宝可梦当前不可用，请重新选择。'};
     }
     const {item}=model.META[stat];
     if(NS.TASTES?.ITEM?.[stat]!==item){
@@ -2097,16 +2077,16 @@
   }
 
   function pokeblockRead(options){
+    if(options?.op==='feed-state')return colorFeedState(options);
+    if(options?.op==='feed-stop'){
+      if(colorFeedJob)colorFeedJob.cancelled=true;
+      return {stopped:!!colorFeedJob};
+    }
     const model=pokeblockModel,game=NS.Game,save=game.S;
     const owned=[...(save.mons||[]),...(save.pension?.mons||[]).map(entry=>entry.mon),
       ...(save.under?.slots||[]).flatMap(entry=>entry?.mons||[])].filter(mon=>typeof mon?.uid==='string');
     const monName=mon=>({...monInfo(mon),uid:mon.uid,id:mon.id});
     const input={trainer:save.trainer,items:save.items,tower:save.tower,roll:(...args)=>game.fixedRoll(...args)};
-    if(options?.op==='feed-state')return colorFeedState(options.stat);
-    if(options?.op==='feed-stop'){
-      if(colorFeedJob)colorFeedJob.cancelled=true;
-      return {stopped:!!colorFeedJob};
-    }
     if(options?.op==='roster'){
       let openMonUid='';
       const modal=document.querySelector('#modal-root .dexcard-modal');

@@ -129,7 +129,8 @@
     <section class="block-feeder" aria-labelledby="block-feed-title">
       <h3 id="block-feed-title">彩色宝可方块喂养</h3>
       <div class="block-form">
-        <div class="block-field"><span>当前宝可梦</span><strong id="block-feed-mon">请在游戏里打开宝可梦详情</strong></div>
+        <label class="block-field"><span>筛选</span><input id="block-feed-search" type="search" placeholder="名称/编号" autocomplete="off"></label>
+        <label class="block-field"><span>宝可梦</span><select id="block-feed-mon" disabled><option value="">选择宝可梦</option></select></label>
         <label class="block-field"><span>提升属性</span><select id="block-feed-stat" disabled><option value="">选择属性</option></select></label>
         <div class="block-actions">
           <button id="block-feed-start" class="primary" type="button" disabled>喂到满</button>

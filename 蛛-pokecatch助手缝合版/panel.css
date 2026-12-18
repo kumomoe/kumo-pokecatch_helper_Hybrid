@@ -240,7 +240,6 @@ body.embedded .raid-strip{padding-right:134px}
 #verify-build{flex:none;padding:2px 9px;font-size:12px;color:#861414;font-weight:750;white-space:nowrap}
 .block-feeder{margin:0 0 10px;padding:8px;border:1px solid var(--glass-rim);border-radius:12px;background:rgba(255,255,255,.28)}
 .block-feeder h3{margin:0 0 5px;font-size:14px}
-.block-feeder .block-field strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .block-feeder .block-actions{align-items:center}
 .block-feeder p{margin:5px 0 0}
 #block-feed-plan,#block-feed-result{font-size:12px;color:var(--muted)}
