@@ -115,8 +115,8 @@
     };
   } + ')()';
   function poolSize(want) {
-    const hc = (self.navigator && self.navigator.hardwareConcurrency) || 2;
-    return Math.max(0, Math.min(POOL_MAX, hc - 1, want === true ? POOL_AUTO : Math.floor(+want) || 0));
+    const hc = (self.navigator && self.navigator.hardwareConcurrency) || 4;
+    return Math.max(1, Math.min(hc, want === true ? hc : Math.floor(+want) || hc));
   }
   // 一直不回话的 Worker（卡住、被浏览器停掉）按失败算，退回单线程
   function ask(s, msg, ms) {
@@ -247,7 +247,7 @@
   }
   function undergroundIO(job, requested, progress) {
     const opts={cancelled:()=>job.cancelled,pause:breathe,progress};
-    const max=Math.min(4,poolSize(requested));
+    const max=poolSize(requested);
     opts.parallel=1;
     if(P.initialSave&&P.boot){
       const record=P.initialSave,clock=P.clock;

@@ -110,15 +110,17 @@
   }
 
   let predSearchGen = 0;
-  async function predExactSearch(themeKey, from, runN, goal) {
+  async function predExactSearch(themeKey, from, runN, goal, supFloor) {
     const s = app.save;
     if (!s || !engine.supported) return;
     const g = goal === 'reward' ? 'reward' : 'floors';
     const f0 = Math.max(1, Math.floor(+from || 1));
     const n = Number.isInteger(+runN) && +runN >= 0 ? Math.floor(+runN) : PCC.underground.nextRunIndex(s);
+    const supremeOnly = !!store.settings.underPredSupremeOnly && Math.floor(+supFloor || 0) > 0;
+    const supremeTargetFloor = supremeOnly ? Math.floor(+supFloor || 0) : 0;
     const budget = Math.max(12, Math.min(36, store.settings.simRuns || 20));
     const gen = ++predSearchGen;
-    const st = app.predSearch = { running: true, theme: themeKey, from: f0, runN: n, goal: g, used: 0, budget, out: null, error: '' };
+    const st = app.predSearch = { running: true, theme: themeKey, from: f0, runN: n, goal: g, supremeOnly, supremeTargetFloor, used: 0, budget, out: null, error: '' };
     redraw();
     try {
       await Promise.resolve(engine.call('cancel', { tag: 'pred-exact' })).catch(() => {});
@@ -130,6 +132,7 @@
       const pool = PCC.preselect ? PCC.preselect.underPool(themeKey, s) : [];
       const out = await engine.call('underExactSearch', {
         theme: themeKey, from: f0, starts: [f0], runN: n, exclude: [], pool, budget, goal: g,
+        supremeOnly, supremeTargetFloor,
         fossilBase: pending.fossilBaseAfter, ownedShinyIds, tag: 'pred-exact',
         reviewCount: PCC.floorReview.count(), poolCount: PCC.floorReview.workers(),
       }, (p) => {
@@ -160,7 +163,8 @@
       ui.setTab('under', true);
       updateBackBar();
     },
-    'under-pred-search': (d) => predExactSearch(d.theme, +d.from, +d.runn, d.goal),
+    'under-pred-search': (d) => predExactSearch(d.theme, +d.from, +d.runn, d.goal, +d.supfloor || 0),
+    'under-pred-supreme-only': () => { store.put('underPredSupremeOnly', !store.settings.underPredSupremeOnly); ui.render(true); },
     'under-pred-search-cancel': () => {
       predSearchGen++;
       Promise.resolve(engine.call('cancel', { tag: 'pred-exact' })).catch(() => {});

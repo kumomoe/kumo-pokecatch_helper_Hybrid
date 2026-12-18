@@ -300,7 +300,9 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
   border: 1.2px solid #1f2937;
 }
 .spider-fam-caught.is-shiny {
-  box-shadow: 0 0 0 1.5px #fbbf24, 0 1px 3px rgba(0,0,0,.45);
+  background: linear-gradient(to bottom, #f59e0b 0 46%, #1f2937 46% 54%, #fef9c3 54% 100%);
+  border-color: #78350f;
+  box-shadow: 0 0 0 1.5px #facc15, 0 0 7px 1.5px rgba(250, 204, 21, 0.85), 0 1px 3px rgba(0,0,0,.45);
 }
 
 .ot-pick-search.spider-has-heat-btn {

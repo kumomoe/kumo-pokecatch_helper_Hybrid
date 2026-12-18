@@ -735,23 +735,25 @@
     }
 
     const predCandy = (ex.sum && ex.sum.items && ex.sum.items['rare-candy']) || 0;
-    h += '<div class="up-sum">' + geodePillsHtml(ex.sum.geodes, gShort, showLow) +
-      (showLow && predCandy ? '<span class="up-g up-g-candy">' + Math.round(predCandy) + '糖果</span>' : '') + '</div>';
-
-    // 关键掉落（仅显示传说与至尊）
-    h += '<div class="seg compact">' +
-      '<button type="button" data-act="under-pred-tab" data-tab="drops" class="on">关键掉落 (' + keyDrops.length + ')</button>' +
-      '</div>';
+    const supFloors = keyDrops.filter((d) => d.t === 4).map((d) => d.floor + '层');
+    const legFloors = keyDrops.filter((d) => d.t === 3).map((d) => d.floor + '层');
+    const lowItems = [];
+    if (showLow) {
+      for (let t = 2; t >= 0; t--) {
+        const c = (ex.sum && ex.sum.geodes && ex.sum.geodes[t]) || 0;
+        if (c > 0) lowItems.push('<span class="up-g up-g' + t + '">' + c + esc(gShort[t] || ('晶洞' + t)) + '</span>');
+      }
+      if (predCandy > 0) lowItems.push('<span class="up-g up-g-candy">' + Math.round(predCandy) + '糖果</span>');
+    }
 
     if (tab === 'drops') {
-      const supFloors = keyDrops.filter((d) => d.t === 4).map((d) => d.floor + '层');
-      const legFloors = keyDrops.filter((d) => d.t === 3).map((d) => d.floor + '层');
-      if (!supFloors.length && !legFloors.length) {
+      if (!supFloors.length && !legFloors.length && !lowItems.length) {
         h += '<div class="meta" style="text-align:center;padding:8px 0">该区间没有传说或至尊晶洞。</div>';
       } else {
         h += '<div class="up-drops-compact">' +
-          (supFloors.length ? '<div class="up-drop-line"><span class="up-g up-g4">至尊</span>（' + supFloors.join('、') + '）</div>' : '') +
-          (legFloors.length ? '<div class="up-drop-line"><span class="up-g up-g3">传说</span>（' + legFloors.join('、') + '）</div>' : '') +
+          (supFloors.length ? '<div class="up-drop-line"><span class="up-g up-g4">' + supFloors.length + '至尊</span>（' + supFloors.join('、') + '）</div>' : '') +
+          (legFloors.length ? '<div class="up-drop-line"><span class="up-g up-g3">' + legFloors.length + '传说</span>（' + legFloors.join('、') + '）</div>' : '') +
+          (lowItems.length ? '<div class="up-drop-line up-geodes">' + lowItems.join('') + '</div>' : '') +
           '</div>';
       }
     } else if (tab === 'geodes') {
@@ -796,14 +798,17 @@
       }
     }
 
-    // 针对当前已精准预测主题的配队操作条：仅保留模拟搜队
+    // 针对当前已精准预测主题的配队操作条：模拟搜队 + 「只拿至尊」开关
     const ps = PCC.app && PCC.app.predSearch;
     const psMatch = ps && ps.theme === ex.theme && ps.from === ex.from && ps.runN === ex.runN;
+    const supOnly = !!st.underPredSupremeOnly;
+    const maxSupFloor = keyDrops.filter((d) => d.t === 4).reduce((m, d) => Math.max(m, d.floor || 0), 0);
     if (PCC.engine && PCC.engine.supported) {
-      h += '<div class="acts" style="margin-top:8px">' +
+      h += '<div class="acts" style="margin-top:8px;align-items:center">' +
         (ps && ps.running
           ? '<button type="button" class="btn small" data-act="under-pred-search-cancel">取消搜队（' + (ps.used || 0) + ' / ' + (ps.budget || 20) + '）</button>'
-          : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
+          : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-supfloor="' + maxSupFloor + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
+        '<button type="button" class="up-auto-btn' + (supOnly ? ' on' : '') + '" data-act="under-pred-supreme-only" aria-pressed="' + (supOnly ? 'true' : 'false') + '" title="开启后只配一队稳过最深至尊层（' + (maxSupFloor ? maxSupFloor + '层' : '当前无至尊') + '）且最省战力的队伍，不浪费主力去追后面的传说"><span>只拿至尊</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
         '</div>';
       if (psMatch) {
         if (ps.running && ps.review) {

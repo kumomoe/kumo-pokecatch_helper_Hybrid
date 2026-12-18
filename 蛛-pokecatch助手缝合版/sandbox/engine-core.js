@@ -842,6 +842,9 @@
       const curN = Number.isInteger(G.S.under && G.S.under.n) && G.S.under.n >= 0 ? G.S.under.n : 0;
       const runN = Number.isInteger(a.runN) && a.runN >= 0 ? a.runN : curN;
       const goal = a.goal === 'reward' ? 'reward' : 'floors';
+      const supremeOnly = !!a.supremeOnly && Math.floor(+a.supremeTargetFloor || 0) > 0;
+      const supremeTarget = supremeOnly ? Math.floor(+a.supremeTargetFloor || 0) : 0;
+      const supremeSafe = supremeTarget ? supremeTarget + 15 : 0;
       const baseFrom = Math.max(1, Math.floor(+a.from || 1));
       const startsRaw = Array.isArray(a.starts) && a.starts.length ? a.starts.map((x) => Math.max(1, Math.floor(+x || 1))) : [baseFrom];
       const starts = Array.from(new Set(startsRaw)).sort((x, y) => x - y);
@@ -906,7 +909,7 @@
       const baseRes = incByStart.get(searchFrom) || best;
       const actualGuards = [];
       if (baseRes && baseRes.gfoes) {
-        const gFloors = Object.keys(baseRes.gfoes).map(Number).filter((f) => f >= searchFrom && isFinite(f)).sort((x, y) => x - y);
+        const gFloors = Object.keys(baseRes.gfoes).map(Number).filter((f) => f >= searchFrom && (!supremeTarget || f <= supremeSafe) && isFinite(f)).sort((x, y) => x - y);
         // 聚焦中后程（最近 8 个守卫），按本趟真实出场频次保留，避免为本趟未出现的守卫浪费名额
         const tail = gFloors.slice(Math.max(0, gFloors.length - 8));
         for (const f of tail) {
@@ -923,15 +926,34 @@
           return { m: x.m, g: gmean(gv), gv, w: x.w, p: x.p, r: x.r };
         })
         : baseSig;
+      const sigPower = new Map(sig.map((x) => [x.m.uid, x.p || 0]));
+      const teamPower = (uids) => (uids || []).reduce((s, u) => s + (sigPower.get(u) || 0), 0);
+      const cmpCandidate = (x, y) => {
+        if (!supremeOnly) return cmpExactResult(x, y, goal);
+        const xs = (x.geodes && x.geodes[4]) || 0, ys = (y.geodes && y.geodes[4]) || 0;
+        if (xs !== ys) return xs - ys;
+        const xHit = x.floors >= supremeTarget ? 1 : 0, yHit = y.floors >= supremeTarget ? 1 : 0;
+        if (xHit !== yHit) return xHit - yHit;
+        if (xHit && yHit) {
+          const xSafe = x.floors >= supremeSafe ? 1 : 0, ySafe = y.floors >= supremeSafe ? 1 : 0;
+          if (xSafe !== ySafe) return xSafe - ySafe;
+          const xp = teamPower(x.team), yp = teamPower(y.team);
+          if (Math.abs(xp - yp) > 1e-6) return yp - xp; // 同等稳过至尊：战力越省越优先
+          return y.floors - x.floors;
+        }
+        return x.floors - y.floors;
+      };
       const score = PRIORS.pgw;
       const top = (key, n) => sig.slice().sort((x, y) => y[key] - x[key]).slice(0, n);
       const pw1 = (x) => x.p * Math.sqrt(Math.max(0.01, x.g * x.w));
+      const byPw1 = sig.slice().sort((x, y) => pw1(y) - pw1(x));
       const cand = new Map();
       [
         top('g', 6),
         top('w', 6),
         top('p', 6),
-        sig.slice().sort((x, y) => pw1(y) - pw1(x)).slice(0, 8),
+        byPw1.slice(0, 8),
+        supremeOnly ? byPw1.slice(8, 22) : [],
         sig.filter((x) => x.r > 0).sort((x, y) => pw1(y) - pw1(x)).slice(0, 3),
         sig.filter((x) => inc.indexOf(x.m.uid) >= 0),
         sig.filter((x) => (a.pool || []).indexOf(x.m.uid) >= 0),
@@ -967,12 +989,22 @@
       trios.sort((x, y) => (y.score - x.score) || (y.rank - x.rank));
 
       // 5. 在 searchFrom 上逐一精确推演前 budget 支候选队
+      let evalList = trios;
+      if (supremeOnly && trios.length > budget) {
+        // 只拿至尊模式：均匀跨战力档抽样（从高到低覆盖二队/三队），找稳过目标层且最省战力的组合
+        const picked = [];
+        const step = Math.max(1, Math.floor(trios.length / budget));
+        for (let idx = trios.length - 1; idx >= 0 && picked.length < budget; idx -= step) {
+          picked.push(trios[idx]);
+        }
+        evalList = picked;
+      }
       let tested = 1;
-      const limit = Math.min(trios.length, budget);
+      const limit = Math.min(evalList.length, budget);
       for (let i = 0; i < limit && !stop(); i++) {
-        const res = await evalOne(trios[i].team, searchFrom);
+        const res = await evalOne(evalList[i].team, searchFrom);
         tested++;
-        if (cmpExactResult(res, best, goal) > 0) best = res;
+        if (cmpCandidate(res, best) > 0) best = res;
       }
 
       // 6. 若最优队换成了新队伍且开启了多起点，再把新队伍在其余起点各精确测 1 次
@@ -983,7 +1015,7 @@
           if (s0 === searchFrom || stop()) continue;
           const res = await evalOne(winTeam, s0);
           bestStarts.push(res);
-          if (cmpExactResult(res, best, goal) > 0) best = res;
+          if (cmpCandidate(res, best) > 0) best = res;
         }
       }
 

@@ -24,11 +24,9 @@
         '<div class="meta">得分最高的起点预计耗时达到 '+v.hours+' 小时才比较省时方案。至少省 30 分钟、单趟分保留 97% 以上、首层通过率至少 80%。'+
         (v.mode==='adjust'?'符合条件时每日规划和自动派遣会用收益最高的省时起点。':'仅给建议，不更改派遣起点。')+'</div>');
   }
-  const maxWorkers=()=>Math.min(4,Math.max(1,(+navigator.hardwareConcurrency||2)-1));
+  const maxWorkers=()=>Math.max(1,+navigator.hardwareConcurrency||4);
   function autoWorkers(){
-    const memory=navigator.deviceMemory||0, small=!!window.matchMedia?.('(pointer:coarse)')?.matches||window.innerWidth<600;
-    if((memory && memory<=2)||small||maxWorkers()<2)return 1;
-    return Math.min(maxWorkers(),memory&&memory<=4 ? 2 : 3);
+    return maxWorkers();
   }
   const workers=()=>Math.max(1,Math.min(maxWorkers(),+store.get('underWorkers')||autoWorkers()));
   function controls(dis='',plan=false){

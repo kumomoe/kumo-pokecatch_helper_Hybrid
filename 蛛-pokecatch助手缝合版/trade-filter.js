@@ -529,9 +529,7 @@
     let save = null;
     try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
     if (!save) return;
-    const isShinyDetail = !!modal.querySelector('.dc-head .shiny-mk, .dc-head .shiny-ico');
     const dex = save.dex || {};
-    const seenShiny = save.seenShiny || {};
     const ownedShiny = new Set();
     for (const m of save.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
     for (const p of save.pension?.mons || []) if (p?.mon?.shiny) ownedShiny.add(Number(p.mon.id));
@@ -539,9 +537,8 @@
     for (const card of modal.querySelectorAll('.evo[data-evo]')) {
       const id = Number(card.dataset.evo);
       if (!id) continue;
-      const caught = isShinyDetail
-        ? (!!dex[id]?.shiny || ownedShiny.has(id))
-        : (!!dex[id]);
+      // 仅按闪光图鉴/拥有过的闪光判断：未收录闪光的不标，收录过/拥有过的标发光闪光精灵球
+      const caught = !!dex[id]?.shiny || ownedShiny.has(id);
       const existing = card.querySelector('.spider-fam-caught');
       if (!caught || card.classList.contains('cur') || card.querySelector('.evo-got, .caught-ic, .dc-got')) {
         if (existing) existing.remove();
@@ -549,8 +546,8 @@
       }
       if (!existing) {
         const badge = document.createElement('span');
-        badge.className = 'spider-fam-caught' + (isShinyDetail ? ' is-shiny' : '');
-        badge.title = isShinyDetail ? '图鉴已获得异色' : '图鉴已捉过';
+        badge.className = 'spider-fam-caught is-shiny';
+        badge.title = '闪光图鉴已收录';
         card.append(badge);
       }
     }
