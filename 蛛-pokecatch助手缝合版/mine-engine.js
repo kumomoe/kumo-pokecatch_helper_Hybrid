@@ -380,15 +380,22 @@
       const anchor = root.querySelector('[data-ug-stop="' + bay + '"]')?.closest('.ug-btn');
       if (!anchor) continue;
       activeButtons.add(anchor);
-      const caption = '归来 ' + ugDuration(slot.end - now);
+      const remaining = ugDuration(slot.end - now);
       let badge = anchor.previousElementSibling;
       if (!badge?.hasAttribute('data-spider-ug-return')) {
         badge = document.createElement('span');
         badge.setAttribute('data-spider-ug-return', '');
-        badge.style.cssText = 'display:inline-flex;align-items:center;flex:none;margin-inline:4px;padding:2px 6px;border-radius:6px;background:#23384bdd;color:#fff;font-size:clamp(9px,1vw,12px);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none';
+        badge.style.cssText = 'box-sizing:border-box;display:inline-flex;align-items:center;justify-content:space-between;flex:0 1 auto;gap:6px;width:clamp(104px,16vw,164px);min-width:max-content;min-height:clamp(36px,4.4vw,48px);margin-inline:4px;padding:4px clamp(6px,1vw,12px);border:1px solid #6e91a0;border-radius:9px;background:linear-gradient(150deg,#245869,#173746);box-shadow:inset 0 1px #ffffff30,0 2px 4px #16374535;color:#edfafa;line-height:1.1;white-space:nowrap;pointer-events:none';
+        const label = document.createElement('span');
+        label.textContent = '归来';
+        label.style.cssText = 'font:700 clamp(11px,1.22vw,17px)/1 sans-serif;color:#d4eeee';
+        const time = document.createElement('time');
+        time.style.cssText = 'font:800 clamp(16px,1.8vw,26px)/1 sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.015em';
+        badge.append(label, time);
         anchor.before(badge);
       }
-      if (badge.textContent !== caption) badge.textContent = caption;
+      const time = badge.lastElementChild;
+      if (time.textContent !== remaining) time.textContent = remaining;
     }
     for (const badge of root.querySelectorAll('[data-spider-ug-return]')) {
       if (!activeButtons.has(badge.nextElementSibling)) badge.remove();

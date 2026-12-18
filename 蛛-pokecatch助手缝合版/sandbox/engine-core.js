@@ -860,9 +860,23 @@
       let used = 0;
       const evalOne = async (team, from) => {
         used++;
-        const r = await exactSimulate(team, theme, from, runN);
-        const rw = evalExactReward(r, fossilBase, ownedShinySet);
-        const item = Object.assign({ team: team.slice() }, r, rw);
+        let result;
+        if (a.referenceRoutes === true) {
+          // Use the same two reference routes for every candidate, independently of the live expedition counter.
+          const samples = [];
+          for (const reference of [0, 1]) {
+            if (samples.length && stop()) break;
+            const route = await exactSimulate(team, theme, from, reference);
+            samples.push(Object.assign(route, evalExactReward(route, fossilBase, ownedShinySet)));
+          }
+          const mean = key => samples.reduce((sum, route) => sum + route[key], 0) / samples.length;
+          result = { from, floors: mean('floors'), superGeodes: mean('superGeodes'),
+            legendGeodes: mean('legendGeodes'), rewardScore: mean('rewardScore'), ms: mean('ms') };
+        } else {
+          const route = await exactSimulate(team, theme, from, runN);
+          result = Object.assign(route, evalExactReward(route, fossilBase, ownedShinySet));
+        }
+        const item = Object.assign({ team: team.slice() }, result);
         if (io.progress) io.progress({ used, budget, theme, bestFloors: item.floors });
         if (io.pause && used % 2 === 0) await io.pause();
         return item;

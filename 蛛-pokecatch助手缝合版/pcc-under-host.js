@@ -118,19 +118,32 @@
 
   function reservations() {
     const trainer = trainerReservationKey();
+    if (!trainer) return [];
     const next = PCC.underground.nextRunIndex(app.save);
-    return trainer ? arr(store.settings.underReservations)
-      .filter(entry => entry?.trainer === trainer && entry.runN >= next) : [];
+    const entries = new Map();
+    for (const entry of arr(store.settings.underReservations)) {
+      if (entry?.trainer !== trainer || !entry.theme || (entry.runN != null && entry.runN < next)) continue;
+      const {runN, ...plan} = entry;
+      entries.set(plan.theme, plan);
+    }
+    return [...entries.values()];
   }
 
-  function saveReservation(runN, value) {
+  function saveReservation(theme, value) {
     const trainer = trainerReservationKey();
     if (!trainer) return;
     const entries = arr(store.settings.underReservations).filter(entry => entry?.trainer !== trainer);
-    entries.push(...reservations().filter(entry => entry.runN !== runN));
-    if (value) entries.push({ ...value, trainer, runN });
+    entries.push(...reservations().filter(entry => entry.theme !== theme));
+    if (value) entries.push({ ...value, trainer, theme });
     store.put('underReservations', entries);
     store.flush();
+    if (app.predSearch) {
+      if (app.predSearch.running) {
+        predSearchGen++;
+        void engine.call('cancel', { tag: 'pred-exact' }).catch(() => {});
+      }
+      app.predSearch = null;
+    }
     app.reservationMessage = '';
     ui.render(true);
   }
@@ -150,14 +163,9 @@
       return reservationStatus('这支队伍对应 #' + runN + '，请等到该趟成为下一趟再应用。');
     }
     const active = reservations();
-    const selected = active.find(entry => entry.runN === runN);
-    if (selected && (selected.theme !== theme || (selected.uids &&
-        (selected.from !== start || selected.uids.some((uid, i) => uid !== uids[i]))))) {
-      return reservationStatus('当前趟已有预留方案，请应用锁定队伍，或先解除预留。');
-    }
-    if (active.some(entry => entry.runN !== runN &&
-        (entry.theme === theme || entry.uids?.some(uid => uids.includes(uid))))) {
-      return reservationStatus('这个主题或队员已预留给另一趟，请更换方案或解除预留。');
+    const blocked = reserved ? active.filter(entry => entry.theme !== theme) : active;
+    if (blocked.some(entry => entry.theme === theme || entry.uids?.some(uid => uids.includes(uid)))) {
+      return reservationStatus('这个主题或队员已预留，请换一套方案或解除预留。');
     }
     const matrix = PCC.underground.nextMatrix(app.save, PCC.now(), { offset: 0, to: start });
     const bay = matrix.bayThemes?.find(item => item.theme.key === theme)?.bay;
@@ -169,19 +177,16 @@
     ui.render(true);
     window.parent.postMessage({ type: 'pcc-host:apply', bay, start, uids, runN, theme }, '*');
   }
-  async function searchReserveThemes(runN, from) {
+  async function searchReserveThemes() {
     const s = app.save;
     const trainer = trainerReservationKey();
     if (!trainer || !engine.supported || app.reserveSearch?.running || app.predSearch?.running) return;
-    const next = PCC.underground.nextRunIndex(s);
-    if (!Number.isInteger(runN) || runN < next || runN > next + 9 ||
-        !PCC.underground.analyze(s, PCC.now()).quota.starts.includes(from)) return;
-    const pending = PCC.underground.pendingCounters(s, PCC.now());
-    const ownedShinyIds = Array.from(new Set(PCC.world(s).ownedMons().filter(mon => mon.shiny).map(mon => mon.id)));
+    const starts = PCC.underground.analyze(s, PCC.now()).quota?.starts;
+    if (!starts?.length) return reservationStatus('暂未读到已解锁的起始层。');
+    const from = Math.max(...starts);
     const themes = PCC.data.under.themes.slice();
-    const exclude = reservations().filter(entry => entry.runN !== runN).flatMap(entry => entry.uids || []);
     const budget = Math.max(12, Math.min(36, store.settings.simRuns || 20));
-    const job = app.reserveSearch = { trainer, runN, from, running: true, done: 0,
+    const job = app.reserveSearch = { trainer, from, running: true, done: 0,
       total: themes.length, results: [], cancelled: false };
     app.reservationMessage = '';
     redraw();
@@ -193,10 +198,10 @@
         job.themeName = theme.name;
         redraw();
         try {
+          const exclude = reservations().filter(entry => entry.theme !== theme.key).flatMap(entry => entry.uids || []);
           const result = await engine.call('underExactSearch', {
-            theme: theme.key, from, runN, exclude, budget, topTeams: 2, goal: 'supreme',
-            pool: PCC.preselect?.underPool(theme.key, s) || [], fossilBase: pending.fossilBaseAfter,
-            ownedShinyIds, tag: 'under-reserve'
+            theme: theme.key, from, exclude, budget, topTeams: 2, goal: 'supreme', referenceRoutes: true,
+            pool: PCC.preselect?.underPool(theme.key, s) || [], tag: 'under-reserve'
           });
           if (job.cancelled || result.cancelled || trainerReservationKey() !== trainer) break;
           job.results.push({ key: theme.key, name: theme.name, teams: arr(result.ranked), error: result.why || '' });
@@ -219,6 +224,9 @@
     const s = app.save;
     if (!s || !engine.supported) return;
     if (app.reserveSearch?.running) return reservationStatus('请先等待六主题搜队完成，或停止搜队。');
+    const active = reservations();
+    if (active.some(entry => entry.theme === themeKey)) return reservationStatus('该主题已经预留。');
+    const exclude = active.flatMap(entry => entry.uids || []);
     const g = goal === 'reward' ? 'reward' : 'floors';
     const f0 = Math.max(1, Math.floor(+from || 1));
     const n = Number.isInteger(+runN) && +runN >= 0 ? Math.floor(+runN) : PCC.underground.nextRunIndex(s);
@@ -236,7 +244,6 @@
       if (gen !== predSearchGen) return;
       const pending = PCC.underground.pendingCounters(s, PCC.now());
       const ownedShinyIds = Array.from(new Set(PCC.world(s).ownedMons().filter((m) => m.shiny).map((m) => m.id)));
-      const exclude = reservations().filter(entry => entry.runN !== n).flatMap(entry => entry.uids || []);
       const pool = PCC.preselect ? PCC.preselect.underPool(themeKey, s) : [];
       const out = await engine.call('underExactSearch', {
         theme: themeKey, from: f0, starts: [f0], runN: n, exclude, pool, budget, goal: g,
@@ -295,7 +302,7 @@
       store.set('spiderMineReturnEta', store.get('spiderMineReturnEta', false) !== true);
       ui.render(true);
     },
-    'under-reserve-search': d => searchReserveThemes(+d.runn, +d.from),
+    'under-reserve-search': () => searchReserveThemes(),
     'under-reserve-stop': () => {
       const job = app.reserveSearch;
       if (!job?.running) return;
@@ -305,21 +312,21 @@
     },
     'under-reserve-pick': d => {
       const job = app.reserveSearch;
-      const runN = +d.runn;
-      if (!job || job.trainer !== trainerReservationKey() || job.runN !== runN || job.from !== +d.from ||
-          runN < PCC.underground.nextRunIndex(app.save)) return;
+      if (!app.isReserveSearchForTrainer(job)) return;
       const team = job.results.find(theme => theme.key === d.theme)?.teams[+d.index];
       if (!team || team.team?.length !== 3) return;
-      const conflict = reservations().find(entry => entry.runN !== runN &&
-        (entry.theme === d.theme || entry.uids?.some(uid => team.team.includes(uid))));
-      if (conflict) return reservationStatus('这个主题或队员已预留给 #' + conflict.runN + '，请选择其他队伍。');
-      saveReservation(runN, { theme: d.theme, from: team.from, uids: team.team.slice(),
+      const conflict = reservations().find(entry => entry.theme !== d.theme &&
+        entry.uids?.some(uid => team.team.includes(uid)));
+      if (conflict) return reservationStatus('这支队伍含有其他主题已预留的队员，请换一组。');
+      saveReservation(d.theme, { from: team.from, uids: team.team.slice(),
         floors: team.floors, supreme: team.superGeodes });
     },
-    'under-reserve-release': (d) => saveReservation(+d.runn, null),
-    'under-reserve-apply': (d) => {
-      const entry = reservations().find(item => item.runN === +d.runn);
-      if (entry?.uids) applyUnderTeam(entry.runN, entry.theme, entry.from, entry.uids, true);
+    'under-reserve-release': d => saveReservation(d.theme, null),
+    'under-reserve-apply': d => {
+      const entry = reservations().find(item => item.theme === d.theme);
+      if (entry?.uids?.length === 3) {
+        applyUnderTeam(PCC.underground.nextRunIndex(app.save), entry.theme, entry.from, entry.uids, true);
+      }
     },
     'under-pred-search-cancel': () => {
       predSearchGen++;
@@ -433,20 +440,34 @@
       .body > .card > .note:first-child { display: none !important; }
       .up-bar .up-presets { display: none !important; }
       .up-sc .up-sc-f { display: none !important; }
-      .under-fold { margin-bottom: 8px; }
+      .under-fold {
+        margin-bottom: 8px; border: 1px solid #fff9; border-radius: 12px;
+        overflow: hidden; background: linear-gradient(145deg,#ffffff80,#f1f3f566);
+      }
+      .under-fold-content { padding: 8px; }
+      .under-fold-content > .card { margin: 0 !important; padding: 0 !important;
+        background: transparent !important; border: 0 !important; border-radius: 0 !important; }
+      .under-fold-title[aria-expanded="true"] { border-bottom: 1px solid #2638481a !important; }
       .under-reserve-row { padding: 8px 0; border-top: 1px solid #242d391e; }
       .under-reserve-row small { display: block; margin: 4px 0; }
       .under-reserve-theme { margin-top: 9px; border-top: 1px solid #35445a24; padding-top: 8px; }
       .under-reserve-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 6px; margin-top: 6px; }
       .under-reserve-pick { display: grid; align-content: start; gap: 3px; text-align: left; white-space: normal; }
-      .under-reserve-pick[aria-pressed=true] { border-color: #22694d; background: #e4f1e8; }
+      .under-reserve-pick[aria-pressed=true], .under-reserve-row.is-picked {
+        border: 1px solid #4b8e72 !important; color: #134e37 !important;
+        background: linear-gradient(145deg,#e4f3e9,#cee7d9) !important;
+        box-shadow: inset 3px 0 #31815d !important;
+      }
+      .under-reserve-row.is-picked { border-radius: 8px; padding: 8px 10px; margin-top: 7px; }
+      .under-reserve-badge { display: inline-block; padding: 2px 6px; margin-inline: 5px;
+        border-radius: 8px; background: #1e6c4c; color: #fff; font-size: 10.5px; }
       .under-reserve-pick small { font-weight: 500; }
       .under-fold [hidden] { display: none !important; }
       .under-fold .card > .note:first-child { display: none !important; }
       .under-fold-title {
         display: flex; align-items: center; justify-content: space-between;
-        width: 100%; padding: 10px 12px; border: 1px solid #fff9; border-radius: 12px;
-        background: linear-gradient(145deg,#fff9,#f1f3f570); color: #223140;
+        width: 100%; padding: 10px 12px; border: 0; border-radius: 0;
+        background: #ffffff57; color: #223140;
         font: inherit; font-weight: 750; text-align: left; cursor: pointer;
       }
       .under-fold-title span {
@@ -454,7 +475,7 @@
         transform: rotate(45deg); margin: 0 3px 4px;
       }
       .under-fold-title[aria-expanded="true"] span { transform: rotate(225deg); margin: 4px 3px 0; }
-      .under-fold-title + div { margin-top: 6px; }
+      .under-fold-title:focus-visible { outline-offset: -3px; }
       .up-top-meta {
         display: flex !important;
         align-items: center !important;
