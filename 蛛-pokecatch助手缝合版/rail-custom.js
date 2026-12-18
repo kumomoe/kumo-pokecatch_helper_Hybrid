@@ -8,7 +8,7 @@
   const LABELS = {
     mega: 'Mega 石自动刷',
     casino: '游戏城预测',
-    mine: '地下通道（测试中）',
+    mine: '地下通道',
     pokeblock: '宝可方块预测',
     elite: '传说精英联盟模拟',
     spiky: '刺刺耳预测',
@@ -32,6 +32,7 @@
     const buttonByKey = new Map(modules.map(m => [m.key, m.button]));
     const penBtn = buttonByKey.get('railEdit');
     const coyoteBtn = buttonByKey.get('coyote');
+    const updateBtn = document.getElementById('toggle-update');
 
     let order = [...DEFAULT_ORDER];
     let hidden = new Set();
@@ -68,6 +69,9 @@
           const btn = buttonByKey.get(k);
           if (btn && !btn.hidden) before.set(k, btn.getBoundingClientRect().top);
         }
+      }
+      if (updateBtn && rail.firstElementChild !== updateBtn) {
+        rail.prepend(updateBtn);
       }
       const anchor = coyoteBtn || penBtn;
       for (const k of order) {

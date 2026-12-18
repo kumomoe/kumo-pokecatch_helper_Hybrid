@@ -6,6 +6,7 @@
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
 <div class="module-workspace">
   <nav class="module-rail" aria-label="插件模块">
+    <button id="toggle-update" class="module-shortcut update-shortcut" type="button" aria-expanded="false" aria-controls="update-module" aria-label="检查更新" title="检查更新"><svg class="update-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.36-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.36 6.36L21 16"/><path d="M21 21v-5h-5"/></svg></button>
     <button id="toggle-mega" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mega-module" aria-label="Mega 石自动刷" title="Mega 石自动刷"><img src="icons/spider-128.png" alt=""></button>
     <button id="toggle-casino" class="module-shortcut" type="button" aria-expanded="false" aria-controls="casino-module" aria-label="游戏城预测" title="游戏城预测"><span aria-hidden="true">7</span></button>
     <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道" title="地下通道"><span aria-hidden="true">⛏</span></button>
@@ -21,7 +22,6 @@
     <button id="toggle-egg" class="module-shortcut" type="button" aria-expanded="false" aria-controls="egg-module" aria-label="蛋闪（测试中）" title="蛋闪（测试中）"><span class="egg-shiny-glyph" aria-hidden="true">闪</span></button>
     <button id="toggle-coyote" class="module-shortcut coyote-shortcut" type="button" aria-expanded="false" aria-controls="coyote-module" aria-label="郊狼联动" title="郊狼联动"><img class="coyote-logo" src="icons/coyote-gold.png" alt=""></button>
     <button id="toggle-rail-edit" class="module-shortcut rail-edit-shortcut" type="button" aria-expanded="false" aria-controls="rail-edit-module" aria-label="自定义侧边栏" title="自定义侧边栏"><svg class="rail-pen-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
-    <button id="toggle-update" class="module-shortcut update-shortcut" type="button" aria-expanded="false" aria-controls="update-module" aria-label="检查更新" title="检查更新"><svg class="update-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.36-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.36 6.36L21 16"/><path d="M21 21v-5h-5"/></svg></button>
     <button id="toggle-help" class="module-shortcut help-shortcut" type="button" aria-expanded="false" aria-controls="help-module" aria-label="使用指南" title="使用指南"><span class="compass-icon" aria-hidden="true"></span></button>
   </nav>
   <div class="module-pane">
@@ -89,7 +89,7 @@
   </div>
 </section>
 <section id="mine-module" class="module-content casino-module" hidden aria-labelledby="mine-title">
-<header class="module-header"><div class="mine-title-group"><h2 id="mine-title">地下通道</h2><div class="mine-ver-switch" role="group" aria-label="切换旧版与新版地下通道"><span class="mine-ver-lbl is-active" data-ver="old">旧</span><input id="mine-ver-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" aria-label="切换旧版或新版地下通道"><span class="mine-ver-lbl" data-ver="new">新</span></div></div><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+<header class="module-header"><div class="mine-title-group"><h2 id="mine-title">地下通道</h2><div class="mine-ver-switch is-locked" role="group" aria-label="地下通道版本（已锁定新版）" title="当前已锁定使用新版地下通道"><span class="mine-ver-lbl" data-ver="old">旧</span><input id="mine-ver-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked disabled aria-label="已锁定使用新版地下通道"><span class="mine-ver-lbl is-active" data-ver="new">新</span></div></div><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div id="mine-old-view" class="casino-scroll">
     <div class="mine-tools">
       <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
@@ -1137,11 +1137,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.12 更新公告</h2>
+  <h2 id="release-notes-title">12.13 更新公告</h2>
   <ol>
-    <li>地下通道「新」版顶部新增「透视 3 / 5 / 10」互斥选择按钮（默认 5 趟），并联动「显示低价值」开关在横条右侧同步展示稀有/少见/普通与糖果数量。</li>
-    <li>移除重复的高阶晶洞掉落层提示框，并在「只拿至尊」开关旁新增同款黑底悬浮 ⓘ 功能说明。</li>
-    <li>全插件内所有 ⓘ 提示统一为自动 Mega 同款深灰圆角悬浮气泡样式。</li>
+    <li>「检查更新」按钮移至侧边栏最上方（自动刷 Mega 正上方）并固定置顶，不可拖动或隐藏。</li>
+    <li>地下通道「只拿至尊」开关改为仅当前区间存在至尊时显示并默认打开；新增「自选层数」开关（打开后可任意填目标层数，按最省战力稳过该层配队）。</li>
+    <li>地下通道版本切换开关默认锁定至「新」版（旧版代码仍完整保留）。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

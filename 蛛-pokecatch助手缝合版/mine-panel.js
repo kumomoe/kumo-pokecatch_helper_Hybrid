@@ -71,7 +71,7 @@
     ...geodes(group.geodes,true)
   ];
   function setup(send){
-    let request=0,reading=false,stamp='',selectedDay='',deepMode='exclude',corePct=100,scanDepth=400,xrayExtra=false,mineVer='old',orderLock=true,settingsReady=false;
+    let request=0,reading=false,stamp='',selectedDay='',deepMode='exclude',corePct=100,scanDepth=400,xrayExtra=false,mineVer='new',orderLock=true,settingsReady=false;
     let pccFrameLoaded=false, pccReady=false, pccSyncTimer=null;
     const verLabels=Array.from(document.querySelectorAll('#mine-module .mine-ver-lbl'));
     async function syncPccFrame(){
@@ -83,24 +83,19 @@
         }
       }catch{}
     }
-    function applyMineVer(ver,persist=false){
-      mineVer=ver==='new'?'new':'old';
-      if(mineVerToggle)mineVerToggle.checked=mineVer==='new';
-      for(const lb of verLabels)lb.classList.toggle('is-active',lb.dataset.ver===mineVer);
-      if(oldView)oldView.hidden=mineVer==='new';
-      if(newView)newView.hidden=mineVer!=='new';
-      if(persist)void chrome.storage.local.set({[mineVerKey]:mineVer}).catch(()=>{});
-      if(mineVer==='new'){
-        if(newFrame&&!pccFrameLoaded){
-          pccFrameLoaded=true;
-          newFrame.src=chrome.runtime.getURL('pcc-under.html');
-        }
-        if(pccReady)void syncPccFrame();
-        if(!pccSyncTimer)pccSyncTimer=setInterval(()=>{if(!module.hidden&&mineVer==='new'&&pccReady)void syncPccFrame();},4000);
-      }else{
-        if(pccSyncTimer){clearInterval(pccSyncTimer);pccSyncTimer=null;}
-        if(!module.hidden&&settingsReady)void perform('status');
+    function applyMineVer(_ver,persist=false){
+      mineVer='new';
+      if(mineVerToggle){mineVerToggle.checked=true;mineVerToggle.disabled=true;}
+      for(const lb of verLabels)lb.classList.toggle('is-active',lb.dataset.ver==='new');
+      if(oldView)oldView.hidden=true;
+      if(newView)newView.hidden=false;
+      if(persist)void chrome.storage.local.set({[mineVerKey]:'new'}).catch(()=>{});
+      if(newFrame&&!pccFrameLoaded){
+        pccFrameLoaded=true;
+        newFrame.src=chrome.runtime.getURL('pcc-under.html');
       }
+      if(pccReady)void syncPccFrame();
+      if(!pccSyncTimer)pccSyncTimer=setInterval(()=>{if(!module.hidden&&pccReady)void syncPccFrame();},4000);
     }
     window.addEventListener('message',e=>{
       if(e.source!==newFrame?.contentWindow)return;
@@ -121,10 +116,11 @@
       }
     });
     if(mineVerToggle){
-      mineVerToggle.onchange=()=>applyMineVer(mineVerToggle.checked?'new':'old',true);
+      mineVerToggle.onchange=()=>{mineVerToggle.checked=true;};
     }
     for(const lb of verLabels){
-      lb.onclick=()=>applyMineVer(lb.dataset.ver==='new'?'new':'old',true);
+      lb.onclick=null;
+      lb.style.cursor='default';
     }
     const start150=false, fastMode=false, legendPriority=true;
     let preTeams=[], lastData=null;
@@ -164,7 +160,7 @@
       corePct=validCorePct(data[coreKey]);
       scanDepth=validScanDepth(data[scanDepthKey]);
       xrayExtra=data[xrayExtraKey]===true;
-      mineVer=data[mineVerKey]==='new'?'new':'old';
+      mineVer='new';
       orderLock=data[orderLockKey]!==false;
       if(Array.isArray(data[preTeamsKey]))preTeams=data[preTeamsKey].filter(p=>p&&p.id&&p.theme&&Array.isArray(p.uids));
       if(data[foldKey]&&typeof data[foldKey]==='object'){

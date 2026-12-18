@@ -783,19 +783,30 @@
       }
     }
 
-    // 针对当前已精准预测主题的配队操作条：模拟搜队 + 「只拿至尊」开关
+    // 针对当前已精准预测主题的配队操作条：模拟搜队 + 「只拿至尊」(有至尊时显示且默认开) + 「自选层数」
     const ps = PCC.app && PCC.app.predSearch;
     const psMatch = ps && ps.theme === ex.theme && ps.from === ex.from && ps.runN === ex.runN;
-    const supOnly = !!st.underPredSupremeOnly;
     const maxSupFloor = keyDrops.filter((d) => d.t === 4).reduce((m, d) => Math.max(m, d.floor || 0), 0);
+    const customOn = !!st.underPredCustomOn;
+    const customTarget = Math.max(0, Math.min(maxF, Math.floor(+st.underPredCustomTarget || 0)));
+    const supOnly = maxSupFloor > 0 && st.underPredSupremeOnly !== false && !customOn;
     if (PCC.engine && PCC.engine.supported) {
+      const supBtnHtml = maxSupFloor > 0
+        ? '<button type="button" class="up-auto-btn btn-has-tip' + (supOnly ? ' on' : '') + '" data-act="under-pred-supreme-only" aria-pressed="' + (supOnly ? 'true' : 'false') + '"><span>只拿至尊</span><span class="info-tip" aria-hidden="true" data-tip="开启后只配一队稳过本趟最深至尊层（F' + maxSupFloor + '，预留 15 层余量）且总战力最省的队伍，不浪费顶级主力去追后面的传说。">ⓘ</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>'
+        : '';
+      const customTargetHtml = '<span class="up-target-wrap btn-has-tip' + (customOn ? ' on' : '') + '">' +
+        '<button type="button" class="up-target-toggle" data-act="under-pred-custom-toggle" aria-pressed="' + (customOn ? 'true' : 'false') + '"><span>自选层数</span>' +
+        '<span class="info-tip tip-right" aria-hidden="true" data-tip="开启后可填入任意目标层数（如 300），搜队时会配出一队稳过该层且最省战力的队伍。">ⓘ</span>' +
+        '<span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
+        (customOn ? '<input class="up-target-num" type="number" min="1" max="' + maxF + '" placeholder="层数" value="' + (customTarget || '') + '" data-set="underPredCustomTarget" data-num>' : '') +
+        '</span>';
       h += '<div class="acts" style="margin-top:8px;align-items:center">' +
         (autoBlocked
           ? '<button type="button" class="btn small" disabled title="当前没有可出发的非远古/幽暗空闲槽位，关闭「自动」可自选主题模拟">模拟搜队 #' + ex.runN + '（无可出发槽位）</button>'
           : ps && ps.running
             ? '<button type="button" class="btn small" data-act="under-pred-search-cancel">取消搜队（' + (ps.used || 0) + ' / ' + (ps.budget || 20) + '）</button>'
             : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-supfloor="' + maxSupFloor + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
-        '<button type="button" class="up-auto-btn btn-has-tip' + (supOnly ? ' on' : '') + '" data-act="under-pred-supreme-only" aria-pressed="' + (supOnly ? 'true' : 'false') + '"><span>只拿至尊</span><span class="info-tip" aria-hidden="true" data-tip="开启后只配一队稳过本趟最深至尊层（' + (maxSupFloor ? 'F' + maxSupFloor + '，预留 15 层余量' : '当前区间无至尊') + '）且总战力最省的队伍，不浪费顶级主力去追后面的传说。">ⓘ</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
+        supBtnHtml + customTargetHtml +
         '</div>';
       if (psMatch && !autoBlocked) {
         if (ps.running && ps.review) {

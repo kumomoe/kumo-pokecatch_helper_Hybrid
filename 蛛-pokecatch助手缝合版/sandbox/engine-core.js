@@ -842,8 +842,10 @@
       const curN = Number.isInteger(G.S.under && G.S.under.n) && G.S.under.n >= 0 ? G.S.under.n : 0;
       const runN = Number.isInteger(a.runN) && a.runN >= 0 ? a.runN : curN;
       const goal = a.goal === 'reward' ? 'reward' : 'floors';
-      const supremeOnly = !!a.supremeOnly && Math.floor(+a.supremeTargetFloor || 0) > 0;
-      const supremeTarget = supremeOnly ? Math.floor(+a.supremeTargetFloor || 0) : 0;
+      const customTarget = Math.max(0, Math.floor(+a.customTargetFloor || 0));
+      const supremeOnly = !customTarget && !!a.supremeOnly && Math.floor(+a.supremeTargetFloor || 0) > 0;
+      const targetMode = customTarget > 0 ? 'custom' : (supremeOnly ? 'supreme' : '');
+      const supremeTarget = customTarget > 0 ? customTarget : (supremeOnly ? Math.floor(+a.supremeTargetFloor || 0) : 0);
       const supremeSafe = supremeTarget ? supremeTarget + 15 : 0;
       const baseFrom = Math.max(1, Math.floor(+a.from || 1));
       const startsRaw = Array.isArray(a.starts) && a.starts.length ? a.starts.map((x) => Math.max(1, Math.floor(+x || 1))) : [baseFrom];
@@ -929,16 +931,18 @@
       const sigPower = new Map(sig.map((x) => [x.m.uid, x.p || 0]));
       const teamPower = (uids) => (uids || []).reduce((s, u) => s + (sigPower.get(u) || 0), 0);
       const cmpCandidate = (x, y) => {
-        if (!supremeOnly) return cmpExactResult(x, y, goal);
-        const xs = (x.geodes && x.geodes[4]) || 0, ys = (y.geodes && y.geodes[4]) || 0;
-        if (xs !== ys) return xs - ys;
+        if (!targetMode) return cmpExactResult(x, y, goal);
+        if (targetMode === 'supreme') {
+          const xs = (x.geodes && x.geodes[4]) || 0, ys = (y.geodes && y.geodes[4]) || 0;
+          if (xs !== ys) return xs - ys;
+        }
         const xHit = x.floors >= supremeTarget ? 1 : 0, yHit = y.floors >= supremeTarget ? 1 : 0;
         if (xHit !== yHit) return xHit - yHit;
         if (xHit && yHit) {
           const xSafe = x.floors >= supremeSafe ? 1 : 0, ySafe = y.floors >= supremeSafe ? 1 : 0;
           if (xSafe !== ySafe) return xSafe - ySafe;
           const xp = teamPower(x.team), yp = teamPower(y.team);
-          if (Math.abs(xp - yp) > 1e-6) return yp - xp; // 同等稳过至尊：战力越省越优先
+          if (Math.abs(xp - yp) > 1e-6) return yp - xp; // 同等稳过目标层：战力越省越优先
           return y.floors - x.floors;
         }
         return x.floors - y.floors;
@@ -953,7 +957,7 @@
         top('w', 6),
         top('p', 6),
         byPw1.slice(0, 8),
-        supremeOnly ? byPw1.slice(8, 22) : [],
+        targetMode ? byPw1.slice(8, 22) : [],
         sig.filter((x) => x.r > 0).sort((x, y) => pw1(y) - pw1(x)).slice(0, 3),
         sig.filter((x) => inc.indexOf(x.m.uid) >= 0),
         sig.filter((x) => (a.pool || []).indexOf(x.m.uid) >= 0),
@@ -990,7 +994,7 @@
 
       // 5. 在 searchFrom 上逐一精确推演前 budget 支候选队
       let evalList = trios;
-      if (supremeOnly && trios.length > budget) {
+      if (targetMode && trios.length > budget) {
         // 只拿至尊模式：均匀跨战力档抽样（从高到低覆盖二队/三队），找稳过目标层且最省战力的组合
         const picked = [];
         const step = Math.max(1, Math.floor(trios.length / budget));

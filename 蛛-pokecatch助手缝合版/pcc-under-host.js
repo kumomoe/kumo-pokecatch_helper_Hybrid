@@ -116,11 +116,12 @@
     const g = goal === 'reward' ? 'reward' : 'floors';
     const f0 = Math.max(1, Math.floor(+from || 1));
     const n = Number.isInteger(+runN) && +runN >= 0 ? Math.floor(+runN) : PCC.underground.nextRunIndex(s);
-    const supremeOnly = !!store.settings.underPredSupremeOnly && Math.floor(+supFloor || 0) > 0;
+    const customTargetFloor = store.settings.underPredCustomOn ? Math.max(0, Math.floor(+store.settings.underPredCustomTarget || 0)) : 0;
+    const supremeOnly = !store.settings.underPredCustomOn && store.settings.underPredSupremeOnly !== false && Math.floor(+supFloor || 0) > 0;
     const supremeTargetFloor = supremeOnly ? Math.floor(+supFloor || 0) : 0;
     const budget = Math.max(12, Math.min(36, store.settings.simRuns || 20));
     const gen = ++predSearchGen;
-    const st = app.predSearch = { running: true, theme: themeKey, from: f0, runN: n, goal: g, supremeOnly, supremeTargetFloor, used: 0, budget, out: null, error: '' };
+    const st = app.predSearch = { running: true, theme: themeKey, from: f0, runN: n, goal: g, supremeOnly, supremeTargetFloor, customTargetFloor, used: 0, budget, out: null, error: '' };
     redraw();
     try {
       await Promise.resolve(engine.call('cancel', { tag: 'pred-exact' })).catch(() => {});
@@ -132,7 +133,7 @@
       const pool = PCC.preselect ? PCC.preselect.underPool(themeKey, s) : [];
       const out = await engine.call('underExactSearch', {
         theme: themeKey, from: f0, starts: [f0], runN: n, exclude: [], pool, budget, goal: g,
-        supremeOnly, supremeTargetFloor,
+        supremeOnly, supremeTargetFloor, customTargetFloor,
         fossilBase: pending.fossilBaseAfter, ownedShinyIds, tag: 'pred-exact',
         reviewCount: 0, poolCount: PCC.floorReview.workers(),
       }, (p) => {
@@ -164,7 +165,16 @@
       updateBackBar();
     },
     'under-pred-search': (d) => predExactSearch(d.theme, +d.from, +d.runn, d.goal, +d.supfloor || 0),
-    'under-pred-supreme-only': () => { store.put('underPredSupremeOnly', !store.settings.underPredSupremeOnly); ui.render(true); },
+    'under-pred-supreme-only': () => {
+      const curOn = store.settings.underPredSupremeOnly !== false && !store.settings.underPredCustomOn;
+      store.putMany({ underPredSupremeOnly: !curOn, underPredCustomOn: false });
+      ui.render(true);
+    },
+    'under-pred-custom-toggle': () => {
+      const next = !store.settings.underPredCustomOn;
+      store.putMany({ underPredCustomOn: next });
+      ui.render(true);
+    },
     'under-pred-apply': (d) => {
       const bay = Math.floor(+d.bay);
       const start = Math.max(1, Math.floor(+d.from || 1));
@@ -562,6 +572,62 @@
         box-shadow: 0 4px 12px #0004;
         pointer-events: none;
         z-index: 9999;
+      }
+      .btn-has-tip:hover .info-tip.tip-right::after,
+      .btn-has-tip:focus-visible .info-tip.tip-right::after {
+        left: auto;
+        right: -6px;
+        transform: none;
+      }
+      .up-target-wrap {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+        padding: 2px 7px !important;
+        border-radius: 999px !important;
+        border: 1px solid rgba(0, 0, 0, 0.14) !important;
+        background: rgba(255, 255, 255, 0.85) !important;
+        color: #334155 !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        line-height: 1.2 !important;
+      }
+      .up-target-wrap.on {
+        border-color: rgba(29, 105, 71, 0.5) !important;
+        background: rgba(29, 105, 71, 0.12) !important;
+        color: #166534 !important;
+      }
+      .up-target-toggle {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+        padding: 1px 0 !important;
+        border: none !important;
+        background: transparent !important;
+        color: inherit !important;
+        font: inherit !important;
+        cursor: pointer !important;
+      }
+      .up-target-wrap.on .up-auto-track {
+        background: #1d6947 !important;
+      }
+      .up-target-wrap.on .up-auto-knob {
+        transform: translateX(12px) !important;
+      }
+      .up-target-num {
+        width: 46px !important;
+        padding: 1px 4px !important;
+        border-radius: 6px !important;
+        border: 1px solid rgba(0, 0, 0, 0.16) !important;
+        background: rgba(255, 255, 255, 0.92) !important;
+        color: #1f2937 !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        text-align: center !important;
+      }
+      .up-target-num:focus {
+        outline: none !important;
+        border-color: #1d6947 !important;
       }
       .pcc-embed-back {
         display: flex; align-items: center; gap: 6px; padding: 4px 2px 6px;
