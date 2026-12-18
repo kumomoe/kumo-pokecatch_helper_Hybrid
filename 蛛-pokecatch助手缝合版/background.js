@@ -3,7 +3,7 @@
 importScripts('update-mirrors.js');
 
 var UPD_ALARM = 'spider-update-check-2h';
-var UPD_PERIOD_MIN = 120;
+var UPD_PERIOD_MIN = 30;
 var UPD_STATE_KEY = 'spiderUpdateStateV1';
 var UPD_RELOAD_KEY = 'spiderReloadAfterUpdateV1';
 var GAME_PATTERNS = [
@@ -60,7 +60,7 @@ function ensureAlarm() {
   try {
     chrome.alarms.get(UPD_ALARM, function (existing) {
       void chrome.runtime.lastError;
-      if (!existing) {
+      if (!existing || existing.periodInMinutes !== UPD_PERIOD_MIN) {
         chrome.alarms.create(UPD_ALARM, { periodInMinutes: UPD_PERIOD_MIN });
       }
     });

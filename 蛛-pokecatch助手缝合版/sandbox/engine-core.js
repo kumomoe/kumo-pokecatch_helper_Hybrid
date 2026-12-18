@@ -821,6 +821,7 @@
     function cmpExactResult(a, b, goal) {
       if (!a) return -1;
       if (!b) return 1;
+      if (goal === 'supreme' && a.superGeodes !== b.superGeodes) return a.superGeodes - b.superGeodes;
       if (goal === 'reward') {
         if (a.rewardScore !== b.rewardScore) return a.rewardScore - b.rewardScore;
         if (a.floors !== b.floors) return a.floors - b.floors;
@@ -841,7 +842,7 @@
       const theme = a.theme;
       const curN = Number.isInteger(G.S.under && G.S.under.n) && G.S.under.n >= 0 ? G.S.under.n : 0;
       const runN = Number.isInteger(a.runN) && a.runN >= 0 ? a.runN : curN;
-      const goal = a.goal === 'reward' ? 'reward' : 'floors';
+      const goal = ['reward', 'supreme'].includes(a.goal) ? a.goal : 'floors';
       const customTarget = Math.max(0, Math.floor(+a.customTargetFloor || 0));
       const supremeOnly = !customTarget && !!a.supremeOnly && Math.floor(+a.supremeTargetFloor || 0) > 0;
       const targetMode = customTarget > 0 ? 'custom' : (supremeOnly ? 'supreme' : '');
@@ -947,6 +948,19 @@
         }
         return x.floors - y.floors;
       };
+      const ranked = [];
+      function trackCandidate(result) {
+        if (a.topTeams !== 2 || result.team.length !== U.TEAM) return;
+        const key = keyOf(result.team);
+        const index = ranked.findIndex(entry => keyOf(entry.team) === key);
+        if (index >= 0) {
+          if (cmpCandidate(result, ranked[index]) <= 0) return;
+          ranked.splice(index, 1);
+        }
+        ranked.push(result);
+        ranked.sort((x, y) => cmpCandidate(y, x));
+        ranked.splice(2);
+      }
       const score = PRIORS.pgw;
       const top = (key, n) => sig.slice().sort((x, y) => y[key] - x[key]).slice(0, n);
       const pw1 = (x) => x.p * Math.sqrt(Math.max(0.01, x.g * x.w));
@@ -1003,11 +1017,13 @@
         }
         evalList = picked;
       }
+      incByStart.forEach(trackCandidate);
       let tested = 1;
       const limit = Math.min(evalList.length, budget);
       for (let i = 0; i < limit && !stop(); i++) {
         const res = await evalOne(evalList[i].team, searchFrom);
         tested++;
+        trackCandidate(res);
         if (cmpCandidate(res, best) > 0) best = res;
       }
 
@@ -1019,6 +1035,7 @@
           if (s0 === searchFrom || stop()) continue;
           const res = await evalOne(winTeam, s0);
           bestStarts.push(res);
+          trackCandidate(res);
           if (cmpCandidate(res, best) > 0) best = res;
         }
       }
@@ -1028,6 +1045,7 @@
         team: best.team, from: best.from, best,
         incumbent: incByStart.get(searchFrom) || null,
         starts: bestStarts, tested,
+        ...(a.topTeams === 2 ? { ranked } : {}),
       };
     }
 

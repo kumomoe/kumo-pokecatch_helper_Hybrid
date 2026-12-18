@@ -1,13 +1,20 @@
 (() => {
   'use strict';
   const pending=new Map();
-  const ops=new Set(['status','plan','recommend','stop','apply','apply-preset','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
+  const ops=new Set(['apply-preset','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
 
-  // ---- Isolated MV3 sandbox engine for high-speed Underground.simulate() ----
   const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
   const LANG_RE=/\/bundle\/(lang-zh-Hans\.[0-9a-f]+\.js)(?:[?#]|$)/;
-  let sbFrame=null,sbPort=null,sbBooting=null,sbBundle='',sbCorePct=0,sbSeq=0;
-  const sbPending=new Map();
+  const returnTimeKey = 'spiderMineReturnEta';
+  const sendReturnSetting = enabled => {
+    window.postMessage({ type: 'pc-ch:eta-setting', enabled: enabled === true }, location.origin);
+  };
+  if (location.hostname === 'pokecatch-online.app') {
+    chrome.storage.local.get(returnTimeKey).then(value => sendReturnSetting(value[returnTimeKey])).catch(() => {});
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes[returnTimeKey]) sendReturnSetting(changes[returnTimeKey].newValue);
+    });
+  }
 
   function activeScriptUrl(re){
     let last='';
@@ -22,115 +29,9 @@
   const activeBundleUrl=()=>activeScriptUrl(BUNDLE_RE);
   const activeLangUrl=()=>activeScriptUrl(LANG_RE);
 
-  function openSandbox(){
-    if(sbPort)return Promise.resolve(sbPort);
-    return new Promise((resolve,reject)=>{
-      const url=chrome?.runtime?.getURL?.('ug-sandbox.html');
-      if(!url)return reject(new Error('no sandbox url'));
-      if(sbFrame){try{sbFrame.remove();}catch{}sbFrame=null;}
-      const iframe=document.createElement('iframe');
-      iframe.src=url;
-      iframe.style.cssText='position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none;left:-9999px;top:-9999px;';
-      const timer=setTimeout(()=>{try{iframe.remove();}catch{}sbFrame=null;reject(new Error('sandbox timeout'));},15000);
-      iframe.addEventListener('load',()=>{
-        try{
-          const ch=new MessageChannel();
-          const port=ch.port1;
-          port.onmessage=e=>{
-            const msg=e.data;
-            if(!msg)return;
-            if(msg.type==='ready'){
-              clearTimeout(timer);
-              sbPort=port;
-              resolve(port);
-              return;
-            }
-            const cb=sbPending.get(msg.id);
-            if(cb){
-              sbPending.delete(msg.id);
-              if(msg.ok)cb.resolve(msg.data);
-              else cb.reject(new Error(msg.error||'sandbox error'));
-            }
-          };
-          iframe.contentWindow.postMessage({type:'spider-ug-sandbox:connect'},'*',[ch.port2]);
-        }catch(err){
-          clearTimeout(timer);
-          try{iframe.remove();}catch{}
-          sbFrame=null;
-          reject(err);
-        }
-      },{once:true});
-      iframe.addEventListener('error',()=>{clearTimeout(timer);try{iframe.remove();}catch{}sbFrame=null;reject(new Error('sandbox load error'));},{once:true});
-      (document.documentElement||document.body).appendChild(iframe);
-      sbFrame=iframe;
-    });
-  }
-
-  function sbCall(payload,timeoutMs=25000){
-    return new Promise((resolve,reject)=>{
-      if(!sbPort)return reject(new Error('sandbox disconnected'));
-      const id=++sbSeq;
-      const timer=setTimeout(()=>{sbPending.delete(id);reject(new Error('sandbox call timeout'));},timeoutMs);
-      sbPending.set(id,{
-        resolve:data=>{clearTimeout(timer);resolve(data);},
-        reject:err=>{clearTimeout(timer);reject(err);}
-      });
-      sbPort.postMessage({...payload,id});
-    });
-  }
-
-  async function ensureSandbox(corePct=100){
-    const appUrl=activeBundleUrl();
-    const m=BUNDLE_RE.exec(appUrl);
-    if(!appUrl||!m)throw new Error('bundle not found');
-    const bundle=m[1];
-    const pct=[100,75,50,25].includes(Number(corePct))?Number(corePct):100;
-    if(sbPort&&sbBundle===bundle&&sbCorePct===pct)return true;
-    if(sbBooting)return sbBooting;
-    sbBooting=(async()=>{
-      const res=await fetch(appUrl,{credentials:'same-origin'});
-      if(!res.ok)throw new Error('fetch bundle failed');
-      const src=await res.text();
-      if(!/\bget Game\(\)\{/.test(src))throw new Error('invalid bundle');
-      await openSandbox();
-      await sbCall({type:'boot',src,bundle,corePct:pct},35000);
-      sbBundle=bundle;
-      sbCorePct=pct;
-      return true;
-    })().finally(()=>{sbBooting=null;});
-    return sbBooting;
-  }
-
   window.addEventListener('message',event=>{
-    if(event.source!==window||event.origin!==location.origin||!event.data)return;
-    const msg=event.data;
-    if(msg.type==='pc-ch:d'){
-      pending.get(msg.id)?.(msg.data);
-      return;
-    }
-    if(msg.type==='pc-ch:s'){
-      (async()=>{
-        try{
-          await ensureSandbox(msg.corePct);
-          const syncRes=await sbCall({type:'sync',saveJson:msg.saveJson},15000);
-          window.postMessage({type:'pc-ch:sr',id:msg.id,ok:true,workers:syncRes?.workers||1},location.origin);
-        }catch(err){
-          window.postMessage({type:'pc-ch:sr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
-        }
-      })();
-      return;
-    }
-    if(msg.type==='pc-ch:m'){
-      (async()=>{
-        try{
-          if(!sbPort)throw new Error('sandbox not ready');
-          const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed,withLoot:!!msg.withLoot},20000);
-          window.postMessage({type:'pc-ch:mr',id:msg.id,ok:true,floors:res.floors,supreme:res.supreme,legend:res.legend},location.origin);
-        }catch(err){
-          window.postMessage({type:'pc-ch:mr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
-        }
-      })();
-    }
+    if(event.source!==window||event.origin!==location.origin||event.data?.type!=='pc-ch:d')return;
+    pending.get(event.data.id)?.(event.data.data);
   });
 
   window.MegaMineRequest=(request,compatible)=>{
@@ -149,10 +50,7 @@
       function settle(data){clearTimeout(timeout);pending.delete(id);resolve(data);}
       const timeout=setTimeout(()=>settle({error:localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),op==='candy-feed'?60000:1400);
       pending.set(id,settle);
-      window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,day:request.day,start:request.start,
-        deepMode:request.deepMode||'exclude',excludeDeep:request.deepMode==='exclude'||(request.deepMode==null&&request.excludeDeep!==false),
-        start150:request.start150===true,fastMode:false,legendPriority:true,corePct:request.corePct,scanDepth:request.scanDepth,
-        excludedUids:Array.isArray(request.excludedUids)?request.excludedUids:[],options:request.options},location.origin);
+      window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,options:request.options},location.origin);
     });
   };
 })();

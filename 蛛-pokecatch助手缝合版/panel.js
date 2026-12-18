@@ -4,7 +4,8 @@
   const extVer=(()=>{try{return chrome.runtime?.getManifest?.()?.version||'0';}catch{return '0';}})();
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarningConfirmed_'+extVer;
+  const riskWarningKey='megaCommunityRulesConfirmed_'+extVer;
+  const riskGate=window.SpiderPanelNotices.setupRules(riskWarning,riskConfirm);
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
@@ -13,7 +14,8 @@
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
   riskConfirm.addEventListener('click',async()=>{
-    riskConfirm.disabled=true;
+    if(!riskGate.canConfirm())return;
+    riskGate.setSaving(true);
     try{
       await chrome.storage.local.set({[riskWarningKey]:true});
       riskConfirmed=true;
@@ -22,7 +24,7 @@
     }catch{
       byId('risk-warning-error').hidden=false;
     }finally{
-      riskConfirm.disabled=false;
+      riskGate.setSaving(false);
     }
   });
   releaseConfirm.addEventListener('click',async()=>{
@@ -160,6 +162,12 @@
   const eggModule=byId('egg-module');
   const railEditModule=byId('rail-edit-module');
   const updatePanel=window.SpiderUpdatePanel.setup();
+  const panelNotices=window.SpiderPanelNotices.setup({
+    isVisible:()=>panelExposed&&!document.hidden&&riskConfirmed&&releaseConfirmed,
+    mineIsOpen:()=>!mineModule.hidden,
+    getUpdate:updatePanel.getAvailableUpdate,
+    showUpdates:()=>chooseModule('update')
+  });
   const coyote=window.SpiderCoyoteControl.setup(send);
   const craft=window.SpiderCraftPanel.setup(send);
   const sell=window.SpiderSellPanel.setup(send);
@@ -240,7 +248,7 @@
     }
     if(name==='elite')void elitePanel?.onOpen?.();
     if(name==='casino')void casino.refresh();
-    if(name==='mine')void mine.refresh();
+    if(name==='mine'){void mine.refresh();void panelNotices.check();}
     if(name==='pokeblock')void block.refresh();
     if(name==='spiky')void refreshSpiky();
     if(name==='craft')void craft.refresh();
@@ -855,7 +863,7 @@
     const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry','megaCompactView',verifiedBuildKey,riskWarningKey,releaseNotesKey]);
     riskConfirmed=data[riskWarningKey]===true;
     releaseConfirmed=data[releaseNotesKey]===true;
-    if(!riskConfirmed)riskWarning.showModal();
+    if(!riskConfirmed)riskGate.open();
     else if(!releaseConfirmed)releaseNotes.showModal();
     verifiedBuild=data[verifiedBuildKey]||null;
     rewardSwitch.checked=data.megaAutoConfirmReward!==false;

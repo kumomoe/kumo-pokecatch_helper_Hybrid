@@ -89,34 +89,9 @@
   </div>
 </section>
 <section id="mine-module" class="module-content casino-module" hidden aria-labelledby="mine-title">
-<header class="module-header"><div class="mine-title-group"><h2 id="mine-title">地下通道</h2><div class="mine-ver-switch is-locked" role="group" aria-label="地下通道版本（已锁定新版）" title="当前已锁定使用新版地下通道"><span class="mine-ver-lbl" data-ver="old">旧</span><input id="mine-ver-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked disabled aria-label="已锁定使用新版地下通道"><span class="mine-ver-lbl is-active" data-ver="new">新</span></div></div><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
-  <div id="mine-old-view" class="casino-scroll">
-    <div class="mine-tools">
-      <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
-      <select id="mine-deep-mode" class="mine-core-select" aria-label="远古幽暗处理方式" disabled>
-        <option value="auto">远古幽暗：自动判断</option>
-        <option value="allow">远古幽暗：照常参选</option>
-        <option value="exclude" selected>远古幽暗：始终排除</option>
-      </select>
-      <select id="mine-core-pct" class="mine-core-select" aria-label="计算核心占用比例" disabled>
-        <option value="100" selected>计算核心：全部</option>
-        <option value="75">计算核心：75%</option>
-        <option value="50">计算核心：50%</option>
-        <option value="25">计算核心：25%</option>
-      </select>
-      <button id="mine-stop" type="button" hidden>停止计算</button>
-      <span id="mine-completed-time" class="mine-timer" hidden>已用时 <time id="mine-finished">00:00</time></span>
-    </div>
-    <div id="mine-progress-row" class="mine-progress-row" hidden>
-      <progress id="mine-progress" max="100" aria-label="配队模拟进度"></progress>
-      <span id="mine-percent" aria-hidden="true"></span>
-      <span class="mine-timer">用时 <time id="mine-elapsed">00:00</time></span>
-    </div>
-    <p id="mine-status" role="status"></p>
-    <div id="mine-results"></div>
-  </div>
-  <div id="mine-new-view" class="mine-new-view" hidden>
-    <iframe id="mine-new-frame" class="mine-new-frame" title="地下通道（新版·传说精英本地预测）"></iframe>
+<header class="module-header"><h2 id="mine-title">地下通道</h2><button id="mine-guide-open" type="button">图文教程</button><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div class="mine-content">
+    <iframe id="mine-frame" class="mine-frame" title="地下通道"></iframe>
   </div>
 </section>
 <section id="pokeblock-module" class="module-content casino-module" hidden aria-labelledby="pokeblock-title">
@@ -936,7 +911,7 @@
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
-      <p id="update-status-text" class="update-status" role="status" data-tone="idle">每 2 小时及每次打开插件时自动检测云端更新。</p>
+      <p id="update-status-text" class="update-status" role="status" data-tone="idle">每 30 分钟及每次打开插件时检查更新。</p>
       <p id="update-meta-text" class="update-meta">上次检测：尚未检测</p>
       <div class="update-actions">
         <button id="update-check-btn" type="button">检查更新</button>
@@ -984,13 +959,13 @@
       </div>
     </details>
     <details class="help-section" name="help-guides">
-      <summary>地下通道（测试中）（⛏） <span class="help-arrow" aria-hidden="true"></span></summary>
+      <summary>地下通道（⛏） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
-          <li><strong>晶洞透视（未来 10 趟）</strong> 纯本地公式毫秒级直出未来 10 趟精确至尊掉落楼层与传说数量（默认展开，可自选 200 / 250 / 300 / 350 / 400 层，默认 400 层）；点击任意一行可原地展开全部 6 个起步层的详细掉落。</li>
-          <li><strong>纯本地精准全日配队</strong> 内置多核 Web Worker 并行池（可选全部 / 75% / 50% / 25% 核心占比），结合透视剪枝、「够用就好」最小战力吃满收益规则、多空闲栏位自动择优排序与全日并发对调重排；为今日后续含至尊趟次自动实跑预留强队并明示预留名单。</li>
-          <li><strong>远古幽暗三态 & 顺序锁</strong> 顶部支持「远古幽暗：自动判断 / 照常参选 / 始终排除」（默认自动判断，打不穿本趟至尊或收益偏低自动跳过并提示）；「栏位出发计划」默认开启「顺序锁」，保证按预测序号从上往下依次出发零偏差，且每个栏位支持自由切换 1–150 任意起步层。</li>
-          <li><strong>保留宝可梦 & 预配队 & 持久化折叠</strong> 内置「保留宝可梦（不参与配队）」紧凑点亮面板，点亮红底置顶即手动保留主力；支持「探险结果」（默认展开）、自定义「预配队」（默认折叠）、化石异色预测与挖矿记录，所有折叠状态自动持久化记忆。</li>
+          <li><strong>派遣与预测</strong> 展开后用「透视」查看未来 3、5 或 10 趟。点击趟次后，可以在「自动配队」比较起始层与奖励。</li>
+          <li><strong>自动配队</strong> 「只拿至尊」以当前路线最深的至尊层为目标。「自选层数」可以自行指定目标层。计算完成后可应用队伍，出发在游戏内确认。</li>
+          <li><strong>预留主题冲刺至尊</strong> 选好趟次和起始层，点「搜索六个主题」。每个主题最多列出两支队伍，优先按预计至尊数和层数排序。点击方案会一起预留主题和三只精灵，同一趟可以改选。轮到该趟且主题、队员可用时，点「应用预留队伍」，再到游戏里出发。</li>
+          <li><strong>显示归来时间</strong> 在「派遣与预测」的状态栏开启，游戏原生「召回」按钮左侧会显示剩余归来时间。</li>
         </ul>
       </div>
     </details>
@@ -1088,7 +1063,7 @@
         <ul>
           <li><strong>悬浮窗操控</strong> 网页「蛛」球可拖至四边吸附；顶部支持「锁定/未锁」开关（未锁时点外部自动收起，收起后一键扫荡继续后台运行）；左下/右下双角均可拖拽拉伸面板尺寸。</li>
           <li><strong>侧边栏自定义（⚙）</strong> 可上下拖动左侧图标自定义排序，或拖入下方隐藏区精简常用模块（可随时恢复默认）。</li>
-          <li><strong>自动适配与云端更新</strong> 后台静默校验游戏静态规则；更新图标每 2 小时自动通过多线路加速镜像检测新版（新版高亮），电脑端支持一键覆盖安装，手机端自动加速下载 ZIP。</li>
+          <li><strong>自动适配与云端更新</strong> 后台静默校验游戏静态规则；每 30 分钟自动检测新版，有更新时定时弹窗提醒，电脑端支持一键覆盖安装，手机端自动加速下载 ZIP。</li>
         </ul>
       </div>
     </details>
@@ -1123,18 +1098,38 @@
   </div>
 </dialog>
 <dialog id="risk-warning" aria-labelledby="risk-warning-title">
-  <h2 id="risk-warning-title">⚠️ 重要风险警告与免责声明</h2>
-  <div class="risk-warning-body">
-    <p><strong>【封号与异常风险提示】</strong></p>
-    <ul>
-      <li>本插件包含自动化点击、页面读取与脚本辅助等功能。即便插件不直接向游戏服务器发送自定义请求，<strong>长时间挂机、机械固定节奏刷取，或游戏方后续加强前端/云存档检测，均存在账号封禁、存档异常或排行榜资格被取消的风险</strong>。</li>
-      <li>9.0 新增的「郊狼联动」模块涉及外设硬件输出，首次安装默认关闭所有通道与触发条件。<strong>使用前请务必确认自身安全与设备强度上限，切勿超出可承受范围</strong>。</li>
-    </ul>
-    <p><strong>【免责声明】</strong></p>
-    <p>本插件仅供个人学习与技术交流使用。继续使用即表示您已充分知晓并接受上述全部风险；因使用本插件导致的任何账号封禁、数据丢失、进度异常或其他直接/间接损失，<strong>均由使用者本人自行承担，作者与维护者不承担任何责任</strong>。</p>
-  </div>
+  <h2 id="risk-warning-title">群内反馈与使用须知</h2>
+  <ol class="risk-warning-body">
+    <li><strong>反馈 Bug 或询问用法</strong>。请先将插件更新到最新版，再向群友咨询。确认问题仍然存在，或仍有疑问时，再在群里 @我。</li>
+    <li><strong>建议新功能</strong>。请先将插件更新到最新版，再向群友确认是否已有该功能。确认目前没有后，请私聊我提出建议。</li>
+    <li><strong>群规</strong>。@群主要求添加已有功能的，禁言 8 小时。使用外挂后反馈插件冲突的，直接移出群聊。</li>
+  </ol>
+  <label class="risk-warning-input">请手动输入「我已了解」
+    <input id="risk-warning-text" type="text" autocomplete="off" spellcheck="false" placeholder="我已了解">
+  </label>
   <p id="risk-warning-error" role="alert" hidden>未能保存确认状态，请重试。</p>
-  <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
+  <button id="risk-warning-confirm" type="button" disabled>请阅读（5 秒）</button>
+</dialog>
+<dialog id="update-reminder" class="panel-notice" aria-labelledby="update-reminder-title">
+  <h2 id="update-reminder-title">插件有新版本</h2>
+  <p id="update-reminder-version"></p>
+  <p>新版可用期间，每隔 30 分钟提醒一次。</p>
+  <div class="panel-notice-actions">
+    <button id="update-reminder-later" type="button" autofocus>稍后提醒</button>
+    <button id="update-reminder-open" class="primary" type="button">查看更新</button>
+  </div>
+</dialog>
+<dialog id="mine-guide" class="panel-notice" aria-labelledby="mine-guide-title">
+  <div class="mine-guide-header">
+    <h2 id="mine-guide-title">地下通道使用指南</h2>
+    <button id="mine-guide-close" type="button" autofocus>关闭</button>
+  </div>
+  <div class="mine-guide-scroll">
+    <button id="mine-guide-zoom" type="button" aria-label="点击放大教程图片" aria-pressed="false">
+      <img src="underground-guide.png" width="1080" height="4782" alt="地下通道图文教程，讲解透视、起始层和模拟搜队" loading="lazy">
+    </button>
+  </div>
+  <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
   <h2 id="release-notes-title">12.13 更新公告</h2>
@@ -1146,7 +1141,7 @@
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel.js"></script>
+<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="panel.js"></script>
 </body></html>
 
 

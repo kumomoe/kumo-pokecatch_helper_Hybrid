@@ -573,7 +573,84 @@
   }
   PCC.html.exactUnderHtml = exactRunHtml;
 
-  function exactPredHtml(u, s) {
+  function underFold(title, key, open, body) {
+    return '<section class="under-fold"><button type="button" class="under-fold-title" data-act="under-fold" data-key="' +
+      key + '" aria-controls="under-fold-' + key + '" aria-expanded="' + open + '">' + title +
+      '<span aria-hidden="true"></span></button><div id="under-fold-' + key + '"' +
+      (open ? '' : ' hidden') + '>' + body + '</div></section>';
+  }
+
+  function reserveThemeHtml(s, ex, baseN, ps) {
+    const app = PCC.app;
+    const entries = app.underReservations().slice().sort((a, b) => a.runN - b.runN);
+    const mons = new Map(arr(s.mons).map(mon => [mon.uid, mon]));
+    const teamNames = uids => uids.map(uid => {
+      const mon = mons.get(uid);
+      return mon ? (mon.shiny ? '异色 ' : '') + dex.name(mon.id) : '精灵已不可用';
+    }).join('、');
+    const job = app.isReserveSearchForTrainer(app.reserveSearch) ? app.reserveSearch : null;
+    const matching = job?.runN === ex.runN && job?.from === ex.from;
+    const runData = ' data-runn="' + ex.runN + '" data-from="' + ex.from + '"';
+    let h = '<div class="card"><p class="meta">当前趟次 <b>#' + ex.runN + ' · F' + ex.from +
+      ' 起</b>。对比六个主题的两支推荐队，点击队伍即可一起预留主题与精灵。</p>';
+    h += '<div class="acts">' + (job?.running
+      ? '<button class="btn small" type="button" data-act="under-reserve-stop"' + (job.cancelled ? ' disabled' : '') + '>停止搜队</button>'
+      : '<button class="btn small main" type="button" data-act="under-reserve-search"' + runData +
+        (!app.canReserveUnder() || !PCC.engine?.supported || ps?.running ? ' disabled' : '') + '>搜索六个主题</button>') + '</div>';
+    if (job?.running) h += '<p class="meta" role="status">第 #' + job.runN + ' 趟 · 已完成 ' +
+      job.done + ' / ' + job.total + ' 个主题' + (job.themeName ? ' · ' + esc(job.themeName) : '') + '</p>';
+    if (matching && job.error) h += '<p class="meta badc">' + esc(job.error) + '</p>';
+    if (matching && job.cancelled && !job.running) h += '<p class="meta">已停止搜队，已算出的方案仍可选择。</p>';
+    if (matching) for (const theme of job.results) {
+      h += '<div class="under-reserve-theme"><b>' + esc(theme.name) + '</b>';
+      if (!theme.teams.length) h += '<p class="meta">' + esc(theme.error || '当前凑不出可用的三人队。') + '</p>';
+      else h += '<div class="under-reserve-grid">' + theme.teams.map((team, index) => {
+        const current = entries.find(entry => entry.runN === ex.runN);
+        const picked = current?.theme === theme.key && current.from === team.from &&
+          current.uids?.length === team.team.length && current.uids.every((uid, i) => uid === team.team[i]);
+        const conflict = entries.find(entry => entry.runN !== ex.runN &&
+          (entry.theme === theme.key || entry.uids?.some(uid => team.team.includes(uid))));
+        return '<button type="button" class="btn small under-reserve-pick" data-act="under-reserve-pick"' + runData +
+          ' data-theme="' + esc(theme.key) + '" data-index="' + index + '" aria-pressed="' + !!picked + '"' +
+          (conflict ? ' disabled' : '') + '><b>' + (picked ? '已预留 · ' : '') + '方案 ' + (index + 1) +
+          ' · ' + team.superGeodes + ' 至尊</b><small>预计至 F' + team.floors + ' · ' + team.legendGeodes +
+          ' 传说</small><small>' + esc(teamNames(team.team)) + '</small>' +
+          (conflict ? '<small>已预留给 #' + conflict.runN + '</small>' : '') + '</button>';
+      }).join('') + '</div>';
+      h += '</div>';
+    }
+    if (app.reservationMessage) h += '<p class="meta" role="status">' + esc(app.reservationMessage) + '</p>';
+    for (const entry of entries) {
+      const theme = PCC.data.under.themes.find(item => item.key === entry.theme);
+      h += '<div class="under-reserve-row"><b>已预留 · #' + entry.runN + ' · ' + esc(theme?.name || entry.theme) +
+        ' · F' + entry.from + ' 起</b><small>' + (entry.uids ? esc(teamNames(entry.uids)) + ' · 预计至 F' +
+        entry.floors : '尚未选择队伍') + '</small><div class="acts">' +
+        '<button type="button" class="btn small main" data-act="under-reserve-apply" data-runn="' + entry.runN + '"' +
+        (entry.runN !== baseN || !entry.uids || app.underApplying ? ' disabled' : '') + '>' +
+        (entry.runN !== baseN ? '等待 #' + entry.runN : '应用预留队伍') + '</button>' +
+        '<button type="button" class="btn small" data-act="under-reserve-release" data-runn="' + entry.runN + '">取消预留</button></div></div>';
+    }
+    return h + '</div>';
+  }
+
+  function underDispatchMeta(q, count, showReturnToggle) {
+    const selectedCount = [3, 5, 10].includes(+count) ? +count : 5;
+    const enabled = showReturnToggle && PCC.store.get('spiderMineReturnEta', false) === true;
+    const toggle = showReturnToggle
+      ? '<button type="button" role="switch" class="up-auto-btn under-return-toggle' + (enabled ? ' on' : '') +
+        '" data-act="under-return-time" aria-checked="' + enabled +
+        '"><span>显示归来时间</span><span class="up-auto-track" aria-hidden="true"><i class="up-auto-knob"></i></span></button>'
+      : '';
+    return '<div class="meta up-top-meta"><span class="under-dispatch-status">今天已派 <b>' + q.sent +
+      '</b> / ' + q.perDay + ' 趟' + (q.left ? '' : '（已用完）') +
+      (q.resetAt ? ' · ' + eta(q.resetAt) + '后重置' : '') +
+      '</span><div class="under-dispatch-tools">' + toggle + '<span class="up-rcnt"><span>透视</span>' +
+      [3, 5, 10].map(n => '<button type="button" class="up-rcnt-btn' + (n === selectedCount ? ' on' : '') +
+        '" data-act="under-pred-count" data-n="' + n + '" aria-pressed="' + (n === selectedCount) + '">' + n + '</button>').join('') +
+      '</span></div></div>';
+  }
+
+  function exactPredHtml(u, s, topMeta = '') {
     if (!PCC.underground || !PCC.underground.nextMatrix) return '';
     const D = PCC.data, U = D.under, st = PCC.store.settings, q = u.quota;
     const now = PCC.now();
@@ -587,7 +664,12 @@
     const radar = PCC.underground.nextRadar ? PCC.underground.nextRadar(s, now, { count: radarCount, to, pending }) : null;
     const autoTheme = !st.underPredAll;
     const mx = PCC.underground.nextMatrix(s, now, { offset, to, allThemes: !autoTheme, pending });
-    if (!mx.ready) return '<div class="note">' + esc(mx.why) + '</div>';
+    const folded = PCC.caps?.underFolds === true;
+    if (!mx.ready) {
+      const reason = '<div class="note">' + esc(mx.why) + '</div>';
+      return folded ? underFold('派遣与预测', 'dispatch', !!st.underDispatchOpen, topMeta + reason) +
+        underFold('自动配队', 'team', !!st.underTeamOpen, reason) : reason;
+    }
 
     const gShort = (D.geodeNames || ['普通', '少见', '稀有', '传说', '至尊']).map((x) => x.replace('晶洞', ''));
     let h = '<div class="card">';
@@ -636,6 +718,9 @@
       }).join('') + '</div>';
     }
 
+    const dispatch = folded ? underFold('派遣与预测', 'dispatch', !!st.underDispatchOpen, topMeta + h + '</div>') : '';
+    if (folded) h = '<div class="card">';
+
     // 2. 预测目标层数条 + 「显示低价值」开关
     const presetSet = new Set();
     const rawPresets = [q.best, 100, 200, 300, maxF].filter((v) => v >= 1 && v <= maxF);
@@ -650,7 +735,8 @@
       }).join('') + '</span></div>';
 
     if (!mx.byStart || !mx.byStart.length) {
-      return h + '<div class="meta">目标层低于已解锁出发层。</div></div>';
+      const message = h + '<div class="meta">目标层低于已解锁出发层。</div></div>';
+      return folded ? dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, message) : message;
     }
 
     const curStart = mx.byStart.find((r) => r.from === st.underPredFrom) || mx.byStart[0];
@@ -822,8 +908,9 @@
           const matchedBayObj = (mx.bayThemes || []).find((b) => b.theme && b.theme.key === ex.theme);
           const applyBay = matchedBayObj ? matchedBayObj.bay : -1;
           const applyFrom = ps.out.best.from || ex.from;
-          const applyBtnHtml = applyBay >= 0 && teamUids.length === 3
-            ? '<button type="button" class="btn small main" data-act="under-pred-apply" data-bay="' + applyBay + '" data-from="' + applyFrom + '" data-uids="' + esc(teamUids.join(',')) + '"' + (ps.applying ? ' disabled' : '') + '>' + (ps.applying ? '正在应用…' : '一键应用到 栏位 ' + (applyBay + 1) + '（F' + applyFrom + ' 起）') + '</button>'
+          const applyBtnHtml = applyBay >= 0 && teamUids.length === 3 && (!folded || ex.runN === baseN)
+            ? '<button type="button" class="btn small main" data-act="under-pred-apply" data-bay="' + applyBay + '" data-runn="' + ex.runN + '" data-theme="' + esc(ex.theme) + '" data-from="' + applyFrom + '" data-uids="' + esc(teamUids.join(',')) + '"' + (ps.applying ? ' disabled' : '') + '>' + (ps.applying ? '正在应用…' : '一键应用到 栏位 ' + (applyBay + 1) + '（F' + applyFrom + ' 起）') + '</button>'
+            : folded && ex.runN !== baseN ? '<button type="button" class="btn small" disabled>未来趟次 · 可预留队伍</button>'
             : '<button type="button" class="btn small" disabled title="当前没有空闲的「' + esc(ex.themeName) + '」栏位">当前无空闲「' + esc(ex.themeName) + '」栏位</button>';
           const applyMsgHtml = ps.applyMsg
             ? '<div class="meta' + (ps.applyOk ? '' : ' badc') + '" style="margin-top:4px">' + esc(ps.applyMsg) + '</div>'
@@ -843,7 +930,10 @@
     }
 
     h += '</div></div>';
-    return h;
+    if (!folded) return h;
+    if (PCC.app?.reservationMessage) h += '<p class="meta" role="status">' + esc(PCC.app.reservationMessage) + '</p>';
+    return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h) +
+      underFold('预留主题冲刺至尊', 'reserve', !!st.underReserveOpen, reserveThemeHtml(s, ex, baseN, ps));
   }
 
   function geodeHtml(s) {
@@ -922,12 +1012,9 @@
 
     let h = '';
     if (!u.unlocked) h += '<div class="note warn">地下通道还没开放（要神奥地区的森林徽章）。</div>';
-    const radarCount = [3, 5, 10].includes(+st.underPredCount) ? +st.underPredCount : 5;
-    h += '<div class="meta up-top-meta"><span>今天已派 <b>' + q.sent + '</b> / ' + q.perDay + ' 趟' + (q.left ? '' : '（已用完）') + ' · 最深 <b>F' + q.best + '</b>' +
-      (q.resetAt ? ' · ' + eta(q.resetAt) + '后重置' : '') + '</span>' +
-      '<span class="up-rcnt"><span>透视</span>' +
-      [3, 5, 10].map((n) => '<button type="button" class="up-rcnt-btn' + (radarCount === n ? ' on' : '') + '" data-act="under-pred-count" data-n="' + n + '" aria-pressed="' + (radarCount === n ? 'true' : 'false') + '">' + n + '</button>').join('') +
-      '</span></div>';
+    const foldPrediction = curTab === 'pred' && PCC.caps?.underFolds === true;
+    const topMeta = underDispatchMeta(q, st.underPredCount, foldPrediction);
+    if (!foldPrediction) h += topMeta;
     h += '<div class="seg" style="margin:6px 0 8px">' + tabs.map((t) =>
       '<button type="button" data-act="under-tab" data-tab="' + t.id + '" class="' + (t.id === curTab ? 'on' : '') + '">' + esc(t.label) + '</button>'
     ).join('') + '</div>';
@@ -962,7 +1049,7 @@
       }
       h += historyHtml();
     } else if (curTab === 'pred') {
-      h += exactPredHtml(u, s);
+      h += exactPredHtml(u, s, foldPrediction ? topMeta : '');
     } else if (curTab === 'geode') {
       h += geodeHtml(s);
     }

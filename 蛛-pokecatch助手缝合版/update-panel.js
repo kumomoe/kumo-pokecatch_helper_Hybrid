@@ -93,7 +93,7 @@
           statusEl.textContent = '检测失败：' + (currentState.error || '当前网络暂时无法连通更新节点');
           statusEl.dataset.tone = 'error';
         } else {
-          statusEl.textContent = '每 2 小时及每次打开插件时自动检测云端更新。';
+          statusEl.textContent = '每 30 分钟及每次打开插件时检查更新。';
           statusEl.dataset.tone = 'idle';
         }
       }
@@ -139,7 +139,7 @@
     async function check(force) {
       if (checking) return;
       checking = true;
-      render(Object.assign({}, currentState, { status: 'checking' }));
+      render(currentState);
       try {
         const resp = await bg({ type: 'spider-update-check', force: !!force });
         if (resp && resp.state) render(resp.state);
@@ -173,6 +173,9 @@
 
     return {
       init,
+      getAvailableUpdate: () => currentState.current === getManifestVer()
+        && currentState.status === 'new'
+        && currentState.latest && currentState.latest !== currentState.current ? currentState : null,
       onOpen: () => { void check(false); },
       refresh: () => { void loadCached(); }
     };
