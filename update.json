@@ -1,13 +1,12 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.23",
-  "tag": "v12.23",
-  "zipPath": "releases/kumo-pokecatch-v12.23.zip",
-  "zipName": "蛛-v12.23-缝合版.zip",
-  "sha256": "a1424441e7005868e301288653337633b29afac91ab769b1d3aa98c58a554c9a",
-  "releasedAt": "2026-12-18T16:40:26.113Z",
+  "version": "12.24",
+  "tag": "v12.24",
+  "zipPath": "releases/kumo-pokecatch-v12.24.zip",
+  "zipName": "蛛-v12.24-缝合版.zip",
+  "sha256": "2a3d97f5c02f8ce261083c1ebb8d857fab4b819b24872ffecb20518c8ffd77e2",
+  "releasedAt": "2026-12-18T16:49:55.798Z",
   "changelog": [
-    "地下通道手动版可保留一支模拟队伍。三个成员会同步到「保留宝可梦」，后续搜队自动跳过。取消保留后恢复参与配队，单独保留的宝可梦会继续保留。",
-    "在保留队伍的一行中可选择当前空闲主题，一键填入队伍和起始层，出发仍由你确认。"
+    "修复地下通道手动版搜队结果竖排的问题。三个精灵恢复横排，「保留此队」按钮显示在右侧。"
   ]
 }
