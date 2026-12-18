@@ -219,14 +219,18 @@
         position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important;
         --bg: transparent !important;
         --bg2: rgba(255, 255, 255, 0.56) !important;
-        --card: rgba(255, 255, 255, 0.72) !important;
+        --card: rgba(255, 255, 255, 0.68) !important;
+        --card2: rgba(255, 255, 255, 0.72) !important;
         --surface: rgba(255, 255, 255, 0.72) !important;
-        --line: rgba(15, 23, 42, 0.11) !important;
-        --border: rgba(15, 23, 42, 0.11) !important;
+        --line: rgba(0, 0, 0, 0.09) !important;
+        --border: rgba(0, 0, 0, 0.09) !important;
         --fg: #1f2937 !important;
         --text: #1f2937 !important;
-        --muted: #52606d !important;
+        --dim: #55606e !important;
+        --muted: #55606e !important;
         --accent: #1d6947 !important;
+        --ok: #1d6947 !important;
+        --gold: #b45309 !important;
         --accent-bg: rgba(29, 105, 71, 0.12) !important;
         --accent-soft: rgba(29, 105, 71, 0.12) !important;
       }
@@ -250,29 +254,148 @@
       }
       .body {
         flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important;
-        background: transparent !important; padding: 4px 2px 10px !important;
+        background: transparent !important; padding: 2px 2px 10px !important;
       }
       /* 隐藏原「探险 / 本地预测 / 晶洞」内层切换条，只保留本地预测 */
       .body > .seg { display: none !important; }
       .body > .meta:first-child {
-        margin: 0 0 6px !important; padding: 4px 8px !important;
-        border-radius: 8px !important; background: rgba(255, 255, 255, 0.62) !important;
-        border: 1px solid rgba(15, 23, 42, 0.08) !important; font-size: 11.5px !important;
+        margin: 0 0 6px !important; padding: 5px 9px !important;
+        border-radius: 8px !important; background: rgba(255, 255, 255, 0.65) !important;
+        border: 1px solid rgba(0, 0, 0, 0.08) !important; font-size: 11.5px !important; color: #334155 !important;
       }
       .card {
-        background: rgba(255, 255, 255, 0.68) !important;
-        border: 1px solid rgba(15, 23, 42, 0.09) !important;
+        background: rgba(255, 255, 255, 0.52) !important;
+        border: 1px solid rgba(0, 0, 0, 0.08) !important;
         border-radius: 10px !important;
         box-shadow: none !important;
+        padding: 8px !important;
       }
-      .btn.main, .seg button.on, .up-to button.on, .up-themes button.on {
+      .note, .guide-tip {
+        background: rgba(255, 255, 255, 0.66) !important;
+        border: 1px solid rgba(0, 0, 0, 0.08) !important;
+        border-radius: 8px !important;
+        color: #334155 !important;
+        font-size: 11.5px !important;
+        padding: 6px 9px !important;
+        box-shadow: none !important;
+      }
+      /* 第几趟改为旧版同款横条列表（一行一趟） */
+      .up-radar {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 3px !important;
+        margin: 6px 0 8px !important;
+      }
+      .up-rt {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        padding: 4px 9px !important;
+        border-radius: 6px !important;
+        border: 1px solid rgba(0, 0, 0, 0.07) !important;
+        background: rgba(255, 255, 255, 0.64) !important;
+        box-shadow: none !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      .up-rt:has(.rb.hot) {
+        background: linear-gradient(90deg, rgba(254, 243, 199, 0.62), rgba(253, 230, 138, 0.25)) !important;
+        border-color: rgba(245, 158, 11, 0.4) !important;
+      }
+      .up-rt:hover {
+        background: rgba(255, 255, 255, 0.88) !important;
+        border-color: rgba(29, 105, 71, 0.45) !important;
+      }
+      .up-rt.on {
+        border-color: #1d6947 !important;
+        background: rgba(29, 105, 71, 0.13) !important;
+        box-shadow: inset 3px 0 0 #1d6947 !important;
+      }
+      .up-rt .rt-h {
+        display: inline-flex !important;
+        align-items: baseline !important;
+        justify-content: flex-start !important;
+        gap: 6px !important;
+      }
+      .up-rt b { font-size: 11.5px !important; color: #1f2937 !important; }
+      .up-rt .rn { font-size: 10.5px !important; color: #64748b !important; }
+      .up-rt .rb {
+        margin-left: auto !important;
+        background: transparent !important;
+        padding: 0 !important;
+        border-radius: 0 !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+      }
+      .up-rt .rb.hot {
+        background: linear-gradient(90deg, #ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6) !important;
+        -webkit-background-clip: text !important;
+        background-clip: text !important;
+        color: transparent !important;
+      }
+      .up-rt .rb.gold { color: #b45309 !important; }
+      .up-rt .rb.ok { color: #1d6947 !important; }
+      /* 起步层卡片：干净毛玻璃 + 去花哨色块，保留清晰文字色 */
+      .up-sgrid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 5px !important;
+        margin: 6px 0 8px !important;
+      }
+      .up-sc {
+        padding: 6px 8px !important;
+        border-radius: 8px !important;
+        border: 1px solid rgba(0, 0, 0, 0.09) !important;
+        background: rgba(255, 255, 255, 0.72) !important;
+        box-shadow: none !important;
+        gap: 3px !important;
+      }
+      .up-sc.best {
+        background: rgba(254, 249, 231, 0.72) !important;
+        border-color: rgba(217, 119, 6, 0.35) !important;
+      }
+      .up-sc.on {
+        border-color: #1d6947 !important;
+        background: rgba(29, 105, 71, 0.11) !important;
+        box-shadow: 0 0 0 1px rgba(29, 105, 71, 0.25) !important;
+      }
+      .up-sc-h b { font-size: 12px !important; color: #1f2937 !important; }
+      .up-sc-b, .up-geodes { gap: 6px !important; }
+      .up-g {
+        background: transparent !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        border-radius: 0 !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+      }
+      .up-g4 {
+        background: linear-gradient(90deg, #ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6) !important;
+        -webkit-background-clip: text !important;
+        background-clip: text !important;
+        color: transparent !important;
+      }
+      .up-g3 { color: #b45309 !important; }
+      .up-g2 { color: #7c3aed !important; }
+      .up-g1 { color: #2563eb !important; }
+      .up-g0 { color: #64748b !important; font-weight: 600 !important; }
+      .tag, .chip, .pill {
+        background: rgba(0, 0, 0, 0.06) !important;
+        color: #334155 !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
+      .up-pre, .up-th, .btn {
+        background: rgba(255, 255, 255, 0.82) !important;
+        border: 1px solid rgba(0, 0, 0, 0.13) !important;
+        color: #1f2937 !important;
+      }
+      .btn.main, .seg button.on, .up-pre.on, .up-th.on {
         background: #1d6947 !important;
         border-color: #18583b !important;
         color: #fff !important;
-      }
-      .up-radar button.on, .up-card.on {
-        background: rgba(29, 105, 71, 0.13) !important;
-        border-color: #1d6947 !important;
       }
       .pcc-embed-back {
         display: flex; align-items: center; gap: 6px; padding: 4px 2px 6px;
