@@ -1816,12 +1816,13 @@
     if(!nativeReady())return;
     selectOwner();
     ugRecord();
-    ugFromSync();
+    if(calculationActive)ugFromSync();
   }
+  let mineMonitoringActive = false;
   let calculationActive = false;
-  setInterval(()=>{if(calculationActive){try{monitor();}catch{}}},5000);
+  setInterval(()=>{if(mineMonitoringActive){try{monitor();}catch{}}},5000);
   document.addEventListener('click',event=>{
-    if(calculationActive&&event.target instanceof Element&&event.target.closest('#ug-root [data-ug-take]')){
+    if(mineMonitoringActive&&event.target instanceof Element&&event.target.closest('#ug-root [data-ug-take]')){
       try{monitor();}catch{}
     }
   },true);
@@ -1848,6 +1849,33 @@
   function expectedGeodes(team){
     return (ugExpect(team.start).tiers[team.floors-1]||[]).map(n=>Math.round(n*100)/100);
   }
+  function mineReports(bays,day){
+    const active=bays.filter(b=>b.slot?.res).map(({bay,slot,prog})=>{
+      const depth=ugTop(slot);
+      const current=Math.min(prog?.floor??0,depth);
+      const loot=(slot.res.loot||[]).slice(0,depth);
+      const outstanding=prog?.done?loot.slice(0,current):loot.slice(current);
+      const sum=ugTally(outstanding,outstanding.length);
+      const valuable=[];
+      if(!prog?.done)for(let i=current;i<loot.length;i++){
+        for(const reward of loot[i])if((reward.k==='geode'||reward.k==='plate')&&reward.t>=3)valuable.push({floor:i+1,tier:reward.t});
+      }
+      return {bay,theme:labelTheme(slot.theme),team:safeTeam(slot.mons),current,depth,back:!!prog?.done,valuable,
+        loot:{...sum,items:Object.entries(sum.items).map(([id,count])=>({name:itemInfo(id),count})),
+          fossils:sum.fossils.map(id=>monInfo({id}).name),plates:sum.plates.map(p=>NS._t?.(UGC().LOOT.PLATES?.[p.type]||p.type)||p.type)}};
+    });
+    const days=ugLogDays(owner),selected=days.find(x=>x.d===day)||days[0];
+    const log={days:days.map(x=>x.d),day:selected?.d||'',runs:(selected?.runs||[]).map(x=>({
+      theme:labelTheme(x.th),from:x.from,at:x.at,depth:x.floors,team:safeTeam(x.mons),geodes:x.g
+    }))};
+    return {active,log};
+  }
+  function readMineReports(day){
+    if(!ugOpen())return {error:'地下通道尚未开放。'};
+    const st=ugState();
+    if(!st)return {error:'请先打开一次游戏内的地下通道页面。'};
+    return mineReports(ugBays(st),day);
+  }
   function snapshot(day,scope){
     if(!ugOpen())return {error:'地下通道尚未开放，需要先取得'+(UGC()?.OPEN_BADGE||'对应')+'徽章。'};
     const st=ugState();
@@ -1873,26 +1901,9 @@
     const teams=(recommendations?.rows||[]).map(row=>({theme:labelTheme(row.th),types:ugTheme(row.th)?.types||[],
       assigned:bays.filter(b=>b.next===row.th).map(b=>b.bay),groups:row.teams.map(team=>({start:team.start,depth:team.floors,
         samples:team.at,team:safeTeam(team.mons),geodes:expectedGeodes(team)}))}));
-    const active=bays.filter(b=>b.slot?.res).map(({bay,slot,prog})=>{
-      const depth=ugTop(slot);
-      const current=Math.min(prog?.floor??0,depth);
-      const loot=(slot.res.loot||[]).slice(0,depth);
-      const outstanding=prog?.done?loot.slice(0,current):loot.slice(current);
-      const sum=ugTally(outstanding,outstanding.length);
-      const valuable=[];
-      if(!prog?.done)for(let i=current;i<loot.length;i++){
-        for(const reward of loot[i])if((reward.k==='geode'||reward.k==='plate')&&reward.t>=3)valuable.push({floor:i+1,tier:reward.t});
-      }
-      return {bay,theme:labelTheme(slot.theme),team:safeTeam(slot.mons),current,depth,back:!!prog?.done,valuable,
-        loot:{...sum,items:Object.entries(sum.items).map(([id,count])=>({name:itemInfo(id),count})),
-          fossils:sum.fossils.map(id=>monInfo({id}).name),plates:sum.plates.map(p=>NS._t?.(UGC().LOOT.PLATES?.[p.type]||p.type)||p.type)}};
-    });
     const fossils=fossilShiny(st);
     if(fossils)fossils.groups=fossils.groups.map(g=>({...g,regs:g.regs.map(r=>({kanto:'关都',johto:'城都',hoenn:'丰缘',sinnoh:'神奥',unova:'合众',kalos:'卡洛斯'})[r]||r)}));
-    const days=ugLogDays(owner),selected=days.find(x=>x.d===day)||days[0];
-    const log={days:days.map(x=>x.d),day:selected?.d||'',runs:(selected?.runs||[]).map(x=>({
-      theme:labelTheme(x.th),from:x.from,at:x.at,depth:x.floors,team:safeTeam(x.mons),geodes:x.g
-    }))};
+    const {active,log}=mineReports(bays,day);
     const availPool=ugPool(st).map(({mon})=>({
       uid:mon.uid,id:mon.id,name:NS.Game.DEX?.[mon.id]?.name||'#'+mon.id,
       shiny:!!mon.shiny,level:Number(mon.level)||1,rank:Number(NS.Game.rankOf?.(mon)??mon.rank)||0
@@ -3023,7 +3034,7 @@
     }catch{}
     return {left:false};
   }
-  const operations=new Set(['status','plan','recommend','stop','apply','apply-preset','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
+  const operations=new Set(['status','plan','recommend','stop','apply','apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
@@ -3069,7 +3080,13 @@
       }
       else if(op==='raid-shinies')data=todayRaidShinies();
       else if(op==='pokeblock')data=pokeblockRead(options);
+      else if(op==='reports'){
+        mineMonitoringActive=true;
+        monitor();
+        data=readMineReports(typeof day==='string'?day:'');
+      }
       else if(calculation===true&&['status','plan','recommend','stop','apply','apply-preset'].includes(op)){
+        mineMonitoringActive=true;
         calculationActive=true;
         monitor();
         if(op==='stop'&&ugJob)ugJob.stop=true;

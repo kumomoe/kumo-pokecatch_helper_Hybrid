@@ -440,14 +440,25 @@
       .body > .card > .note:first-child { display: none !important; }
       .up-bar .up-presets { display: none !important; }
       .up-sc .up-sc-f { display: none !important; }
-      .under-fold {
-        margin-bottom: 8px; border: 1px solid #fff9; border-radius: 12px;
-        overflow: hidden; background: linear-gradient(145deg,#ffffff80,#f1f3f566);
+      .root.outer-scroll, .root.outer-scroll .panel {
+        position: relative !important; inset: auto !important; height: auto !important;
       }
-      .under-fold-content { padding: 8px; }
+      .root.outer-scroll :is(.panel,.screen,.display,.body) {
+        height: auto !important; min-height: 0 !important; flex: none !important;
+      }
+      .root.outer-scroll .body { overflow: visible !important; padding: 0 0 3px !important; }
+      .root {
+        --mine-rim: #f3f3f3a3; --mine-well: #78787813; --mine-ink: #202020; --mine-muted: #454545;
+        font: 13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI",sans-serif;
+      }
+      .under-fold {
+        margin: 7px 0; padding: 7px 8px; border: 1px solid var(--mine-rim); border-radius: 11px;
+        overflow: hidden; background: var(--mine-well);
+      }
+      .under-fold-content { padding: 6px 0 0; }
       .under-fold-content > .card { margin: 0 !important; padding: 0 !important;
         background: transparent !important; border: 0 !important; border-radius: 0 !important; }
-      .under-fold-title[aria-expanded="true"] { border-bottom: 1px solid #2638481a !important; }
+
       .under-reserve-row { padding: 8px 0; border-top: 1px solid #242d391e; }
       .under-reserve-row small { display: block; margin: 4px 0; }
       .under-reserve-theme { margin-top: 9px; border-top: 1px solid #35445a24; padding-top: 8px; }
@@ -465,17 +476,16 @@
       .under-fold [hidden] { display: none !important; }
       .under-fold .card > .note:first-child { display: none !important; }
       .under-fold-title {
-        display: flex; align-items: center; justify-content: space-between;
-        width: 100%; padding: 10px 12px; border: 0; border-radius: 0;
-        background: #ffffff57; color: #223140;
-        font: inherit; font-weight: 750; text-align: left; cursor: pointer;
+        display: flex; align-items: center; gap: 6px; width: 100%; min-height: 0 !important;
+        padding: 0; border: 0 !important; border-radius: 0; background: transparent !important;
+        box-shadow: none !important; color: var(--mine-ink);
+        font-family: inherit; font-size: 13.5px; font-weight: 700; line-height: 1.5;
+        text-align: left; cursor: pointer;
       }
-      .under-fold-title span {
-        width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0;
-        transform: rotate(45deg); margin: 0 3px 4px;
-      }
-      .under-fold-title[aria-expanded="true"] span { transform: rotate(225deg); margin: 4px 3px 0; }
-      .under-fold-title:focus-visible { outline-offset: -3px; }
+      .under-fold-title span { display: none; }
+      .under-fold-title::before { content: '▸'; color: var(--mine-muted); margin-right: 4px; }
+      .under-fold-title[aria-expanded="true"]::before { transform: rotate(90deg); }
+      .under-fold-title:focus-visible { outline-offset: 2px; }
       .up-top-meta {
         display: flex !important;
         align-items: center !important;
@@ -819,6 +829,38 @@
         outline: none !important;
         border-color: #1d6947 !important;
       }
+      /* Match the calculation panel's neutral control colors and reward labels. */
+      .root .under-fold {
+        color: var(--mine-ink);
+      }
+      .root :is(.meta,.up-rcnt,.up-rt .rn,.up-auto-empty,.up-rt b,.up-sc-h b) {
+        color: var(--mine-muted) !important;
+      }
+      .root :is(.up-rcnt-btn,.up-pre,.up-th,.btn,.up-auto-btn,.up-target-wrap) {
+        background: linear-gradient(150deg,#ebebeb,#d0d0d0da) !important;
+        border-color: var(--mine-rim) !important;
+        color: var(--mine-ink) !important;
+      }
+      .root :is(.up-rcnt-btn.on,.up-pre.on,.up-th.on) {
+        background: #505050 !important; border-color: #454545 !important; color: #fff !important;
+      }
+      .root .up-sc, .root .up-detail, .root .up-top-meta {
+        background: #ffffff55 !important; color: var(--mine-ink) !important;
+        border-color: var(--mine-rim) !important;
+      }
+      .root :is(.up-rt.on,.up-sc.on) {
+        border-color: #858585 !important; background: #9a9a9a22 !important;
+        box-shadow: inset 2px 0 #696969 !important;
+      }
+      .root .under-reserve-pick[aria-pressed=true] {
+        border: 1px solid #4b8e72 !important; color: #134e37 !important;
+        background: linear-gradient(145deg,#e4f3e9,#cee7d9) !important;
+        box-shadow: inset 3px 0 #31815d !important;
+      }
+      .root .up-g3 { color: #b87708 !important; }
+      .root .up-g2 { color: #7c3aed !important; }
+      .root .up-g1 { color: #2563eb !important; }
+      .root .up-g0 { color: var(--mine-muted) !important; }
       .pcc-embed-back {
         display: flex; align-items: center; gap: 6px; padding: 4px 2px 6px;
         flex: none;
@@ -843,6 +885,22 @@
   }
 
   let mounted = false;
+  let heightObserver;
+  function setOuterScroll() {
+    if (!mounted) return;
+    if (!heightObserver) {
+      ui.el.classList.add('outer-scroll');
+      const panel = ui.shadow.querySelector('.panel');
+      if (!panel) return;
+      heightObserver = new ResizeObserver(() => {
+        const height=Math.ceil(panel.getBoundingClientRect().height);
+        if(height>0) window.parent.postMessage({type:'pcc-host:height',height},'*');
+      });
+      heightObserver.observe(panel);
+    }
+    const height=Math.ceil(ui.shadow.querySelector('.panel')?.getBoundingClientRect().height||0);
+    if(height>0) window.parent.postMessage({type:'pcc-host:height',height},'*');
+  }
   async function boot() {
     await store.ready;
     store.settings.underTab = 'pred';
@@ -865,6 +923,10 @@
   window.addEventListener('message', (event) => {
     const msg = event.data;
     if (!msg || event.source !== window.parent) return;
+    if (msg.type === 'pcc-host:layout' && msg.autoHeight === true) {
+      setOuterScroll();
+      return;
+    }
     if (msg.type === 'pcc-host:apply-result') {
       const action = app.underApplying;
       app.underApplying = '';

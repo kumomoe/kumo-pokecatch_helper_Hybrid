@@ -70,6 +70,83 @@
     ...(group.samples?.length?['模拟样本 '+group.samples.join('、')]:[]),
     ...geodes(group.geodes,true)
   ];
+  function expeditionResults(active){
+    const away=foldSection('探险结果',active.length?active.length+' 队进行/待领':'无','mine-away-fold',true);
+    for(const entry of active){
+      const card=row('栏位 '+(entry.bay+1)+' · '+entry.theme,
+        (entry.back?'归来可领':'已到')+' '+entry.current+'／'+entry.depth+' 层');
+      card.append(create('p',nameTeam(entry.team)||'队伍未显示'));
+      if(entry.valuable.length)card.append(chips(entry.valuable.map(v=>v.floor+' 层 · '+tiers[v.tier]+'级奖励')));
+      const rewards=loot(entry.loot);
+      card.append(create('p',entry.back?'本次奖励':'剩余楼层已定奖励'),
+        rewards.length?chips(rewards):create('span','没有记录到奖励'));
+      away.append(card);
+    }
+    if(!active.length)away.append(create('p','当前没有在外或待领取的探险。'));
+    return away;
+  }
+
+  function miningHistory(log,selectDay){
+    const days=log.days, index=days.indexOf(log.day);
+    const history=foldSection('挖矿记录',days.length?days.length+' 天记录':'暂无');
+    if(index>=0){
+      const page=create('div',null,'mine-pages'),older=create('button','上一游戏日'),newer=create('button','下一游戏日');
+      older.type=newer.type='button';older.disabled=index>=days.length-1;newer.disabled=index===0;
+      older.onclick=()=>selectDay(days[index+1]);
+      newer.onclick=()=>selectDay(days[index-1]);
+      page.append(older,create('span',log.day),newer);history.append(page);
+      for(const run of log.runs){
+        const time=run.at?new Date(run.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'';
+        const card=row(run.theme+' · '+run.depth+' 层',[run.from+' 层起步',time,nameTeam(run.team)].filter(Boolean).join(' · '));
+        card.append(chips(geodes(run.geodes)));
+        history.append(card);
+      }
+    }else history.append(create('p','还没有可以显示的记录。'));
+    return history;
+  }
+
+  function setupReports(send,container){
+    let selectedDay='', stamp='', generation=0, loading=false;
+    const foldsReady=chrome.storage.local.get(foldKey).then(data=>{
+      if(data[foldKey]&&typeof data[foldKey]==='object'){
+        for(const [key,value] of Object.entries(data[foldKey])) foldStates.set(key,Boolean(value));
+      }
+    }).catch(()=>{});
+
+    function render(data){
+      const active=Array.isArray(data?.active)?data.active:[];
+      const log=data?.log||{days:[],day:'',runs:[]};
+      const away=expeditionResults(active);
+      const records=miningHistory(log,day=>{selectedDay=day;void refresh(true);});
+      if(data?.error) container.replaceChildren(create('p',data.error,'mine-report-status'),away,records);
+      else container.replaceChildren(away,records);
+    }
+
+    async function refresh(force=false){
+      if(loading&&!force)return;
+      const ticket=++generation;
+      loading=true;
+      try{
+        await foldsReady;
+        const response=await send('mega-mine-reports',{day:selectedDay});
+        if(ticket!==generation)return;
+        const data=response||{error:'还没连接到游戏页。'};
+        const next=JSON.stringify(data);
+        if(next===stamp)return;
+        stamp=next;
+        render(data);
+      }catch{
+        if(ticket===generation){
+          stamp='';
+          render({error:'暂未读到探险记录，请刷新游戏页后重试。'});
+        }
+      }finally{
+        if(ticket===generation)loading=false;
+      }
+    }
+    return {refresh};
+  }
+
   function setup(send){
     let request=0,reading=false,stamp='',selectedDay='',deepMode='exclude',corePct=100,scanDepth=400,xrayExtra=false,orderLock=true,settingsReady=false;
     const start150=false, fastMode=false, legendPriority=true;
@@ -453,18 +530,7 @@
       if(!data.teams.length)teams.append(create('p','点击「计算各通道推荐」开始本地模拟。'));
       const presets=buildPreTeamsSection(data,running);
       const excludeSec=buildExcludeSection(data,running);
-      const away=foldSection('探险结果',data.active.length?data.active.length+' 队进行/待领':'无','mine-away-fold',true);
-      for(const entry of data.active){
-        const card=row('栏位 '+(entry.bay+1)+' · '+entry.theme,
-          (entry.back?'归来可领':'已到')+' '+entry.current+'／'+entry.depth+' 层');
-        card.append(create('p',nameTeam(entry.team)||'队伍未显示'));
-        if(entry.valuable.length)card.append(chips(entry.valuable.map(v=>v.floor+' 层 · '+tiers[v.tier]+'级奖励')));
-        const rewards=loot(entry.loot);
-        card.append(create('p',entry.back?'本次奖励':'剩余楼层已定奖励'),
-          rewards.length?chips(rewards):create('span','没有记录到奖励'));
-        away.append(card);
-      }
-      if(!data.active.length)away.append(create('p','当前没有在外或待领取的探险。'));
+      const away=expeditionResults(data.active);
       const fossils=foldSection('化石异色预测',data.fossils?('已复活 '+data.fossils.n+' 次'):'');
       if(data.fossils){
         fossils.append(create('p','已复活 '+data.fossils.n+' 次 · 已出发队伍运回的化石 '+data.fossils.out+' 个'));
@@ -473,21 +539,7 @@
             group.regs.join('、')+' · 单次概率 '+count(group.rate*100)+'%'+(group.k<=data.fossils.out?' · 已出发队伍可能带回':'')));
         }
       }else fossils.append(create('p','当前没有可确认的化石异色结果。'));
-      const days=data.log.days, index=days.indexOf(data.log.day);
-      const history=foldSection('挖矿记录',days.length?days.length+' 天记录':'暂无');
-      if(index>=0){
-        const page=create('div',null,'mine-pages'),older=create('button','上一游戏日'),newer=create('button','下一游戏日');
-        older.type=newer.type='button';older.disabled=index>=days.length-1;newer.disabled=index===0;
-        older.onclick=()=>{selectedDay=days[index+1];void perform('status');};
-        newer.onclick=()=>{selectedDay=days[index-1];void perform('status');};
-        page.append(older,create('span',data.log.day),newer);history.append(page);
-        for(const run of data.log.runs){
-          const time=run.at?new Date(run.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'';
-          const card=row(run.theme+' · '+run.depth+' 层',[run.from+' 层起步',time,nameTeam(run.team)].filter(Boolean).join(' · '));
-          card.append(chips(geodes(run.geodes)));
-          history.append(card);
-        }
-      }else history.append(create('p','还没有可以显示的记录。'));
+      const history=miningHistory(data.log,day=>{selectedDay=day;void perform('status');});
       let xraySec=null;
       if(data.xray?.trips?.length){
         xraySec=foldSection('晶洞透视（未来 10 趟）','','mine-xray-fold',true);
@@ -646,5 +698,5 @@
     stopButton.onclick=()=>void perform('stop');
     return {refresh:()=>perform('status')};
   }
-  window.SpiderMineCalculation={setup};
+  window.SpiderMineCalculation={setup,setupReports};
 })();

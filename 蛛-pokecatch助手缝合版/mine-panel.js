@@ -13,6 +13,7 @@
     let mode = 'manual';
     let userSelectedMode = false;
     let calculation;
+    let reports;
 
     function showMode(value) {
       mode = value === 'calculation' ? 'calculation' : 'manual';
@@ -46,6 +47,8 @@
         calculation ||= window.SpiderMineCalculation.setup(send);
         return calculation.refresh();
       }
+      reports ||= window.SpiderMineCalculation.setupReports(send,document.getElementById('mine-manual-reports'));
+      void reports.refresh();
       if (!loaded) {
         loaded = true;
         frame.src = frameUrl;
@@ -62,8 +65,16 @@
 
     window.addEventListener('message', async event => {
       if (event.source !== frame.contentWindow || event.origin !== frameOrigin) return;
+      if (event.data?.type === 'pcc-host:height') {
+        const height = event.data.height;
+        if (mode === 'manual' && Number.isFinite(height) && height >= 32 && height <= 30000) {
+          frame.style.height = Math.ceil(height) + 'px';
+        }
+        return;
+      }
       if (event.data?.type === 'pcc-host:ready') {
         ready = true;
+        frame.contentWindow.postMessage({type:'pcc-host:layout',autoHeight:true},frameOrigin);
         await refresh();
         return;
       }
