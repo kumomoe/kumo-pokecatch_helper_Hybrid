@@ -5,19 +5,22 @@
 
   // ---- Isolated MV3 sandbox engine for high-speed Underground.simulate() ----
   const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
+  const LANG_RE=/\/bundle\/(lang-zh-Hans\.[0-9a-f]+\.js)(?:[?#]|$)/;
   let sbFrame=null,sbPort=null,sbBooting=null,sbBundle='',sbCorePct=0,sbSeq=0;
   const sbPending=new Map();
 
-  function activeBundleUrl(){
+  function activeScriptUrl(re){
     let last='';
-    for(const s of Array.from(document.scripts||[]))if(BUNDLE_RE.test(s.src||''))last=s.src;
+    for(const s of Array.from(document.scripts||[]))if(re.test(s.src||''))last=s.src;
     if(last)return last;
     try{
       const entries=performance.getEntriesByType('resource');
-      for(let i=entries.length-1;i>=0;i--)if(BUNDLE_RE.test(entries[i].name))return entries[i].name;
+      for(let i=entries.length-1;i>=0;i--)if(re.test(entries[i].name))return entries[i].name;
     }catch{}
     return '';
   }
+  const activeBundleUrl=()=>activeScriptUrl(BUNDLE_RE);
+  const activeLangUrl=()=>activeScriptUrl(LANG_RE);
 
   function openSandbox(){
     if(sbPort)return Promise.resolve(sbPort);
@@ -131,6 +134,11 @@
   });
 
   window.MegaMineRequest=(request,compatible)=>{
+    if(request.type==='mega-mine-pcc-info'){
+      let saveJson='';
+      try{saveJson=localStorage.getItem('gachamon-save-v1')||'';}catch{}
+      return {ok:true,origin:location.origin,appUrl:activeBundleUrl(),langUrl:activeLangUrl(),saveJson};
+    }
     const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-elite-restore-bans','mega-elite-leave-catch','mega-elite-start-battle','mega-elite-battle-state','mega-spiky-pichu','mega-coyote-status','mega-candy-state','mega-candy-feed','mega-candy-stop','mega-ban-list','mega-ban-open','mega-ban-clear-all','mega-ban-stun-spore','mega-craft-rank-check','mega-eat-berry','mega-zone-enter'].includes(request.type);
     const op=request.type.slice(localRead?'mega-'.length:'mega-mine-'.length);
     if(!ops.has(op)||!compatible||location.hostname!=='pokecatch-online.app'){

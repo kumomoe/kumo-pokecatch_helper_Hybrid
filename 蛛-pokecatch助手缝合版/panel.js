@@ -1,13 +1,14 @@
 (() => {
   'use strict';
   const byId = id => document.getElementById(id);
+  const extVer=(()=>{try{return chrome.runtime?.getManifest?.()?.version||'0';}catch{return '0';}})();
   const riskWarning=byId('risk-warning');
   const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaRiskWarning1100Confirmed';
+  const riskWarningKey='megaRiskWarningConfirmed_'+extVer;
   let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotes1100Confirmed';
+  const releaseNotesKey='megaReleaseNotesConfirmed_'+extVer;
   let releaseConfirmed=false;
   riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());

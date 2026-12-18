@@ -8,7 +8,7 @@
   <nav class="module-rail" aria-label="插件模块">
     <button id="toggle-mega" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mega-module" aria-label="Mega 石自动刷" title="Mega 石自动刷"><img src="icons/spider-128.png" alt=""></button>
     <button id="toggle-casino" class="module-shortcut" type="button" aria-expanded="false" aria-controls="casino-module" aria-label="游戏城预测" title="游戏城预测"><span aria-hidden="true">7</span></button>
-    <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道（测试中）" title="地下通道（测试中）"><span aria-hidden="true">⛏</span></button>
+    <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道" title="地下通道"><span aria-hidden="true">⛏</span></button>
     <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
     <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英联盟模拟" title="传说精英联盟模拟"><span aria-hidden="true">模</span></button>
     <button id="toggle-spiky" class="module-shortcut" type="button" aria-expanded="false" aria-controls="spiky-module" aria-label="刺刺耳预测" title="刺刺耳预测"><span class="spiky-pichu-icon" aria-hidden="true"></span></button>
@@ -89,8 +89,8 @@
   </div>
 </section>
 <section id="mine-module" class="module-content casino-module" hidden aria-labelledby="mine-title">
-<header class="module-header"><h2 id="mine-title">地下通道（测试中）</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
-  <div class="casino-scroll">
+<header class="module-header"><div class="mine-title-group"><h2 id="mine-title">地下通道</h2><div class="mine-ver-switch" role="group" aria-label="切换旧版与新版地下通道"><span class="mine-ver-lbl is-active" data-ver="old">旧</span><input id="mine-ver-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" aria-label="切换旧版或新版地下通道"><span class="mine-ver-lbl" data-ver="new">新</span></div></div><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div id="mine-old-view" class="casino-scroll">
     <div class="mine-tools">
       <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
       <select id="mine-deep-mode" class="mine-core-select" aria-label="远古幽暗处理方式" disabled>
@@ -114,6 +114,9 @@
     </div>
     <p id="mine-status" role="status"></p>
     <div id="mine-results"></div>
+  </div>
+  <div id="mine-new-view" class="mine-new-view" hidden>
+    <iframe id="mine-new-frame" class="mine-new-frame" title="地下通道（新版·传说精英本地预测）"></iframe>
   </div>
 </section>
 <section id="pokeblock-module" class="module-content casino-module" hidden aria-labelledby="pokeblock-title">
@@ -1134,10 +1137,11 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.90 更新公告</h2>
+  <h2 id="release-notes-title">12.00 更新公告</h2>
   <ol>
-    <li>修复培育屋「寄养中满级时间」计算偏差：改用每 5 分钟逐轮递推模拟，完整还原糖果经验随等级动态增长及同家族成员满级后经验分摊变化；展示格式改为实时倒计时「距满级 HH:MM」。</li>
-    <li>优化模块 4 个折叠栏默认折叠，补齐「战斗页面」总开关，并将「显示寄养中经验时间」更名为「寄养中满级时间」。</li>
+    <li>地下通道标题去掉「测试中」，新增「旧 / 新」左右滑动开关：旧版保留原有体系，新版原封不动完整移植「传说精英」地下通道本地预测、每日规划、探险、晶洞与 512 次模拟搜队引擎。</li>
+    <li>交换界面「按热度从大到小排序」按钮改为黑字浅底+深色包边，浅色/深色模式下均清晰可见；「想要的异色 / 我的心愿」弹窗新增地区筛选栏。</li>
+    <li>修复每次更新后风险提示红框与更新公告弹窗不再自动弹出的问题（现按版本号自动触发一次）。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

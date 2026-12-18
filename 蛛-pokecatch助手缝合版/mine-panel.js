@@ -4,8 +4,9 @@
   const module=byId('mine-module'),results=byId('mine-results'),status=byId('mine-status');
   const planButton=byId('mine-plan'),stopButton=byId('mine-stop'),progress=byId('mine-progress');
   const deepModeSelect=byId('mine-deep-mode'),coreSelect=byId('mine-core-pct');
+  const mineVerToggle=byId('mine-ver-toggle'),oldView=byId('mine-old-view'),newView=byId('mine-new-view'),newFrame=byId('mine-new-frame');
   const progressRow=byId('mine-progress-row'),percent=byId('mine-percent'),elapsed=byId('mine-elapsed');
-  const deepModeKey='mineDeepMode',coreKey='mineCorePct',scanDepthKey='mineScanDepth',xrayExtraKey='mineXrayExtra',orderLockKey='mineOrderLock',preTeamsKey='minePreTeamsV1',foldKey='mineFoldStates',excludedKey='mineExcludedUids';
+  const deepModeKey='mineDeepMode',coreKey='mineCorePct',scanDepthKey='mineScanDepth',xrayExtraKey='mineXrayExtra',mineVerKey='mineEngineVer',orderLockKey='mineOrderLock',preTeamsKey='minePreTeamsV1',foldKey='mineFoldStates',excludedKey='mineExcludedUids';
   const THEMES=[['flooded','水淹洞窟'],['volcanic','火山洞窟'],['crystal','晶石洞窟'],['dark','幽暗洞窟'],['ancient','古代洞窟'],['galleries','矿坑通道']];
   const THEME_LABEL=Object.fromEntries(THEMES);
   const completedTime=byId('mine-completed-time'),finished=byId('mine-finished');
@@ -70,7 +71,49 @@
     ...geodes(group.geodes,true)
   ];
   function setup(send){
-    let request=0,reading=false,stamp='',selectedDay='',deepMode='exclude',corePct=100,scanDepth=400,xrayExtra=false,orderLock=true,settingsReady=false;
+    let request=0,reading=false,stamp='',selectedDay='',deepMode='exclude',corePct=100,scanDepth=400,xrayExtra=false,mineVer='old',orderLock=true,settingsReady=false;
+    let pccFrameLoaded=false, pccReady=false, pccSyncTimer=null;
+    const verLabels=Array.from(document.querySelectorAll('#mine-module .mine-ver-lbl'));
+    async function syncPccFrame(){
+      if(mineVer!=='new'||module.hidden||!newFrame?.contentWindow)return;
+      try{
+        const info=await send('mega-mine-pcc-info',{});
+        if(info?.ok&&newFrame?.contentWindow){
+          newFrame.contentWindow.postMessage({type:'pcc-host:sync',origin:info.origin,appUrl:info.appUrl,langUrl:info.langUrl,saveJson:info.saveJson},'*');
+        }
+      }catch{}
+    }
+    function applyMineVer(ver,persist=false){
+      mineVer=ver==='new'?'new':'old';
+      if(mineVerToggle)mineVerToggle.checked=mineVer==='new';
+      for(const lb of verLabels)lb.classList.toggle('is-active',lb.dataset.ver===mineVer);
+      if(oldView)oldView.hidden=mineVer==='new';
+      if(newView)newView.hidden=mineVer!=='new';
+      if(persist)void chrome.storage.local.set({[mineVerKey]:mineVer}).catch(()=>{});
+      if(mineVer==='new'){
+        if(newFrame&&!pccFrameLoaded){
+          pccFrameLoaded=true;
+          newFrame.src=chrome.runtime.getURL('pcc-under.html');
+        }
+        if(pccReady)void syncPccFrame();
+        if(!pccSyncTimer)pccSyncTimer=setInterval(()=>{if(!module.hidden&&mineVer==='new'&&pccReady)void syncPccFrame();},4000);
+      }else{
+        if(pccSyncTimer){clearInterval(pccSyncTimer);pccSyncTimer=null;}
+        if(!module.hidden&&settingsReady)void perform('status');
+      }
+    }
+    window.addEventListener('message',e=>{
+      if(e.data?.type==='pcc-host:ready'&&e.source===newFrame?.contentWindow){
+        pccReady=true;
+        void syncPccFrame();
+      }
+    });
+    if(mineVerToggle){
+      mineVerToggle.onchange=()=>applyMineVer(mineVerToggle.checked?'new':'old',true);
+    }
+    for(const lb of verLabels){
+      lb.onclick=()=>applyMineVer(lb.dataset.ver==='new'?'new':'old',true);
+    }
     const start150=false, fastMode=false, legendPriority=true;
     let preTeams=[], lastData=null;
     const chosenStarts=new Map();
@@ -104,11 +147,12 @@
     const validCorePct=v=>[100,75,50,25].includes(Number(v))?Number(v):100;
     const validScanDepth=v=>[200,250,300,350,400].includes(Number(v))?Number(v):400;
     const validDeepMode=v=>['auto','allow','exclude'].includes(v)?v:'exclude';
-    const settings=chrome.storage.local.get([deepModeKey,coreKey,scanDepthKey,xrayExtraKey,orderLockKey,preTeamsKey,foldKey,excludedKey]).then(data=>{
+    const settings=chrome.storage.local.get([deepModeKey,coreKey,scanDepthKey,xrayExtraKey,mineVerKey,orderLockKey,preTeamsKey,foldKey,excludedKey]).then(data=>{
       deepMode=validDeepMode(data[deepModeKey]);
       corePct=validCorePct(data[coreKey]);
       scanDepth=validScanDepth(data[scanDepthKey]);
       xrayExtra=data[xrayExtraKey]===true;
+      mineVer=data[mineVerKey]==='new'?'new':'old';
       orderLock=data[orderLockKey]!==false;
       if(Array.isArray(data[preTeamsKey]))preTeams=data[preTeamsKey].filter(p=>p&&p.id&&p.theme&&Array.isArray(p.uids));
       if(data[foldKey]&&typeof data[foldKey]==='object'){
@@ -121,7 +165,8 @@
       settingsReady=true;
       if(deepModeSelect)deepModeSelect.value=deepMode;
       coreSelect.value=String(corePct);
-      if(!module.hidden)void perform('status');
+      applyMineVer(mineVer,false);
+      if(!module.hidden&&mineVer==='old')void perform('status');
     });
     function updateButtons(data){
       const running=data?.progress!=null;
@@ -644,7 +689,7 @@
     };
     planButton.onclick=()=>void perform('plan');
     stopButton.onclick=()=>void perform('stop');
-    return {refresh:()=>perform('status')};
+    return {refresh:()=>{if(mineVer==='new'){if(!pccFrameLoaded)applyMineVer('new',false);else void syncPccFrame();return Promise.resolve();}return perform('status');}};
   }
   window.MegaMinePanel={setup};
 })();
