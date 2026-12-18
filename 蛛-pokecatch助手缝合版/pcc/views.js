@@ -605,7 +605,8 @@
     const to = Math.max(1, Math.min(maxF, Math.floor(st.underPredTo > 0 ? st.underPredTo : (q.best || 100))));
     const pending = PCC.underground.pendingCounters(s, now);
     const radar = PCC.underground.nextRadar ? PCC.underground.nextRadar(s, now, { count: 12, to, pending }) : null;
-    const mx = PCC.underground.nextMatrix(s, now, { offset, to, allThemes: !!st.underPredAll, pending });
+    const autoTheme = !st.underPredAll;
+    const mx = PCC.underground.nextMatrix(s, now, { offset, to, allThemes: !autoTheme, pending });
     if (!mx.ready) return '<div class="note">' + esc(mx.why) + '</div>';
 
     const gShort = (D.geodeNames || ['普通', '少见', '稀有', '传说', '至尊']).map((x) => x.replace('晶洞', ''));
@@ -664,7 +665,11 @@
     }
 
     const curStart = mx.byStart.find((r) => r.from === st.underPredFrom) || mx.byStart[0];
-    const curThemeObj = mx.themes.find((t) => t.theme.key === st.underPredTheme) || mx.themes[0];
+    const autoFilteredThemes = autoTheme
+      ? mx.themes.filter((t) => t.theme.key !== 'ancient' && t.theme.key !== 'dark')
+      : mx.themes;
+    const pickableThemes = autoFilteredThemes.length ? autoFilteredThemes : mx.themes;
+    const curThemeObj = pickableThemes.find((t) => t.theme.key === st.underPredTheme) || pickableThemes[0];
     const curThemeKey = curThemeObj ? curThemeObj.theme.key : curStart.theme;
     const ex = mx.rows.find((r) => r.theme === curThemeKey && r.from === curStart.from) || curStart;
 
@@ -693,39 +698,37 @@
     if(D.solo)h+='<div class="guide-tip"><b>#'+runN+' · 第 '+ex.from+' 层起</b>　'+
       (high82.length?'高阶晶洞掉落层<br>'+high82.map(x=>(x.t===4?'至尊':'传说')+' '+x.floor+' 层').join(' · '):'到第 '+to+' 层没有传说或至尊晶洞')+
       '<div class="meta">推荐起点按预览区间综合排序，实际派遣还会比较本轮与后续队伍。</div></div>';
-    // 4. 主题 / 槽位切换条（有石板时直接标出各主题对应石板）
+    // 4. 主题切换条 + 「自动」开关（开=自动判断空闲主题并排除远古/幽暗；关=全部主题横排无序号）
     const hasPlate = curStart.plates.length > 0;
-    h += '<div class="up-themes">' + mx.themes.map((item) => {
+    const themeBtns = (autoTheme ? autoFilteredThemes : mx.themes).map((item) => {
       const tk = item.theme.key;
       const isOn = tk === curThemeKey;
       const pList = hasPlate && curStart.plateByTheme && curStart.plateByTheme[tk];
       const pHint = pList && pList.length
         ? '<small>→' + esc(pList.map((p) => p.name.replace('石板', '')).join('/')) + '</small>'
         : '';
-      const nameTxt = (item.bay != null ? (item.bay + 1) + '号·' : '') + item.theme.name;
+      const nameTxt = item.theme.name;
       return '<button type="button" class="up-th' + (isOn ? ' on' : '') + '" data-act="under-pred-theme" data-theme="' + esc(tk) + '">' +
         esc(nameTxt) + pHint + '</button>';
-    }).join('') +
-      (mx.usedBayThemes ? '<button type="button" class="up-th more" data-act="under-pred-all">' + (st.underPredAll ? '仅空闲槽位' : '全部6主题') + '</button>' : '') +
-      '</div>';
+    }).join('');
+    const autoEmptyHint = autoTheme && !autoFilteredThemes.length
+      ? '<span class="up-auto-empty">当前空闲槽位均为远古/幽暗（已排除）</span>'
+      : '';
+    h += '<div class="up-themes">' +
+      '<button type="button" class="up-auto-btn' + (autoTheme ? ' on' : '') + '" data-act="under-pred-all" aria-pressed="' + (autoTheme ? 'true' : 'false') + '" title="开启：自动筛选当前空闲且非远古/幽暗的主题；关闭：显示全部主题">' +
+      '<span>自动</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
+      themeBtns + autoEmptyHint + '</div>';
     if (!hasPlate) {
       h += '<div class="meta" style="margin:-2px 0 6px;font-size:11.5px">本趟无石板，各主题掉落一致（切换主题仅查看守卫路线）。</div>';
     }
 
     // 5. 当前选中组合的结构化明细区
-    const plan = PCC.underground.exactPlan(s, ex.theme, ex.from, ex.to, ex.runN);
-    const keyDrops = ex.drops.filter((d) => d.k === 'plate' || d.k === 'fossil' || (d.k === 'geode' && d.t >= 2));
-    const tab = (st.underPredTab === 'geodes' || st.underPredTab === 'route') ? st.underPredTab : 'drops';
-    const ups = ex.geodeGems.filter((g) => g.up).length;
-    const news = ex.geodeGems.filter((g) => g.isNew).length;
+    const keyDrops = ex.drops.filter((d) => d.k === 'geode' && d.t >= 3);
+    const tab = 'drops';
 
     h += '<div class="up-detail"><div class="up-dh"><b>' + esc(ex.themeName) + ' · 第 ' + ex.from + ' → ' + ex.to + ' 层（#' + ex.runN + '）</b>' +
       (ex.bonus > 1 ? tag('加成 ×' + ex.bonus.toFixed(2), 'gold') : '') + '</div>';
 
-    if (ex.shinyFossils.length) {
-      h += '<div class="up-hi ok">✨ <b class="good">模拟发现异色化石</b>（按领完在途后的计数 #' + ex.fossilBase + ' 起）：' +
-        ex.shinyFossils.map((f) => '第 <b>' + f.floor + '</b> 层 ' + esc(f.name) + (f.dup ? '（已有同种异色）' : '（首次新闪）')).join(' · ') + '</div>';
-    }
     if (ex.plates.length) {
       h += '<div class="up-hi gold">石板掉落：' +
         ex.plates.map((p) => '第 <b>' + p.floor + '</b> 层 <b>' + esc(p.name) + '</b>').join(' · ') + '</div>';
@@ -733,28 +736,16 @@
 
     const predCandy = (ex.sum && ex.sum.items && ex.sum.items['rare-candy']) || 0;
     h += '<div class="up-sum">' + geodePillsHtml(ex.sum.geodes, gShort) +
-      (predCandy ? '<span>🍬 糖果 <b>' + Math.round(predCandy) + '</b></span>' : '') +
-      '<span>碎片 <b>' + ex.sum.shards + '</b>（折合 <b>' + Math.round(ex.shardEq) + '</b>）</span>' +
-      '<span>₽ <b>' + money(ex.sum.money) + '</b></span>' +
-      (ex.fossils.length ? '<span>化石 <b>' + ex.fossils.length + '</b> 块</span>' : '') + '</div>';
+      (predCandy ? '<span>🍬 糖果 <b>' + Math.round(predCandy) + '</b></span>' : '') + '</div>';
 
-    if (!ex.shinyFossils.length && ex.fossils.length) {
-      h += '<div class="meta" style="margin:-2px 0 4px;font-size:11.5px">化石（均非异色）：' +
-        ex.fossils.map((f) => 'F' + f.floor + ' ' + esc(f.name)).join(' · ') + '</div>';
-    }
-
-    // 明细三标签切换
-    const gCnt = plan.ready ? plan.guards.length : 0;
-    const cCnt = plan.ready ? plan.camps.length : 0;
+    // 关键掉落（仅显示传说与至尊）
     h += '<div class="seg compact">' +
-      '<button type="button" data-act="under-pred-tab" data-tab="drops" class="' + (tab === 'drops' ? 'on' : '') + '">关键掉落 (' + keyDrops.length + ')</button>' +
-      '<button type="button" data-act="under-pred-tab" data-tab="geodes" class="' + (tab === 'geodes' ? 'on' : '') + '">晶洞链路 (' + ex.geodeGems.length + ')</button>' +
-      '<button type="button" data-act="under-pred-tab" data-tab="route" class="' + (tab === 'route' ? 'on' : '') + '">路线 (' + gCnt + '守/' + cCnt + '营)</button>' +
+      '<button type="button" data-act="under-pred-tab" data-tab="drops" class="on">关键掉落 (' + keyDrops.length + ')</button>' +
       '</div>';
 
     if (tab === 'drops') {
       if (!keyDrops.length) {
-        h += '<div class="meta" style="text-align:center;padding:8px 0">该区间没有稀有及以上晶洞、石板或化石。</div>';
+        h += '<div class="meta" style="text-align:center;padding:8px 0">该区间没有传说或至尊晶洞。</div>';
       } else {
         h += '<div class="up-list"><ul class="rows">' + keyDrops.map((d) => {
           const what = d.k === 'plate' ? '石板：<b>' + esc(d.name) + '</b>'

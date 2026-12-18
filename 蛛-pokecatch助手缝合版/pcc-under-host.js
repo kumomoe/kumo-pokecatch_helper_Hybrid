@@ -258,6 +258,10 @@
       }
       /* 隐藏原「探险 / 本地预测 / 晶洞」内层切换条，只保留本地预测 */
       .body > .seg { display: none !important; }
+      /* 精简本地预测冗余提示、快捷层数按钮及卡片底部碎片/最后大奖行 */
+      .body > .card > .note:first-child { display: none !important; }
+      .up-bar .up-presets { display: none !important; }
+      .up-sc .up-sc-f { display: none !important; }
       .body > .meta:first-child {
         margin: 0 0 6px !important; padding: 5px 9px !important;
         border-radius: 8px !important; background: rgba(255, 255, 255, 0.65) !important;
@@ -396,6 +400,55 @@
         background: #1d6947 !important;
         border-color: #18583b !important;
         color: #fff !important;
+      }
+      .up-auto-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+        padding: 3px 8px !important;
+        border-radius: 999px !important;
+        border: 1px solid rgba(0, 0, 0, 0.14) !important;
+        background: rgba(255, 255, 255, 0.85) !important;
+        color: #334155 !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        line-height: 1.2 !important;
+      }
+      .up-auto-btn.on {
+        border-color: rgba(29, 105, 71, 0.45) !important;
+        background: rgba(29, 105, 71, 0.12) !important;
+        color: #166534 !important;
+      }
+      .up-auto-track {
+        position: relative;
+        display: inline-block;
+        width: 26px;
+        height: 14px;
+        border-radius: 999px;
+        background: #cbd5e1;
+        transition: background 0.15s;
+      }
+      .up-auto-btn.on .up-auto-track {
+        background: #1d6947;
+      }
+      .up-auto-knob {
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #fff;
+        transition: transform 0.15s;
+      }
+      .up-auto-btn.on .up-auto-knob {
+        transform: translateX(12px);
+      }
+      .up-auto-empty {
+        font-size: 11px;
+        color: #64748b;
+        font-weight: 600;
       }
       .pcc-embed-back {
         display: flex; align-items: center; gap: 6px; padding: 4px 2px 6px;
