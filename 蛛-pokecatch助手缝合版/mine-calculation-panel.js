@@ -107,9 +107,11 @@
 
   function buildExcludeSection(data,running,editor){
     const excludedUids=editor.uids;
+    const teamUids=editor.teamUids;
+    const isExcluded=uid=>excludedUids.has(uid)||teamUids?.has(uid);
     const avail=Array.isArray(data.availableMons)?data.availableMons:[];
     const availUids=new Set(avail.map(m=>String(m.uid)));
-    const activeCount=[...excludedUids].filter(u=>availUids.has(u)).length;
+    const activeCount=[...availUids].filter(isExcluded).length;
     const sec=foldSection('保留宝可梦（不参与配队）',activeCount?('已保留 '+activeCount+' 只'):'未保留',editor.foldKey||'mine-exclude-fold',false);
     const tools=create('div',null,'mine-ex-tools');
     const searchInput=document.createElement('input');
@@ -121,19 +123,20 @@
     const renderList=()=>{
       const q=editor.query.trim().toLowerCase();
       const sorted=[...avail].sort((a,b)=>{
-        const ea=excludedUids.has(String(a.uid))?1:0, eb=excludedUids.has(String(b.uid))?1:0;
+        const ea=isExcluded(String(a.uid))?1:0, eb=isExcluded(String(b.uid))?1:0;
         return eb-ea;
       });
       const shown=q?sorted.filter(m=>(m.name+' #'+m.id).toLowerCase().includes(q)):sorted;
       const frag=document.createDocumentFragment();
       for(const m of shown.slice(0,80)){
         const uid=String(m.uid);
-        const checked=excludedUids.has(uid);
+        const teamKept=teamUids?.has(uid);
+        const checked=isExcluded(uid);
         const btn=create('button',(m.shiny?'✦ ':'')+m.name+' '+m.level+(m.rank?'·'+m.rank+'阶':''),'mine-ex-chip'+(checked?' is-checked':''));
         btn.type='button';
         btn.setAttribute('aria-pressed',String(checked));
-        btn.disabled=running;
-        btn.title=checked?'已保留（点击取消保留）':'点击点亮以保留该宝可梦（不参与挖矿配队）';
+        btn.disabled=Boolean(running||teamKept);
+        btn.title=teamKept?'来自保留队伍，可在上方取消保留':checked?'已保留（点击取消保留）':'点击点亮以保留该宝可梦（不参与挖矿配队）';
         btn.onclick=()=>{
           if(excludedUids.has(uid))excludedUids.delete(uid);
           else excludedUids.add(uid);
@@ -163,9 +166,10 @@
   }
   function setupReports(send,container,isSearching=()=>false){
     const manualExcludedKey='mineManualExcludedUids';
+    const reservedTeamKey='mineManualReservedTeam';
     let lastReport=null;
     const editor={
-      query:'',uids:new Set(),foldKey:'mine-manual-exclude-fold',
+      query:'',uids:new Set(),teamUids:new Set(),foldKey:'mine-manual-exclude-fold',
       changed(){
         void chrome.storage.local.set({[manualExcludedKey]:[...editor.uids]}).catch(()=>{});
         stamp='';
@@ -177,14 +181,16 @@
       for(const uid of Array.isArray(value)?value:[])if(typeof uid==='string'&&uid)editor.uids.add(uid);
     };
     chrome.storage.onChanged?.addListener((changes,area)=>{
-      if(area!=='local'||!changes[manualExcludedKey])return;
-      loadExcluded(changes[manualExcludedKey].newValue);
+      if(area!=='local'||(!changes[manualExcludedKey]&&!changes[reservedTeamKey]))return;
+      if(changes[manualExcludedKey])loadExcluded(changes[manualExcludedKey].newValue);
+      if(changes[reservedTeamKey])editor.teamUids=new Set(changes[reservedTeamKey].newValue?.uids||[]);
       stamp='';
       if(lastReport)render(lastReport);
     });
     let selectedDay='', stamp='', generation=0, loading=false;
-    const foldsReady=chrome.storage.local.get([foldKey,manualExcludedKey]).then(data=>{
+    const foldsReady=chrome.storage.local.get([foldKey,manualExcludedKey,reservedTeamKey]).then(data=>{
       loadExcluded(data[manualExcludedKey]);
+      editor.teamUids=new Set(data[reservedTeamKey]?.uids||[]);
       if(data[foldKey]&&typeof data[foldKey]==='object'){
         for(const [key,value] of Object.entries(data[foldKey])) foldStates.set(key,Boolean(value));
       }

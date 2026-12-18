@@ -112,8 +112,57 @@
   let predSearchGen = 0;
 
   const exclusionKey = 'mineManualExcludedUids';
-  const readExcluded = () => new Set(arr(store.get(exclusionKey)).filter(uid => typeof uid === 'string'));
+  const reservedTeamKey = 'mineManualReservedTeam';
+  app.reservedUnderTeam = () => store.get(reservedTeamKey) || null;
+  const readExcluded = () => new Set([
+    ...arr(store.get(exclusionKey)),
+    ...arr(app.reservedUnderTeam()?.uids),
+  ].filter(uid => typeof uid === 'string'));
   app.excludedUnderCount = () => readExcluded().size;
+
+  app.emptyUnderBays = (s, now) => {
+    const busy = new Set(arr(s.under?.slots).map(slot => +slot.bay || 0));
+    const themes = arr(PCC.data.under?.themes);
+    const { slotsMax } = PCC.underground.quota(s, now);
+    return Array.from({ length: slotsMax }, (_, bay) => ({
+      bay, theme: themes.find(theme => theme.key === s.under?.next?.[bay]),
+    })).filter(item => !busy.has(item.bay) && item.theme);
+  };
+
+  function reserveUnderTeam() {
+    if (app.underApplying || app.reservedUnderTeam()) return;
+    const search = app.predSearch;
+    const out = search?.out;
+    const uids = arr(out?.team);
+    if (!out?.best || search.running || search.error || uids.length !== 3 ||
+        new Set(uids).size !== 3 || uids.some(uid => readExcluded().has(uid)) ||
+        (search.supremeOnly && out.supremeTargetMet !== true)) return;
+    store.set(reservedTeamKey, { uids, start: out.best.from || search.from });
+    invalidatePredSearch();
+    ui.render(true);
+  }
+
+  function applyReservedUnderTeam() {
+    const team = app.reservedUnderTeam();
+    const s = app.save;
+    if (app.underApplying || app.predSearch?.running || !s || team?.uids?.length !== 3) return;
+    const now = PCC.now();
+    const bays = app.emptyUnderBays(s, now);
+    const chosen = app.reservedUnderBay;
+    const slot = chosen ? bays.find(item => item.bay + ':' + item.theme.key === chosen) : bays[0];
+    if (!slot) return setSearchMessage('所选栏位已变化，请重新选择空闲主题。');
+    const { bay, theme } = slot;
+    if (!PCC.underground.quota(s, now).starts.includes(team.start)) {
+      return setSearchMessage('当前未解锁这支队伍的出发层。');
+    }
+    app.underApplying = 'reserved';
+    app.searchMessage = '';
+    ui.render(true);
+    root.parent.postMessage({
+      type: 'pcc-host:apply', bay, theme: theme.key, start: team.start,
+      uids: team.uids, runN: PCC.underground.nextRunIndex(s),
+    }, '*');
+  }
 
   function invalidatePredSearch() {
     if(app.predSearch?.running){
@@ -202,7 +251,19 @@
   }
 
   Object.assign(ui.actions, {
-    changed: key=>{if(key==='underPredCustomTarget')invalidatePredSearch();},
+    changed: (key, value) => {
+      if (key === 'underPredCustomTarget') invalidatePredSearch();
+      if (key === 'underReservedBay') app.reservedUnderBay = value;
+    },
+    'under-reserve-team': reserveUnderTeam,
+    'under-reserve-apply': applyReservedUnderTeam,
+    'under-reserve-cancel': () => {
+      if (app.underApplying) return;
+      store.set(reservedTeamKey, null);
+      app.reservedUnderBay = '';
+      invalidatePredSearch();
+      ui.render(true);
+    },
     'under-fold': ({key}) => {
       const name = { dispatch: 'underDispatchOpen', team: 'underTeamOpen' }[key];
       if (!name) return;
@@ -503,6 +564,15 @@
       }
       .up-rt .rb.gold { color: #b45309 !important; }
       .up-rt .rb.ok { color: #1d6947 !important; }
+      .up-reserve-result{display:flex;align-items:center;gap:8px}
+      .up-reserve-result>:first-child{min-width:0;flex:0 1 auto}
+      .up-reserve-result button,.up-reserved-team button{white-space:nowrap}
+      .up-reserved-team{display:flex;align-items:center;gap:5px;margin-top:7px;padding:3px 5px;
+        border:1px solid rgba(255,255,255,.7);border-radius:8px;background:rgba(255,255,255,.25);font-size:12px}
+      .up-reserved-team b{white-space:nowrap}
+      .up-reserved-team>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .up-reserved-team .btn,.up-reserved-team select{padding:2px 5px;min-height:24px;font-size:11px}
+      .up-reserved-team select{max-width:32%;min-width:0}
       /* 起步层卡片：干净毛玻璃 + 去花哨色块，保留清晰文字色 */
       .up-sgrid {
         display: grid !important;
@@ -811,7 +881,7 @@
     app.history = arr(store.get('history'));
     chrome.storage.onChanged.addListener((changes, area) => {
       if(area!=='local'||!mounted)return;
-      if(changes[exclusionKey]){
+      if(changes[exclusionKey] || changes[reservedTeamKey]){
         invalidatePredSearch();
         redraw();
       }
@@ -842,6 +912,8 @@
         app.predSearch.applying = false;
         app.predSearch.applyOk = !!msg.ok;
         app.predSearch.applyMsg = String(msg.message || (msg.ok ? '已应用队伍与起始层。' : '应用失败。'));
+      } else if (action === 'reserved') {
+        app.searchMessage = String(msg.message || (msg.ok ? '已应用队伍与起始层。' : '应用失败。'));
       }
       if (mounted) ui.render(true);
       return;

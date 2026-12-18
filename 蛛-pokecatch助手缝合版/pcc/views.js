@@ -681,8 +681,9 @@
         return '<button type="button" class="up-pre' + (f === to ? ' on' : '') + '" data-act="under-pred-to" data-to="' + f + '">' + esc(txt) + '</button>';
       }).join('') + '</span></div>';
 
+    const reservedRow = folded ? underReservedTeamHtml(s, now) : '';
     if (!mx.byStart || !mx.byStart.length) {
-      const message = h + '<div class="meta">目标层低于已解锁出发层。</div></div>';
+      const message = h + '<div class="meta">目标层低于已解锁出发层。</div>' + reservedRow + '</div>';
       return folded ? dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, message) : message;
     }
 
@@ -743,7 +744,7 @@
       '<span>自动</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
       (autoBlocked ? '' : themeBtns) + autoEmptyHint + '</div>';
 
-    if (folded && !pickableThemes.length) return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h + '</div>');
+    if (folded && !pickableThemes.length) return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h + reservedRow + '</div>');
 
     // 5. 当前选中组合的结构化明细区
     const keyDrops = ex.drops.filter((d) => d.k === 'geode' && d.t >= 3);
@@ -872,8 +873,13 @@
             : '';
           if (missedSupreme) h += '<div class="note warn">本次未找到能拿齐目标至尊的队伍。最深目标 F' +
             ps.supremeTargetFloor + '，下方仅供参考。</div>';
+          const existingTeam = folded && PCC.app.reservedUnderTeam();
+          const reserveBtn = folded && teamMons.length === 3 && !missedSupreme
+            ? '<button type="button" class="btn small" data-act="under-reserve-team"' +
+              (existingTeam || PCC.app.underApplying ? ' disabled' : '') + '>' +
+              (existingTeam ? '已有保留队伍' : '保留此队') + '</button>' : '';
           h += '<div style="margin-top:8px"><div class="meta" style="margin-bottom:4px"><b>本地序号下的入选队伍</b>（共模拟 ' + (ps.out.tested || ps.out.used || 1) + ' 组）：</div>' +
-            monCards(teamMons) +
+            (reserveBtn ? '<div class="up-reserve-result">' + monCards(teamMons) + reserveBtn + '</div>' : monCards(teamMons)) +
             '<div class="acts" style="margin:6px 0 4px">' + applyBtnHtml + '</div>' +
             applyMsgHtml +
             exactRunHtml(ps.out.best, s) + '</div>';
@@ -886,10 +892,37 @@
       }
     }
 
-    h += '</div></div>';
+    h += reservedRow + '</div></div>';
     if (!folded) return h;
-    if (PCC.app?.searchMessage) h += '<p class="meta" role="status">' + esc(PCC.app.searchMessage) + '</p>';
+    if (PCC.app?.searchMessage && !reservedRow) h += '<p class="meta" role="status">' + esc(PCC.app.searchMessage) + '</p>';
     return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h);
+  }
+
+  function underReservedTeamHtml(s, now) {
+    const app = PCC.app;
+    const team = app.reservedUnderTeam();
+    if (!team) return '';
+    const mons = new Map(arr(s.mons).map(mon => [mon.uid, mon]));
+    const names = team.uids.map(uid => {
+      const mon = mons.get(uid);
+      return mon ? dex.name(mon.id) : '不在仓库';
+    }).join('、');
+    const bays = app.emptyUnderBays(s, now);
+    const bayValue = ({ bay, theme }) => bay + ':' + theme.key;
+    const selected = app.reservedUnderBay || (bays[0] ? bayValue(bays[0]) : '');
+    const valid = bays.some(item => bayValue(item) === selected);
+    const applying = !!app.underApplying;
+    return '<div class="up-reserved-team"><b>保留队伍</b><span title="' + esc(names) + '">' + esc(names) + '</span>' +
+      '<button type="button" class="btn small" data-act="under-reserve-cancel"' + (applying ? ' disabled' : '') + '>取消保留</button>' +
+      '<button type="button" class="btn small main" data-act="under-reserve-apply"' +
+      (!valid || applying || app.predSearch?.running ? ' disabled' : '') + '>' +
+      (app.underApplying === 'reserved' ? '应用中…' : '一键应用') + '</button>' +
+      '<select aria-label="选择当前空闲主题" data-set="underReservedBay"' +
+      (!bays.length || applying ? ' disabled' : '') + '>' +
+      (!valid ? '<option value="" selected>' + (bays.length ? '请选择主题' : '无空闲栏位') + '</option>' : '') +
+      bays.map(({ bay, theme }) => '<option value="' + esc(bayValue({ bay, theme })) + '"' +
+        (bayValue({ bay, theme }) === selected ? ' selected' : '') + '>' + esc(theme.name) + ' · 栏位 ' + (bay + 1) + '</option>').join('') +
+      '</select></div>';
   }
 
   function geodeHtml(s) {
