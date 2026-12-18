@@ -248,6 +248,10 @@
         --accent-soft: rgba(29, 105, 71, 0.12) !important;
       }
       .launcher, .restore, .panel > .head, .screen > .base { display: none !important; }
+      .panel::before, .panel::after, .screen::before, .screen::after, .display::before, .display::after {
+        display: none !important;
+        content: none !important;
+      }
       .panel {
         position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important;
         max-width: none !important; max-height: none !important; border-radius: 0 !important;

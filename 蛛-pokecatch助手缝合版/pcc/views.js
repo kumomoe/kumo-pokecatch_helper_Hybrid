@@ -615,7 +615,10 @@
         const label = tr.offset === 0 ? '下一趟' : '+' + tr.offset + '趟';
         const parts = [];
         if (tr.plateCount) parts.push('<span class="up-g up-g3">' + tr.plateCount + '石板</span>');
-        if (tr.superGeodes) parts.push('<span class="up-g up-g4">' + tr.superGeodes + '至尊</span>');
+        if (tr.superGeodes) {
+          const supFl = arr(tr.superFloors).length ? '（F' + arr(tr.superFloors).join('/F') + '）' : '';
+          parts.push('<span class="up-g up-g4">' + tr.superGeodes + '至尊' + supFl + '</span>');
+        }
         if (tr.legendGeodes) parts.push('<span class="up-g up-g3">' + tr.legendGeodes + '传说</span>');
         if (!parts.length && tr.rareGeodes) parts.push('<span class="up-g up-g2">' + tr.rareGeodes + '稀有</span>');
         if (!parts.length) parts.push('<span class="up-g up-g0">无传说/至尊</span>');
@@ -699,13 +702,14 @@
       return '<button type="button" class="up-th' + (isOn ? ' on' : '') + '" data-act="under-pred-theme" data-theme="' + esc(tk) + '">' +
         esc(nameTxt) + pHint + '</button>';
     }).join('');
-    const autoEmptyHint = autoTheme && !autoFilteredThemes.length
-      ? '<span class="up-auto-empty">当前空闲槽位均为远古/幽暗（已排除）</span>'
+    const autoBlocked = autoTheme && (!mx.usedBayThemes || !autoFilteredThemes.length);
+    const autoEmptyHint = autoBlocked
+      ? '<span class="up-auto-empty">' + (!mx.usedBayThemes ? '当前没有空闲槽位（关闭「自动」可自选主题）' : '当前空闲槽位均为远古/幽暗（已排除，关闭「自动」可自选主题）') + '</span>'
       : '';
     h += '<div class="up-themes">' +
       '<button type="button" class="up-auto-btn' + (autoTheme ? ' on' : '') + '" data-act="under-pred-all" aria-pressed="' + (autoTheme ? 'true' : 'false') + '" title="开启：自动筛选当前空闲且非远古/幽暗的主题；关闭：显示全部主题">' +
       '<span>自动</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
-      themeBtns + autoEmptyHint + '</div>';
+      (autoBlocked ? '' : themeBtns) + autoEmptyHint + '</div>';
 
     // 5. 当前选中组合的结构化明细区
     const keyDrops = ex.drops.filter((d) => d.k === 'geode' && d.t >= 3);
@@ -790,12 +794,14 @@
     const maxSupFloor = keyDrops.filter((d) => d.t === 4).reduce((m, d) => Math.max(m, d.floor || 0), 0);
     if (PCC.engine && PCC.engine.supported) {
       h += '<div class="acts" style="margin-top:8px;align-items:center">' +
-        (ps && ps.running
-          ? '<button type="button" class="btn small" data-act="under-pred-search-cancel">取消搜队（' + (ps.used || 0) + ' / ' + (ps.budget || 20) + '）</button>'
-          : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-supfloor="' + maxSupFloor + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
+        (autoBlocked
+          ? '<button type="button" class="btn small" disabled title="当前没有可出发的非远古/幽暗空闲槽位，关闭「自动」可自选主题模拟">模拟搜队 #' + ex.runN + '（无可出发槽位）</button>'
+          : ps && ps.running
+            ? '<button type="button" class="btn small" data-act="under-pred-search-cancel">取消搜队（' + (ps.used || 0) + ' / ' + (ps.budget || 20) + '）</button>'
+            : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-supfloor="' + maxSupFloor + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
         '<button type="button" class="up-auto-btn' + (supOnly ? ' on' : '') + '" data-act="under-pred-supreme-only" aria-pressed="' + (supOnly ? 'true' : 'false') + '" title="开启后只配一队稳过最深至尊层（' + (maxSupFloor ? 'F' + maxSupFloor : '当前无至尊') + '）且最省战力的队伍，不浪费主力去追后面的传说"><span>只拿至尊</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
         '</div>';
-      if (psMatch) {
+      if (psMatch && !autoBlocked) {
         if (ps.running && ps.review) {
           h+='<div class="meta">已选定候选队伍，正在独立复核 '+ps.review+' / '+ps.reviewTotal+' 次。</div>';
         } else if (ps.running) {
