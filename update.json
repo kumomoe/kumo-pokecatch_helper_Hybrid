@@ -1,12 +1,12 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.24",
-  "tag": "v12.24",
-  "zipPath": "releases/kumo-pokecatch-v12.24.zip",
-  "zipName": "蛛-v12.24-缝合版.zip",
-  "sha256": "2a3d97f5c02f8ce261083c1ebb8d857fab4b819b24872ffecb20518c8ffd77e2",
-  "releasedAt": "2026-12-18T16:49:55.798Z",
+  "version": "12.25",
+  "tag": "v12.25",
+  "zipPath": "releases/kumo-pokecatch-v12.25.zip",
+  "zipName": "蛛-v12.25-缝合版.zip",
+  "sha256": "9c437ee1805da3d350468fb9625c65a1aa20c93c7cc59379fd673baa50e5af74",
+  "releasedAt": "2026-12-18T18:17:42.947Z",
   "changelog": [
-    "修复地下通道手动版搜队结果竖排的问题。三个精灵恢复横排，「保留此队」按钮显示在右侧。"
+    "宝可方块模块新增彩色方块喂养。自动选中游戏里当前打开详情的宝可梦，选择属性后可用对应颜色的方块喂到满，支持随时停止。原有彩虹方块预测移到下方，喂养不会消耗彩虹方块。"
   ]
 }
