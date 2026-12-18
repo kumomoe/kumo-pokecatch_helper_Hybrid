@@ -134,7 +134,7 @@
         theme: themeKey, from: f0, starts: [f0], runN: n, exclude: [], pool, budget, goal: g,
         supremeOnly, supremeTargetFloor,
         fossilBase: pending.fossilBaseAfter, ownedShinyIds, tag: 'pred-exact',
-        reviewCount: PCC.floorReview.count(), poolCount: PCC.floorReview.workers(),
+        reviewCount: 0, poolCount: PCC.floorReview.workers(),
       }, (p) => {
         if (gen === predSearchGen && p?.review) { st.review = p.review; st.reviewTotal = p.reviewTotal; redraw(); }
         if (gen === predSearchGen && p && p.used != null) { st.used = p.used; redraw(); }
@@ -165,6 +165,14 @@
     },
     'under-pred-search': (d) => predExactSearch(d.theme, +d.from, +d.runn, d.goal, +d.supfloor || 0),
     'under-pred-supreme-only': () => { store.put('underPredSupremeOnly', !store.settings.underPredSupremeOnly); ui.render(true); },
+    'under-pred-apply': (d) => {
+      const bay = Math.floor(+d.bay);
+      const start = Math.max(1, Math.floor(+d.from || 1));
+      const uids = String(d.uids || '').split(',').filter(Boolean);
+      if (!(bay >= 0) || uids.length !== 3) return;
+      if (app.predSearch) { app.predSearch.applying = true; app.predSearch.applyMsg = ''; ui.render(true); }
+      try { window.parent.postMessage({ type: 'pcc-host:apply', bay, start, uids }, '*'); } catch {}
+    },
     'under-pred-search-cancel': () => {
       predSearchGen++;
       Promise.resolve(engine.call('cancel', { tag: 'pred-exact' })).catch(() => {});
@@ -515,7 +523,17 @@
   let lastSaveStr = '';
   window.addEventListener('message', (event) => {
     const msg = event.data;
-    if (!msg || msg.type !== 'pcc-host:sync') return;
+    if (!msg) return;
+    if (msg.type === 'pcc-host:apply-result') {
+      if (app.predSearch) {
+        app.predSearch.applying = false;
+        app.predSearch.applyOk = !!msg.ok;
+        app.predSearch.applyMsg = String(msg.message || (msg.ok ? '已应用队伍与起始层。' : '应用失败。'));
+      }
+      if (mounted) ui.render(true);
+      return;
+    }
+    if (msg.type !== 'pcc-host:sync') return;
     if (msg.origin) gameOrigin = msg.origin;
     if (msg.appUrl) updateRefScript('pcc-ref-app', msg.appUrl);
     if (msg.langUrl) updateRefScript('pcc-ref-lang', msg.langUrl);

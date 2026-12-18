@@ -546,13 +546,13 @@
       ? PCC.underground.exactLoot(s, out.theme, out.from, out.floors, out.runN)
       : null;
     const lostText = out.cleared
-      ? '<span class="good">走完全部 ' + U.floors + ' 层</span>'
+      ? '<span class="good">走完全部 F' + U.floors + '</span>'
       : out.lost === 'guard'
-        ? '倒在第 <b>' + (out.floors + 1) + '</b> 层守卫' + (out.lostFoe ? '（' + esc(dex.name(out.lostFoe)) + '）' : '')
+        ? '倒在 <b>F' + (out.floors + 1) + '</b> 守卫' + (out.lostFoe ? '（' + esc(dex.name(out.lostFoe)) + '）' : '')
         : out.lost === 'wild'
-          ? '倒在第 <b>' + (out.floors + 1) + '</b> 层野生' + (out.lostFoe ? '（' + esc(dex.name(out.lostFoe)) + '）' : '')
-          : '止步第 <b>' + out.floors + '</b> 层';
-    let h = (out.review?PCC.floorReview.block(out.review,'under-'+out.theme+'-'+out.from):'')+'<div class="note"><b>本地单次 #' + out.runN + ' </b>（从第 ' + out.from + ' 层出发）' + (out.floors < out.from ? '起始层未通过' : '通过第 <b>' + out.floors + '</b> 层') + ' · 预计耗时 <b>' + esc(span(out.ms)) + '</b> · ' + lostText;
+          ? '倒在 <b>F' + (out.floors + 1) + '</b> 野生' + (out.lostFoe ? '（' + esc(dex.name(out.lostFoe)) + '）' : '')
+          : '止步 <b>F' + out.floors + '</b>';
+    let h = '<div class="note"><b>本地单次 #' + out.runN + ' </b>（F' + out.from + '出发）' + (out.floors < out.from ? '起始层未通过' : '通过 <b>F' + out.floors + '</b>') + ' · 预计耗时 <b>' + esc(span(out.ms)) + '</b> · ' + lostText;
     h += '<div class="meta">队员、起点、洞穴或出发顺序变化后需重新计算。</div>';
     h += '<div class="up-sum">' + geodePillsHtml(out.loot && out.loot.geodes, gShort) +
       ((out.loot && out.loot.candy) ? '<span>🍬 糖果 <b>' + Math.round(out.loot.candy) + '</b></span>' : '') +
@@ -561,34 +561,12 @@
     if (ex && ex.ready) {
       if (ex.shinyFossils.length) {
         h += '<div class="up-hi ok">✨ <b class="good">异色化石</b>：' +
-          ex.shinyFossils.map((f) => '第 <b>' + f.floor + '</b> 层 ' + esc(f.name) + (f.dup ? '（已有同种异色）' : '（首次新闪）')).join(' · ') + '</div>';
+          ex.shinyFossils.map((f) => '<b>F' + f.floor + '</b> ' + esc(f.name) + (f.dup ? '（已有同种异色）' : '（首次新闪）')).join(' · ') + '</div>';
       }
       if (ex.plates.length) {
         h += '<div class="up-hi gold">石板：' +
-          ex.plates.map((p) => '第 <b>' + p.floor + '</b> 层 <b>' + esc(p.name) + '</b>').join(' · ') + '</div>';
+          ex.plates.map((p) => '<b>F' + p.floor + '</b> <b>' + esc(p.name) + '</b>').join(' · ') + '</div>';
       }
-      const hiGems = ex.geodeGems.filter((g) => g.from >= 2 || g.up || g.isNew);
-      if (hiGems.length) {
-        h += '<div class="meta" style="margin-top:4px">晶洞开箱预览（接在现有库存与在途之后）：<div class="mons" style="margin-top:3px">' +
-          hiGems.slice(0, 10).map((g) => gem(g.key) + (g.up ? tag('升档', 'gold') : '') + (g.isNew ? tag('首次', 'ok') : '')).join(' ') +
-          (hiGems.length > 10 ? '<span class="dim">等 ' + hiGems.length + ' 颗</span>' : '') + '</div></div>';
-      }
-    }
-    const guardKeys = Object.keys(out.gfoes || {}).map(Number).filter((f) => f >= out.from && f <= out.floors + 1).sort((a, b) => a - b);
-    if (guardKeys.length || (out.camps && out.camps.length)) {
-      h += '<details data-keep="exact-map-' + out.runN + '-' + esc(out.theme) + '-' + out.from + '" style="margin-top:4px"><summary>模拟守卫（' + guardKeys.length + ' 个）与回血营地（' + arr(out.camps).length + ' 个）</summary><div class="up-list">';
-      if (guardKeys.length) {
-        h += '<div class="up-guards">' + guardKeys.map((f) => {
-          const gid = out.gfoes[f];
-          const isKo = out.lost === 'guard' && f === out.floors + 1;
-          return '<div class="up-gd' + (isKo ? ' ko' : '') + '"><span class="gf">F' + f + '</span><span class="gn">' + esc(dex.name(gid)) + '</span><span class="gt">' + dex.types(gid).map(typeChip).join('') + '</span></div>';
-        }).join('') + '</div>';
-      }
-      if (out.camps && out.camps.length) {
-        h += '<div class="up-camps"><span class="dim" style="font-size:11px;margin-right:2px">营地：</span>' +
-          out.camps.map((f) => '<span class="up-camp">F' + f + '</span>').join('') + '</div>';
-      }
-      h += '</div></details>';
     }
     h += '</div>';
     return h;
@@ -690,17 +668,24 @@
       const rCandy = (r.sum && r.sum.items && r.sum.items['rare-candy']) || 0;
       const rCandyHtml = showLow && rCandy > 0 ? ' <span class="up-g up-g-candy">' + Math.round(rCandy) + '糖果</span>' : '';
       return '<button type="button" class="up-sc' + (isBest ? ' best' : '') + (isOn ? ' on' : '') + '" data-act="under-pred-from" data-from="' + r.from + '">' +
-        '<div class="up-sc-h"><b>第 ' + r.from + ' 层起</b>' + rightTag + '</div>' +
+        '<div class="up-sc-h"><b>F' + r.from + ' 起</b>' + rightTag + '</div>' +
         (badges.length ? '<div class="up-sc-b">' + badges.join('') + '</div>' : '') +
         '<div class="up-sc-b">' + geodePillsHtml((r.sum && r.sum.geodes) || [], gShort, showLow) + rCandyHtml + '</div>' +
         '<div class="up-sc-f"><span>折合 <b>' + Math.round(r.shardEq) + '</b> 碎片</span>' +
-        (r.peakFloor ? '<span>· 最后大奖@<b>' + r.peakFloor + '</b>层</span>' : '') + '</div></button>';
+        (r.peakFloor ? '<span>· 最后大奖@<b>F' + r.peakFloor + '</b></span>' : '') + '</div></button>';
     }).join('') + '</div>';
 
     const high82=ex.drops.filter(x=>x.k==='geode'&&x.t>=3);
-    if(D.solo)h+='<div class="guide-tip"><b>#'+runN+' · 第 '+ex.from+' 层起</b>　'+
-      (high82.length?'高阶晶洞掉落层<br>'+high82.map(x=>(x.t===4?'至尊':'传说')+' '+x.floor+' 层').join(' · '):'到第 '+to+' 层没有传说或至尊晶洞')+
-      '<div class="meta">推荐起点按预览区间综合排序，实际派遣还会比较本轮与后续队伍。</div></div>';
+    if(D.solo){
+      const hiSup=high82.filter(x=>x.t===4).map(x=>'F'+x.floor);
+      const hiLeg=high82.filter(x=>x.t===3).map(x=>'F'+x.floor);
+      const hiParts=[];
+      if(hiSup.length)hiParts.push('<span class="up-g up-g4">至尊</span>（'+hiSup.join('、')+'）');
+      if(hiLeg.length)hiParts.push('<span class="up-g up-g3">传说</span>（'+hiLeg.join('、')+'）');
+      h+='<div class="guide-tip"><b>#'+runN+' · F'+ex.from+' 起</b>　'+
+        (hiParts.length?'高阶晶洞掉落层<br>'+hiParts.join('<br>'):'到 F'+to+' 没有传说或至尊晶洞')+
+        '<div class="meta">推荐起点按预览区间综合排序，实际派遣还会比较本轮与后续队伍。</div></div>';
+    }
     // 4. 主题切换条 + 「自动」开关（开=自动判断空闲主题并排除远古/幽暗；关=全部主题横排无序号）
     const hasPlate = curStart.plates.length > 0;
     const themeBtns = (autoTheme ? autoFilteredThemes : mx.themes).map((item) => {
@@ -726,17 +711,17 @@
     const keyDrops = ex.drops.filter((d) => d.k === 'geode' && d.t >= 3);
     const tab = 'drops';
 
-    h += '<div class="up-detail"><div class="up-dh"><b>' + esc(ex.themeName) + ' · 第 ' + ex.from + ' → ' + ex.to + ' 层（#' + ex.runN + '）</b>' +
+    h += '<div class="up-detail"><div class="up-dh"><b>' + esc(ex.themeName) + ' · F' + ex.from + ' → F' + ex.to + '（#' + ex.runN + '）</b>' +
       (ex.bonus > 1 ? tag('加成 ×' + ex.bonus.toFixed(2), 'gold') : '') + '</div>';
 
     if (ex.plates.length) {
       h += '<div class="up-hi gold">石板掉落：' +
-        ex.plates.map((p) => '第 <b>' + p.floor + '</b> 层 <b>' + esc(p.name) + '</b>').join(' · ') + '</div>';
+        ex.plates.map((p) => '<b>F' + p.floor + '</b> <b>' + esc(p.name) + '</b>').join(' · ') + '</div>';
     }
 
     const predCandy = (ex.sum && ex.sum.items && ex.sum.items['rare-candy']) || 0;
-    const supFloors = keyDrops.filter((d) => d.t === 4).map((d) => d.floor + '层');
-    const legFloors = keyDrops.filter((d) => d.t === 3).map((d) => d.floor + '层');
+    const supFloors = keyDrops.filter((d) => d.t === 4).map((d) => 'F' + d.floor);
+    const legFloors = keyDrops.filter((d) => d.t === 3).map((d) => 'F' + d.floor);
     const lowItems = [];
     if (showLow) {
       for (let t = 2; t >= 0; t--) {
@@ -808,7 +793,7 @@
         (ps && ps.running
           ? '<button type="button" class="btn small" data-act="under-pred-search-cancel">取消搜队（' + (ps.used || 0) + ' / ' + (ps.budget || 20) + '）</button>'
           : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-supfloor="' + maxSupFloor + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
-        '<button type="button" class="up-auto-btn' + (supOnly ? ' on' : '') + '" data-act="under-pred-supreme-only" aria-pressed="' + (supOnly ? 'true' : 'false') + '" title="开启后只配一队稳过最深至尊层（' + (maxSupFloor ? maxSupFloor + '层' : '当前无至尊') + '）且最省战力的队伍，不浪费主力去追后面的传说"><span>只拿至尊</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
+        '<button type="button" class="up-auto-btn' + (supOnly ? ' on' : '') + '" data-act="under-pred-supreme-only" aria-pressed="' + (supOnly ? 'true' : 'false') + '" title="开启后只配一队稳过最深至尊层（' + (maxSupFloor ? 'F' + maxSupFloor : '当前无至尊') + '）且最省战力的队伍，不浪费主力去追后面的传说"><span>只拿至尊</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
         '</div>';
       if (psMatch) {
         if (ps.running && ps.review) {
@@ -819,9 +804,22 @@
           h += '<div class="meta badc" style="margin-top:6px">' + esc(ps.error) + '</div>';
         } else if (ps.out && ps.out.best) {
           const monByUid = new Map(arr(s.mons).map((m) => [m.uid, m]));
-          const teamMons = arr(ps.out.team).map((uid) => monByUid.get(uid)).filter(Boolean);
+          const teamUids = arr(ps.out.team);
+          const teamMons = teamUids.map((uid) => monByUid.get(uid)).filter(Boolean);
+          const matchedBayObj = (mx.bayThemes || []).find((b) => b.theme && b.theme.key === ex.theme);
+          const applyBay = matchedBayObj ? matchedBayObj.bay : -1;
+          const applyFrom = ps.out.best.from || ex.from;
+          const applyBtnHtml = applyBay >= 0 && teamUids.length === 3
+            ? '<button type="button" class="btn small main" data-act="under-pred-apply" data-bay="' + applyBay + '" data-from="' + applyFrom + '" data-uids="' + esc(teamUids.join(',')) + '"' + (ps.applying ? ' disabled' : '') + '>' + (ps.applying ? '正在应用…' : '一键应用到 栏位 ' + (applyBay + 1) + '（F' + applyFrom + ' 起）') + '</button>'
+            : '<button type="button" class="btn small" disabled title="当前没有空闲的「' + esc(ex.themeName) + '」栏位">当前无空闲「' + esc(ex.themeName) + '」栏位</button>';
+          const applyMsgHtml = ps.applyMsg
+            ? '<div class="meta' + (ps.applyOk ? '' : ' badc') + '" style="margin-top:4px">' + esc(ps.applyMsg) + '</div>'
+            : '';
           h += '<div style="margin-top:8px"><div class="meta" style="margin-bottom:4px"><b>本地序号下的入选队伍</b>（共模拟 ' + (ps.out.tested || ps.out.used || 1) + ' 组）：</div>' +
-            monCards(teamMons) + exactRunHtml(ps.out.best, s) + '</div>';
+            monCards(teamMons) +
+            '<div class="acts" style="margin:6px 0 4px">' + applyBtnHtml + '</div>' +
+            applyMsgHtml +
+            exactRunHtml(ps.out.best, s) + '</div>';
         }
       }
     } else {
@@ -911,7 +909,7 @@
 
     let h = '';
     if (!u.unlocked) h += '<div class="note warn">地下通道还没开放（要神奥地区的森林徽章）。</div>';
-    h += '<div class="meta">今天已派 <b>' + q.sent + '</b> / ' + q.perDay + ' 趟' + (q.left ? '' : '（已用完）') + ' · 最深第 <b>' + q.best + '</b> 层' +
+    h += '<div class="meta">今天已派 <b>' + q.sent + '</b> / ' + q.perDay + ' 趟' + (q.left ? '' : '（已用完）') + ' · 最深 <b>F' + q.best + '</b>' +
       (q.resetAt ? ' · ' + eta(q.resetAt) + '后重置' : '') + '</div>';
     h += '<div class="seg" style="margin:6px 0 8px">' + tabs.map((t) =>
       '<button type="button" data-act="under-tab" data-tab="' + t.id + '" class="' + (t.id === curTab ? 'on' : '') + '">' + esc(t.label) + '</button>'

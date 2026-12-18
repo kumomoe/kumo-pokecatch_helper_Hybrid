@@ -103,9 +103,21 @@
       }
     }
     window.addEventListener('message',e=>{
-      if(e.data?.type==='pcc-host:ready'&&e.source===newFrame?.contentWindow){
+      if(e.source!==newFrame?.contentWindow)return;
+      if(e.data?.type==='pcc-host:ready'){
         pccReady=true;
         void syncPccFrame();
+      }else if(e.data?.type==='pcc-host:apply'){
+        const {bay,start,uids}=e.data;
+        void send('mega-mine-apply-preset',{bay:Number(bay),options:{uids:Array.isArray(uids)?uids:[],start:Number(start)||1}}).then(res=>{
+          const notice=res?.notice||'';
+          const ok=!res?.error&&!/无法应用/.test(notice);
+          const message=res?.error||notice||(ok?('已应用到栏位 '+(Number(bay)+1)+'（'+(Number(start)||1)+'层起步），出发仍由你确认。'):'当前无法应用，请检查栏位是否空闲。');
+          try{newFrame?.contentWindow?.postMessage({type:'pcc-host:apply-result',ok,message},'*');}catch{}
+          void syncPccFrame();
+        }).catch(()=>{
+          try{newFrame?.contentWindow?.postMessage({type:'pcc-host:apply-result',ok:false,message:'应用失败，请刷新游戏页重试。'},'*');}catch{}
+        });
       }
     });
     if(mineVerToggle){
