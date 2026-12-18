@@ -4,6 +4,35 @@
   function setup(send) {
     const module = document.getElementById('mine-module');
     const frame = document.getElementById('mine-frame');
+    const modeToggle = document.getElementById('mine-mode-toggle');
+    const calculationView = document.getElementById('mine-calculation-view');
+    const manualView = document.getElementById('mine-manual-view');
+    const guideButton = document.getElementById('mine-guide-open');
+    const labels = [...module.querySelectorAll('.mine-ver-lbl')];
+    const modeKey = 'spiderMineMode';
+    let mode = 'manual';
+    let userSelectedMode = false;
+    let calculation;
+
+    function showMode(value) {
+      mode = value === 'calculation' ? 'calculation' : 'manual';
+      const manual = mode === 'manual';
+      modeToggle.checked = manual;
+      calculationView.hidden = manual;
+      manualView.hidden = !manual;
+      guideButton.hidden = !manual;
+      for (const label of labels) label.classList.toggle('is-active', label.dataset.mode === mode);
+    }
+    const modeReady = chrome.storage.local.get(modeKey).then(saved => {
+      if (!userSelectedMode) showMode(saved[modeKey]);
+    }).catch(() => {});
+
+    modeToggle.onchange = () => {
+      userSelectedMode = true;
+      showMode(modeToggle.checked ? 'manual' : 'calculation');
+      void chrome.storage.local.set({[modeKey]: mode}).catch(() => {});
+      void refresh();
+    };
     const frameUrl = chrome.runtime.getURL('pcc-under.html');
     const frameOrigin = frameUrl.slice(0, frameUrl.lastIndexOf('/'));
     let loaded = false;
@@ -11,6 +40,12 @@
 
     async function refresh() {
       if (module.hidden) return;
+      await modeReady;
+      if (module.hidden) return;
+      if (mode === 'calculation') {
+        calculation ||= window.SpiderMineCalculation.setup(send);
+        return calculation.refresh();
+      }
       if (!loaded) {
         loaded = true;
         frame.src = frameUrl;
@@ -32,7 +67,7 @@
         await refresh();
         return;
       }
-      if (event.data?.type !== 'pcc-host:apply') return;
+      if (event.data?.type !== 'pcc-host:apply' || mode !== 'manual') return;
       const { bay, start, uids, runN, theme } = event.data;
       let result;
       try {

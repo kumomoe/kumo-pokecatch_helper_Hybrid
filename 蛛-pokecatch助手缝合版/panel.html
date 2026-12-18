@@ -89,8 +89,33 @@
   </div>
 </section>
 <section id="mine-module" class="module-content casino-module" hidden aria-labelledby="mine-title">
-<header class="module-header"><h2 id="mine-title">地下通道</h2><button id="mine-guide-open" type="button">图文教程</button><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
-  <div class="mine-content">
+<header class="module-header"><div class="mine-title-group"><h2 id="mine-title">地下通道</h2><label class="mine-ver-switch"><span class="mine-ver-lbl" data-mode="calculation">计算版</span><input id="mine-mode-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked aria-label="切换到手动版"><span class="mine-ver-lbl is-active" data-mode="manual">手动版</span></label></div><button id="mine-guide-open" type="button">图文教程</button><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div id="mine-calculation-view" class="casino-scroll">
+    <div class="mine-tools">
+      <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
+      <select id="mine-deep-mode" class="mine-core-select" aria-label="远古幽暗处理方式" disabled>
+        <option value="auto">远古幽暗：自动判断</option>
+        <option value="allow">远古幽暗：照常参选</option>
+        <option value="exclude" selected>远古幽暗：始终排除</option>
+      </select>
+      <select id="mine-core-pct" class="mine-core-select" aria-label="计算核心占用比例" disabled>
+        <option value="100" selected>计算核心：全部</option>
+        <option value="75">计算核心：75%</option>
+        <option value="50">计算核心：50%</option>
+        <option value="25">计算核心：25%</option>
+      </select>
+      <button id="mine-stop" type="button" hidden>停止计算</button>
+      <span id="mine-completed-time" class="mine-timer" hidden>已用时 <time id="mine-finished">00:00</time></span>
+    </div>
+    <div id="mine-progress-row" class="mine-progress-row" hidden>
+      <progress id="mine-progress" max="100" aria-label="配队模拟进度"></progress>
+      <span id="mine-percent" aria-hidden="true"></span>
+      <span class="mine-timer">用时 <time id="mine-elapsed">00:00</time></span>
+    </div>
+    <p id="mine-status" role="status"></p>
+    <div id="mine-results"></div>
+  </div>
+  <div id="mine-manual-view" class="mine-content">
     <iframe id="mine-frame" class="mine-frame" title="地下通道"></iframe>
   </div>
 </section>
@@ -962,6 +987,7 @@
       <summary>地下通道（⛏） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
+          <li><strong>计算版 / 手动版</strong> 地下通道标题旁可以切换。计算版提供今日配队计划、预配队和历史记录。手动版提供逐趟预测、模拟搜队及主题预留。插件会记住选择。</li>
           <li><strong>派遣与预测</strong> 展开后用「透视」查看未来 3、5 或 10 趟。点击趟次后，可以在「自动配队」比较起始层与奖励。</li>
           <li><strong>自动配队</strong> 「只拿至尊」以当前路线最深的至尊层为目标。「自选层数」可以自行指定目标层。计算完成后可应用队伍，出发在游戏内确认。</li>
           <li><strong>预留主题冲刺至尊</strong> 直接点「搜索六个主题」，按基准路线比较每个主题的两套推荐。点击方案即可预留主题和三只精灵，卡片会高亮。上方「模拟搜队」会排除预留的主题和精灵。出现对应空闲栏位后，可应用预留队伍，再到游戏里出发。</li>
@@ -1141,7 +1167,7 @@
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="panel.js"></script>
+<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-calculation-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="panel.js"></script>
 </body></html>
 
 
