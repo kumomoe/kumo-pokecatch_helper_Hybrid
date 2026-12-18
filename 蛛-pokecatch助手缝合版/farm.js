@@ -2302,7 +2302,8 @@
       let seen=0;
       const targetK=Number(route.bushIndex)||0;
       nodes.forEach((node,i)=>{
-        if(node?.name===route.stepName&&node?.type==='wild'){
+        // A phenomenon can turn a wild node into an item without changing its grass position.
+        if(node?.name===route.stepName&&(node.type==='wild'||(node.type==='item'&&node.phenom))){
           seen++;
           if(!targetK||seen<=targetK)last=i;
         }
