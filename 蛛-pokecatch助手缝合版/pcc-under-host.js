@@ -565,7 +565,8 @@
       .up-rt .rb.gold { color: #b45309 !important; }
       .up-rt .rb.ok { color: #1d6947 !important; }
       .up-reserve-result{display:flex;align-items:center;gap:8px}
-      .up-reserve-result>:first-child{min-width:0;flex:0 1 auto}
+      .up-reserve-result>.pks.mini{min-width:0;flex:0 1 246px;grid-template-columns:repeat(3,minmax(0,1fr))}
+      .up-reserve-result>button{flex-shrink:0}
       .up-reserve-result button,.up-reserved-team button{white-space:nowrap}
       .up-reserved-team{display:flex;align-items:center;gap:5px;margin-top:7px;padding:3px 5px;
         border:1px solid rgba(255,255,255,.7);border-radius:8px;background:rgba(255,255,255,.25);font-size:12px}
