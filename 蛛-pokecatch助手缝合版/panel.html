@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.21-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.22-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -1162,10 +1162,11 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.21 更新公告</h2>
+  <h2 id="release-notes-title">12.22 更新公告</h2>
   <ol>
-    <li>手动版地下通道的底色、卡片、按钮、折叠标题和奖励标签统一为计算版风格。</li>
-    <li>手动版底部新增「探险结果」和「挖矿记录」，与计算版共用探险进度、奖励和历史记录，支持按游戏日翻页。</li>
+    <li>修复地下通道手动版上方的预测区空白。预测、配队、探险结果与挖矿记录放在同一个滚动区域。</li>
+    <li>修复「只拿至尊」漏掉目标楼层的配队问题。搜队优先选能拿齐目标至尊的队伍，未达标时明确提示并禁用一键应用。</li>
+    <li>手动版新增「保留宝可梦（不参与配队）」，替代「预留主题冲刺至尊」。计算版原有入口和名单保留，两版各自保存名单。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
