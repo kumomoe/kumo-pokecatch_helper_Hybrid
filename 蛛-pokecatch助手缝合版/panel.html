@@ -94,9 +94,9 @@
     <div class="mine-tools">
       <button id="mine-plan" class="primary" type="button" disabled>计算当前栏位</button>
       <select id="mine-deep-mode" class="mine-core-select" aria-label="远古幽暗处理方式" disabled>
-        <option value="auto" selected>远古幽暗：自动判断</option>
+        <option value="auto">远古幽暗：自动判断</option>
         <option value="allow">远古幽暗：照常参选</option>
-        <option value="exclude">远古幽暗：始终排除</option>
+        <option value="exclude" selected>远古幽暗：始终排除</option>
       </select>
       <select id="mine-core-pct" class="mine-core-select" aria-label="计算核心占用比例" disabled>
         <option value="100" selected>计算核心：全部</option>
@@ -850,7 +850,7 @@
         <input id="filter-pen-toggle" type="checkbox" class="filter-toggle" checked>
       </summary>
       <div class="filter-fold-body">
-        <label class="filter-sub-item"><span>寄养中满级时间</span><input id="filter-pen-xp-eta" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item"><span>寄养中满级时间</span><input id="filter-pen-xp-eta" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
         <div id="filter-pen-subcard">
           <div class="filter-sub-label">培育屋快捷筛选</div>
           <div id="filter-scope-pen" class="filter-sub-grid">
@@ -1134,7 +1134,7 @@
   <button id="risk-warning-confirm" type="button" autofocus>我已知晓风险并自愿承担</button>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">11.87 更新公告</h2>
+  <h2 id="release-notes-title">11.88 更新公告</h2>
   <ol>
     <li>修复培育屋「寄养中满级时间」计算偏差：改用每 5 分钟逐轮递推模拟，完整还原糖果经验随等级动态增长及同家族成员满级后经验分摊变化；展示格式改为实时倒计时「距满级 HH:MM」。</li>
     <li>优化模块 4 个折叠栏默认折叠，补齐「战斗页面」总开关，并将「显示寄养中经验时间」更名为「寄养中满级时间」。</li>

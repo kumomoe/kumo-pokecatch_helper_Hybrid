@@ -70,7 +70,7 @@
     ...geodes(group.geodes,true)
   ];
   function setup(send){
-    let request=0,reading=false,stamp='',selectedDay='',deepMode='auto',corePct=100,scanDepth=400,orderLock=true,settingsReady=false;
+    let request=0,reading=false,stamp='',selectedDay='',deepMode='exclude',corePct=100,scanDepth=400,orderLock=true,settingsReady=false;
     const start150=false, fastMode=false, legendPriority=true;
     let preTeams=[], lastData=null;
     const chosenStarts=new Map();
@@ -103,7 +103,7 @@
     }
     const validCorePct=v=>[100,75,50,25].includes(Number(v))?Number(v):100;
     const validScanDepth=v=>[200,250,300,350,400].includes(Number(v))?Number(v):400;
-    const validDeepMode=v=>['auto','allow','exclude'].includes(v)?v:'auto';
+    const validDeepMode=v=>['auto','allow','exclude'].includes(v)?v:'exclude';
     const settings=chrome.storage.local.get([deepModeKey,coreKey,scanDepthKey,orderLockKey,preTeamsKey,foldKey,excludedKey]).then(data=>{
       deepMode=validDeepMode(data[deepModeKey]);
       corePct=validCorePct(data[coreKey]);
@@ -349,6 +349,12 @@
       lockLabel.append(create('span','顺序锁'),lockInput);
       planBar.append(lockLabel);
       plans.append(planBar);
+      if(data.savedPlanAt&&!running){
+        const d=new Date(data.savedPlanAt);
+        const pad2=n=>String(n).padStart(2,'0');
+        const ts=pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+' '+pad2(d.getHours())+':'+pad2(d.getMinutes());
+        plans.append(create('div','💾 当前为 '+ts+' 自动保存的配队结果，如队伍或矿道状态有变化，建议重新计算。','mine-reserve-note mine-saved-note'));
+      }
       if(Array.isArray(data.autoSkippedDeep)&&data.autoSkippedDeep.length){
         const skipBox=create('div',null,'mine-reserve-note mine-skip-note');
         for(const sk of data.autoSkippedDeep){

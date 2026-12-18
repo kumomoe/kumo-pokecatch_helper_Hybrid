@@ -1,11 +1,11 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "11.87",
-  "tag": "v11.87",
-  "zipPath": "releases/kumo-pokecatch-v11.87.zip",
-  "zipName": "蛛-v11.87-缝合版.zip",
-  "sha256": "a4b0edd2c534099e05e39212063c04973dcfae1f5d888edbd8f022d9fc9486cf",
-  "releasedAt": "2026-12-17T17:56:04.452Z",
+  "version": "11.88",
+  "tag": "v11.88",
+  "zipPath": "releases/kumo-pokecatch-v11.88.zip",
+  "zipName": "蛛-v11.88-缝合版.zip",
+  "sha256": "5e708814ded58ebdc00d9bc6034b772e5b07073573c2ad55aa7f7096737fd1a3",
+  "releasedAt": "2026-12-18T05:13:28.850Z",
   "changelog": [
     "修复培育屋「寄养中满级时间」计算偏差：改用每 5 分钟逐轮递推模拟，完整还原糖果经验随等级动态增长及同家族成员满级后经验分摊变化；展示格式改为实时倒计时「距满级 HH:MM」。",
     "优化模块 4 个折叠栏默认折叠，补齐「战斗页面」总开关，并将「显示寄养中经验时间」更名为「寄养中满级时间」。"

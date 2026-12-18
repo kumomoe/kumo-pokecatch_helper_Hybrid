@@ -836,6 +836,11 @@ body.embedded .raid-strip{padding-right:134px}
   background: rgba(245, 158, 11, 0.14);
   border: 1px solid rgba(245, 158, 11, 0.35);
 }
+.mine-reserve-note.mine-saved-note {
+  color: #0369a1;
+  background: rgba(14, 165, 233, 0.12);
+  border-color: rgba(14, 165, 233, 0.35);
+}
 .mine-xray-list {
   display: flex;
   flex-direction: column;

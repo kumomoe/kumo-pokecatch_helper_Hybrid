@@ -922,7 +922,7 @@
     const starts = ugStarts(st);
     const outEnd = (b) => (b.slot && !b.prog?.done ? +b.slot.end || 0 : 0);
     const maxToday = Math.min(st.left, 10);
-    const deepMode = ['auto', 'allow', 'exclude'].includes(scope.deepMode) ? scope.deepMode : (scope.excludeDeep ? 'exclude' : 'auto');
+    const deepMode = ['auto', 'allow', 'exclude'].includes(scope.deepMode) ? scope.deepMode : 'exclude';
     const isDeepTheme = (k) => k === 'ancient' || k === 'dark';
     let visibleBays = ugBays(st)
       .filter((b) => b.next && (deepMode !== 'exclude' || !isDeepTheme(b.next)))
@@ -1746,6 +1746,47 @@
   const nativeReady=()=>!!NS?.Game?.S?.trainer;
   const safeTeam=team=>(team||[]).map(monInfo);
   let owner='',notice='';
+  const UG_SAVED_PLAN_KEY='spiderUgSavedPlanV1';
+  function ugSavePlan(who,res){
+    if(!who||!res?.plan?.steps?.length)return;
+    try{
+      const payload={
+        who,
+        day:res.day,
+        savedAt:Date.now(),
+        ids:Array.isArray(res.ids)?res.ids:[],
+        pool:res.pool||0,
+        scope:res.scope||{},
+        plan:{
+          steps:res.plan.steps.map(s=>({
+            bay:s.bay,th:s.th,k:s.k||0,
+            uids:(s.mons||[]).map(m=>m.uid),
+            start:s.start,floors:s.floors,at:s.at||[],
+            startOptions:s.startOptions||[]
+          })),
+          autoSkippedDeep:res.plan.autoSkippedDeep||[],
+          reserveInfo:res.plan.reserveInfo||null
+        }
+      };
+      localStorage.setItem(UG_SAVED_PLAN_KEY,JSON.stringify(payload));
+    }catch{}
+  }
+  function ugLoadSavedPlan(who){
+    if(!who||!nativeReady())return null;
+    try{
+      const raw=JSON.parse(localStorage.getItem(UG_SAVED_PLAN_KEY)||'null');
+      if(!raw||raw.who!==who||!Array.isArray(raw.plan?.steps)||!raw.plan.steps.length)return null;
+      const st=ugState();
+      if(!st||raw.day!==st.day)return null;
+      const G=NS.Game;
+      const steps=raw.plan.steps.map(s=>{
+        const mons=(s.uids||[]).map(u=>G.getMon(u)).filter(Boolean);
+        return mons.length===3?{bay:s.bay,th:s.th,k:s.k||0,mons,start:s.start,floors:s.floors,at:s.at||[],startOptions:s.startOptions||[]}:null;
+      }).filter(Boolean);
+      if(!steps.length)return null;
+      return {day:raw.day,savedAt:Number(raw.savedAt)||0,restored:true,ids:raw.ids||[],pool:raw.pool||0,rows:[],scope:raw.scope||{},plan:{steps,autoSkippedDeep:raw.plan.autoSkippedDeep||[],reserveInfo:raw.plan.reserveInfo||null}};
+    }catch{return null;}
+  }
   function selectOwner(){
     const current=trainerKey();
     if(current===owner)return;
@@ -1754,6 +1795,7 @@
     ugMemo={day:null,map:new Map()};
     ugCache={stamp:'',map:new Map()};
     ugLog=ugLogOf(store.get('ugLog',null));
+    ugResults.plan=ugLoadSavedPlan(owner);
   }
   function monitor(){
     if(!nativeReady())return;
@@ -1779,6 +1821,7 @@
       });
       if(ugJob===job){
         ugResults[mode]=result;
+        if(mode==='plan')ugSavePlan(owner,result);
         ugCompleted={scope,elapsedMs:Math.max(0,Date.now()-job.startedAt)};
         if(result.pool<3)notice='目前凑不出三只可出发的宝可梦。';
       }
@@ -1843,7 +1886,7 @@
     const reserveInfo=best?.plan?.reserveInfo||null;
     const autoSkippedDeep=best?.plan?.autoSkippedDeep||[];
     return {day:st.day,left:st.left,perDay:st.perDay,best:st.best,bays:summaries,plans,unplanned:live.more,teams,active,fossils,log,notice,
-      xray,reserveInfo,autoSkippedDeep,
+      xray,reserveInfo,autoSkippedDeep,savedPlanAt:best?.restored&&best?.savedAt?best.savedAt:null,
       starts:ugStarts(st),availableMons:availPool,usedUids,
       partial:!!recommendations?.partial,stale:!!best&&(best.day!==st.day||live.since)||!!recommendations&&recommendations.day!==st.day,
       planCalculated:!!best,start150Locked,elapsedMs:!start150Locked&&ugMatches(ugCompleted,scope)?ugCompleted.elapsedMs:null,
@@ -2906,7 +2949,7 @@
         if(op==='stop'&&ugJob)ugJob.stop=true;
         const corePct=[100,75,50,25].includes(Number(event.data.corePct))?Number(event.data.corePct):100;
         const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
-        const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:(event.data.excludeDeep===true?'exclude':'auto');
+        const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:'exclude';
         const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];
         const scope={deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:true,corePct,scanDepth,excludedUids};
         if((op==='plan'||op==='recommend')&&ugOpen())void startSearch(op,scope);
@@ -3008,7 +3051,7 @@
     return {text:formatPenEta(totalMs),max:false};
   }
   function updatePenXpEta(){
-    const on=document.documentElement.dataset.spiderPenXpEta!=='0';
+    const on=document.documentElement.dataset.spiderPenXpEta==='1';
     const resEl=document.getElementById('pen-res');
     if(!resEl)return;
     penEtaApplying=true;

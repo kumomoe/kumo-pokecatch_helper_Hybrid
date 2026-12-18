@@ -42,7 +42,7 @@
   let tradeHeatEnabled = true;
   let pcEnabled = true;
   let penEnabled = true;
-  let penXpEtaEnabled = true;
+  let penXpEtaEnabled = false;
   let pcFilterItems = {};
   let penFilterItems = {};
   let berryEffectEnabled = true;
@@ -53,6 +53,8 @@
   let megaAllyScale = 1;
   let megaEnemyScale = 1;
   let tradeWantedUncollectedOnly = false;
+  let tradeWantedRegion = '';
+  let lastPickDlg = null;
   let tradeRegion = '';
   let pcFilter = '';
   let penFilter = '';
@@ -414,43 +416,96 @@
 
   function updateTradeWantedShiny() {
     const dlg = document.querySelector('#modal-root .dexcard-modal.ot-dlg.ot-pickdlg');
-    if (!dlg) return;
-    const searchRow = dlg.querySelector('.pc-filters.ot-pick-search');
-    const firstTier = searchRow?.querySelector('[data-tier]');
-    const isWantedShiny = !!searchRow && !!firstTier && !searchRow.querySelector('[data-shiny]') &&
-      (/异色|shiny|chromatique/i.test(dlg.querySelector('.dc-head h2')?.textContent || '') ||
-        !!dlg.querySelector('.ot-grid img[src*="/shiny/"]'));
-    if (!isWantedShiny) return;
-    let btn = searchRow.querySelector('.spider-ot-uncollected-btn');
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'chip btn small ghost spider-ot-uncollected-btn';
-      btn.textContent = '未收集过精灵';
-      btn.onclick = () => {
-        tradeWantedUncollectedOnly = !tradeWantedUncollectedOnly;
-        updateTradeWantedShiny();
-      };
-      searchRow.insertBefore(btn, firstTier);
+    if (!dlg) {
+      lastPickDlg = null;
+      tradeWantedRegion = '';
+      return;
     }
-    btn.classList.toggle('on', tradeWantedUncollectedOnly);
-    btn.setAttribute('aria-pressed', String(tradeWantedUncollectedOnly));
+    if (dlg !== lastPickDlg) {
+      lastPickDlg = dlg;
+      tradeWantedRegion = '';
+    }
+    const searchRow = dlg.querySelector('.pc-filters.ot-pick-search');
+    if (!searchRow) return;
+    const titleText = dlg.querySelector('.dc-head h2')?.textContent || '';
+    const firstTier = searchRow.querySelector('[data-tier]');
+    const isWantedShiny = !!firstTier && !searchRow.querySelector('[data-shiny]') &&
+      (/异色|shiny|chromatique/i.test(titleText) ||
+        !!dlg.querySelector('.ot-grid img[src*="/shiny/"]'));
+    const isWantedModal = isWantedShiny || dlg.classList.contains('ot-wishdlg') ||
+      /想要|心愿|许愿|cherché|souhait|wanted|wish/i.test(titleText);
 
+    if (isWantedShiny) {
+      let btn = searchRow.querySelector('.spider-ot-uncollected-btn');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip btn small ghost spider-ot-uncollected-btn';
+        btn.textContent = '未收集过精灵';
+        btn.onclick = () => {
+          tradeWantedUncollectedOnly = !tradeWantedUncollectedOnly;
+          updateTradeWantedShiny();
+        };
+        searchRow.insertBefore(btn, firstTier);
+      }
+      btn.classList.toggle('on', tradeWantedUncollectedOnly);
+      btn.setAttribute('aria-pressed', String(tradeWantedUncollectedOnly));
+    }
+
+    const showRegionBar = isWantedModal && tradeEnabled && tradeRegionEnabled;
+    let wantedRegionBar = dlg.querySelector('.spider-wanted-region-bar');
+    if (showRegionBar) {
+      if (!wantedRegionBar) {
+        wantedRegionBar = document.createElement('div');
+        wantedRegionBar.className = 'spider-wanted-region-bar';
+        for (const [key, label] of REGIONS) {
+          const rBtn = document.createElement('button');
+          rBtn.type = 'button';
+          rBtn.dataset.region = key;
+          rBtn.textContent = label;
+          rBtn.addEventListener('click', () => {
+            tradeWantedRegion = (key && tradeWantedRegion === key) ? '' : key;
+            updateTradeWantedShiny();
+          });
+          wantedRegionBar.append(rBtn);
+        }
+        searchRow.after(wantedRegionBar);
+      }
+      for (const rBtn of wantedRegionBar.querySelectorAll('button')) {
+        rBtn.setAttribute('aria-pressed', String(rBtn.dataset.region === tradeWantedRegion));
+      }
+    } else if (wantedRegionBar) {
+      wantedRegionBar.remove();
+      tradeWantedRegion = '';
+    }
+
+    if (!isWantedModal) return;
     const grid = dlg.querySelector('.ot-grid');
     if (!grid) return;
-    if (!tradeWantedUncollectedOnly) {
+
+    const filterUncollected = isWantedShiny && tradeWantedUncollectedOnly;
+    const filterRegion = showRegionBar && !!tradeWantedRegion;
+    if (!filterUncollected && !filterRegion) {
       for (const cell of grid.querySelectorAll('.ot-cell')) cell.hidden = false;
       return;
     }
-    let save = null;
-    try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
-    const dex = save?.dex || {};
+
+    let dex = {};
     const ownedShiny = new Set();
-    for (const m of save?.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
-    for (const p of save?.pension?.mons || []) if (p?.mon?.shiny) ownedShiny.add(Number(p.mon.id));
-    for (const s of save?.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
+    if (filterUncollected) {
+      let save = null;
+      try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
+      dex = save?.dex || {};
+      for (const m of save?.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
+      for (const p of save?.pension?.mons || []) if (p?.mon?.shiny) ownedShiny.add(Number(p.mon.id));
+      for (const s of save?.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
+    }
 
     for (const cell of grid.querySelectorAll('.ot-cell')) {
+      if (cell.classList.contains('ot-any-cell')) {
+        cell.hidden = false;
+        continue;
+      }
       const img = cell.querySelector('img[data-id], img[src*="/pokemon/"]');
       let id = Number(img?.dataset?.id || 0);
       if (!id && img?.src) {
@@ -458,8 +513,9 @@
         if (m) id = Number(m[1]);
       }
       if (!id) { cell.hidden = false; continue; }
-      const collected = !!dex[id]?.shiny || ownedShiny.has(id);
-      cell.hidden = collected;
+      const hideUncollected = filterUncollected && (!!dex[id]?.shiny || ownedShiny.has(id));
+      const hideRegion = filterRegion && !inRegion(id, tradeWantedRegion);
+      cell.hidden = hideUncollected || hideRegion;
     }
   }
 
@@ -636,7 +692,7 @@
       if (saved[TRADE_HEAT_EN_KEY] === false) tradeHeatEnabled = false;
       if (saved[PC_ENABLED_KEY] === false) pcEnabled = false;
       penEnabled = saved[PEN_ENABLED_KEY] != null ? saved[PEN_ENABLED_KEY] !== false : pcEnabled;
-      penXpEtaEnabled = saved[PEN_XP_ETA_KEY] !== false;
+      penXpEtaEnabled = saved[PEN_XP_ETA_KEY] === true;
       document.documentElement.dataset.spiderPenXpEta = penXpEtaEnabled ? '1' : '0';
       window.dispatchEvent(new CustomEvent('spider-pen-eta-toggle'));
       if (saved[PC_ITEMS_KEY] && typeof saved[PC_ITEMS_KEY] === 'object') pcFilterItems = saved[PC_ITEMS_KEY];
@@ -682,7 +738,7 @@
         else if (key === FAMILY_CAUGHT_KEY) { familyCaughtEnabled = change.newValue !== false; dirty = true; }
         else if (key === PEN_ENABLED_KEY) { penEnabled = change.newValue !== false; dirty = true; }
         else if (key === PEN_XP_ETA_KEY) {
-          penXpEtaEnabled = change.newValue !== false;
+          penXpEtaEnabled = change.newValue === true;
           document.documentElement.dataset.spiderPenXpEta = penXpEtaEnabled ? '1' : '0';
           window.dispatchEvent(new CustomEvent('spider-pen-eta-toggle'));
         }

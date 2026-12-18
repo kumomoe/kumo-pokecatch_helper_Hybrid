@@ -142,7 +142,7 @@
       const timeout=setTimeout(()=>settle({error:localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),op==='candy-feed'?60000:1400);
       pending.set(id,settle);
       window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,day:request.day,start:request.start,
-        deepMode:request.deepMode||'auto',excludeDeep:request.deepMode==='exclude'||request.excludeDeep===true,
+        deepMode:request.deepMode||'exclude',excludeDeep:request.deepMode==='exclude'||(request.deepMode==null&&request.excludeDeep!==false),
         start150:request.start150===true,fastMode:false,legendPriority:true,corePct:request.corePct,scanDepth:request.scanDepth,
         excludedUids:Array.isArray(request.excludedUids)?request.excludedUids:[],options:request.options},location.origin);
     });

@@ -76,7 +76,14 @@
         if(tier!==6)throw Error('该卡带形态仅支持普通捕捉或异色捕捉。');
         const cfgSnapshot={...baseCfg,legendKey:key(fight)};
         const capCtx=modes.resolveModeContext('legend_capture',cfgSnapshot,gameData,reach);
-        const b={...(capCtx.battles?.[0]||fight.battle||{}),elite:6,level_cap:100};
+        const rawBattle=capCtx.battles?.[0]||fight.battle||{};
+        const {power:_ignoredPower,hp_power:_ignoredHpPower,...baseTpl}=rawBattle;
+        const b={
+          ...baseTpl,
+          enemies:(baseTpl.enemies||[]).map(e=>({...e,level:100,rank:1,elite:1})),
+          elite:6,
+          level_cap:100
+        };
         const cleanDesc=modes.stripLegendZoneTag?modes.stripLegendZoneTag(fight.desc):fight.desc;
         return {
           mode:'legend_elite',runs,cfgSnapshot,zoneId:fight.zone_id,

@@ -85,7 +85,7 @@
       const penOn = data?.[KEYS.pen] != null ? data[KEYS.pen] !== false : pcOn;
       if (penToggle) penToggle.checked = penOn;
       if (penSubCard) penSubCard.hidden = !penOn;
-      if (penXpEtaToggle) penXpEtaToggle.checked = data?.[KEYS.penXpEta] !== false;
+      if (penXpEtaToggle) penXpEtaToggle.checked = data?.[KEYS.penXpEta] === true;
 
       const pcMap = data?.[KEYS.pcItems] && typeof data[KEYS.pcItems] === 'object' ? data[KEYS.pcItems] : {};
       for (const el of pcItemToggles) el.checked = pcMap[el.dataset.pcItem] !== false;
