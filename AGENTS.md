@@ -67,7 +67,7 @@
    - **禁止使用 Windows PowerShell `Compress-Archive` 打包**（它会写入 Windows 反斜杠 `\` 路径，导致手机浏览器导入扩展静默失败）。
 2. **游戏防检测与安全红线**：
    - **禁止改写游戏主页面的 `window.setTimeout` / `setInterval` / `requestAnimationFrame`**（游戏会检测 `[native code]` 完整性并记录到 `S.patched`）。
-   - 地下通道高速模拟必须隔离在 MV3 沙盒页（`sandbox/engine.html`）内执行。
+   - 地下通道高速模拟必须隔离在 MV3 沙盒页（手动版使用 `sandbox/engine.html`，计算版使用 `ug-sandbox.html`）内执行。
    - 自动操作点击间隔保持类人类熟练手速（避免非人类高频瞬点）。
 3. **UI 与交互约定**：
    - 沿用现有灰白毛玻璃视觉风格。
