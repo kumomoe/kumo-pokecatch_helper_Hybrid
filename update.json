@@ -1,12 +1,12 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.26",
-  "tag": "v12.26",
-  "zipPath": "releases/kumo-pokecatch-v12.26.zip",
-  "zipName": "蛛-v12.26-缝合版.zip",
-  "sha256": "a1022f09adf2a929a9409788d1c5ec49408b89c72f7dd23664788ebfae00f020",
-  "releasedAt": "2026-12-18T18:30:47.468Z",
+  "version": "12.27",
+  "tag": "v12.27",
+  "zipPath": "releases/kumo-pokecatch-v12.27.zip",
+  "zipName": "蛛-v12.27-缝合版.zip",
+  "sha256": "f49893b9eeea23b6659711765360367c2748cf2c6fb5d2277ae64cc50a0a12ad",
+  "releasedAt": "2026-12-18T22:32:39.771Z",
   "changelog": [
-    "彩色宝可方块喂养改为手动筛选。输入宝可梦名称或编号，选中具体个体后即可按属性喂到满。下方彩虹方块预测仍支持自动选中。"
+    "修复自定义定点循环在摇晃草丛、尘云等特殊点开出道具时卡住或走过头的问题。道具结算后，按原定草丛位置完成本轮并重开。"
   ]
 }
