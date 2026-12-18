@@ -5,7 +5,7 @@
   const planButton=byId('mine-plan'),stopButton=byId('mine-stop'),progress=byId('mine-progress');
   const deepModeSelect=byId('mine-deep-mode'),coreSelect=byId('mine-core-pct');
   const progressRow=byId('mine-progress-row'),percent=byId('mine-percent'),elapsed=byId('mine-elapsed');
-  const deepModeKey='mineDeepMode',coreKey='mineCorePct',scanDepthKey='mineScanDepth',orderLockKey='mineOrderLock',preTeamsKey='minePreTeamsV1',foldKey='mineFoldStates',excludedKey='mineExcludedUids';
+  const deepModeKey='mineDeepMode',coreKey='mineCorePct',scanDepthKey='mineScanDepth',xrayExtraKey='mineXrayExtra',orderLockKey='mineOrderLock',preTeamsKey='minePreTeamsV1',foldKey='mineFoldStates',excludedKey='mineExcludedUids';
   const THEMES=[['flooded','水淹洞窟'],['volcanic','火山洞窟'],['crystal','晶石洞窟'],['dark','幽暗洞窟'],['ancient','古代洞窟'],['galleries','矿坑通道']];
   const THEME_LABEL=Object.fromEntries(THEMES);
   const completedTime=byId('mine-completed-time'),finished=byId('mine-finished');
@@ -70,7 +70,7 @@
     ...geodes(group.geodes,true)
   ];
   function setup(send){
-    let request=0,reading=false,stamp='',selectedDay='',deepMode='exclude',corePct=100,scanDepth=400,orderLock=true,settingsReady=false;
+    let request=0,reading=false,stamp='',selectedDay='',deepMode='exclude',corePct=100,scanDepth=400,xrayExtra=false,orderLock=true,settingsReady=false;
     const start150=false, fastMode=false, legendPriority=true;
     let preTeams=[], lastData=null;
     const chosenStarts=new Map();
@@ -104,10 +104,11 @@
     const validCorePct=v=>[100,75,50,25].includes(Number(v))?Number(v):100;
     const validScanDepth=v=>[200,250,300,350,400].includes(Number(v))?Number(v):400;
     const validDeepMode=v=>['auto','allow','exclude'].includes(v)?v:'exclude';
-    const settings=chrome.storage.local.get([deepModeKey,coreKey,scanDepthKey,orderLockKey,preTeamsKey,foldKey,excludedKey]).then(data=>{
+    const settings=chrome.storage.local.get([deepModeKey,coreKey,scanDepthKey,xrayExtraKey,orderLockKey,preTeamsKey,foldKey,excludedKey]).then(data=>{
       deepMode=validDeepMode(data[deepModeKey]);
       corePct=validCorePct(data[coreKey]);
       scanDepth=validScanDepth(data[scanDepthKey]);
+      xrayExtra=data[xrayExtraKey]===true;
       orderLock=data[orderLockKey]!==false;
       if(Array.isArray(data[preTeamsKey]))preTeams=data[preTeamsKey].filter(p=>p&&p.id&&p.theme&&Array.isArray(p.uids));
       if(data[foldKey]&&typeof data[foldKey]==='object'){
@@ -491,6 +492,25 @@
       if(data.xray?.trips?.length){
         xraySec=foldSection('晶洞透视（未来 10 趟）','','mine-xray-fold',true);
         const sumEl=xraySec.querySelector('summary');
+        const ctrlWrap=create('div',null,'mine-xray-controls');
+        ctrlWrap.onclick=e=>e.stopPropagation();
+
+        const extraWrap=create('label',null,'mine-xray-extra-toggle');
+        extraWrap.title='在至尊/传说右侧显示稀有、罕见晶洞与神奇糖果的期望数量';
+        extraWrap.onclick=e=>e.stopPropagation();
+        const extraInput=document.createElement('input');
+        extraInput.type='checkbox';
+        extraInput.className='filter-toggle filter-toggle-sm';
+        extraInput.checked=xrayExtra;
+        extraInput.onclick=e=>e.stopPropagation();
+        extraInput.onchange=()=>{
+          xrayExtra=extraInput.checked;
+          void chrome.storage.local.set({[xrayExtraKey]:xrayExtra}).catch(()=>{});
+          stamp='';
+          if(lastData)render(lastData);
+        };
+        extraWrap.append(create('span','其他物品期望'),extraInput);
+
         const depthWrap=create('label',null,'mine-xray-depth');
         depthWrap.onclick=e=>e.stopPropagation();
         const depthSel=document.createElement('select');
@@ -507,7 +527,45 @@
           void perform('filter');
         };
         depthWrap.append(create('span','模拟层数'),depthSel);
-        if(sumEl)sumEl.append(depthWrap);
+        ctrlWrap.append(extraWrap,depthWrap);
+        if(sumEl)sumEl.append(ctrlWrap);
+
+        const fillLoot=(container,item)=>{
+          let hasAny=false;
+          if(item.supreme>0){
+            const flText=item.supremeFloors?.length?('（F'+item.supremeFloors.join('/F')+'）'):'';
+            container.append(create('span',item.supreme+'至尊'+flText,'mine-xray-tag mine-tier-supreme'));
+            hasAny=true;
+          }
+          if(item.legend>0){
+            container.append(create('span',item.legend+'传说','mine-xray-tag mine-tier-legend'));
+            hasAny=true;
+          }
+          if(xrayExtra){
+            if(item.rare>0){
+              const el=create('span',item.rare+'稀有','mine-xray-tag mine-tier-rare');
+              el.title='稀有晶洞 ×'+item.rare;
+              container.append(el);
+              hasAny=true;
+            }
+            if(item.uncommon>0){
+              const el=create('span',item.uncommon+'罕见','mine-xray-tag mine-tier-uncommon');
+              el.title='罕见晶洞 ×'+item.uncommon;
+              container.append(el);
+              hasAny=true;
+            }
+            if(item.rareCandy>0){
+              const el=create('span',item.rareCandy+'糖果','mine-xray-tag mine-tier-candy');
+              el.title='神奇糖果 ×'+item.rareCandy;
+              container.append(el);
+              hasAny=true;
+            }
+          }
+          if(!hasAny){
+            container.append(create('span',xrayExtra?'无期望物品':'无传说/至尊','mine-xray-none'));
+          }
+        };
+
         const list=create('div',null,'mine-xray-list');
         for(const t of data.xray.trips){
           const isOpen=expandedXray.has(t.offset);
@@ -517,23 +575,12 @@
           const leftEl=create('span',null,'mine-xray-idx');
           leftEl.append(
             create('span',isOpen?'▾':'▸','mine-xray-caret'),
-            create('b','第 '+(t.offset+1)+' 趟'),
+            create('b','第'+(t.offset+1)+'趟'),
             create('small',t.isToday?'今日':'次日','mine-xray-day')
           );
           const midEl=create('span',t.bestStart+'层起','mine-xray-start');
           const rightEl=create('span',null,'mine-xray-loot');
-          if(t.supreme>0){
-            const flText=t.supremeFloors?.length?('（F'+t.supremeFloors.join('/F')+'）'):'';
-            rightEl.append(create('span','至尊 ×'+t.supreme+flText,'mine-tier-supreme'));
-            if(t.legend>0){
-              rightEl.append(document.createTextNode(' · '));
-              rightEl.append(create('span','传说 ×'+t.legend,'mine-tier-legend'));
-            }
-          }else if(t.legend>0){
-            rightEl.append(create('span','传说 ×'+t.legend,'mine-tier-legend'));
-          }else{
-            rightEl.textContent='无传说/至尊';
-          }
+          fillLoot(rightEl,t);
           rowEl.append(leftEl,midEl,rightEl);
           rowEl.onclick=()=>{
             if(expandedXray.has(t.offset))expandedXray.delete(t.offset);
@@ -543,23 +590,12 @@
           };
           itemWrap.append(rowEl);
           if(isOpen&&Array.isArray(t.byStart)&&t.byStart.length){
-            const detail=create('div',null,'mine-xray-detail');
+            const detail=create('div',null,'mine-xray-detail'+(xrayExtra?' is-extra':''));
             for(const opt of t.byStart){
               const cell=create('div',null,'mine-xray-cell'+(opt.start===t.bestStart?' is-best':'')+(opt.supreme>0?' has-supreme':''));
               cell.append(create('b',opt.start+'层起'));
               const val=create('span',null,'mine-xray-cell-val');
-              if(opt.supreme>0){
-                const fls=opt.supremeFloors?.length?(' (F'+opt.supremeFloors.join('/F')+')'):'';
-                val.append(create('span','至尊 ×'+opt.supreme+fls,'mine-tier-supreme'));
-                if(opt.legend>0){
-                  val.append(document.createTextNode(' · '));
-                  val.append(create('span','传说 ×'+opt.legend,'mine-tier-legend'));
-                }
-              }else if(opt.legend>0){
-                val.append(create('span','传说 ×'+opt.legend,'mine-tier-legend'));
-              }else{
-                val.textContent='无传说/至尊';
-              }
+              fillLoot(val,opt);
               cell.append(val);
               detail.append(cell);
             }

@@ -868,8 +868,9 @@ body.embedded .raid-strip{padding-right:134px}
 .mine-xray-idx {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-width: 78px;
+  gap: 3px;
+  min-width: 70px;
+  flex: none;
 }
 .mine-xray-day {
   font-size: 10px;
@@ -879,26 +880,71 @@ body.embedded .raid-strip{padding-right:134px}
   color: #555;
 }
 .mine-xray-start {
-  font-size: 11px;
+  font-size: 10.5px;
   color: #555;
   white-space: nowrap;
+  flex: none;
 }
 .mine-xray-loot {
   margin-left: auto;
-  text-align: right;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-weight: 700;
+  min-width: 0;
+}
+.mine-xray-tag {
+  display: inline-flex;
+  align-items: center;
   white-space: nowrap;
-  font-weight: 600;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.mine-tier-rare {
+  color: #7c3aed;
+}
+.mine-tier-uncommon {
+  color: #2563eb;
+}
+.mine-tier-candy {
+  color: #0d9488;
+}
+.mine-xray-none {
+  color: #888;
+  font-weight: 500;
+  font-size: 11px;
 }
 
-.mine-xray-depth {
+.mine-xray-controls {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.mine-xray-extra-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #444;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mine-xray-depth {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   font-weight: 600;
   color: #444;
   cursor: default;
+  white-space: nowrap;
 }
 .mine-xray-depth select {
   padding: 1px 6px;
@@ -947,6 +993,9 @@ body.embedded .raid-strip{padding-right:134px}
   background: rgba(255, 255, 255, 0.5);
   border: 1px dashed rgba(0, 0, 0, 0.12);
 }
+.mine-xray-detail.is-extra {
+  grid-template-columns: 1fr;
+}
 .mine-xray-cell {
   display: flex;
   align-items: center;
@@ -967,9 +1016,12 @@ body.embedded .raid-strip{padding-right:134px}
   background: rgba(254, 243, 199, 0.65);
 }
 .mine-xray-cell-val {
-  text-align: right;
-  font-weight: 600;
-  white-space: nowrap;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-weight: 700;
 }
 
 .mine-ex-tools {

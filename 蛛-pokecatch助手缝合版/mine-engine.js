@@ -792,6 +792,7 @@
     const bandOf = (f) => NS.Underground.bandOf(f);
     const supremeFloors = [];
     const legendFloors = [];
+    let rare = 0, uncommon = 0, rareCandy = 0;
     for (let fl = 1; fl <= maxFloor; fl++) {
       if (fl < start) continue;
       let seq = 0;
@@ -811,9 +812,12 @@
             const picked = pickW(avail, (x) => x.w[band]);
             if (picked.kind === 'item' || picked.kind === 'fossil') {
               rng();
+              if (picked.kind === 'item' && picked.id === 'rare-candy') rareCandy++;
             } else if (picked.kind === 'geode') {
               if (picked.tier === 4 && megaOpen) supremeFloors.push(fl);
               else if (picked.tier === 3) legendFloors.push(fl);
+              else if (picked.tier === 2) rare++;
+              else if (picked.tier === 1) uncommon++;
             } else if (picked.kind === 'plate') {
               if (!plates.length) continue;
               const pType = pickW(plates, () => 1);
@@ -830,7 +834,7 @@
         doRolls(true, guardRolls);
       }
     }
-    return { supremeFloors, legendFloors };
+    return { supremeFloors, legendFloors, rare, uncommon, rareCandy };
   }
   function ugXray10(st, wantDepth) {
     const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
@@ -853,6 +857,9 @@
           supreme: res.supremeFloors.length,
           supremeFloors: res.supremeFloors,
           legend: res.legendFloors.length,
+          rare: res.rare,
+          uncommon: res.uncommon,
+          rareCandy: res.rareCandy,
         };
         byStart.push(opt);
         const sc = opt.supreme * 1e6 + opt.legend * 1e3 + s;
@@ -866,6 +873,9 @@
         supreme: bestOpt?.supreme || 0,
         supremeFloors: bestOpt?.supremeFloors || [],
         legend: bestOpt?.legend || 0,
+        rare: bestOpt?.rare || 0,
+        uncommon: bestOpt?.uncommon || 0,
+        rareCandy: bestOpt?.rareCandy || 0,
         byStart,
       });
     }
