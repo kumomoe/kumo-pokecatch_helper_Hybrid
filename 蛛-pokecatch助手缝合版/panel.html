@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.35-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.36-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -1034,7 +1034,7 @@
           <li><strong>本地内置离线秒开</strong> 完整内置 Ranni 原版 C++20/WASM 战斗模拟与配队引擎（原作者：<strong>Shiao Quranni0225</strong>），<strong>无需梯子离线秒开</strong>，算法与原站 100% 一致，实时按玩家 6 大地区真实闪光图鉴收集率加成计算。</li>
           <li><strong>8 大模式</strong> 覆盖 <strong>传说精英、精英联盟、世界首领（阿尔宙斯）、传说团体战、糖果工厂、宝可方块首领、对战塔（单层/全盒接力）、红色「一键扫荡」</strong>。结果表紧凑单行展示，顶部同步原站红色「⚡ 变化技优化提醒」。</li>
           <li><strong>自动禁技能 ⓘ</strong> 在传说精英、精英联盟、一键扫荡中开启后，一键应用或扫荡出发时自动按推荐方案禁用变化技；击败、中途退出、切换其他战斗或刷新页面后自动原样复原初始技能状态。</li>
-          <li><strong>一键扫荡与后台运行</strong> 传说神兽按 6 大地区分类多选（严格按精确形态独立判定，含合众<strong>盖诺赛克特 4 个卡带关卡</strong>），支持 50%/75%/90% 胜率阈值、失败无限自动重打且无时间上限、<strong>「捕捉普通传说」</strong>（先捉遍未捉普通神兽，游走自动配队写入 5 号位预设队且游走果不足 1 小时自动补吃，再切回精英挑战）、<strong>「捕捉异色」</strong>与<strong>「跳过宝石选择」</strong>；所有选项自动记忆，收起悬浮窗后后台持续扫荡。</li>
+          <li><strong>一键扫荡与后台运行</strong> 传说神兽按 6 大地区分类多选（严格按精确形态独立判定，含合众<strong>盖诺赛克特 4 个卡带关卡</strong>），支持 50%/75%/90% 胜率阈值、失败无限自动重打且无时间上限、<strong>「捕捉普通传说」</strong>（先捉未捉的普通神兽，游走队伍写入 5 号位，游走果不足 1 小时自动补吃。扫荡配队会排除正在挖矿和当前无法上阵的宝可梦，配队失败时跳过捕捉）、<strong>「捕捉异色」</strong>与<strong>「跳过宝石选择」</strong>；所有选项自动记忆，收起悬浮窗后后台持续扫荡。</li>
           <li><strong>盖诺赛克特卡带</strong> 在「传说精英」的合众列表选水流、闪电、火焰或冰冻卡带，可单独模拟普通捕捉和异色捕捉。</li>
           <li><strong>筛选与一键应用</strong> 支持「隐藏已有闪光」「隐藏已过难度」「忽略挖矿」「禁用宝可梦」；除对战塔外均支持一键应用队伍。</li>
         </ul>
@@ -1184,10 +1184,10 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.35 更新公告</h2>
+  <h2 id="release-notes-title">12.36 更新公告</h2>
   <ol>
-    <li>地下通道手动版会分别保留各起始层和自选目标的搜队结果，出发前切回即可查看。「保留此队」右侧显示本次自选目标。</li>
-    <li>「传说精英」合众列表加入盖诺赛克特的水流、闪电、火焰和冰冻卡带，可分别模拟普通捕捉和异色捕捉。</li>
+    <li>一键扫荡会排除正在挖矿、参加糖果工厂或当前无法为目标上阵的宝可梦，并在应用队伍前重新检查。</li>
+    <li>普通传说配队失败时跳过本次捕捉，避免沿用原有队伍开打。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

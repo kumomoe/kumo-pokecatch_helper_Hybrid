@@ -452,6 +452,7 @@
       actionRow.classList.toggle('is-single-col',leftHidden);
       const isTower=activeMode==='tower';
       const isSweep=activeMode==='sweep';
+      ignoreMining.closest('label').hidden=isSweep;
       submitRow.hidden=isSweep;
       applyBtn.hidden=isTower;
       submitRow.classList.toggle('is-single',isTower);
@@ -503,10 +504,12 @@
       }
     }
 
-    async function readBox(){
+    async function readBox(sweepTarget){
       await saved;
-      const box=await send('mega-elite-box',{options:{includeMining:ignoreMining.checked}});
-      if(!box?.mons?.length)throw Error(box?.error||'请打开游戏页，确认队伍或仓库有宝可梦。');
+      const box=await send('mega-elite-box',{options:{includeMining:activeMode!=='sweep'&&!autoGoRunning&&ignoreMining.checked,sweepTarget}});
+      if(!Array.isArray(box?.mons)||(!autoGoRunning&&!box.mons.length)){
+        throw Error(box?.error||'请打开游戏页，确认队伍或仓库有宝可梦。');
+      }
       if(box.daily){
         if(box.daily.candy?.type)daily.candy=box.daily.candy;
         if(box.daily.bloc?.boss&&box.daily.bloc?.taste)daily.bloc=box.daily.bloc;
@@ -526,6 +529,7 @@
         };
         rebuildClearedDropdowns();
       }
+      if(sweepTarget)return box;
       const seen=new Set();
       choices=(box.choices||[]).flatMap(({key,name,mining},index)=>{
         const mon=box.mons[index];
@@ -913,9 +917,16 @@
         async function simulateAndApply(reqPayload,progressPrefix,opts={}){
           status.textContent=progressPrefix+' · 正在模拟配队…';
           setApplyMsg(progressPrefix+' · 计算胜率中…');
-          const box=await readBox();
+          const mode=opts.applyMode||reqPayload.mode;
+          const zoneId=Number(reqPayload.boss?.split(':')[0])||null;
+          const box=await readBox({mode,zoneId,region:reqPayload.region});
+          if(autoGoStop)return {stopped:true};
           const indices=box.mons.flatMap((_,index)=>excluded.has(box.choices?.[index]?.key)?[]:[index]);
-          if(!indices.length)throw Error('仓库宝可梦已全部禁用。');
+          if(!indices.length){
+            skippedCount++;
+            setApplyMsg(`${progressPrefix} · 没有可上阵的宝可梦，跳过`,'err');
+            return {skip:true};
+          }
           const groupMap=new Map();
           const groups=indices.map(index=>{
             const key=box.choices?.[index]?.key??index;
@@ -948,8 +959,8 @@
           if(st==='done')return;
           if(cleared.isRoam?.[zid]){
             const prepPrefix=`${posText} ${shortName} · 游走配队（5号位）`;
-            await simulateAndApply({mode:'legend_elite',boss:entry.item.key,tier:1},prepPrefix,{ignoreWinRate:true,applyMode:'roam_team'});
-            if(autoGoStop)return;
+            const prep=await simulateAndApply({mode:'legend_elite',boss:entry.item.key,tier:1},prepPrefix,{ignoreWinRate:true,applyMode:'roam_team'});
+            if(!prep.ok||autoGoStop)return;
             let lastCh=null;
             while(!autoGoStop){
               const res=await send('mega-elite-start-battle',{options:{mode:'roam_normal',zoneId:Number(zid)}});
@@ -986,8 +997,8 @@
           const simPayload=entry.item.noElite
             ?{mode:'legend_capture',boss:entry.item.key}
             :{mode:'legend_elite',boss:entry.item.key,tier:1};
-          await simulateAndApply(simPayload,prefix,{ignoreWinRate:true,applyMode:'legend_elite'});
-          if(autoGoStop)return;
+          const prep=await simulateAndApply(simPayload,prefix,{ignoreWinRate:true,applyMode:'legend_elite'});
+          if(!prep.ok||autoGoStop)return;
           let tries=0;
           while(!autoGoStop){
             tries++;

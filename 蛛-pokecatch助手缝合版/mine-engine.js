@@ -2225,16 +2225,35 @@
     const adv=NS?.Game?.S?.adv;
     if(snap&&adv&&!adv.zone&&!adv.league&&!adv.battle&&!adv.pending)restoreEliteTempBans();
   },2500);
+  function sweepUnavailable(game,target){
+    const {mode,zoneId,region}=target;
+    const inMining=new Set((game.S.under?.slots||[]).flatMap(slot=>(slot?.mons||[]).map(mon=>mon?.uid)));
+    const inCandy=ugCandy();
+    return mon=>{
+      if(!mon.uid||inMining.has(mon.uid)||inCandy.has(mon.uid))return true;
+      if(mode==='roam_team')return !!game.can(mon);
+      if(mode==='league_elite')return !!game.can(mon,'region',region);
+      return !!game.can(mon,'zone',zoneId);
+    };
+  }
   function eliteBox(options){
     const game=NS?.Game,save=game?.S;
     if(!Array.isArray(save?.mons)||!game.DEX)return {error:'等待游戏载入仓库。'};
     const regions=['kanto','johto','hoenn','sinnoh','unova','kalos'];
     const bonus=Object.fromEntries(regions.map(region=>[region,Number(game.shinyDex?.(region)?.bonus)||0]));
-    const includeMining=!!options?.includeMining;
+    const sweepTarget=options?.sweepTarget;
+    if(sweepTarget){
+      const {mode,zoneId,region}=sweepTarget;
+      const valid=mode==='roam_team'||(mode==='league_elite'&&typeof region==='string'&&region)||
+        (mode==='legend_elite'&&Number.isSafeInteger(zoneId)&&zoneId>0);
+      if(!valid)return {error:'无法确认扫荡目标的上阵条件。'};
+    }
+    const unavailable=sweepTarget?sweepUnavailable(game,sweepTarget):null;
+    const includeMining=!sweepTarget&&!!options?.includeMining;
     const seenUids=new Set();
     const pool=[];
     for(const mon of save.mons){
-      if(!mon||!Number.isInteger(mon.id)||!game.DEX[mon.id])continue;
+      if(!mon||!Number.isInteger(mon.id)||!game.DEX[mon.id]||unavailable?.(mon))continue;
       if(mon.uid)seenUids.add(mon.uid);
       pool.push({mon,mining:false});
     }
@@ -2254,7 +2273,7 @@
       taste:mon.taste?{h:mon.taste.h,up:mon.taste.up,n:mon.taste.n}:null
     }));
     const rosterId=crypto.randomUUID();
-    eliteRoster={rosterId,trainer:trainerKey(),entries:roster.map(({mon,id,mining})=>({uid:mon.uid,from:mon.id,id,mining,name:game.DEX[id]?.name||'#'+id}))};
+    eliteRoster={rosterId,trainer:trainerKey(),sweepTarget,entries:roster.map(({mon,id,mining})=>({uid:mon.uid,from:mon.id,id,mining,name:game.DEX[id]?.name||'#'+id}))};
     const choices=roster.map(({mon,id,mining})=>({key:mon.uid,name:game.DEX[id].name||'#'+id,mining}));
     let candy=null, bloc=null;
     try{
@@ -2368,6 +2387,10 @@
       !Array.isArray(slots)||!slots.length||slots.length>maxSize){
       return {error:'仓库快照已失效，请重新模拟。'};
     }
+    const sweepTarget=eliteRoster.sweepTarget;
+    if(sweepTarget&&(sweepTarget.mode!==mode||(checkZone&&sweepTarget.zoneId!==checkZone)||
+        (checkElite&&sweepTarget.region!==region)))return {error:'扫荡目标已变化，请重新模拟。'};
+    const unavailable=sweepTarget?sweepUnavailable(game,sweepTarget):null;
     const miningNames=[];
     for(const slot of slots){
       const entry=Number.isInteger(slot?.index)?eliteRoster.entries[slot.index]:null;
@@ -2384,6 +2407,7 @@
       if(!mon||entry.id!==slot.id||mon.id!==entry.from||!!mon.shiny!==slot.shiny||team.includes(uid)){
         return {error:'推荐的宝可梦已发生变动，请重新模拟。'};
       }
+      if(unavailable?.(mon))return {error:'推荐的宝可梦当前无法上阵，请重新模拟。'};
       if(checkZone){
         const why=game.can(mon,'zone',checkZone);
         if(why)return {error:'推荐阵容中有宝可梦无法加入该区域队伍：'+String(why)};
