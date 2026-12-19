@@ -1,13 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.3",
-  "tag": "v12.50.0.3-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.3-beta.zip",
-  "zipName": "蛛-v12.50.0.3-缝合版-测试版.zip",
-  "sha256": "9b5460a9a01f74e3ef3d6bb1f68c93ca1cf7d6d31937400b5566683a975af40f",
-  "releasedAt": "2026-12-19T20:47:32.703Z",
+  "version": "12.50.0.4",
+  "tag": "v12.50.0.4-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.4-beta.zip",
+  "zipName": "蛛-v12.50.0.4-缝合版-测试版.zip",
+  "sha256": "b26b035151c551aa655ffe1c08405f1517e3fd435ac678ab89161601ba85ef1b",
+  "releasedAt": "2026-12-19T21:04:11.614Z",
   "changelog": [
-    "蛋闪和路闪总开关移到标题右侧，缩紧路闪界面。",
-    "定制闪列表支持「未收集」优先和稀有度排序，精灵名字按稀有度着色，并放大草丛数和「出发」按钮。"
+    "定制闪卡片显示未收集标记和当前捕获率。",
+    "路闪试用游戏原生进章，在核准的入口场次直接切章，并复核进章后的章节、起点和计数。"
   ]
 }
