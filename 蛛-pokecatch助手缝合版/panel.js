@@ -225,6 +225,7 @@
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
     {key:'coyote',el:coyoteModule,button:byId('toggle-coyote')},
     {key:'railEdit',el:railEditModule,button:byId('toggle-rail-edit')},
+    {key:'totalPlan',el:byId('total-plan-module'),button:byId('toggle-total-plan')},
     {key:'update',el:updateModule,button:byId('toggle-update')},
     {key:'help',el:helpModule,button:byId('toggle-help')},
   ];

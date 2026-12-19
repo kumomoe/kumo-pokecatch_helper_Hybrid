@@ -281,6 +281,8 @@
     return id < 70000 && !evolvedSpecies.has(baseDexId(id));
   }
 
+  globalThis.SpiderIsFirstStage = isFirstStage;
+
   function collectedShinyIds() {
     let save = null;
     try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}

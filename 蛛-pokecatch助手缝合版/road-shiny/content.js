@@ -2,7 +2,7 @@
   if(globalThis.SpiderRoadHandle)return;
   const ENABLED_KEY = 'spiderRoadPredictEnabled';
   let enabled = false;
-  let automatic = {on:false, uncollected:false, note:''};
+  let automatic = {on:false, uncollected:false, young:false, note:''};
   let attemptedKey = '';
   let autoAccount;
   let dispatching = false;
@@ -100,7 +100,16 @@
         const mult = PCTLive.data.capture.berries?.[item.key]?.mult;
         return mult && PCTCapture.predict(PCTLive.data, row.id, row.k, row.capture.reg, mult).status === 'success';
       })));
-    const target = (automatic.uncollected && eligible.find(row => row.collected === false)) || eligible[0];
+    const candidates = automatic.uncollected ? eligible.filter(row => row.collected === false) : eligible;
+    const pool = candidates.length ? candidates : eligible;
+    if (automatic.young && globalThis.SpiderIsFirstStage) {
+      pool.sort((a,b) => {
+        const firstA = SpiderIsFirstStage(a.id), firstB = SpiderIsFirstStage(b.id);
+        return Number(firstB) - Number(firstA) ||
+          (firstA ? 0 : (b.capture.prob ?? 0) - (a.capture.prob ?? 0));
+      });
+    }
+    const target = pool[0];
     if (!target) {
       automatic.note = '等待可捕获且不会转成经验的候选';
       return;
@@ -128,7 +137,7 @@
         attemptedKey = '';
         autoAccount = PCTLive.live()?.account;
       }
-      automatic = {on, uncollected:input.uncollected === true, note:on ? '等待实时候选' : ''};
+      automatic = {on, uncollected:input.uncollected === true, young:input.young === true, note:on ? '等待实时候选' : ''};
       return {ok:true};
     }
     if (type === 'customAdd') {

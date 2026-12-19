@@ -13,6 +13,7 @@
         <div class="road-custom-sorts" aria-label="全自动捕捉">
           <label><span>全自动</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-road-auto="on" role="switch"></label>
           <label><span>未收集</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-road-auto="uncollected" role="switch"></label>
+          <label><span>幼崽</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-road-auto="young" role="switch"></label>
         </div>
         <div class="road-auto-status" role="status"></div>
       </section>
@@ -36,9 +37,10 @@
     const depart = $('.road-custom-depart');
     const auto = $('[data-road-auto="on"]');
     const preferNew = $('[data-road-auto="uncollected"]');
+    const preferYoung = $('[data-road-auto="young"]');
     const autoStatus = $('.road-auto-status');
-    auto.onchange = preferNew.onchange = () => {
-      void send({type:'automatic', on:auto.checked, uncollected:preferNew.checked});
+    auto.onchange = preferNew.onchange = preferYoung.onchange = () => {
+      void send({type:'automatic', on:auto.checked, uncollected:preferNew.checked, young:preferYoung.checked});
     };
     let data;
     let draft = null;
@@ -80,10 +82,11 @@
       $('.road-custom-next').textContent = first ? '再打 ' + rounds(first.k) + ' 场 · ' + first.name :
         (Number.isFinite(data.next?.distance) ? '再打 ' + data.next.distance + ' 场 · 暂无可定制候选' : '暂无可预测的野外闪位');
       $('.road-custom-capture').textContent = first ? capture(first) : '';
-      auto.disabled = preferNew.disabled = sending;
+      auto.disabled = preferNew.disabled = preferYoung.disabled = sending;
       if (!sending) {
         auto.checked = data.automatic?.on === true;
         preferNew.checked = data.automatic?.uncollected === true;
+        preferYoung.checked = data.automatic?.young === true;
       }
       autoStatus.textContent = data.automatic?.on
         ? (active ? '当前目标 · ' + active.name : data.automatic.note || '等待实时候选')

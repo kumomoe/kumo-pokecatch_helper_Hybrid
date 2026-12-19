@@ -32,7 +32,8 @@
     const buttonByKey = new Map(modules.map(m => [m.key, m.button]));
     const penBtn = buttonByKey.get('railEdit');
     const coyoteBtn = buttonByKey.get('coyote');
-    const updateBtn = document.getElementById('toggle-update');
+    const updateBtn = buttonByKey.get('update');
+    const totalPlanBtn = buttonByKey.get('totalPlan');
 
     let order = [...DEFAULT_ORDER];
     let hidden = new Set();
@@ -73,6 +74,7 @@
       if (updateBtn && rail.firstElementChild !== updateBtn) {
         rail.prepend(updateBtn);
       }
+      if (updateBtn && totalPlanBtn && updateBtn.nextElementSibling !== totalPlanBtn) updateBtn.after(totalPlanBtn);
       const anchor = coyoteBtn || penBtn;
       for (const k of order) {
         const btn = buttonByKey.get(k);
