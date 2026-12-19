@@ -147,14 +147,55 @@
   }
   const PC_FILTER_MODES=new Set(['rank5-no-block','shiny-mega','ranked-under-100','has-nature','rankable','ranked-no-nature','ignore-max-lv','unfav-only']);
   let lastPcCountsSig='', lastPcCounts=null;
-  let lastOpenedMonUid='';
+  const detailMonUids = new WeakMap();
+  const openOwnedMonCard = () => document.querySelector('#modal-root.open .mon-modal .mon-card');
+  function openOwnedMonUid(card,owned){
+    if(!card)return '';
+    const linked=detailMonUids.get(card);
+    if(linked&&owned.some(mon=>mon.uid===linked))return linked;
+    const textKey=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+    const title=textKey(card.querySelector('.dc-head h2')?.textContent);
+    const dexNo=Number(card.querySelector('.dc-head .dc-sum span b')?.textContent?.match(/\d+/)?.[0])||0;
+    const label=textKey((card.querySelector('.dc-id .genus')?.textContent||'').split('·').slice(1).join('·'));
+    const level=Number(card.querySelector('.dc-facts .lvl')?.textContent?.match(/\d+/)?.[0])||0;
+    const sprite=card.querySelector('.dc-hero .art')?.getAttribute('src')||'';
+    const formId=Number(/\/pokemon\/(?:[\w-]+\/)*(\d+)\.[a-z]+(?:[?#]|$)/i.exec(sprite)?.[1])||0;
+    const shiny=!!card.querySelector('.dc-head .shiny-mk, .dc-head .shiny-ico')||/\/shiny\//i.test(sprite);
+    const baseOf=id=>Number(NS.FORMS?.baseOf?.(id))||Number(id);
+    const eligible=owned.filter(mon=>!!mon.shiny===shiny&&(!level||Number(mon.level)===level));
+    let candidates=formId?eligible.filter(mon=>Number(mon.id)===formId):[];
+    if(label){
+      const family=eligibility=>{
+        const id=Number(eligibility.id), base=baseOf(id);
+        const baseName=NS.Game.DEX?.[base]?.name;
+        return (formId&&base===baseOf(formId))||(dexNo&&(id===dexNo||base===dexNo))||
+          (title&&[baseName,NS._t?.(baseName||'')].some(name=>textKey(name)===title));
+      };
+      const named=eligible.filter(mon=>textKey(NS.FORMS?.label?.(mon.id))===label&&family(mon));
+      if(named.length){
+        if(formId&&baseOf(formId)!==formId)candidates=named.filter(mon=>Number(mon.id)===formId);
+        else candidates=named;
+      }else if(!formId||baseOf(formId)===formId)return '';
+    }else if(!formId&&title){
+      candidates=eligible.filter(mon=>{
+        const id=Number(mon.id), name=NS.Game.DEX?.[id]?.name;
+        return !!name&&[name,NS._t?.(name)].some(value=>textKey(value)===title);
+      });
+      // 原生详情标题可能把形态写成基础种名，缺少形态证据时不能拿它猜。
+      if(dexNo&&owned.some(mon=>Number(mon.id)!==dexNo&&baseOf(mon.id)===dexNo))return '';
+    }
+    return candidates.length===1?candidates[0].uid:'';
+  }
   function installPcGridFilter(api){
     if(api?.UI&&typeof api.UI.monDetail==='function'){
       const origDetail=api.UI.monDetail;
       api.UI.monDetail=function(uid){
-        const resolvedUid=typeof uid==='string'?uid:(uid&&typeof uid.uid==='string'?uid.uid:'');
-        if(resolvedUid)lastOpenedMonUid=resolvedUid;
-        return origDetail.apply(this,arguments);
+        const before=openOwnedMonCard();
+        const result=origDetail.apply(this,arguments);
+        const card=openOwnedMonCard();
+        const resolvedUid=typeof uid==='string'?uid:uid?.uid;
+        if(typeof resolvedUid==='string'&&card&&card!==before)detailMonUids.set(card,resolvedUid);
+        return result;
       };
     }
     if(!api||typeof api.VGrid!=='function')return;
@@ -2302,39 +2343,11 @@
     const monName=mon=>({...monInfo(mon),uid:mon.uid,id:mon.id});
     const input={trainer:save.trainer,items:save.items,tower:save.tower,roll:(...args)=>game.fixedRoll(...args)};
     if(options?.op==='roster'){
-      let openMonUid='';
-      const modal=document.querySelector('#modal-root .dexcard-modal');
-      if(modal){
-        if(lastOpenedMonUid&&owned.some(m=>m.uid===lastOpenedMonUid)){
-          openMonUid=lastOpenedMonUid;
-        }else{
-          const headText=modal.querySelector('.dc-head')?.textContent||'';
-          const noMatch=/No\.?\s*(\d+)/i.exec(headText);
-          const dexNo=noMatch?Number(noMatch[1]):0;
-          const isShiny=!!modal.querySelector('.dc-head .shiny-mk, .dc-head .shiny-ico');
-          const modalText=modal.textContent||'';
-          const lvMatch=/(?:Lv\.?|Nv\.?|等级)\s*(\d+)/i.exec(modalText);
-          const lv=lvMatch?Number(lvMatch[1]):0;
-          const isMegaModal=/超级|Mega|Méga|原始|Primal|Primo/i.test(modalText);
-          const imgSrc=modal.querySelector('img[src*="/pokemon/"]')?.getAttribute('src')||'';
-          const formMatch=/\/pokemon\/(?:shiny\/)?(\d+)\./i.exec(imgSrc);
-          const formId=formMatch?Number(formMatch[1]):0;
-          const isMonMega=m=>Number(m.id)>=70000||!!NS.FORMS?.isMega?.(m.id);
-          if(formId>0||dexNo>0){
-            const byForm=formId>0?owned.filter(m=>Number(m.id)===formId):[];
-            const byDex=dexNo>0?owned.filter(m=>Number(m.id)===dexNo||Number(NS.FORMS?.baseOf?.(m.id))===dexNo):[];
-            const pickBest=pool=>pool.find(m=>!!m.shiny===isShiny&&(!lv||Number(m.level)===lv))
-              ||pool.find(m=>!!m.shiny===isShiny)
-              ||pool[0];
-            const byMega=byDex.filter(m=>isMonMega(m)===isMegaModal);
-            const hit=pickBest(byForm)||pickBest(byMega)||pickBest(byDex);
-            if(hit)openMonUid=hit.uid;
-          }
-        }
-      }
+      const card=openOwnedMonCard();
+      const openMonUid=openOwnedMonUid(card,owned);
       return {
         mons:owned.map(mon=>({...monName(mon),tasteRevision:JSON.stringify([mon.td,mon.taste])})),inventory:model.inventory(input),stats:model.ORDER.map(key=>model.META[key]),
-        openMonUid
+        openMonUid,openMonUncertain:!!card&&!openMonUid
       };
     }
     const like=model.ORDER.includes(options?.like)?options.like:'';
@@ -2344,6 +2357,9 @@
     if(options.op==='scan'){
       const found=model.scanRoster(input,owned,{...rule,maxSteps:options.count,onlyUnopened:options.onlyUnopened===true});
       return {total:found.length,hits:found.slice(0,50).map(({mon,hit})=>({...monName(mon),...prediction(hit)}))};
+    }
+    if(options.followOpen&&openOwnedMonUid(openOwnedMonCard(),owned)!==options.uid){
+      return {detailChanged:true,error:'游戏中的宝可梦详情已切换，请稍候重新识别。'};
     }
     const mon=owned.find(item=>item.uid===options.uid);
     if(!mon)return {error:'请先选择宝可梦。'};

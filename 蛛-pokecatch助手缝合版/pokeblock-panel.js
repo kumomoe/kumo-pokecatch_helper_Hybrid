@@ -153,10 +153,19 @@
     function renderRoster() {
       const selected=pokemon.value;
       const query=search.value.trim().toLowerCase();
-      const options=document.createDocumentFragment();
-      for(const mon of matchingMons(query))options.append(new Option(monLabel(mon),mon.uid));
-      if(!options.childNodes.length)options.append(new Option(query?'没有匹配的宝可梦':'暂无宝可梦',''));
-      pokemon.replaceChildren(options);
+      const terms=matchingMons(query);
+      const labels=terms.map(mon=>monLabel(mon)+' · '+(mon.rank||0)+' 阶');
+      const totals=new Map();
+      const positions=new Map();
+      for(const label of labels)totals.set(label,(totals.get(label)||0)+1);
+      const options=terms.map((mon,index)=>{
+        const label=labels[index];
+        const position=(positions.get(label)||0)+1;
+        positions.set(label,position);
+        return new Option(totals.get(label)>1?label+' · 个体 '+position:label,mon.uid);
+      });
+      const placeholder=terms.length?'选择宝可梦':query?'没有匹配的宝可梦':'暂无宝可梦';
+      pokemon.replaceChildren(new Option(placeholder,''),...options);
       if([...pokemon.options].some(option=>option.value===selected))pokemon.value=selected;
     }
 
@@ -199,14 +208,23 @@
         pokemon.disabled=!roster.length;
         scan.disabled=!roster.length;
         form.querySelector('[type=submit]').disabled=!roster.length;
-        if(autoSelect&&state.openMonUid&&state.openMonUid!==lastAutoUid){
+        if(autoSelect&&state.openMonUncertain){
+          status.textContent+=' · 无法确认当前详情的个体，请手动选择';
+          if(lastAutoUid&&pokemon.value===lastAutoUid){
+            search.value='';
+            pokemon.value='';
+            renderRoster();
+            results.replaceChildren();
+          }
+          lastAutoUid='';
+        }else if(autoSelect&&state.openMonUid&&state.openMonUid!==lastAutoUid){
           const hit=roster.find(m=>m.uid===state.openMonUid);
           if(hit){
             lastAutoUid=state.openMonUid;
             search.value=hit.name;
             renderRoster();
             pokemon.value=hit.uid;
-            void calculate('predict');
+            void calculate('predict',true);
           }
         }else if(!state.openMonUid){
           lastAutoUid='';
@@ -256,7 +274,7 @@
       results.replaceChildren(meta,matches,hits,forecast);
     }
 
-    async function calculate(op) {
+    async function calculate(op,followOpen=false) {
       if(calculating||!form.reportValidity())return;
       if(op==='predict'&&!pokemon.value){
         results.replaceChildren(element('p','请先选择宝可梦。'));
@@ -268,9 +286,10 @@
       results.replaceChildren(element('p','计算中…'));
       try {
         const data=await send('mega-pokeblock',{options:{
-          op,uid:pokemon.value,like:'',hates:hate.value?[hate.value]:[],mode:'hate',count:Number(count.value)
+          op,uid:pokemon.value,followOpen,like:'',hates:hate.value?[hate.value]:[],mode:'hate',count:Number(count.value)
         }});
         if(!data||data.error) {
+          if(data?.detailChanged)lastAutoUid='';
           results.replaceChildren(element('p',data?.error||'暂未读到游戏数据。'));
           return;
         }
