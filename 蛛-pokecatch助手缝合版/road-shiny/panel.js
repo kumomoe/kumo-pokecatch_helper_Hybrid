@@ -1,5 +1,7 @@
 (() => {
   'use strict';
+  const SORT_KEY = 'spiderRoadCustomSort';
+  const RARITY_ORDER = {rare:0, uncommon:1, common:2};
 
   function create(host, {read, action}) {
     host.innerHTML = `
@@ -7,7 +9,14 @@
         <div class="road-custom-head"><strong class="road-custom-next">等待实时预测</strong><span class="road-custom-capture"></span></div>
       </section>
       <section class="road-custom-card">
-        <div class="road-custom-head"><h3>定制闪列表</h3><button class="road-custom-depart" type="button" disabled>出发</button></div>
+        <div class="road-custom-head road-custom-toolbar">
+          <h3>定制闪列表</h3>
+          <div class="road-custom-sorts" aria-label="候选排序">
+            <label><span>未收集</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-road-sort="uncollected" role="switch"></label>
+            <label><span>稀有度</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-road-sort="rarity" role="switch"></label>
+          </div>
+          <button class="road-custom-depart" type="button" disabled>出发</button>
+        </div>
         <div class="road-custom-rows"></div>
         <p class="road-custom-progress road-custom-message" role="status"></p>
         <p class="road-custom-result road-custom-message" role="status"></p>
@@ -22,6 +31,19 @@
     let reading = false;
     let sending = false;
     let renderKey = '';
+    const sorts = Object.fromEntries([...host.querySelectorAll('[data-road-sort]')].map(input => [input.dataset.roadSort,input]));
+    let sortChanged = false;
+    chrome.storage.local.get(SORT_KEY).then(saved => {
+      if (sortChanged) return;
+      for (const key of Object.keys(sorts)) sorts[key].checked = saved[SORT_KEY]?.[key] === true;
+      render();
+    }).catch(() => {});
+    for (const input of Object.values(sorts)) input.onchange = () => {
+      sortChanged = true;
+      const prefs = Object.fromEntries(Object.entries(sorts).map(([key, toggle]) => [key,toggle.checked]));
+      void chrome.storage.local.set({[SORT_KEY]:prefs}).catch(() => {});
+      render();
+    };
 
     const keyOf = row => Number(row.k ?? row.K) + ':' + Number(row.id);
     const rounds = k => Number.isFinite(data?.wildN) ? Math.max(0, Number(k) - data.wildN + 1) : null;
@@ -51,7 +73,10 @@
         (draft ? '已选 1 只，点「出发」加入队列。' : '同一个闪位可定制一只。');
 
       const rows = [...new Map([...queued, ...candidates].map(row => [keyOf(row), row])).values()];
-      const signature = JSON.stringify([rows.map(row => [keyOf(row), row.name, row.siteCount, capture(row)]), [...queuedKeys], draft, sending]);
+      rows.sort((a,b) =>
+        (sorts.uncollected.checked ? Number(b.collected === false) - Number(a.collected === false) : 0) ||
+        (sorts.rarity.checked ? (RARITY_ORDER[a.rarity] ?? 3) - (RARITY_ORDER[b.rarity] ?? 3) : 0));
+      const signature = JSON.stringify([rows.map(row => [keyOf(row), row.name, row.siteCount, row.rarity, capture(row)]), [...queuedKeys], draft, sending]);
       if (signature === renderKey) return;
       renderKey = signature;
       const focus = list.contains(document.activeElement) ? document.activeElement.dataset.key : '';
@@ -65,6 +90,7 @@
         tile.disabled = sending;
         const name = document.createElement('strong');
         name.textContent = row.name;
+        name.dataset.rarity = Object.hasOwn(RARITY_ORDER, row.rarity) ? row.rarity : 'unknown';
         const detail = document.createElement('small');
         detail.textContent = queued ? '已出发 · 点击取消' : (row.siteCount ?? 0) + ' 处草丛';
         tile.append(name, detail);

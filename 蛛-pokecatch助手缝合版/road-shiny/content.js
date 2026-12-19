@@ -41,6 +41,7 @@
       if (match) match.push(plan);
       else grouped.set(plan.id, [plan]);
     }
+    const collected = new Set([...(data.shinyDex || []), ...(data.ownedShiny || [])].map(Number));
     const rows = [...grouped].map(([id, sites]) => {
       const best = sites[0];
       const region = PCSP.D.chapters[best.ch].region;
@@ -48,6 +49,7 @@
       const gold = current.status === 'fail' && PCTCapture.predict(data, id, next.k, region, 1.5).status === 'success';
       return {id, k:next.k, name:best.name, route:best.route, routeName:best.routeName,
         capture:current, captureGold:gold, probability:best.p,
+        collected:collected.has(id), rarity:data.capture?.species?.[id]?.tier || 'unknown',
         siteCount:new Set(sites.map(site => site.ch + ':' + site.restart)).size};
     }).sort((a,b) => Number(b.capture.status === 'success') - Number(a.capture.status === 'success') ||
       b.probability - a.probability || b.siteCount - a.siteCount || a.id - b.id);

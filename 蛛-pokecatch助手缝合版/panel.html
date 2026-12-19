@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.50.0.2-缝合版（测试版）</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.50.0.3-缝合版（测试版）</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -904,57 +904,54 @@
 <section id="egg-module" class="module-content casino-module" hidden aria-labelledby="egg-title">
   <header class="module-header"><h2 id="egg-title">异色</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll filter-scroll">
-    <details id="egg-predict-details" class="elite-card shiny-section" open>
-      <summary>蛋闪预测</summary>
-      <label class="filter-switch-row">
-        <strong>开启蛋闪预测</strong>
-        <input id="egg-predict-toggle" type="checkbox" class="filter-toggle">
-      </label>
-      <label class="egg-dock-option">
-        <span>收回到悬浮窗</span>
-        <input id="egg-predict-dock-toggle" type="checkbox" class="filter-toggle filter-toggle-sm">
-      </label>
-      <div id="egg-dock-status" class="loop-status" role="status" hidden></div>
-      <div id="egg-predict-sub" class="filter-sub-grid" hidden>
-        <div class="egg-option segg-col">
-          <label class="egg-option-header">
-            <span class="segg-pill segg-pill-normal">普通亲代</span>
-            <input id="egg-col-1" data-egg-col="c1" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
-          </label>
-          <div class="egg-option-preview" hidden></div>
+    <div class="shiny-section-wrap">
+      <details id="egg-predict-details" class="elite-card shiny-section" open>
+        <summary>蛋闪预测</summary>
+        <label class="egg-dock-option">
+          <span>收回到悬浮窗</span>
+          <input id="egg-predict-dock-toggle" type="checkbox" class="filter-toggle filter-toggle-sm">
+        </label>
+        <div id="egg-dock-status" class="loop-status" role="status" hidden></div>
+        <div id="egg-predict-sub" class="filter-sub-grid" hidden>
+          <div class="egg-option segg-col">
+            <label class="egg-option-header">
+              <span class="segg-pill segg-pill-normal">普通亲代</span>
+              <input id="egg-col-1" data-egg-col="c1" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
+            </label>
+            <div class="egg-option-preview" hidden></div>
+          </div>
+          <div class="egg-option segg-col">
+            <label class="egg-option-header">
+              <span class="segg-pill segg-pill-shiny">闪光亲代</span>
+              <input id="egg-col-2" data-egg-col="c2" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
+            </label>
+            <div class="egg-option-preview" hidden></div>
+          </div>
+          <div class="egg-option segg-col">
+            <label class="egg-option-header">
+              <span class="segg-pill segg-pill-list">未来观测</span>
+              <input id="egg-col-3" data-egg-col="c3" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
+            </label>
+            <div class="egg-option-preview" hidden></div>
+          </div>
+          <div class="egg-option segg-col">
+            <label class="egg-option-header">
+              <span class="segg-pill segg-pill-summary">总结提醒</span>
+              <input id="egg-col-4" data-egg-col="c4" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
+            </label>
+            <div class="egg-option-preview" hidden></div>
+          </div>
         </div>
-        <div class="egg-option segg-col">
-          <label class="egg-option-header">
-            <span class="segg-pill segg-pill-shiny">闪光亲代</span>
-            <input id="egg-col-2" data-egg-col="c2" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
-          </label>
-          <div class="egg-option-preview" hidden></div>
-        </div>
-        <div class="egg-option segg-col">
-          <label class="egg-option-header">
-            <span class="segg-pill segg-pill-list">未来观测</span>
-            <input id="egg-col-3" data-egg-col="c3" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
-          </label>
-          <div class="egg-option-preview" hidden></div>
-        </div>
-        <div class="egg-option segg-col">
-          <label class="egg-option-header">
-            <span class="segg-pill segg-pill-summary">总结提醒</span>
-            <input id="egg-col-4" data-egg-col="c4" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
-          </label>
-          <div class="egg-option-preview" hidden></div>
-        </div>
-      </div>
-    </details>
-    <details id="road-predict-details" class="elite-card shiny-section">
-      <summary>路闪预测</summary>
-      <p class="road-test-warning">测试中，不保证准确可靠</p>
-      <label class="filter-switch-row road-master">
-        <strong>开启路闪预测</strong>
-        <input id="road-predict-toggle" type="checkbox" class="filter-toggle" disabled>
-      </label>
-      <div id="road-predict-host" hidden></div>
-    </details>
+      </details>
+      <input id="egg-predict-toggle" type="checkbox" class="filter-toggle shiny-master-switch" role="switch" aria-label="蛋闪预测">
+    </div>
+    <div class="shiny-section-wrap">
+      <details id="road-predict-details" class="elite-card shiny-section">
+        <summary>路闪预测</summary>
+        <div id="road-predict-host" hidden></div>
+      </details>
+      <input id="road-predict-toggle" type="checkbox" class="filter-toggle shiny-master-switch" role="switch" aria-label="路闪预测" disabled>
+    </div>
   </div>
 </section>
 <section id="rail-edit-module" class="module-content casino-module" hidden aria-labelledby="rail-edit-title">
@@ -1227,10 +1224,10 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.50.0.2 测试版更新公告</h2>
+  <h2 id="release-notes-title">12.50.0.3 测试版更新公告</h2>
   <ol>
-    <li>路闪定制改为三列卡片，点选后按「出发」加入队列。只显示当前有效闪率下最近闪位的可达精灵。</li>
-    <li>按实际战斗间隔和备图耗时动态准备，逐片核对草丛入口，到合法入口才切图。</li>
+    <li>蛋闪和路闪总开关移到标题右侧，缩紧路闪界面。</li>
+    <li>定制闪列表支持「未收集」优先和稀有度排序，精灵名字按稀有度着色，并放大草丛数和「出发」按钮。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
