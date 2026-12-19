@@ -6,7 +6,7 @@
   const PEN_FILTER_KEY = 'spiderPenFilter';
   const PC_ENABLED_KEY = 'spiderPcFilterEnabled';
   const PEN_ENABLED_KEY = 'spiderPenFilterEnabled';
-  const PEN_XP_ETA_KEY = 'spiderPenXpEtaEnabled';
+  const PEN_XP_ETA_KEY = 'spiderPenXpEtaPerVisitEnabled';
   const PC_ITEMS_KEY = 'spiderPcFilterItems';
   const PEN_ITEMS_KEY = 'spiderPenFilterItems';
   const TRADE_ENABLED_KEY = 'spiderTradeFilterEnabled';
@@ -46,7 +46,7 @@
   let tradeVerdictEnabled = true;
   let pcEnabled = true;
   let penEnabled = true;
-  let penXpEtaEnabled = false;
+  let penXpEtaEnabled = true;
   let pcFilterItems = {};
   let penFilterItems = {};
   let berryEffectEnabled = true;
@@ -793,7 +793,7 @@
       tradeVerdictEnabled = saved[TRADE_VERDICT_EN_KEY] !== false;
       if (saved[PC_ENABLED_KEY] === false) pcEnabled = false;
       penEnabled = saved[PEN_ENABLED_KEY] != null ? saved[PEN_ENABLED_KEY] !== false : pcEnabled;
-      penXpEtaEnabled = saved[PEN_XP_ETA_KEY] === true;
+      penXpEtaEnabled = saved[PEN_XP_ETA_KEY] !== false;
       document.documentElement.dataset.spiderPenXpEta = penXpEtaEnabled ? '1' : '0';
       window.dispatchEvent(new CustomEvent('spider-pen-eta-toggle'));
       if (saved[PC_ITEMS_KEY] && typeof saved[PC_ITEMS_KEY] === 'object') pcFilterItems = saved[PC_ITEMS_KEY];
@@ -850,7 +850,7 @@
         else if (key === FAMILY_CAUGHT_KEY) { familyCaughtEnabled = change.newValue !== false; dirty = true; }
         else if (key === PEN_ENABLED_KEY) { penEnabled = change.newValue !== false; dirty = true; }
         else if (key === PEN_XP_ETA_KEY) {
-          penXpEtaEnabled = change.newValue === true;
+          penXpEtaEnabled = change.newValue !== false;
           document.documentElement.dataset.spiderPenXpEta = penXpEtaEnabled ? '1' : '0';
           window.dispatchEvent(new CustomEvent('spider-pen-eta-toggle'));
         }
