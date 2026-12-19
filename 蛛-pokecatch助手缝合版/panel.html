@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.44-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.50-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -979,8 +979,9 @@
   <header class="module-header"><h2 id="update-title">插件更新</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
     <section class="casino-block update-card">
+      <h3 class="update-channel-title">正式版</h3>
       <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">v10.64</strong></div>
+        <div><small>当前版本</small><strong id="update-cur-ver">—</strong></div>
         <span class="update-arrow" aria-hidden="true">→</span>
         <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
       </div>
@@ -989,6 +990,20 @@
       <div class="update-actions">
         <button id="update-check-btn" type="button">检查更新</button>
         <button id="update-install-btn" class="primary" type="button">一键安装</button>
+      </div>
+    </section>
+    <section class="casino-block update-card update-card-beta">
+      <h3 class="update-channel-title">测试版</h3>
+      <div class="update-ver-row">
+        <div><small>当前版本</small><strong id="beta-update-cur-ver">—</strong></div>
+        <span class="update-arrow" aria-hidden="true">→</span>
+        <div><small>云端最新</small><strong id="beta-update-latest-ver" data-state="idle">待检测</strong></div>
+      </div>
+      <p id="beta-update-status-text" class="update-status" role="status" data-tone="idle">测试更新仅在这里显示。</p>
+      <p id="beta-update-meta-text" class="update-meta">上次检测：尚未检测</p>
+      <div class="update-actions">
+        <button id="beta-update-check-btn" type="button">检查更新</button>
+        <button id="beta-update-install-btn" class="primary" type="button">安装测试版</button>
       </div>
     </section>
     <section id="update-changelog" class="casino-block" hidden>
@@ -1212,10 +1227,10 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.44 更新公告</h2>
+  <h2 id="release-notes-title">12.50 更新公告</h2>
   <ol>
-    <li>异色交换页新增「初始形态」和「未收集」，可以叠加使用，并与「想要的异色」同步。</li>
-    <li>蛋闪四栏开关移到悬浮窗卡片右上角，「总结提醒」支持纵向滚动。</li>
+    <li>插件更新新增「正式版」和「测试版」两个通道。测试版使用浅蓝主题，仅手动查看和安装。</li>
+    <li>一键安装页面支持切换通道。测试版更新不会点亮侧栏或弹出提醒。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

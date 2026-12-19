@@ -1,6 +1,11 @@
 (function () {
   'use strict';
 
+  var channel = new URLSearchParams(location.search).get('channel') === 'beta' ? 'beta' : 'stable';
+  document.documentElement.dataset.channel = channel;
+  document.getElementById('installer-channel').textContent = channel === 'beta' ? '测试版' : '正式版';
+  document.getElementById('channel-' + channel).setAttribute('aria-current', 'page');
+
   var DB_NAME = 'spiderUpdaterDB';
   var DB_STORE = 'kv';
   var HANDLE_KEY = 'pluginDirHandle';
@@ -212,13 +217,15 @@
     $('cur-ver').textContent = cur ? ('v' + cur) : '—';
 
     var latest = state && state.latest ? String(state.latest) : '';
-    var hasNew = !!(latest && cur && window.SpiderUpdateMirrors.cmpVersion(latest, cur) > 0);
+    var installedBeta = cur.endsWith(' 测试版');
+    var matchesChannel = installedBeta === (channel === 'beta');
+    var hasNew = !!(latest && matchesChannel && window.SpiderUpdateMirrors.cmpVersion(latest, cur.replace(' 测试版', '')) > 0);
     var verEl = $('new-ver');
     if (hasNew) {
       verEl.textContent = '发现新版本 v' + latest;
       verEl.className = 'ver-to is-new';
     } else if (latest) {
-      verEl.textContent = '已是最新 v' + latest;
+      verEl.textContent = matchesChannel ? '已是最新 v' + latest : (channel === 'beta' ? '测试版 v' : '正式版 v') + latest;
       verEl.className = 'ver-to';
     } else {
       verEl.textContent = '暂未检测到云端版本';
@@ -252,7 +259,7 @@
     var hasZip = !!(state && state.zipPath);
     $('btn-pick').disabled = busy || !fsaOk;
     $('btn-apply').disabled = busy || !fsaOk || !dirHandle || !hasZip;
-    $('btn-apply').textContent = hasNew ? ('一键覆盖安装 v' + latest) : (latest ? ('重新覆盖安装 v' + latest) : '一键覆盖安装');
+    $('btn-apply').textContent = latest && !matchesChannel ? (channel === 'beta' ? '覆盖安装测试版 v' : '切回正式版 v') + latest : hasNew ? ('一键覆盖安装 v' + latest) : (latest ? ('重新覆盖安装 v' + latest) : '一键覆盖安装');
     $('btn-download-zip').disabled = busy || !hasZip;
     $('btn-recheck').disabled = busy;
 
@@ -270,9 +277,9 @@
     busy = true;
     paint();
     try {
-      var r = await bg({ type: force ? 'spider-update-check' : 'spider-update-state', force: !!force });
+      var r = await bg({ type: force || channel === 'beta' ? 'spider-update-check' : 'spider-update-state', force: !!force, channel: channel });
       state = (r && r.state) || {};
-      if (!force && !state.latest) {
+      if (channel === 'stable' && !force && !state.latest) {
         var r2 = await bg({ type: 'spider-update-check', force: true });
         state = (r2 && r2.state) || state;
       }
@@ -330,7 +337,13 @@
       var fileEntries = zip.entries.filter(function (e) {
         return !e.name.endsWith('/') && e.name.indexOf(prefix) === 0 && e.name.length > prefix.length;
       });
-      if (!fileEntries.length) throw new Error('ZIP 内没有可写入的文件');
+      var manifestEntry = fileEntries.find(function (entry) { return entry.name === prefix + 'manifest.json'; });
+      if (!manifestEntry) throw new Error('ZIP 内没有扩展清单');
+      var target = JSON.parse(new TextDecoder().decode(await extractEntryBytes(zip, manifestEntry)));
+      var targetBeta = String(target.version_name || '').endsWith(' 测试版');
+      if (targetBeta !== (channel === 'beta') || target.version !== state.latest) {
+        throw new Error('安装包版本或通道与更新清单不符');
+      }
 
       // Put manifest.json LAST so partial failure never fakes an upgraded version
       fileEntries.sort(function (a, b) {

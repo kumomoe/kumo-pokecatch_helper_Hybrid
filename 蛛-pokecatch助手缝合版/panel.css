@@ -1263,3 +1263,17 @@ body.embedded .raid-strip{padding-right:134px}
 }
 .risk-warning-acknowledge:has(input:checked) { background: #ffe3e3; }
 .risk-warning-acknowledge input { width: 16px; height: 16px; margin: 0; accent-color: #ab2323; }
+
+.update-channel-title { margin: 0 0 9px; }
+.update-card-beta {
+  background: linear-gradient(145deg,#edf7ffeb,#dbeaf7df);
+  border-color: #b7d2eb;
+  color: #193b59;
+}
+.update-card-beta .update-status,
+.update-card-beta .update-ver-row strong[data-state="latest"] { color: #225e96; }
+.update-card-beta .update-actions button.primary {
+  background: linear-gradient(145deg,#4e91c8,#2f6b9f);
+  border-color: #2f6b9f;
+  color: #fff;
+}

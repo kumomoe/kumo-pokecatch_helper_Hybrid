@@ -44,7 +44,7 @@ function walkFiles(rootDir, prefix) {
   return out;
 }
 
-function packZip(srcDir, topFolderName, destZip) {
+function packZip(srcDir, topFolderName, destZip, manifestOverride) {
   fs.mkdirSync(path.dirname(destZip), { recursive: true });
   const files = walkFiles(srcDir, topFolderName);
   const localParts = [];
@@ -52,7 +52,9 @@ function packZip(srcDir, topFolderName, destZip) {
   let offset = 0;
 
   for (const f of files) {
-    const raw = fs.readFileSync(f.full);
+    const raw = manifestOverride && f.zipPath === topFolderName + '/manifest.json'
+      ? Buffer.from(JSON.stringify(manifestOverride, null, 2) + '\n', 'utf8')
+      : fs.readFileSync(f.full);
     const stat = fs.statSync(f.full);
     const compressed = zlib.deflateRawSync(raw, { level: 9 });
     const useStore = compressed.length >= raw.length;
@@ -136,6 +138,42 @@ function extractReleaseNotes(srcDir) {
 }
 
 const repoRoot = path.resolve(__dirname, '..');
+if (process.argv[2] === '--beta') {
+  const args = process.argv.slice(3);
+  const version = args[0];
+  if (args.length !== 1 || !/^\d+\.\d+\.\d+\.\d+$/.test(version) ||
+      version.split('.').some(part => Number(part) > 65535 || String(Number(part)) !== part) ||
+      version === '0.0.0.0') {
+    throw new Error('用法：node scripts/pack.js --beta 12.45.0.1');
+  }
+  const branch = require('node:child_process').execFileSync('git', ['branch', '--show-current'], {
+    cwd: repoRoot, encoding: 'utf8'
+  }).trim();
+  if (branch !== 'beta') throw new Error('测试包只能在 beta 分支打包');
+  const topName = '蛛-pokecatch助手缝合版';
+  const srcDir = path.join(repoRoot, topName);
+  const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
+  manifest.version = version;
+  manifest.version_name = version + ' 测试版';
+  manifest.name = '蛛-v' + version + '-缝合版（测试版）';
+  manifest.action.default_title = manifest.name;
+  const tag = 'v' + version + '-beta';
+  const zipPath = 'releases/kumo-pokecatch-' + tag + '.zip';
+  const zipName = '蛛-v' + version + '-缝合版-测试版.zip';
+  const zip = packZip(srcDir, topName, path.join(repoRoot, 'outputs', 'Mega石发布', zipName), manifest);
+  fs.mkdirSync(path.join(repoRoot, 'releases'), { recursive: true });
+  fs.writeFileSync(path.join(repoRoot, zipPath), zip);
+  const update = {
+    channel: 'beta', version, tag, zipPath, zipName,
+    sha256: crypto.createHash('sha256').update(zip).digest('hex'),
+    releasedAt: new Date().toISOString(),
+    changelog: extractReleaseNotes(srcDir)
+  };
+  fs.writeFileSync(path.join(repoRoot, 'update.json'), JSON.stringify(update, null, 2) + '\n', 'utf8');
+  console.log('Updated beta update.json and ' + zipPath);
+  return;
+}
+
 const srcDir = process.argv[2] || path.join(repoRoot, '蛛-pokecatch助手缝合版');
 const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
 const version = manifest.version_name || manifest.version;

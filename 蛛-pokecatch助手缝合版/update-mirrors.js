@@ -174,7 +174,9 @@
     return fetchAcrossList(list, runner, opts);
   }
 
-  async function fetchUpdateManifest() {
+  async function fetchUpdateManifest(channel) {
+    var beta = channel === 'beta';
+    var branch = beta ? 'beta' : DEFAULT_BRANCH;
     var bust = Date.now();
     // For update.json on main, prioritize live non-CDN-cached origins (native GitHub + ghproxy)
     // so new releases appear immediately without waiting for jsDelivr @main CDN cache expiry.
@@ -182,7 +184,7 @@
     var cdnMirrors = MIRRORS.filter(function (m) { return m.type === 'jsdelivr'; });
     var ordered = liveMirrors.concat(cdnMirrors);
     var hit = await fetchAcrossList(ordered, async function (mirror, timeoutMs, signal) {
-      var url = buildUrl(mirror, DEFAULT_BRANCH, 'update.json', bust);
+      var url = buildUrl(mirror, branch, 'update.json', bust);
       var resp = await fetchWithTimeout(url, timeoutMs, signal);
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       var text = await resp.text();
@@ -190,8 +192,18 @@
       if (!json || !json.version || !json.zipPath) {
         throw new Error('清单字段不完整');
       }
-      return { data: json, url: url, ref: String(json.tag || DEFAULT_BRANCH) };
-    }, { batchSize: 4, timeoutMs: 6500, saveWinner: true });
+      if (beta) {
+        if (json.channel !== 'beta' || !/^\d+\.\d+\.\d+\.\d+$/.test(json.version) ||
+            json.tag !== 'v' + json.version + '-beta' ||
+            json.zipPath !== 'releases/kumo-pokecatch-' + json.tag + '.zip' ||
+            !/^[a-f0-9]{64}$/i.test(json.sha256 || '')) {
+          throw new Error('测试版清单无效');
+        }
+      } else if (json.channel && json.channel !== 'stable') {
+        throw new Error('正式版清单无效');
+      }
+      return { data: json, url: url, ref: String(json.tag || branch) };
+    }, { batchSize: 4, timeoutMs: 6500, saveWinner: !beta });
     return {
       manifest: hit.result.data,
       mirror: hit.mirror,

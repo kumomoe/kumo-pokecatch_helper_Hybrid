@@ -13,6 +13,7 @@ var GAME_PATTERNS = [
 ];
 
 var inFlightCheck = null;
+var inFlightBetaCheck = null;
 
 function getCurrentVersion() {
   try {
@@ -23,14 +24,15 @@ function getCurrentVersion() {
   }
 }
 
-function readUpdateState() {
+function readUpdateState(channel) {
+  var key = channel === "beta" ? "spiderUpdateBetaStateV1" : UPD_STATE_KEY;
   return new Promise(function (resolve) {
     try {
-      chrome.storage.local.get([UPD_STATE_KEY], function (o) {
+      chrome.storage.local.get([key], function (o) {
         void chrome.runtime.lastError;
-        var st = (o && o[UPD_STATE_KEY]) || {};
+        var st = (o && o[key]) || {};
         st.current = getCurrentVersion();
-        if (st.latest && st.current && self.SpiderUpdateMirrors.cmpVersion(st.latest, st.current) <= 0 && st.status === 'new') {
+        if (channel !== 'beta' && st.latest && st.current && self.SpiderUpdateMirrors.cmpVersion(st.latest, st.current) <= 0 && st.status === 'new') {
           st.status = 'latest';
         }
         resolve(st);
@@ -41,11 +43,12 @@ function readUpdateState() {
   });
 }
 
-function writeUpdateState(st) {
+function writeUpdateState(st, channel) {
+  var key = channel === "beta" ? "spiderUpdateBetaStateV1" : UPD_STATE_KEY;
   return new Promise(function (resolve) {
     try {
       var o = {};
-      o[UPD_STATE_KEY] = st;
+      o[key] = st;
       chrome.storage.local.set(o, function () {
         void chrome.runtime.lastError;
         resolve(st);
@@ -67,6 +70,39 @@ function ensureAlarm() {
   } catch (e) {
     try { chrome.alarms.create(UPD_ALARM, { periodInMinutes: UPD_PERIOD_MIN }); } catch (e2) { /* ignore */ }
   }
+}
+
+async function checkBetaUpdates(force) {
+  if (inFlightBetaCheck) return inFlightBetaCheck;
+  inFlightBetaCheck = (async function () {
+    var previous = await readUpdateState('beta');
+    if (!force && previous.checkedAt && Date.now() - previous.checkedAt < 60000) return previous;
+    try {
+      var hit = await self.SpiderUpdateMirrors.fetchUpdateManifest('beta');
+      var manifest = hit.manifest;
+      return await writeUpdateState({
+        status: 'available',
+        current: getCurrentVersion(),
+        latest: manifest.version,
+        tag: manifest.tag,
+        zipPath: manifest.zipPath,
+        zipName: manifest.zipName,
+        sha256: manifest.sha256,
+        changelog: Array.isArray(manifest.changelog) ? manifest.changelog : [],
+        mirrorLabel: hit.mirror.label,
+        downloadUrl: self.SpiderUpdateMirrors.buildUrl(hit.mirror, hit.ref, manifest.zipPath, ''),
+        checkedAt: Date.now()
+      }, 'beta');
+    } catch (error) {
+      return await writeUpdateState({
+        status: 'error',
+        current: getCurrentVersion(),
+        checkedAt: Date.now(),
+        error: error.message || '暂未获取到测试版'
+      }, 'beta');
+    }
+  })().finally(function () { inFlightBetaCheck = null; });
+  return inFlightBetaCheck;
 }
 
 async function checkForUpdates(force) {
@@ -175,8 +211,8 @@ function flushReloadFlag() {
   } catch (e) { /* ignore */ }
 }
 
-function openUpdaterTab() {
-  var targetUrl = chrome.runtime.getURL('updater.html');
+function openUpdaterTab(channel) {
+  var targetUrl = chrome.runtime.getURL('updater.html') + (channel === 'beta' ? '?channel=beta' : '');
   return new Promise(function (resolve) {
     try {
       chrome.tabs.query({ url: targetUrl }, function (tabs) {
@@ -219,17 +255,18 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (!msg || !msg.type) return;
 
   if (msg.type === 'spider-update-state') {
-    readUpdateState().then(function (st) { sendResponse({ ok: true, state: st }); });
+    readUpdateState(msg.channel).then(function (st) { sendResponse({ ok: true, state: st }); });
     return true;
   }
 
   if (msg.type === 'spider-update-check') {
-    checkForUpdates(!!msg.force).then(function (st) { sendResponse({ ok: true, state: st }); });
+    var pending = msg.channel === 'beta' ? checkBetaUpdates(!!msg.force) : checkForUpdates(!!msg.force);
+    pending.then(function (st) { sendResponse({ ok: true, state: st }); });
     return true;
   }
 
   if (msg.type === 'spider-update-open-page') {
-    openUpdaterTab().then(function (r) { sendResponse(r); });
+    openUpdaterTab(msg.channel).then(function (r) { sendResponse(r); });
     return true;
   }
 

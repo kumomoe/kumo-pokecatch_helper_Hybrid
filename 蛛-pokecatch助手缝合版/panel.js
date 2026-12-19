@@ -259,7 +259,7 @@
     if(name==='filter')void filterPanel.refresh();
     if(name==='ban')void banPanel.refresh();
     if(name==='egg'){void eggPanel.refresh();roadPanel.refresh();}
-    if(name==='update')updatePanel.refresh();
+    if(name==='update'){updatePanel.refresh();updatePanel.onView();}
     coyote.setVisible(name==='coyote'&&panelExposed);
   }
   function chooseModule(name){
