@@ -3,6 +3,9 @@
 
   const STORAGE_KEY = 'spiderEggPredictEnabled';
   const COLS_KEY = 'spiderEggPredictCols';
+  const DOCK_KEY = 'spiderEggPredictDocked';
+  let docked = false;
+  let dockCache = null;
   const OVERLAY_ID = 'spider-egg-overlay';
   const SAVE_KEY = 'gachamon-save-v1';
 
@@ -526,7 +529,7 @@
   }
 
   function sync() {
-    if (!enabled) {
+    if (!enabled || docked) {
       removeOverlay();
       return;
     }
@@ -599,13 +602,27 @@
     if (enabled) sync();
   }
 
+  globalThis.SpiderEggDock = () => {
+    if (!enabled || !docked) return {html:''};
+    const save = readSave();
+    if (!save?.trainer) return {html:'', waiting:true};
+    const stamp = JSON.stringify([save.trainer, getLaid(save), save.pension, colPrefs]);
+    if (dockCache?.stamp === stamp) return dockCache;
+    const container = document.createElement('div');
+    renderOverlay(container, predictAll(save));
+    dockCache = {stamp, html:container.innerHTML};
+    return dockCache;
+  };
+
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
+    if (changes[DOCK_KEY]) { docked = changes[DOCK_KEY].newValue === true; sync(); }
     if (changes[COLS_KEY]) applyCols(changes[COLS_KEY].newValue);
     if (changes[STORAGE_KEY]) applyEnabled(changes[STORAGE_KEY].newValue);
   });
 
-  chrome.storage.local.get([STORAGE_KEY, COLS_KEY]).then(data => {
+  chrome.storage.local.get([STORAGE_KEY, COLS_KEY, DOCK_KEY]).then(data => {
+    docked = data?.[DOCK_KEY] === true;
     applyCols(data?.[COLS_KEY]);
     applyEnabled(data?.[STORAGE_KEY]);
   }, () => {});

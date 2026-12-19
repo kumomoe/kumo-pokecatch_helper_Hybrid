@@ -31,6 +31,8 @@
   'use strict';
   if(location.origin!=='https://pokecatch-online.app')return;
   let NS;
+  Object.defineProperty(window, "__SPIDER_ROAD_NS__", { get: () => NS || null });
+  window.__SPIDER_ROAD_GAME__ = () => NS?.Game || window.Game || null;
   const nativeFreeze=Object.freeze;
   const NativeProxy=window.Proxy;
   const isBundle=url=>url.origin===location.origin&&/^\/bundle\/app\.[a-f0-9]+\.js$/.test(url.pathname);

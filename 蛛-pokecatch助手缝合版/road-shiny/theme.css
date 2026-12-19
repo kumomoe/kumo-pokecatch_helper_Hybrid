@@ -1,0 +1,44 @@
+:host {
+  display: block;
+  color-scheme: light;
+  color: #222;
+  --muted: #505452;
+  --line: #262e2a22;
+  --accent: #166348;
+}
+.shell {
+  width: 100%;
+  max-width: none;
+  color: inherit;
+  background: linear-gradient(145deg,#f6f7f6c9,#e4e7e5b8);
+  border: 1px solid #ffffffb0;
+  border-radius: 15px;
+  box-shadow: inset 0 1px 1px #fff8;
+}
+.header { padding: 12px 16px 8px; cursor: default; }
+.nav { background: #c4cbc64d; }
+.tab.active { color: #154d39; background: #fff9; }
+.toolbar { padding-block: 9px; }
+.scroll { max-height: min(66vh, 650px); scrollbar-color: #78827c80 transparent; }
+.card,.next-row,.collapse-head,.plan-line,.position,.badge { background: #ffffff94; color: #262b28; }
+.badge.green,.position:first-child,.track-card h3,.plan-line .plan-p,.hunt-result.good { color: #166348; }
+.section-title,.check,.setting-row,.track-card .shiny-cur,.track-card .shiny-k,.current-shiny-line .line-k { color: #353c37; }
+.field :is(select,input),.search-row input,.test-row input,.test-target-row :is(select,input),select {
+  background: #fbfcfb;
+  color: #222;
+  border: 1px solid var(--line);
+}
+.footer { background: #d8ddd995; color: #515b55; }
+.icon,.mini,.icon:hover,.mini:hover { background: #f1f4f1; color: #1c4938; box-shadow: none; }
+.mini.tracking { max-width: 100%; }
+.mini :is(.mini-name,.mini-meta,.mini-state,.mini-badge) { color: #303833; }
+.mini :is(.mini-need,.mini-shiny,.mini-now),.current-shiny-line .next-shiny,.track-card :is(.shiny-target,.shiny-line,.shiny-now),.scale-value,.hunt-result { color: #785016; }
+.hunt-result.bad,.mini .mini-state.bad { color: #9c3128; }
+.error,.build-warning { color: #774817; background: #ffefcf; }
+:host :is(.note,.small,small) span[style*="#75ead1"], :host small[style*="#75ead1"] { color: #166348 !important; }
+:host :is(.note,.small,span)[style*="#f6c692"] { color: #785016 !important; }
+:host .note[style*="#9fb7c9"] { color: #505452 !important; }
+@media(max-width: 450px) {
+  .nav { margin-inline: 10px; }
+  .scroll { padding-inline: 10px; }
+}

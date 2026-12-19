@@ -2369,10 +2369,16 @@
     if(loopRun)scheduleLoopStep();
     return loopStatus();
   }
+  globalThis.SpiderLoopActive = () => !!loopRun;
   function handle(request){
+    if(request.type==='mega-egg-dock')return globalThis.SpiderEggDock?.() || {html:''};
+    if(request.type?.startsWith('mega-road-'))return globalThis.SpiderRoadHandle?.(request) || {error:'请刷新游戏以加载路闪预测。'};
     if(request.type==='mega-verify')return verifyBuild();
     if(request.type==='mega-loop-status')return loopStatus();
-    if(request.type==='mega-loop-start')return startLoopRun(request);
+    if(request.type==='mega-loop-start'){
+      if(globalThis.PCTAuto?.isActing())return {...loopStatus(),error:'请先暂停路闪自动追踪、快刷和喂果。'};
+      return startLoopRun(request);
+    }
     if(request.type==='mega-loop-stop')return stopLoopRun('已手动停止定点循环。');
     if(request.type==='mega-craft-status')return craftStatus();
     if(request.type==='mega-craft-start')return startCraftRun(request);

@@ -1,0 +1,399 @@
+/* Read-only bridge to the game's namespace.
+ *
+ * Exposes one command: read. It deep-copies the parts of the native save the
+ * predictors need and returns them as a plain JSON snapshot.
+ *
+ * This file never writes the save, never sets adventure.paused, never clicks a
+ * button and never calls a mutating game function. It only reads.
+ */
+(function (root) {
+  'use strict';
+  if (root.PCTravMain) return;
+  var encode = JSON.stringify, decode = JSON.parse;
+  function copy(v) { return v == null ? v : decode(encode(v)); }
+
+  function ctx() {
+    var ns = root.__SPIDER_ROAD_NS__ || null;
+    var g = root.__SPIDER_ROAD_GAME__ ? root.__SPIDER_ROAD_GAME__() : null;
+    var s = g && g.S;
+    if (!ns || !g || !s || !s.trainer || s.trainer.id == null || s.trainer.since == null) {
+      throw Error('游戏接口或训练家存档尚未就绪，请刷新游戏并加载存档');
+    }
+    var a = s.adv;
+    if (!a || !Array.isArray(a.nodes)) throw Error('冒险节点尚未加载');
+    var n = Number.isFinite(s.wildN) ? s.wildN : Math.max(0, Math.floor(+s.stats?.battles || 0));
+    if (!Number.isSafeInteger(n) || n < 0) throw Error('野外序号异常');
+    return {
+      ns: ns, g: g, s: s, a: a, n: n,
+      account: String(s.trainer.since) + ':' + String(s.trainer.id),
+      now: typeof g.now === 'function' ? g.now() : Date.now()
+    };
+  }
+
+  /* Regions come from the game: a hardcoded list silently drops any region
+   * added later (kalos), which then never gets a duplicate/eligible entry. */
+  function regionKeys(c) {
+    var r = (c.ns.STORY.REGIONS || []).filter(function (x) { return !!x.key; }).map(function (x) { return x.key; });
+    return r.length ? r : ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'];
+  }
+
+  function phase(c, ch) {
+    var d = c.ns.DAYTIME, chapter = c.ns.STORY.CHAPTERS[ch];
+    if (d && d.forced) return d.forced;
+    if (chapter.day && !(c.a.unlocked > ch)) return 'day';
+    if (d && d.indexAt && d.PHASES) return d.PHASES[d.indexAt(new Date(c.now))].key;
+    return d && d.phase ? d.phase().key : 'day';
+  }
+
+  /* Cheap fingerprint of the state the predictor depends on. */
+  function proof(c) {
+    var keys = regionKeys(c);
+    var dex = 0;
+    Object.keys(c.s.dex || {}).forEach(function (k) {
+      var regs = c.s.dex[k]?.regs || {}, mask = 0;
+      keys.forEach(function (r, i) { if (regs[r]) mask |= 1 << i; });
+      dex = (dex + Math.imul(+k + 1, 31 + mask)) >>> 0;
+    });
+    return encode([c.account, dex, c.s.buffs || {}, c.s.adv.gifts || {},
+      ['rare', 'dex', 'shiny'].map(function (k) { return c.g.buffMult(k); })]);
+  }
+
+  function live(c) {
+    return {
+      account: c.account,
+      now: c.now,
+      wildN: c.n,
+      fallback: !Number.isFinite(c.s.wildN),
+      chapter: c.a.chapter,
+      paused: !!c.a.paused,
+      battle: !!c.a.battle,
+      pending: c.a.pending ? c.a.pending.type || true : false,
+      special: !!(c.a.event || c.a.zone || c.a.tower || c.a.league),
+      /* 朋友狩猎每天只开放一个属性区，游戏自己算好了今天的属性 */
+      safariType: (function () { try { return String(c.ns.Adventure?.safariType?.() || ''); } catch (e) { return ''; } })(),
+      proof: proof(c)
+    };
+  }
+
+  /* Duplicate-keep and auto-capture eligibility per region, for the requested
+   * species only. The game itself owns these rules; we only ask it. */
+  function captureMeta(c, ids) {
+    var cfg = c.ns.CONFIG, species = {}, duplicates = {}, eligible = {};
+    Object.keys(c.g.DEX).forEach(function (id) {
+      var d = c.g.DEX[id];
+      species[id] = { rate: d.captureRate, legend: !!(d.legendary || d.mythical), tier: c.g.tierOf(+id)?.key || 'unknown' };
+    });
+    ids = Array.isArray(ids)
+      ? Array.from(new Set(ids.map(Number))).filter(function (id) { return Number.isSafeInteger(id) && !!c.g.DEX[id]; })
+      : [];
+    regionKeys(c).forEach(function (reg) {
+      duplicates[reg] = {}; eligible[reg] = {};
+      ids.forEach(function (id) {
+        if (!c.g.DEX[id]) return;
+        var mon = { id: id, shiny: true, reg: reg };
+        duplicates[reg][id] = !!c.g.isDup(mon, reg);
+        eligible[reg][id] = !!c.a.capture?.on && (
+          !!c.a.capture?.shiny ||
+          !['new', 'missing'].includes(c.a.capture?.target) ||
+          !c.s.dex?.[id]?.regs?.[reg] ||
+          c.g.fitsFamily(mon, reg)
+        );
+      });
+    });
+    return {
+      species: species,
+      config: { bonus: cfg.CAPTURE_BONUS, max: cfg.CAPTURE_MAX, legendary: cfg.LEGENDARY_CAPTURE_RATE },
+      berries: copy(cfg.BUFF_BERRIES),
+      duplicates: duplicates,
+      eligible: eligible,
+      room: c.g.hasRoom(),
+      auto: copy(c.a.capture || {})
+    };
+  }
+
+  /* The route context table: current phase / season / weather / tide / open
+   * flag for every chapter that has wild encounter routes. */
+  function contexts(c) {
+    var rows = [], ns = c.ns;
+    var season = ns.DAYTIME.season().key, tide = ns.STORY.lowTide() ? 'low' : 'high';
+    ns.STORY.CHAPTERS.forEach(function (ch, index) {
+      var routes = ch.steps.filter(function (n) { return n.kind === 'route'; });
+      routes.forEach(function (n, i) {
+        var row = Object.assign({}, n, { ch: index, lv: n.lv || ns.STORY.routeBand(index, i, routes.length) });
+        rows.push({
+          phase: phase(c, index),
+          season: season,
+          weather: ns.WEATHER.current(row) || null,
+          tide: tide,
+          open: !!ns.STORY.regionOf(index)?.open
+        });
+      });
+    });
+    return rows;
+  }
+
+  /* Structural fingerprint of the live game, used to decide whether the offline
+   * data table still describes this build. Counts and names, not a version
+   * string: a patch that only bumps VERSION must not be treated as a data break,
+   * and a patch that appends new chapters must not shift existing route indexes. */
+  function structure(c) {
+    var S = c.ns.STORY, routeSteps = [], routeNames = [];
+    (S.CHAPTERS || []).forEach(function (ch) {
+      var routes = (ch.steps || []).filter(function (n) { return n.kind === 'route'; });
+      routeSteps.push(routes.length);
+      routes.forEach(function (n) { routeNames.push(String(n.name == null ? '' : n.name)); });
+    });
+    var dex = 0;
+    try { dex = Object.keys(c.g.DEX || {}).length; } catch (e) { dex = 0; }
+    return {
+      version: String(c.ns.CONFIG.VERSION),
+      chapters: routeSteps.length,
+      routeSteps: routeSteps,
+      routeNames: routeNames,
+      regions: regionKeys(c),
+      dex: dex
+    };
+  }
+
+  function nodeLite(n) {
+    if (!n || typeof n !== 'object') return n;
+    var o = {};
+    ['type', 'kind', 'name', 'bg', 'areas', 'area', 'species', 'pool', 'spawns', 'mons', 'lv', 'level']
+      .forEach(function (k) { if (n[k] !== undefined) o[k] = copy(n[k]); });
+    return o;
+  }
+
+  function full(c, req) {
+    var a = c.a, s = c.s, ns = c.ns;
+    var save = {
+      trainer: { id: s.trainer.id, since: s.trainer.since },
+      wildN: c.n,
+      stats: { battles: +s.stats?.battles || 0, caught: +s.stats?.caught || 0 },
+      dex: s.dex || {},
+      buffs: s.buffs || {},
+      link: s.link ? { to: s.link.to, from: s.link.from, side: s.link.side } : null,
+      /* adv.nodes / adv.node are needed by the auto-switch verifier: after a
+       * restart it checks that the target shiny slot really landed on the
+       * expected wild node. Keep only read-only fields, not the whole save. */
+      adv: {
+        capture: a.capture || {},
+        chapter: a.chapter,
+        unlocked: a.unlocked,
+        gifts: a.gifts || {},
+        node: a.node,
+        nodes: Array.isArray(a.nodes) ? a.nodes.map(nodeLite) : []
+      }
+    };
+
+    var shinyMons = [].concat(
+      s.mons || [],
+      (s.pension?.mons || []).map(function (x) { return x.mon; }),
+      ...(s.under?.slots || []).map(function (x) { return x.mons || []; }),
+      s.link?.stash?.mons || [],
+      s.tradeOut?.mon || [],
+      s.tradeIn?.mon || [],
+      (s.mktOut || []).map(function (x) { return x.mon; })
+    ).filter(function (m) { return m && m.shiny; });
+
+    return {
+      live: live(c),
+      save: copy(save),
+      contexts: contexts(c),
+      /* 当前实际持有的闪光，用于“已持有”展示。 */
+      ownedShiny: Array.from(new Set(shinyMons.map(function (m) { return m.id; }))),
+      /* 存档闪光图鉴。筛选“只看还没有的闪光”以这里为准：
+       * 放生/交换后当前队伍里没有，但图鉴已经收录，仍算已有。 */
+      shinyDex: Object.keys(s.dex || {}).reduce(function (out, id) {
+        var n = Number(id);
+        if (s.dex[id] && s.dex[id].shiny && Number.isSafeInteger(n)) out.push(n);
+        return out;
+      }, []),
+      /* A wild shiny carries the counter value it was generated at. Recomputing
+       * the hash for that counter is a direct check that this build still uses
+       * the same formula the sequence prediction relies on. */
+      shinyWk: shinyMons
+        .filter(function (m) { return Number.isSafeInteger(m.wk); })
+        .map(function (m) { return { id: m.id, wk: m.wk }; }),
+      version: String(ns.CONFIG.VERSION),
+      structure: structure(c),
+      capture: captureMeta(c, req && req.targets)
+    };
+  }
+
+  /* 数据指纹：出没池表压成 {key: hash}，供助手自动比对新版是否改动过。
+   * 只读，不改任何东西。 */
+  function fnv(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(36);
+  }
+  function cmpId(a, b) {
+    var na = +a, nb = +b;
+    if (!isNaN(na) && !isNaN(nb)) return na - nb;
+    return String(a) < String(b) ? -1 : (String(a) > String(b) ? 1 : 0);
+  }
+  function habitatDigest(h) {
+    var res = {};
+    Object.keys(h || {}).forEach(function (key) {
+      var mods = h[key] || {}, parts = [];
+      Object.keys(mods).sort().forEach(function (m) {
+        var v = mods[m];
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          parts.push(m + ":" + Object.keys(v).sort(cmpId).map(function (k) { return k + "=" + v[k]; }).join(","));
+        } else parts.push(m + ":" + JSON.stringify(v));
+      });
+      res[key] = fnv(parts.join("|"));
+    });
+    return res;
+  }
+  function kindsDigest(K) {
+    var res = {};
+    Object.keys(K || {}).forEach(function (k) {
+      var v = K[k] || {};
+      var bg = (v.bg || []).slice().sort().join(",");
+      var pool = Object.keys(v.pool || {}).sort().map(function (id) { return id + "=" + v.pool[id]; }).join(",");
+      res[k] = fnv(bg + "|" + pool);
+    });
+    return res;
+  }
+  function digest(c) {
+    var cfg = c.ns.CONFIG;
+    var ph = cfg.PHENOMENA || {};
+    return {
+      version: String(cfg.VERSION),
+      habitats: habitatDigest(c.ns.HABITATS || {}),
+      phenKinds: kindsDigest(ph.KINDS || {}),
+      climates: copy((cfg.WEATHER && cfg.WEATHER.CLIMATES) || null),
+      counts: { habitats: Object.keys(c.ns.HABITATS || {}).length, kinds: Object.keys(ph.KINDS || {}).length, climates: Object.keys((cfg.WEATHER && cfg.WEATHER.CLIMATES) || {}).length },
+      constants: {
+        STAGE_ODDS: copy(cfg.STAGE_ODDS || null),
+        PHEN_CHANCE: copy(ph.CHANCE || null),
+        PHEN_ITEM: ph.ITEM,
+        PHEN_REGIONS: copy(ph.REGIONS || null),
+        CAP_BONUS: cfg.CAPTURE_BONUS,
+        CAP_MAX: cfg.CAPTURE_MAX,
+        CAP_LEGEND: cfg.LEGENDARY_CAPTURE_RATE
+      }
+    };
+  }
+  /* ---------- 武装式 rAF 观察器（只读，未武装时零开销） ----------
+   * 预切换窗口（need≤2）由助手武装：之后每一帧直接读游戏活对象 g.S 的
+   * wildN / adv.battle / adv.chapter，到点（wildN≥entryK 且不在战斗中）
+   * 瞬间派发 spider-road-fire。没有定时器、没有快照拷贝——检测延迟就是一帧。
+   * 任何一路读到失败都只跳过本帧，下一帧再试。 */
+  var armed = null;
+  function armWatch(req) {
+    var entryK = Number(req && req.entryK);
+    if (!Number.isSafeInteger(entryK)) return { ok: false, text: 'entryK 无效' };
+    var ch = Number(req && req.ch);
+    armed = {
+      entryK: entryK,
+      ch: Number.isSafeInteger(ch) ? ch : null,
+      gen: (armed && armed.gen || 0) + 1
+    };
+    var gen = armed.gen;
+    (function loop() {
+      if (!armed || armed.gen !== gen) return;
+      var fire = false, wildN = -1, chapter = null;
+      try {
+        var g = root.__SPIDER_ROAD_GAME__ ? root.__SPIDER_ROAD_GAME__() : null;
+        var s = g && g.S;
+        if (s && s.trainer && s.trainer.id != null) {
+          var a = s.adv || {};
+          wildN = Number.isFinite(s.wildN) ? s.wildN : Math.max(0, Math.floor(+s.stats?.battles || 0));
+          if (wildN >= armed.entryK && !a.battle) {
+            chapter = a.chapter;
+            fire = armed.ch == null || Number(chapter) === armed.ch;
+          }
+        }
+      } catch (e) { /* 本帧读不到就下一帧再试 */ }
+      if (fire) {
+        var payload = encode({ ok: true, wildN: wildN, chapter: chapter, entryK: armed.entryK });
+        armed = null;
+        root.document.dispatchEvent(new CustomEvent('spider-road-fire', { detail: payload }));
+        return;
+      }
+      if (root.requestAnimationFrame) root.requestAnimationFrame(loop);
+      else setTimeout(loop, 16);
+    })();
+    return { ok: true };
+  }
+  function disarmWatch() { armed = null; return { ok: true }; }
+
+  /* 原始节点快照：不经过 nodeLite 的白名单，把游戏里每个节点的所有字段都拷出来，
+   * 包括助手不认识的新 type（例如临时的“摇晃草丛”）。只读。 */
+  function rawCopy(v, depth) {
+    depth = depth || 0;
+    if (v == null) return v;
+    var tv = typeof v;
+    if (tv === 'number' || tv === 'string' || tv === 'boolean') return v;
+    if (tv === 'function') return '[function]';
+    if (tv === 'symbol' || tv === 'bigint') return String(v);
+    if (depth > 3) return Array.isArray(v) ? '[array]' : '[object]';
+    if (Array.isArray(v)) {
+      return v.slice(0, 40).map(function (x) { try { return rawCopy(x, depth + 1); } catch (e) { return '[unreadable]'; } });
+    }
+    if (tv === 'object') {
+      var o = {};
+      Object.keys(v).slice(0, 50).forEach(function (k) {
+        try { o[k] = rawCopy(v[k], depth + 1); } catch (e) { o[k] = '[unreadable]'; }
+      });
+      return o;
+    }
+    return String(v);
+  }
+  function rawNodes(c) {
+    var a = (c && c.a) || {};
+    var nodes = Array.isArray(a.nodes) ? a.nodes : [];
+    var steps = null;
+    try {
+      var st = c && c.ns && c.ns.STORY && (c.ns.STORY.CHAPTERS || [])[Number(a.chapter)];
+      steps = st && Array.isArray(st.steps) ? st.steps.length : null;
+    } catch (e) { steps = null; }
+    var snap = {
+      chapter: a.chapter,
+      node: a.node,
+      wildN: c && c.n,
+      count: nodes.length,
+      steps: steps,
+      nodes: nodes.map(function (n, i) {
+        var o = { i: i };
+        if (n && typeof n === 'object') {
+          Object.keys(n).forEach(function (k) {
+            try { o[k] = rawCopy(n[k], 1); } catch (e) { o[k] = '[unreadable]'; }
+          });
+        } else {
+          o.value = rawCopy(n, 1);
+        }
+        return o;
+      })
+    };
+    try { console.log('[PCT-RAWNODE-PAGE]', snap); } catch (e) { /* ignore */ }
+    return snap;
+  }
+
+  function command(req) {
+    try {
+      if (req.cmd === 'arm') return armWatch(req);
+      if (req.cmd === 'disarm') return disarmWatch();
+      if (req.cmd === 'nodes') { var nc = ctx(); return { ok: true, data: rawNodes(nc) }; }
+      if (req.cmd === 'digest') { var dc = ctx(); return { ok: true, data: digest(dc) }; }
+      if (req.cmd !== 'read') throw Error('未知读取命令');
+      var c = ctx();
+      return { ok: true, data: full(c, req) };
+    } catch (e) {
+      return { ok: false, text: e.message };
+    }
+  }
+
+  root.PCTravMain = { command: command };
+
+  root.document.addEventListener('spider-road-request', function (e) {
+    var req;
+    try { req = decode(String(e.detail)); } catch (x) { return; }
+    if (!req || typeof req.rid !== 'string') return;
+    var result = command(req);
+    result.rid = req.rid;
+    root.document.dispatchEvent(new CustomEvent('spider-road-result', { detail: encode(result) }));
+  });
+})(typeof window !== 'undefined' ? window : globalThis);

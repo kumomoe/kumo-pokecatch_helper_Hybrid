@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.39-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.40-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -19,7 +19,7 @@
     <button id="toggle-candy" class="module-shortcut" type="button" aria-expanded="false" aria-controls="candy-module" aria-label="自动喂糖" title="自动喂糖"><span aria-hidden="true">糖</span></button>
     <button id="toggle-filter" class="module-shortcut" type="button" aria-expanded="false" aria-controls="filter-module" aria-label="优化模块" title="优化模块"><span aria-hidden="true">优</span></button>
     <button id="toggle-ban" class="module-shortcut" type="button" aria-expanded="false" aria-controls="ban-module" aria-label="禁用技能精灵" title="禁用技能精灵"><span aria-hidden="true">技</span></button>
-    <button id="toggle-egg" class="module-shortcut" type="button" aria-expanded="false" aria-controls="egg-module" aria-label="蛋闪（测试中）" title="蛋闪（测试中）"><span class="egg-shiny-glyph" aria-hidden="true">闪</span></button>
+    <button id="toggle-egg" class="module-shortcut" type="button" aria-expanded="false" aria-controls="egg-module" aria-label="异色" title="异色"><span class="egg-shiny-glyph" aria-hidden="true">闪</span></button>
     <button id="toggle-coyote" class="module-shortcut coyote-shortcut" type="button" aria-expanded="false" aria-controls="coyote-module" aria-label="郊狼联动" title="郊狼联动"><img class="coyote-logo" src="icons/coyote-gold.png" alt=""></button>
     <button id="toggle-rail-edit" class="module-shortcut rail-edit-shortcut" type="button" aria-expanded="false" aria-controls="rail-edit-module" aria-label="自定义侧边栏" title="自定义侧边栏"><svg class="rail-pen-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
     <button id="toggle-help" class="module-shortcut help-shortcut" type="button" aria-expanded="false" aria-controls="help-module" aria-label="使用指南" title="使用指南"><span class="compass-icon" aria-hidden="true"></span></button>
@@ -902,21 +902,31 @@
   </div>
 </section>
 <section id="egg-module" class="module-content casino-module" hidden aria-labelledby="egg-title">
-  <header class="module-header"><h2 id="egg-title">蛋闪（测试中）</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <header class="module-header"><h2 id="egg-title">异色</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll filter-scroll">
-    <div class="elite-card filter-group-card">
+    <details id="egg-predict-details" class="elite-card shiny-section" open>
+      <summary>蛋闪预测</summary>
       <label class="filter-switch-row">
-        <strong>蛋闪预测</strong>
+        <strong>开启蛋闪预测</strong>
         <input id="egg-predict-toggle" type="checkbox" class="filter-toggle">
       </label>
       <p id="egg-predict-status" class="loop-status" role="status">已关闭：打开上方「蛋闪预测」开关后，将在培育屋页面显示四栏内置预测 UI。</p>
+      <label class="filter-switch-row">
+        <strong>收回到悬浮窗</strong>
+        <input id="egg-predict-dock-toggle" type="checkbox" class="filter-toggle">
+      </label>
       <div id="egg-predict-sub" class="filter-sub-grid" hidden style="margin-top:8px;grid-template-columns:1fr;">
         <label class="filter-sub-item"><span>第 1 栏开启 · 普通亲代（普通 / 吃果闪混排）</span><input id="egg-col-1" data-egg-col="c1" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>第 2 栏开启 · 闪光亲代（闪光 / 吃果闪混排）</span><input id="egg-col-2" data-egg-col="c2" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>第 3 栏开启 · 未来 50 颗蛋总览</span><input id="egg-col-3" data-egg-col="c3" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>第 4 栏开启 · 孵蛋总结与 5 颗内连闪提醒</span><input id="egg-col-4" data-egg-col="c4" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
       </div>
-    </div>
+      <div id="egg-dock-grid" hidden></div>
+    </details>
+    <details id="road-predict-details" class="elite-card shiny-section">
+      <summary>路闪预测</summary>
+      <div id="road-predict-host"></div>
+    </details>
   </div>
 </section>
 <section id="rail-edit-module" class="module-content casino-module" hidden aria-labelledby="rail-edit-title">
@@ -1080,7 +1090,7 @@
       </div>
     </details>
     <details class="help-section" name="help-guides">
-      <summary>蛋闪（测试中）（闪） <span class="help-arrow" aria-hidden="true"></span></summary>
+      <summary>异色（闪） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
           <li><strong>培育屋内置四栏预测浮层</strong> 开启「蛋闪预测」后自动在培育屋页面渲染毛玻璃四栏浮层：普通亲代（普闪/吃果闪混排）、闪光亲代（闪/吃果闪混排）、未来 50 颗蛋总览、孵蛋总结与 5 颗内连闪防手快提醒，支持第 1–4 栏各自独立开关。</li>
@@ -1143,6 +1153,7 @@
     <li><strong>反馈 Bug 或询问用法</strong>。请先将插件更新到最新版，再向群友咨询。问题仍然存在或疑问还没解决，再在群里 @我。</li>
     <li><strong>建议新功能</strong>。请先将插件更新到最新版，再向群友确认是否已有该功能。确认目前没有后，请私聊我提出建议。</li>
     <li><strong>群规</strong>。@群主要求添加已有功能的，禁言 8 小时。使用外挂后反馈插件冲突的，直接移出群聊。</li>
+    <li><strong>路闪自动操作</strong>。自动追踪、快刷和喂果会操作游戏界面，喂果会消耗道具。开始自动追踪前请结束定点循环。</li>
   </ol>
   <label class="risk-warning-input">请手动输入「我已了解」
     <input id="risk-warning-text" type="text" autocomplete="off" spellcheck="false" placeholder="我已了解">
@@ -1172,16 +1183,15 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.39 更新公告</h2>
+  <h2 id="release-notes-title">12.40 更新公告</h2>
   <ol>
-    <li>地下通道计算版「十次排班」改为联合配队。优先保住预计可拿到的至尊，再比较整日收益，收益相同时优先节省战力。主题变化后可核验并重排剩余趟次。</li>
-    <li>地下通道手动版保留队伍会记录趟次和原主题，可从六个主题中切换，应用时检查空闲栏位。</li>
-    <li>修复彩虹方块自动选中混淆暗黑与焰白酋雷姆等形态的问题。传说精英也会按形态区分异色捕获状态。</li>
+    <li>「蛋闪」更名为「异色」。蛋闪预测支持折叠，打开「收回到悬浮窗」可集中查看两行四栏。</li>
+    <li>新增「路闪预测」，支持闪位序列、候选搜索、捕获预判、自动追踪、接力、快刷和树果设置。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-calculation-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="panel.js"></script>
+<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-calculation-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="panel.js"></script>
 </body></html>
 
 
