@@ -1,13 +1,12 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.40",
-  "tag": "v12.40",
-  "zipPath": "releases/kumo-pokecatch-v12.40.zip",
-  "zipName": "蛛-v12.40-缝合版.zip",
-  "sha256": "e80b8b66419c011eb0add2b3784d259f33a632d617c61620ec0bc8dd46884d49",
-  "releasedAt": "2026-12-19T15:49:27.956Z",
+  "version": "12.41",
+  "tag": "v12.41",
+  "zipPath": "releases/kumo-pokecatch-v12.41.zip",
+  "zipName": "蛛-v12.41-缝合版.zip",
+  "sha256": "64ec3fec3b9090a785a296038c14d0244ab0690170ec6c5e31c598c774ca36b0",
+  "releasedAt": "2026-12-19T15:52:50.460Z",
   "changelog": [
-    "「蛋闪」更名为「异色」。蛋闪预测支持折叠，打开「收回到悬浮窗」可集中查看两行四栏。",
-    "新增「路闪预测」，支持闪位序列、候选搜索、捕获预判、自动追踪、接力、快刷和树果设置。"
+    "「路闪预测」展开后会显示红字提醒「测试中，不保证准确可靠」。"
   ]
 }
