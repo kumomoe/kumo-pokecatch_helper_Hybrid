@@ -782,9 +782,9 @@ body.embedded .raid-strip{padding-right:134px}
 .mine-row{display:grid;gap:2px;padding:5px 0;border-top:1px solid var(--glass-line);font-size:13px;overflow-wrap:anywhere}
 .mine-row:first-of-type{border-top:0}
 .mine-row button{justify-self:start}
-.mine-row button.mine-apply-btn{padding:5px 12px;font-weight:700;border-radius:10px;background:linear-gradient(145deg,#2a8a60,#1d6947);color:#fff;border-color:#18583b;box-shadow:0 2px 6px rgba(29,105,71,.2)}
-.mine-row button.mine-apply-btn:hover:not(:disabled){background:linear-gradient(145deg,#30996b,#217852)}
-.mine-row button.mine-apply-btn:disabled{background:linear-gradient(145deg,#8fb8a6,#78a290);color:#ffffffdd;border-color:#6d9282;box-shadow:none;opacity:.82}
+.mine-row button.mine-apply-btn,.mine-schedule-action button.mine-apply-btn{padding:5px 12px;font-weight:700;border-radius:10px;background:linear-gradient(145deg,#2a8a60,#1d6947);color:#fff;border-color:#18583b;box-shadow:0 2px 6px rgba(29,105,71,.2)}
+.mine-row button.mine-apply-btn:hover:not(:disabled),.mine-schedule-action button.mine-apply-btn:hover:not(:disabled){background:linear-gradient(145deg,#30996b,#217852)}
+.mine-row button.mine-apply-btn:disabled,.mine-schedule-action button.mine-apply-btn:disabled{background:linear-gradient(145deg,#8fb8a6,#78a290);color:#ffffffdd;border-color:#6d9282;box-shadow:none;opacity:.82}
 .mine-pages{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:5px 0}
 .mine-pages button{padding:4px 8px;font-size:13px}
 .mine-values{display:flex;gap:4px;flex-wrap:wrap;color:var(--muted);font-size:12px}
@@ -1196,6 +1196,7 @@ body.embedded .raid-strip{padding-right:134px}
 .mine-schedule-timeline{display:grid;gap:5px;margin:8px 0}
 .mine-schedule-action{padding:8px;border:1px solid #ffffff80;border-radius:9px;background:#ffffff44}
 .mine-schedule-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}
+.mine-schedule-action .mine-apply-btn{margin-top:6px}
 .mine-schedule-head time{font-variant-numeric:tabular-nums;white-space:nowrap}
 
 .mine-schedule-spent{opacity:.72}

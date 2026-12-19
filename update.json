@@ -1,13 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.50.0.10",
-  "tag": "v12.50.0.10-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.10-beta.zip",
-  "zipName": "蛛-v12.50.0.10-缝合版-测试版.zip",
-  "sha256": "5e707a2e37a5fc7c606602ee0744de724d79a2a600b48ea3accf9cb1096fd77b",
-  "releasedAt": "2026-12-19T23:28:16.655Z",
+  "version": "12.50.0.11",
+  "tag": "v12.50.0.11-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.11-beta.zip",
+  "zipName": "蛛-v12.50.0.11-缝合版-测试版.zip",
+  "sha256": "1f2800cef857342f7adc46b44fc512e39df15906a0a3b12d1e96a10a08e0e5a2",
+  "releasedAt": "2026-12-19T23:37:28.345Z",
   "changelog": [
-    "一键扫荡改用扩展存储记录运行进度，刷新后直接接续，免等刷新前的战斗结算。",
-    "刷新接续覆盖定点循环、老虎机连转、宝石合成、道具售卖、喂糖、喂方块和地下通道计算。批量操作按剩余进度恢复。"
+    "地下通道计算版的十次排班，每张派遣卡片新增「一键应用」，可将该趟的三只精灵和起始层填入对应栏位。备选方案同样支持。"
   ]
 }

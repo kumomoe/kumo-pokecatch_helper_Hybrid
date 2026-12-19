@@ -1657,12 +1657,11 @@
   // does not offer is left); false while the screen is not on the page
   function ugPickFrom(st, bay, start) {
     const pick = document.querySelector(`#ug-root select[data-ug-from="${bay}"]`);
-    if (!pick) return false;
-    if (ugFromOf(st, bay) !== start && [...pick.options].some((o) => +o.value === start)) {
-      pick.value = String(start);
-      pick.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    return true;
+    if (ugFromOf(st, bay) === start) return true;
+    if (!pick || ![...pick.options].some(o => +o.value === start)) return false;
+    pick.value = String(start);
+    pick.dispatchEvent(new Event('change', { bubbles: true }));
+    return ugFromOf(st, bay) === start;
   }
   // Puts a bay's planned team in it when the bay is free or back and its three can still go together
   function ugApply(bay, scope, customStart, expectedRunN) {
@@ -3322,6 +3321,18 @@
     try{NS.App.refresh();}catch{}
     return true;
   }
+  function ugApplyTenAction(bay,scope,selection){
+    const st=ugState(), result=ugResults.ten;
+    if(!st||st.left<=0||result?.day!==st.day||!ugMatches(result,scope))return false;
+    if(!Number.isSafeInteger(selection?.scenario)||!Number.isSafeInteger(selection?.action))return false;
+    const action=result.plan?.schedules?.scenarios?.[selection.scenario]?.actions?.[selection.action];
+    if(action?.kind!=='send'||action.bay!==bay||action.runN!==selection.runN||
+        action.th!==selection.theme||action.teamKey!==selection.teamKey||
+        action.result?.start!==selection.start||typeof action.teamKey!=='string')return false;
+    const uids=action.teamKey.split('|');
+    if(uids.length!==3||new Set(uids).size!==3)return false;
+    return ugApplyPreset(bay,uids,action.result.start,{runN:action.runN,theme:action.th});
+  }
   function ugApplyPreset(bay,uids,start,expected){
     const G=NS.Game, st=ugState();
     if(!st||!Array.isArray(uids)||uids.length!==3)return false;
@@ -3477,7 +3488,7 @@
     }catch{}
     return {left:false};
   }
-  const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset']);
+  const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten']);
   const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
@@ -3545,13 +3556,15 @@
         const scope={deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:true,corePct,scanDepth,excludedUids,ten:event.data.ten===true||op==="plan-ten"||op==="verify-ten"};
         if((op==='plan'||op==='plan-ten'||op==='recommend')&&ugOpen())void startSearch(op==='plan-ten'?'plan':op,scope,op==='plan-ten');
         if(op==='verify-ten'&&ugOpen())void verifyTenTrip(scope);
-        if(op==='apply'||op==='apply-preset'){
+        if(op==='apply'||op==='apply-preset'||op==='apply-ten'){
           const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;
           const start=Number(event.data.start);
           const ok=allowed&&!ugJob&&(op==='apply'
             ? ugApply(bay,scope,Number.isInteger(start)&&start>0?start:null,event.data.runN)
+            : op==='apply-ten'?ugApplyTenAction(bay,scope,options)
             : ugApplyCalculationPreset(bay,options?.uids,options?.start));
-          notice=ok?'已应用队伍，出发仍由你确认。':'无法应用，请刷新计划并检查栏位与精灵状态。';
+          notice=ok?(op==='apply-ten'?'已应用该趟队伍和起始层，出发仍由你确认。':'已应用队伍，出发仍由你确认。')
+            :'无法应用，请刷新计划并检查栏位与精灵状态。';
         }
         data=snapshot(typeof day==='string'?day:'',scope);
       }

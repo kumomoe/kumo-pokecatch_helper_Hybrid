@@ -428,6 +428,7 @@
         (info.trimmed?' · 已筛选分支':'')+'。跨主题估计取各已模拟主题中的较低收益。按正常归来时间估算，同一时刻按列表顺序操作。','mine-plan-summary'));
       const timeline=create('div',null,'mine-schedule-timeline');
       const planTeams=new Map(data.plans.map(plan=>[plan.runN,plan.team]));
+      const available=new Set((data.availableMons||[]).map(mon=>mon.uid));
       for(const [index,action] of scenario.actions.entries()){
         const card=create('div',null,'mine-schedule-action');
         const send=action.kind==='send';
@@ -452,11 +453,32 @@
           }
           if(action.draws?.length)card.append(create('p','下次可抽到 '+action.draws.map(th=>scheduleThemes[th]||th).join('、')+
             (action.next?' · 本方案按「'+(scheduleThemes[action.next]||action.next)+'」继续':''),'mine-plan-summary'));
+          const bay=data.bays.find(item=>item.bay===action.bay);
+          const uids=action.teamKey?.split('|')||[];
+          const blocked=used?'此趟序号已使用':
+            action.runN!==data.currentRunN?'轮到此趟后可以应用':
+            data.progress!=null?'计算结束后可以应用':
+            data.left<=0?'今日已无剩余出发次数':
+            !bay?.free||bay.floor!=null?'请先领取这一栏位的队伍':
+            bay.nextKey!==action.th?'当前矿道主题不同，请核验本趟':
+            !data.starts?.includes(result.start)?'起始层尚未解锁':
+            uids.length!==3||uids.some(uid=>!available.has(uid))?'队伍成员当前不可用':'';
+          const apply=create('button','一键应用','mine-apply-btn');
+          apply.type='button';
+          apply.disabled=!!blocked;
+          apply.title=blocked||('应用这趟队伍与第 '+result.start+' 层起点');
+          apply.onclick=()=>{
+            apply.disabled=true;
+            void perform('apply-ten',{bay:action.bay,options:{
+              scenario:chosen,action:index,runN:action.runN,theme:action.th,teamKey:action.teamKey,start:result.start
+            }}).finally(()=>{if(apply.isConnected)apply.disabled=false;});
+          };
+          card.append(apply);
         }else if(action.team?.length)card.append(create('div',nameTeam(action.team)));
         timeline.append(card);
       }
       plans.append(timeline);
-      if(chosen)plans.append(create('p','当前查看备选时间线。下方应用栏位按保存的推荐队伍显示。','mine-plan-summary'));
+      if(chosen)plans.append(create('p','下方栏位列表仍显示推荐方案。','mine-plan-summary'));
     }
 
     function render(data){
