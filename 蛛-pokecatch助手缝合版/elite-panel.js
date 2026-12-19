@@ -510,7 +510,9 @@
       await saved;
       const box=await send('mega-elite-box',{options:{includeMining:activeMode!=='sweep'&&!autoGoRunning&&ignoreMining.checked,sweepTarget}});
       if(!Array.isArray(box?.mons)||(!autoGoRunning&&!box.mons.length)){
-        throw Error(box?.error||'请打开游戏页，确认队伍或仓库有宝可梦。');
+        const error=Error(box?.error||'请打开游戏页，确认队伍或仓库有宝可梦。');
+        error.retryable=!box||/暂未读到游戏数据|等待游戏载入仓库|游戏仓库暂不可用/.test(box.error||'');
+        throw error;
       }
       if(box.daily){
         if(box.daily.candy?.type)daily.candy=box.daily.candy;
@@ -919,6 +921,11 @@
         const sweepSend=async(type,data={})=>{
           const state=await send(type,{...data,sweepLease:checkpointState.lease});
           if(state?.error==='原扫荡已停止或页面已刷新')throw Error(state.error);
+          if(!state||/暂未读到游戏数据|游戏冒险界面尚未就绪/.test(state.error||'')){
+            const error=Error('扫荡暂时断开，等待游戏恢复');
+            error.retryable=true;
+            throw error;
+          }
           return state;
         };
         const runCount=Number(plan.runs)||300;
@@ -937,7 +944,7 @@
         autoGoBtn.textContent='停止扫荡';
         autoGoBtn.disabled=false;
         autoGoBtn.classList.add('is-running');
-        let clearedCount=0, skippedCount=0;
+        let clearedCount=0, skippedCount=0, retry=false;
 
         async function simulateAndApply(reqPayload,progressPrefix,opts={}){
           status.textContent=progressPrefix+' · 正在模拟配队…';
@@ -1262,8 +1269,9 @@
           status.textContent=doneMsg;
           setApplyMsg(doneMsg,'ok');
         }catch(err){
+          retry=!!err.retryable&&!autoGoStop;
           status.textContent=err.message;
-          setApplyMsg(err.message,'err');
+          setApplyMsg(err.message,retry?'':'err');
         }finally{
           if(autoBanToggle?.checked)await sweepSend('mega-elite-restore-bans').catch(()=>{});
           autoGoRunning=false;
@@ -1273,8 +1281,9 @@
           autoGoBtn.classList.remove('is-running');
           updateSweepStartLabel();
           void refreshChoices(false);
-          await checkpoint('finish',{lease:sweepLease}).catch(()=>{});
+          await checkpoint(retry?'release':'finish',{lease:sweepLease}).catch(()=>{});
           sweepLease=null;
+          if(retry&&resume)queueSweepResume();
         }
     }
 
@@ -1288,19 +1297,34 @@
         }else void startSweep();
       };
     }
+    let resumeTimer;
+    let resumingSweep=false;
+    function queueSweepResume(delay=1000){
+      if(resumeTimer||!resume)return;
+      resumeTimer=setTimeout(()=>{
+        resumeTimer=null;
+        void resumeSweep().catch(error=>setApplyMsg(error.message,'err'));
+      },delay);
+    }
     async function resumeSweep(){
+      if(resumingSweep||startingSweep||autoGoRunning)return;
+      resumingSweep=true;
+      try{await resumeSavedSweep();}
+      finally{resumingSweep=false;}
+    }
+    async function resumeSavedSweep(){
       const state=await checkpoint('state');
-      if(!state?.plan){
-        if(state?.ready===false&&state.pending!==false)setTimeout(resumeSweep,1000);
-        return;
-      }
-      if(!state.ready){setTimeout(resumeSweep,1000);return;}
+      if(!state||(state.ready===false&&state.pending!==false)){queueSweepResume();return;}
+      if(!state.plan)return;
+      setApplyMsg('正在接续上次扫荡…');
+      const battle=await send('mega-elite-battle-state');
+      if(!battle?.ready||battle.special||battle.pending){queueSweepResume();return;}
       await saved;
-      if(!catalog)await load.onclick();
-      if(!catalog){setTimeout(resumeSweep,2000);return;}
+      if(!catalog&&!load.disabled)await load.onclick();
+      if(!catalog){queueSweepResume(2000);return;}
       const restored=await checkpoint('claim');
       if(!restored?.lease){
-        if(restored?.ready===false)setTimeout(resumeSweep,1000);
+        if(!restored||restored.ready===false)queueSweepResume();
         return;
       }
       const {plan}=restored;
@@ -1320,7 +1344,7 @@
       setMode('sweep');
       try{await readBox();}catch{
         await checkpoint('release',{lease:restored.lease});
-        setTimeout(resumeSweep,2000);
+        queueSweepResume(2000);
         return;
       }
       await startSweep(restored);
@@ -1335,14 +1359,15 @@
         autoGoBtn.disabled=true;
       }
     });
-    if(resume&&autoGoBtn)void resumeSweep().catch(error=>setApplyMsg(error.message,'err'));
+    if(resume&&autoGoBtn)queueSweepResume(0);
 
     async function onOpen(){
       if(!catalog&&!load.disabled){
         await load.onclick();
       }
+      if(resume)queueSweepResume(0);
     }
-    return { onOpen };
+    return { onOpen, resumeSweep:()=>queueSweepResume(0) };
   }
 
   window.SpiderElitePanel={setup};

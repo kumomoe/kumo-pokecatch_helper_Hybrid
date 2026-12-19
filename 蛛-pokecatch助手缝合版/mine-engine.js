@@ -3419,9 +3419,11 @@
   }
   function eliteBattleState(){
     const adv=NS?.Game?.S?.adv;
-    if(!adv)return {inBattle:false};
-    const active=!!(adv.zone||adv.league||adv.battle||adv.pending);
-    return {inBattle:active,zoneId:adv.zone?.id||0,leagueReg:adv.league?.reg||''};
+    if(!adv)return {ready:false,inBattle:false};
+    const special=!!(adv.zone||adv.league||adv.event||adv.tower||adv.battle?.boss);
+    return {ready:!NS.CatchUp?.pending&&!NS.CatchUp?.launching,
+      inBattle:!!(adv.zone||adv.league||adv.battle||adv.pending),special,pending:!!adv.pending,
+      zoneId:adv.zone?.id||0,leagueReg:adv.league?.reg||''};
   }
   function eliteLeaveChromaCatch(){
     const adv=NS?.Game?.S?.adv;

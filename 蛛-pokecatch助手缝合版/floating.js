@@ -234,6 +234,9 @@
     frame.title='蛛-缝合版';
     frame.allow='bluetooth; clipboard-write';
     frame.src=chrome.runtime.getURL('panel.html?floating=1');
+    if(hidden)frame.addEventListener('load',()=>frame.contentWindow.postMessage({
+      type:'mega-sweep-resume-ready'
+    },chrome.runtime.getURL('').replace(/\/$/,'')),{once:true});
 
     const topControls=document.createElement('div');
     topControls.className='top-controls';

@@ -216,6 +216,10 @@
     catch{resumeTasks.checked=!resumeTasks.checked;showPlanStatus('刷新接续设置未保存');}
   };
   stopTasks.onclick=async()=>{
+    stopTasks.animate(
+      [{backgroundColor:'#f5c4bf'}, {backgroundColor:getComputedStyle(stopTasks).backgroundColor}],
+      {duration:360,easing:'ease-out'}
+    );
     stopTasks.disabled=true;
     showPlanStatus('正在中止自动化任务…');
     try{
@@ -304,6 +308,7 @@
     window.addEventListener('message',event=>{
       if(event.origin!==hostOrigin||event.source!==window.parent)return;
       if(event.data?.type==='mega-frame-response')replies.get(event.data.id)?.(event.data.state);
+      if(event.data?.type==='mega-sweep-resume-ready')elitePanel.resumeSweep();
       if(event.data?.type==='mega-frame-collapsed'){saveView();panelExposed=false;coyote.setVisible(false);}
       if(event.data?.type==='mega-frame-opened'){panelExposed=true;coyote.setVisible(!coyoteModule.hidden);void poll();updatePanel.onOpen();}
     });

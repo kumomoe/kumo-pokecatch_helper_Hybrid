@@ -228,7 +228,7 @@
       saveResume(SWEEP_RESUME_KEY,null);
       run=null;
     }
-    const idle=!document.hidden&&!save.adv.battle&&!save.adv.pending&&!q('#modal-root.open');
+    const idle=!document.hidden&&!q('#modal-root.open');
     if(request.op==='start'){
       if(sweepLease)return {error:'当前已有扫荡任务'};
       run={account,plan:request.plan,done:[]};
