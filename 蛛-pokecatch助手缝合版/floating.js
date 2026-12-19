@@ -226,8 +226,9 @@
     collapsePanel();
   },true);
 
-  function createPanel(){
+  function createPanel(hidden=false){
     shell=document.createElement('div');
+    shell.hidden=hidden;
     shell.className='panel-shell';
     frame=document.createElement('iframe');
     frame.title='蛛-缝合版';
@@ -316,6 +317,9 @@
     toggle.setAttribute('aria-label',shell.hidden?'展开 Mega 石助手':'收起 Mega 石助手');
   };
   document.body.append(host);
+  void window.SpiderSweepPending?.().then(pending=>{
+    if(pending&&!shell)createPanel(true);
+  });
   place();
   void chrome.storage.local.get(['megaFloatingDock','megaFloatingRect','megaFloatingLocked']).then(({megaFloatingDock:value,megaFloatingRect:rect,megaFloatingLocked:locked})=>{
     if(!movedLocally&&!gesture?.moved&&edges.includes(value?.edge)&&Number.isFinite(value.fraction)){

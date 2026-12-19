@@ -195,7 +195,35 @@
       spikyOutput.replaceChildren(...rows.filter(Boolean).map(line=>node('p',line)));
     }finally{spikyBusy=false;}
   }
-  const elitePanel=window.SpiderElitePanel.setup(send);
+  const elitePanel=window.SpiderElitePanel.setup(send,{resume:floating});
+  const resumeTasks=byId('total-plan-resume');
+  const stopTasks=byId('total-plan-stop');
+  const planStatus=byId('total-plan-status');
+  const resumeKey='spiderRefreshResume';
+  const stopKey='spiderStopAllTasksAt';
+  function showPlanStatus(text){
+    planStatus.textContent=text;
+  }
+  void chrome.storage.local.get(resumeKey).then(values=>{
+    resumeTasks.checked=values[resumeKey]!==false;
+    resumeTasks.disabled=false;
+  }).catch(()=>showPlanStatus('暂时无法读取刷新接续设置'));
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area==='local'&&changes[resumeKey])resumeTasks.checked=changes[resumeKey].newValue!==false;
+  });
+  resumeTasks.onchange=async()=>{
+    try{await chrome.storage.local.set({[resumeKey]:resumeTasks.checked});}
+    catch{resumeTasks.checked=!resumeTasks.checked;showPlanStatus('刷新接续设置未保存');}
+  };
+  stopTasks.onclick=async()=>{
+    stopTasks.disabled=true;
+    showPlanStatus('正在中止自动化任务…');
+    try{
+      await chrome.storage.local.set({[stopKey]:Date.now()});
+      showPlanStatus('已发出全任务中止指令');
+    }catch{showPlanStatus('中止指令未发送，请重试');}
+    finally{stopTasks.disabled=false;}
+  };
   const block=window.MegaPokeblockPanel.setup(send);
   let raidRequestedAt=-Infinity;
   async function refreshRaidShinies(){

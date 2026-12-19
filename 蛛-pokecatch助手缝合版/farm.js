@@ -191,6 +191,81 @@
     if(!document.hidden)rewardPending();
   });
   const accountOf=save=>JSON.stringify([save.trainer?.id,save.trainer?.since]);
+  const MEGA_RESUME_KEY='spider-mega-resume';
+  const SWEEP_RESUME_KEY='spider-sweep-resume';
+  let sweepLease=null;
+  let sweepAccount=null;
+  let refreshResume=false;
+  let resumeConfigured=false;
+  let stopAllAt=0;
+  function loadResume(key){
+    try{
+      const saved=JSON.parse(sessionStorage.getItem(key));
+      return saved?.savedAt>stopAllAt?saved:null;
+    }catch{return null;}
+  }
+  function saveResume(key,value){
+    try{
+      if(value)sessionStorage.setItem(key,JSON.stringify({...value,savedAt:Date.now()}));
+      else sessionStorage.removeItem(key);
+      return true;
+    }catch{return false;}
+  }
+  function saveMegaQueue(){
+    saveResume(MEGA_RESUME_KEY,{account:queueAccount,request:spotCycle
+      ?{type:'mega-spot-cycle',giant:spotCycle.giant}
+      :{type:'mega-queue-start',targets:queueTargets,weatherFirst,queueSort:{
+        ...queueSort,giant:giantEnabled,cycleInterleave:cycleInterleaveEnabled,interleave:interleaveEnabled
+      }}});
+  }
+  function sweepResume(request){
+    const save=read();
+    if(!resumeConfigured||!save?.adv||save.trainer?.id==null||!gameLoaded())return {ready:false};
+    const account=accountOf(save);
+    let run=loadResume(SWEEP_RESUME_KEY);
+    if(run&&run.account!==account){
+      sweepLease=null;
+      saveResume(SWEEP_RESUME_KEY,null);
+      run=null;
+    }
+    const idle=!document.hidden&&!save.adv.battle&&!save.adv.pending&&!q('#modal-root.open');
+    if(request.op==='start'){
+      if(sweepLease)return {error:'当前已有扫荡任务'};
+      run={account,plan:request.plan,done:[]};
+      if(!saveResume(SWEEP_RESUME_KEY,run))return {error:'无法保存扫荡进度'};
+    }else if(request.op==='claim'){
+      if(!refreshResume||!run||!idle||sweepLease)return {ready:idle,plan:null};
+    }else if(request.op==='state'){
+      return {ready:idle,plan:refreshResume?run?.plan:null,pending:refreshResume&&!!run};
+    }else{
+      if(!sweepLease||request.lease!==sweepLease)return {error:'原扫荡页面已刷新'};
+      if(request.op==='stop'){
+        saveResume(SWEEP_RESUME_KEY,null);
+        return {ok:true};
+      }
+      if(request.op==='finish'){
+        sweepLease=null;
+        saveResume(SWEEP_RESUME_KEY,null);
+        return {ok:true};
+      }
+      if(request.op==='release'){
+        sweepLease=null;
+        return {ok:true};
+      }
+      if(request.op==='settings'&&run&&request.plan){
+        run.plan=request.plan;
+        saveResume(SWEEP_RESUME_KEY,run);
+      }
+      if(request.op==='progress'&&run&&typeof request.key==='string'){
+        run.done=[...new Set([...run.done,request.key])];
+        saveResume(SWEEP_RESUME_KEY,run);
+      }
+      return {ok:true};
+    }
+    sweepLease=crypto.randomUUID();
+    sweepAccount=account;
+    return {ready:true,lease:sweepLease,plan:run.plan,done:run.done};
+  }
   function read(){
     try{
       let data=JSON.parse(localStorage.getItem('gachamon-save-v1')||'null');
@@ -276,6 +351,7 @@
     job=null;
   }
   function stop(reason='已停止',acquired=false){
+    if(job&&!job.queued)saveResume(MEGA_RESUME_KEY,null);
     if(job?.queued){
       const now=Date.now();
       nextScan=acquired?now:now+jitter(3000);
@@ -288,6 +364,7 @@
     message=reason;
   }
   function stopQueue(reason){
+    saveResume(MEGA_RESUME_KEY,null);
     clearTimeout(queueTimer);
     queueTimer=null;
     queueAccount=null;
@@ -803,6 +880,7 @@
         const idx=queueTargets.findIndex(t=>t.key===job.key&&t.variant===job.variant);
         if(idx>=0)queueTargets.splice(idx,1,nextTarget);
         else queueTargets.push(nextTarget);
+        saveMegaQueue();
         try{chrome.storage?.local?.set({megaBatchTargets:queueTargets.filter(t=>missing(save,t))}).catch?.(()=>{});}catch{}
       }
     }
@@ -970,13 +1048,14 @@
       stop('任务停止：'+String(error.message||error).slice(0,90));
     }
   }
-  function startJob(save,key,variant,result,queued=false,releasedGroup=null,freshRoute=false,cycle=false){
-    if((result.mode==='fixed'||result.mode==='raid'||result.mode==='wild'||result.mode==='spot'||result.mode==='weekly')&&save.adv.zone){
+  function startJob(save,key,variant,result,queued=false,releasedGroup=null,freshRoute=false,cycle=false,resuming=false){
+    if((result.mode==='fixed'||result.mode==='raid'||result.mode==='wild'||result.mode==='spot'||result.mode==='weekly')&&save.adv.zone&&!resuming){
       message='请先结算当前特殊战斗';
       return;
     }
     job={key,variant,queued,groupReleased:releasedGroup,freshRoute,cycle,spotStart:cycle?spotAttempts(save,key):0,mode:result.mode,priority:M.queuePriority(key,result),target:result.target,normal:R.found(save,key,false),
       shiny:R.found(save,key,true),weeklyId:environment().weekly,startAttempts:Number(save.mega?.r?.[key]||0)};
+    if(!queued)saveResume(MEGA_RESUME_KEY,{account:accountOf(save),normal:job.normal,shiny:job.shiny,request:{type:'mega-start',key,variant}});
     lastStage='';
     cooldown=turns=consecutive=0;
     message='开始刷取 '+(variant?variantName(variant)+' ':'')+names.get(key);
@@ -2388,6 +2467,10 @@
     if(request.type==='mega-sell-stop')return stopSellRun('已手动停止自动售卖。');
     if(request.type==='mega-slot-start')return {slotExecution:startSlotRun(request)};
     if(request.type==='mega-slot-stop')return {slotExecution:stopSlotRun('已手动停止。')};
+    if(request.type==='mega-sweep-resume')return sweepResume(request);
+    if(request.sweepLease&&(request.sweepLease!==sweepLease||sweepAccount!==accountOf(read()||{}))){
+      return {error:'原扫荡已停止或页面已刷新'};
+    }
     if(request.type==='mega-elite-box')return window.MegaMineRequest?.(request,true)||{error:'游戏仓库暂不可用。'};
     if(request.type==='mega-elite-apply'){
       return window.MegaMineRequest?.(request,true)||{error:'游戏队伍暂不可用。'};
@@ -2416,6 +2499,7 @@
           spotCycle={after:-1,giant:request.giant===true};
           queueRetry.clear();
           queueAccount=accountOf(save);
+          saveMegaQueue();
           nextScan=0;
           scheduleQueue();
           scanQueue();
@@ -2437,6 +2521,7 @@
         setQueueOptions(request);
         queueRetry.clear();
         queueAccount=accountOf(save);
+        saveMegaQueue();
         nextScan=0;
         scheduleQueue();
         scanQueue();
@@ -2445,6 +2530,7 @@
     if(request.type==='mega-queue-edit'&&queueTimer!==null){
       if(spotCycle){
         spotCycle.giant=request.queueSort?.giant===true;
+        saveMegaQueue();
         giantEnabled=spotCycle.giant;
         if(spotCycle.giant&&job?.cycle&&job.mode==='wild'){
           finishCycleSegment('已切换为巨人洞窟补足 15 场冷却');
@@ -2464,11 +2550,86 @@
           }
         }
         if(!queueTargets.length)stopQueue('队列已清空');
-        else {nextScan=nextReview=0;scanQueue();}
+        else {saveMegaQueue();nextScan=nextReview=0;scanQueue();}
       }
     }
     return status();
   }
+  async function resumeMega(){
+    const saved=loadResume(MEGA_RESUME_KEY);
+    if(!refreshResume||!saved||job||queueTimer!==null)return;
+    const save=read();
+    if(!save?.adv||save.trainer?.id==null||!gameLoaded()||document.hidden){
+      setTimeout(resumeMega,1000);
+      return;
+    }
+    if(saved.account!==accountOf(save)){
+      saveResume(MEGA_RESUME_KEY,null);
+      return;
+    }
+    const request=saved.request;
+    if(request?.type==='mega-start'){
+      const {key,variant}=request;
+      const gotNormal=R.found(save,key,false)>saved.normal;
+      const gotShiny=R.found(save,key,true)>saved.shiny;
+      const completed=variant==='normal'?gotNormal:variant==='shiny'?gotShiny:gotNormal||gotShiny;
+      if(!names.has(key)||completed){
+        saveResume(MEGA_RESUME_KEY,null);
+        return;
+      }
+      if(save.adv.zone&&raidKeyOf(save.adv.zone)===key){
+        const result=check(save,key,Date.now(),environment(),variant);
+        if(result.ready&&result.mode==='raid')startJob(save,key,variant,result,false,null,false,false,true);
+      }else if(!save.adv.battle&&!save.adv.pending&&!save.adv.zone)handle(request);
+      if(!job)setTimeout(resumeMega,2000);
+    }else if(['mega-queue-start','mega-spot-cycle'].includes(request?.type)){
+      saveResume(MEGA_RESUME_KEY,null);
+      handle(request);
+    }
+  }
+  function stopAllTasks(){
+    const reason='已全任务中止';
+    stopQueue(reason);
+    stopLoopRun(reason);
+    stopCraftRun(reason);
+    stopSellRun(reason);
+    stopSlotRun(reason);
+    globalThis.SpiderRoadStopAll?.();
+    const wasSweeping=!!sweepLease;
+    sweepLease=null;
+    saveResume(SWEEP_RESUME_KEY,null);
+    const stopRequests=[
+      {type:'mega-candy-stop'},
+      {type:'mega-pokeblock',options:{op:'feed-stop'}},
+      {type:'mega-mine-calc-stop'}
+    ];
+    if(wasSweeping)stopRequests.push({type:'mega-elite-restore-bans'});
+    for(const request of stopRequests){
+      Promise.resolve(window.MegaMineRequest?.(request,gameLoaded())).catch(()=>{});
+    }
+  }
+  const resumeSettings=chrome.storage.local.get(['spiderRefreshResume','spiderStopAllTasksAt']).then(values=>{
+    refreshResume=values.spiderRefreshResume!==false;
+    resumeConfigured=true;
+    stopAllAt=Math.max(stopAllAt,Number(values.spiderStopAllTasksAt)||0);
+    if(refreshResume&&loadResume(MEGA_RESUME_KEY))setTimeout(resumeMega,0);
+    else if(!refreshResume){
+      saveResume(MEGA_RESUME_KEY,null);
+      saveResume(SWEEP_RESUME_KEY,null);
+    }
+  }).catch(()=>{resumeConfigured=true;});
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area!=='local')return;
+    if(changes.spiderRefreshResume)refreshResume=changes.spiderRefreshResume.newValue!==false;
+    if(changes.spiderStopAllTasksAt){
+      stopAllAt=Number(changes.spiderStopAllTasksAt.newValue)||0;
+      if(stopAllAt)stopAllTasks();
+    }
+  });
+  window.SpiderSweepPending=async()=>{
+    await resumeSettings;
+    return refreshResume&&!!loadResume(SWEEP_RESUME_KEY);
+  };
   window.MegaFarmHandle=handle;
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
     if(sender.id!==chrome.runtime.id)return;

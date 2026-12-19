@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const collectReleaseHistory = require('./release-history.cjs');
 
 // Standard IEEE 802.3 CRC32 table
 const crcTable = new Uint32Array(256);
@@ -44,7 +45,7 @@ function walkFiles(rootDir, prefix) {
   return out;
 }
 
-function packZip(srcDir, topFolderName, destZip, manifestOverride) {
+function packZip(srcDir, topFolderName, destZip, tag, manifestOverride) {
   fs.mkdirSync(path.dirname(destZip), { recursive: true });
   const files = walkFiles(srcDir, topFolderName);
   const localParts = [];
@@ -52,9 +53,17 @@ function packZip(srcDir, topFolderName, destZip, manifestOverride) {
   let offset = 0;
 
   for (const f of files) {
-    const raw = manifestOverride && f.zipPath === topFolderName + '/manifest.json'
-      ? Buffer.from(JSON.stringify(manifestOverride, null, 2) + '\n', 'utf8')
-      : fs.readFileSync(f.full);
+    let raw = fs.readFileSync(f.full);
+    if (manifestOverride && f.zipPath === topFolderName + '/manifest.json') {
+      raw = Buffer.from(JSON.stringify(manifestOverride, null, 2) + '\n', 'utf8');
+    }
+    if (f.zipPath === topFolderName + '/release-history.json') {
+      const entries = collectReleaseHistory(repoRoot, JSON.parse(raw));
+      const notes = extractReleaseNotes(srcDir);
+      const history = new Map(entries.map(entry => [entry.tag, entry]));
+      if (notes.length) history.set(tag, {tag, notes});
+      raw = Buffer.from(JSON.stringify([...history.values()], null, 2) + '\n', 'utf8');
+    }
     const stat = fs.statSync(f.full);
     const compressed = zlib.deflateRawSync(raw, { level: 9 });
     const useStore = compressed.length >= raw.length;
@@ -160,7 +169,7 @@ if (process.argv[2] === '--beta') {
   const tag = 'v' + version + '-beta';
   const zipPath = 'releases/kumo-pokecatch-' + tag + '.zip';
   const zipName = '蛛-v' + version + '-缝合版-测试版.zip';
-  const zip = packZip(srcDir, topName, path.join(repoRoot, 'outputs', 'Mega石发布', zipName), manifest);
+  const zip = packZip(srcDir, topName, path.join(repoRoot, 'outputs', 'Mega石发布', zipName), tag, manifest);
   fs.mkdirSync(path.join(repoRoot, 'releases'), { recursive: true });
   fs.writeFileSync(path.join(repoRoot, zipPath), zip);
   const update = {
@@ -181,7 +190,7 @@ const topName = process.argv[3] || '蛛-pokecatch助手缝合版';
 const zipName = `蛛-v${version}-缝合版.zip`;
 const destZip = process.argv[4] || path.join(repoRoot, 'outputs', 'Mega石发布', zipName);
 
-const zipBuf = packZip(srcDir, topName, destZip);
+const zipBuf = packZip(srcDir, topName, destZip, 'v' + version);
 
 if (!process.argv[4]) {
   const relDir = path.join(repoRoot, 'releases');

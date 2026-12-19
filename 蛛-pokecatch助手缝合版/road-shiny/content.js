@@ -1,9 +1,22 @@
 (() => {
   if(globalThis.SpiderRoadHandle)return;
   const ENABLED_KEY = 'spiderRoadPredictEnabled';
+  const AUTO_RESUME_KEY = 'spider-road-auto-resume';
+  function savedAuto() {
+    try { return JSON.parse(sessionStorage.getItem(AUTO_RESUME_KEY)); }
+    catch { return null; }
+  }
+  function saveAuto() {
+    try {
+      if (automatic.on && autoAccount) {
+        sessionStorage.setItem(AUTO_RESUME_KEY, JSON.stringify({account:autoAccount, ...automatic, savedAt:Date.now()}));
+      } else sessionStorage.removeItem(AUTO_RESUME_KEY);
+    } catch { /* 当前页面可能无法写入会话存储。 */ }
+  }
   let enabled = false;
   let automatic = {on:false, uncollected:false, young:false, note:''};
   let attemptedKey = '';
+  const resume = savedAuto();
   let autoAccount;
   let dispatching = false;
   globalThis.SpiderRoadEnabled = () => enabled;
@@ -11,13 +24,32 @@
     enabled = value === true;
     if (!enabled) {
       automatic.on = false;
+      saveAuto();
       PCTAuto.suspend();
     }
   }
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes[ENABLED_KEY]) applySetting(changes[ENABLED_KEY].newValue);
   });
-  void chrome.storage.local.get(ENABLED_KEY).then(values => applySetting(values[ENABLED_KEY])).catch(() => {});
+  let stoppedAll = false;
+  globalThis.SpiderRoadStopAll = () => {
+    stoppedAll = true;
+    automatic.on = false;
+    automatic.note = '已全任务中止';
+    saveAuto();
+    PCTAuto.stopAll();
+  };
+  void chrome.storage.local.get([ENABLED_KEY,'spiderRefreshResume','spiderStopAllTasksAt']).then(values => {
+    applySetting(values[ENABLED_KEY]);
+    if (!enabled || stoppedAll || values.spiderRefreshResume === false ||
+        !(resume?.savedAt > (Number(values.spiderStopAllTasksAt) || 0)) ||
+        typeof resume.account !== 'string' || resume.on !== true) {
+      if (!automatic.on) saveAuto();
+      return;
+    }
+    autoAccount = resume.account;
+    automatic = {on:true, uncollected:resume.uncollected === true, young:resume.young === true, note:'等待恢复实时追踪'};
+  }).catch(() => {});
   async function read(force) {
     PCTLive.configure({bonus:'auto'});
     await PCTLive.ensure({maxAge:force ? -1 : 1500});
@@ -88,9 +120,10 @@
     if (autoAccount && live.account !== autoAccount) {
       automatic.on = false;
       automatic.note = '存档已切换';
+      saveAuto();
       return;
     }
-    autoAccount = live.account;
+    if (!autoAccount) { autoAccount = live.account; saveAuto(); }
     const next = exactCandidates(PCTLive.data);
     const {feedBag} = PCTAuto.queueState();
     const captureBerries = feedBag.filter(item => item.qty > 0 &&
@@ -138,6 +171,7 @@
         autoAccount = PCTLive.live()?.account;
       }
       automatic = {on, uncollected:input.uncollected === true, young:input.young === true, note:on ? '等待实时候选' : ''};
+      saveAuto();
       return {ok:true};
     }
     if (type === 'customAdd') {
@@ -166,13 +200,29 @@
       return {error:String(error.message || error)};
     }
   };
+  function needsTeamRecovery() {
+    try { return sessionStorage.getItem('spiderRoadTrialTeamV1') !== null && !PCTAuto.track?.trialRetry; }
+    catch { return false; }
+  }
   let ticking = false;
   setInterval(async () => {
-    if (ticking || !enabled || document.hidden || globalThis.SpiderLoopActive?.() || (!automatic.on && !PCTAuto.hasTargets())) return;
+    const recovering = needsTeamRecovery();
+    if (ticking || document.hidden || (!recovering &&
+        (!enabled || globalThis.SpiderLoopActive?.() || (!automatic.on && !PCTAuto.hasTargets())))) return;
     ticking = true;
     try {
       await PCTLive.ensure({maxAge:1000});
+      if (recovering && needsTeamRecovery()) {
+        await PCTLive.cancelTrial();
+        if (needsTeamRecovery()) return;
+      }
       if (!enabled || globalThis.SpiderLoopActive?.()) return;
+      const live = PCTLive.live();
+      if (automatic.on && autoAccount && live?.account && live.account !== autoAccount) {
+        automatic.on = false;
+        automatic.note = '存档已切换';
+        saveAuto();
+      }
       if (PCTAuto.hasTargets()) await PCTAuto.tick();
       else await autoStep();
     } catch { /* 等待实时数据恢复 */ }

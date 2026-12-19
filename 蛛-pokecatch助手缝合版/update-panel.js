@@ -39,7 +39,91 @@
     }
   }
 
-  function setupBeta() {
+  function setupHistory() {
+    const box = byId('update-changelog');
+    const list = byId('update-changelog-list');
+    const status = byId('update-history-status');
+    const rows = new Map();
+    const recent = new Map();
+    const versions = new Intl.Collator(undefined, {numeric:true});
+    let archive;
+    let loading = false;
+
+    function render() {
+      if (!box.open) return;
+      const entries = new Map();
+      for (const entry of archive || []) {
+        if (/^v\d+(?:\.\d+){1,3}(?:-beta)?$/.test(entry?.tag) && Array.isArray(entry.notes)) {
+          entries.set(entry.tag, entry.notes);
+        }
+      }
+      for (const [tag,notes] of recent) entries.set(tag,notes);
+      const sorted = [...entries].sort(([a],[b]) => versions.compare(b,a));
+      let position = list.firstElementChild;
+      for (const [tag,notes] of sorted) {
+        let row = rows.get(tag);
+        if (!row) {
+          row = document.createElement('details');
+          row.className = 'update-history-version';
+          const beta = tag.endsWith('-beta');
+          row.dataset.channel = beta ? 'beta' : 'stable';
+          row.dataset.version = tag;
+          const title = document.createElement('summary');
+          title.textContent = tag.replace(/-beta$/, '') + (beta ? ' 测试版' : ' 正式版');
+          row.append(title, document.createElement('ol'));
+          rows.set(tag,row);
+        }
+        const items = row.lastElementChild;
+        if (items.childElementCount !== notes.length ||
+            notes.some((text,index) => items.children[index]?.textContent !== text)) {
+          items.replaceChildren(...notes.map(text => {
+            const item = document.createElement('li');
+            item.textContent = text;
+            return item;
+          }));
+        }
+        if (row !== position) list.insertBefore(row,position);
+        position = row.nextElementSibling;
+      }
+      status.hidden = !!sorted.length;
+      status.textContent = loading ? '正在读取更新记录…' : '暂未读取到更新记录';
+    }
+
+    function openInstalledVersion() {
+      if (!box.open) return;
+      const installed = getManifestVer();
+      const number = installed.match(/^\d+(?:\.\d+){1,3}/)?.[0];
+      const tag = 'v' + number + (installed.endsWith(' 测试版') ? '-beta' : '');
+      const target = rows.get(tag) || list.firstElementChild;
+      for (const row of rows.values()) row.open = row === target;
+    }
+
+    box.addEventListener('toggle', async () => {
+      if (!box.open || loading) return;
+      if (archive) { render(); openInstalledVersion(); return; }
+      loading = true;
+      render();
+      try {
+        const response = await fetch(chrome.runtime.getURL('release-history.json'));
+        if (!response.ok) throw Error('History unavailable');
+        const entries = await response.json();
+        if (Array.isArray(entries)) archive = entries;
+      } catch { /* Update checks can still supply recent notes. */ }
+      finally { loading = false; render(); openInstalledVersion(); }
+    });
+
+    return (state, channel) => {
+      const version = String(state?.latest || '');
+      const notes = Array.isArray(state?.changelog)
+        ? state.changelog.filter(note => typeof note === 'string' && note.trim()) : [];
+      if (!/^\d+(?:\.\d+){1,3}$/.test(version) || !notes.length) return;
+      const tag = 'v' + version + (channel === 'beta' ? '-beta' : '');
+      recent.set(tag,notes);
+      render();
+    };
+  }
+
+  function setupBeta(updateHistory) {
     const cur = byId('beta-update-cur-ver');
     const latest = byId('beta-update-latest-ver');
     const status = byId('beta-update-status-text');
@@ -70,6 +154,7 @@
       checked = true;
       busy = false;
       render(response.state || {status:'error'});
+      updateHistory(response.state,'beta');
     }
     checkButton.onclick = () => void check(true);
     install.onclick = () => void bg({type:'spider-update-open-page', channel:'beta'});
@@ -78,7 +163,8 @@
   }
 
   function setup() {
-    const checkBeta = setupBeta();
+    const updateHistory = setupHistory();
+    const checkBeta = setupBeta(updateHistory);
     const toggleBtn = byId('toggle-update');
     const curEl = byId('update-cur-ver');
     const latestEl = byId('update-latest-ver');
@@ -86,8 +172,6 @@
     const metaEl = byId('update-meta-text');
     const checkBtn = byId('update-check-btn');
     const installBtn = byId('update-install-btn');
-    const notesBox = byId('update-changelog');
-    const notesList = byId('update-changelog-list');
 
     let currentState = { current: getManifestVer() };
     let checking = false;
@@ -154,20 +238,7 @@
         installBtn.textContent = installedBeta ? '切回正式版' : hasUpdate ? `一键安装 v${latest}` : '一键安装';
       }
 
-      if (notesBox && notesList) {
-        const items = Array.isArray(currentState.changelog) ? currentState.changelog.filter(Boolean) : [];
-        if (items.length) {
-          notesBox.hidden = false;
-          notesList.replaceChildren(...items.map(text => {
-            const li = document.createElement('li');
-            li.textContent = text;
-            return li;
-          }));
-        } else {
-          notesBox.hidden = true;
-          notesList.replaceChildren();
-        }
-      }
+      updateHistory(currentState,'stable');
     }
 
     async function loadCached() {

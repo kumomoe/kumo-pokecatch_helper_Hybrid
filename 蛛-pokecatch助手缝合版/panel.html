@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.50.0.7-缝合版（测试版）</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.50.0.8-缝合版（测试版）</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -975,6 +975,18 @@
 </section>
 <section id="total-plan-module" class="module-content" hidden aria-labelledby="total-plan-title">
   <header class="module-header"><h2 id="total-plan-title">总计划</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div class="casino-scroll">
+    <section class="casino-block">
+      <div class="road-custom-sorts">
+        <label class="total-plan-resume">
+          <span>刷新接续</span>
+          <input id="total-plan-resume" class="filter-toggle filter-toggle-sm" type="checkbox" role="switch" disabled>
+        </label>
+        <button id="total-plan-stop" class="total-plan-stop" type="button">全任务中止</button>
+      </div>
+      <span id="total-plan-status" class="total-plan-status" role="status"></span>
+    </section>
+  </div>
 </section>
 <section id="update-module" class="module-content" hidden aria-labelledby="update-title">
   <header class="module-header"><h2 id="update-title">插件更新</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
@@ -1007,10 +1019,11 @@
         <button id="beta-update-install-btn" class="primary" type="button">安装测试版</button>
       </div>
     </section>
-    <section id="update-changelog" class="casino-block" hidden>
-      <h3>新版更新内容</h3>
-      <ol id="update-changelog-list"></ol>
-    </section>
+    <details id="update-changelog" class="casino-block update-history">
+      <summary>更新内容</summary>
+      <div id="update-changelog-list"></div>
+      <p id="update-history-status" role="status" hidden></p>
+    </details>
     <section class="casino-block update-tips">
       <h3>更新说明</h3>
       <ul>
@@ -1228,10 +1241,11 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.50.0.7 测试版更新公告</h2>
+  <h2 id="release-notes-title">12.50.0.8 测试版更新公告</h2>
   <ol>
-    <li>路闪全自动新增「幼崽」，优先考虑单阶段和初始阶段的异色，可与「未收集」同时开启。</li>
-    <li>「总计划」入口固定在插件更新下方。</li>
+    <li>「总计划」新增默认开启的「刷新接续」。游戏页刷新后，会核对存档并接回 Mega 自动、一键扫荡和闪光全自动。</li>
+    <li>「总计划」新增「全任务中止」，同时清除待恢复的任务。</li>
+    <li>「插件更新」可折叠查看历史公告，按版本从新到旧排列，正式版用橙色，测试版用蓝色，默认展开当前安装版本。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

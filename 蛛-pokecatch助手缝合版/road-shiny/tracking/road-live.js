@@ -110,9 +110,15 @@
 
   function restoreTrial(c) {
     const saved = trial || readTrialBackup();
-    if (!saved || c.account !== saved.account || (c.s.link?.side || null) !== saved.side) return false;
+    if (!saved) return false;
     const sets = c.s.teamSets;
-    if (!sets || sets.on !== 4 || c.s.team?.length || c.s.road?.length) return false;
+    const sameSave = c.account === saved.account && (c.s.link?.side || null) === saved.side;
+    if (!sameSave || (sets && (sets.on !== 4 || c.s.team?.length || c.s.road?.length))) {
+      trial = null;
+      root.sessionStorage.removeItem(TRIAL_KEY);
+      return false;
+    }
+    if (!sets) return false;
     const previous = saved.original;
     const preset = Number.isInteger(previous) && previous >= 0 && previous < 4 ? sets.list[previous] : null;
     const isOriginalTeam = members => Array.isArray(members) && members.length === saved.team.length &&

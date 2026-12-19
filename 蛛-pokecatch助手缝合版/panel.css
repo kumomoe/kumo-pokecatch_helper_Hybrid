@@ -1299,7 +1299,7 @@ body.embedded .raid-strip{padding-right:134px}
 .road-custom-tile strong { overflow-wrap: anywhere; }
 .road-custom-depart { font-size: 16px; font-weight: 750; padding-inline: 14px; }
 .road-custom-sorts { display: flex; flex-wrap: wrap; gap: 7px; }
-.road-custom-sorts label { display: inline-flex; align-items: center; gap: 7px; padding: 3px 7px; border-radius: 7px; background: #ffffffa8; font-size: 13px; font-weight: 650; cursor: pointer; }
+.road-custom-sorts label, .road-custom-sorts .total-plan-stop { display: inline-flex; align-items: center; gap: 7px; padding: 3px 7px; border-radius: 7px; background: #ffffffa8; font-size: 13px; font-weight: 650; cursor: pointer; }
 .road-custom-tile small { font-size: 13px; font-weight: 550; }
 .road-custom-tile strong { color: #202323; }
 .road-custom-tile strong[data-rarity="rare"] { color: #71369a; }
@@ -1308,8 +1308,19 @@ body.embedded .raid-strip{padding-right:134px}
 .shiny-section-wrap { position: relative; }
 .shiny-section > summary { padding-inline-end: 56px; }
 .shiny-master-switch { position: absolute; inset-block-start: 10px; inset-inline-end: 12px; }
+.road-custom-sorts .total-plan-stop { border: 0; box-shadow: none; color: #a42620; }
+.total-plan-status { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 .road-auto-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .road-auto-status { color: #235f46; font-size: 13px; font-weight: 650; }
+.update-history > summary,
+.update-history-version > summary { cursor: pointer; font-weight: 700; }
+#update-changelog-list { display: grid; gap: 4px; }
+.update-history[open] > #update-changelog-list { margin-block-start: 6px; }
+.update-history-version { border-top: 1px solid var(--glass-rim); }
+.update-history-version > summary { color: #a64b09; padding-block: 5px; }
+.update-history-version[data-channel="beta"] > summary { color: #205f9b; }
+.update-history-version > ol { margin-block: 0 7px; padding-inline-start: 25px; }
+#update-history-status { margin: 6px 0 0; }
 .road-custom-toolbar { justify-content: flex-start; flex-wrap: wrap; }
 .road-custom-depart { margin-inline-start: auto; }
 

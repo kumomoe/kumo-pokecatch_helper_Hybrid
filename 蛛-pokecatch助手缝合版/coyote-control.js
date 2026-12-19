@@ -1074,6 +1074,11 @@
 
   if(!navigator.bluetooth)status.textContent='当前浏览器不提供蓝牙功能，可以使用预览模式。';
   for(const id of PROFILES)showWaveDraft(id,{durationMs:profiles[id].durationMs,waveform:profiles[id].waveform});
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area==='local'&&changes.spiderStopAllTasksAt?.newValue&&(device||remote||armed)){
+      void close('已全任务中止');
+    }
+  });
   display();
   setInterval(()=>{if(visible)void poll();},800);
   return {setVisible(value){

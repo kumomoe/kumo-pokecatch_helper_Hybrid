@@ -1218,7 +1218,7 @@
 
   function persist() {
     try {
-      chrome.storage.local.set({ [STORAGE_KEY]: { account, auto, track, queue, prefs: { relay: relayOn, feed: feedCfg, fast: fastCfg } } }).catch(() => {});
+      chrome.storage.local.set({ [STORAGE_KEY]: { account, auto, track, queue, savedAt:Date.now(), prefs: { relay: relayOn, feed: feedCfg, fast: fastCfg } } }).catch(() => {});
     } catch (e) { /* ignore */ }
   }
   function publicTrack() {
@@ -1488,6 +1488,10 @@
         });
       } catch {
         commit = {status:'uncertain'};
+      }
+      if (track !== target) {
+        await PCTLive.cancelTrial().catch(() => {});
+        return;
       }
       if (commit.status === 'retry') {
         target.trialRetry = true;
@@ -2601,9 +2605,16 @@
     return start(plans[0], { test: true, lead: Number(lead) || 15 });
   }
 
+  let stopGeneration = 0;
   try {
-    chrome.storage.local.get(STORAGE_KEY).then(v => {
-      const s = v && v[STORAGE_KEY];
+    chrome.storage.local.get([STORAGE_KEY,'spiderRefreshResume','spiderStopAllTasksAt']).then(v => {
+      if (stopGeneration) return;
+      let s = v?.[STORAGE_KEY];
+      if (s && (v.spiderRefreshResume === false ||
+          (v.spiderStopAllTasksAt && !(s.savedAt > v.spiderStopAllTasksAt)))) {
+        s = {...s, track:null, queue:[]};
+        chrome.storage.local.set({[STORAGE_KEY]:s}).catch(() => {});
+      }
       account = s?.account || null;
       if (s && typeof s.auto === 'boolean') auto = s.auto;
       if (s && s.track && Number.isFinite(Number(s.track.K)) && !s.track.done) {
@@ -2663,6 +2674,14 @@
 
   globalThis.PCTAuto = {
     start, stop, tick,
+    stopAll() {
+      stopGeneration++;
+      queue = [];
+      relayOn = false;
+      feedCfg.on = false;
+      this.suspend();
+      return stop();
+    },
     hasTargets: () => !!(track && !track.done || queue.length),
     customRemove(id, k) {
       if (busy) return {ok:false,text:"正在准备，请稍后再试"};
@@ -2673,9 +2692,11 @@
     async customAdd(plan, liveAccount) {
       if (!restored || !liveAccount || busy || preparingTeam || track?.trialRetry) return {ok:false,text:'游戏状态尚未就绪，请重试'};
       preparingTeam = true;
+      const generation = stopGeneration;
       try {
         const prepared = await PCTLive.prepareEmptyTeam(liveAccount);
         if (!prepared.ok) return prepared;
+        if (generation !== stopGeneration) return {ok:false,text:'已全任务中止'};
         if (!globalThis.SpiderRoadEnabled?.() || globalThis.SpiderLoopActive?.()) {
           return {ok:false,text:'五号队伍已清空，路闪当前已暂停'};
         }
