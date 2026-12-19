@@ -1,12 +1,12 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.28",
-  "tag": "v12.28",
-  "zipPath": "releases/kumo-pokecatch-v12.28.zip",
-  "zipName": "蛛-v12.28-缝合版.zip",
-  "sha256": "03e49a5051c256acf760e7aa70e426166a2c51a144ab5bbbb25f1b1115403245",
-  "releasedAt": "2026-12-19T06:25:13.465Z",
+  "version": "12.29",
+  "tag": "v12.29",
+  "zipPath": "releases/kumo-pokecatch-v12.29.zip",
+  "zipName": "蛛-v12.29-缝合版.zip",
+  "sha256": "39e473f53e051266c3e7050c3b92bd681635a87256a2a5333e8190b84a21b3b7",
+  "releasedAt": "2026-12-19T06:32:46.727Z",
   "changelog": [
-    "交换的「想要的异色」新增「初始形态」筛选，可与「未收集」、地区、稀有度和搜索一起使用。两个按钮可在「优化 → 交换界面」分别显示或隐藏。"
+    "交换页新增「查询是否交换成功」开关，默认开启。「我的交换」会在每笔挂单的「撤回交换」右侧显示已读取的接受判定，实际成交以游戏结算为准。"
   ]
 }
