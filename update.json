@@ -1,12 +1,13 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.32",
-  "tag": "v12.32",
-  "zipPath": "releases/kumo-pokecatch-v12.32.zip",
-  "zipName": "蛛-v12.32-缝合版.zip",
-  "sha256": "a84b44699155a3cf2eda3cc4e86f6f24eb624a97c60bc7cfefd06dbc7087fb01",
-  "releasedAt": "2026-12-19T07:21:23.466Z",
+  "version": "12.33",
+  "tag": "v12.33",
+  "zipPath": "releases/kumo-pokecatch-v12.33.zip",
+  "zipName": "蛛-v12.33-缝合版.zip",
+  "sha256": "466f5e0bc87ae293d9abf9adb66a0e36b35087794b1be35ab66bc5bbf515fe4c",
+  "releasedAt": "2026-12-19T07:44:39.170Z",
   "changelog": [
-    "更新插件内使用指南和地下通道图文教程，补齐自选层数、交换筛选与挂单判定、彩色方块喂养、定点循环道具结算和培育屋满级倒计时的用法。"
+    "地下通道手动版的派遣预测会给今日额度内的趟次标注「今日第几次」。",
+    "地下通道手动版和计算版的探险结果按至尊、传说分组显示楼层，奖励汇总精简为晶洞、闪光化石、神奇糖果和金钱。"
   ]
 }

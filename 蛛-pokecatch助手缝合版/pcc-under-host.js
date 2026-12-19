@@ -541,6 +541,17 @@
       }
       .up-rt b { font-size: 11.5px !important; color: #1f2937 !important; }
       .up-rt .rn { font-size: 10.5px !important; color: #64748b !important; }
+      .up-rt .up-today-attempt {
+        flex-shrink: 0;
+        padding: 1px 5px;
+        border: 1px solid rgba(100, 116, 139, .2);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, .55);
+        color: #495863;
+        font-size: 10px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
       .up-rt .rb {
         margin-left: auto !important;
         background: transparent !important;

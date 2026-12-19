@@ -61,9 +61,14 @@
     for(const label of values)list.append(create('span',label));
     return list;
   }
-  function loot(loot){
-    return [...geodes(loot.geodes),...loot.plates,...loot.fossils,...loot.items.map(item=>item.name+' ×'+count(item.count)),
-      ...(loot.shards?['活动碎片 ×'+count(loot.shards)]:[]),...(loot.money?['₽ '+count(loot.money)]:[])];
+  function expeditionLoot(loot){
+    const labels=[...(loot.geodes||[]).flatMap((n,i)=>n>0?[count(n)+tiers[i]]:[]).reverse()];
+    if(loot.shinyFossils)labels.push(count(loot.shinyFossils)+'闪光化石');
+    if(loot.rareCandy)labels.push(count(loot.rareCandy)+'神奇糖果');
+    if(loot.money)labels.push('₽ '+count(loot.money));
+    const summary=chips(labels);
+    if(loot.shinyFossils)summary.children[labels.indexOf(count(loot.shinyFossils)+'闪光化石')].title='按此队下一支领取预测，领取顺序改变后会重新计算。';
+    return labels.length?summary:create('span','没有记录到上述奖励');
   }
   const preview=group=>[
     group.start+' 层起步 · 预计到 '+group.depth+' 层',
@@ -76,10 +81,12 @@
       const card=row('栏位 '+(entry.bay+1)+' · '+entry.theme,
         (entry.back?'归来可领':'已到')+' '+entry.current+'／'+entry.depth+' 层');
       card.append(create('p',nameTeam(entry.team)||'队伍未显示'));
-      if(entry.valuable.length)card.append(chips(entry.valuable.map(v=>v.floor+' 层 · '+tiers[v.tier]+'级奖励')));
-      const rewards=loot(entry.loot);
-      card.append(create('p',entry.back?'本次奖励':'剩余楼层已定奖励'),
-        rewards.length?chips(rewards):create('span','没有记录到奖励'));
+      const floors=[4,3].flatMap(tier=>{
+        const found=new Set(entry.valuable.filter(reward=>reward.tier===tier).map(reward=>'F'+reward.floor));
+        return found.size?[tiers[tier]+'（'+[...found].join('、')+'）']:[];
+      });
+      if(floors.length)card.append(chips(floors));
+      card.append(create('p',entry.back?'本次奖励':'剩余楼层已定奖励'),expeditionLoot(entry.loot));
       away.append(card);
     }
     if(!active.length)away.append(create('p','当前没有在外或待领取的探险。'));

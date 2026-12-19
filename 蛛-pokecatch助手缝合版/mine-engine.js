@@ -1860,9 +1860,20 @@
       if(!prog?.done)for(let i=current;i<loot.length;i++){
         for(const reward of loot[i])if((reward.k==='geode'||reward.k==='plate')&&reward.t>=3)valuable.push({floor:i+1,tier:reward.t});
       }
+      // 按此队下一支领取计算。已经打过的楼层也占用化石复活序号。
+      const game=NS.Game;
+      let fossilN=Number.isFinite(game.S.fossilN)?game.S.fossilN:0;
+      let shinyFossils=0;
+      if(typeof game.fixedRoll==='function'&&typeof game.shinyRate==='function'){
+        const end=prog?.done?current:loot.length;
+        for(let i=0;i<end;i++)for(const reward of loot[i]){
+          if(reward.k!=='fossil')continue;
+          const index=fossilN++;
+          if((prog?.done||i>=current)&&game.fixedRoll('fossil',index)<shinyBase(reward.reg))shinyFossils++;
+        }
+      }
       return {bay,theme:labelTheme(slot.theme),team:safeTeam(slot.mons),current,depth,back:!!prog?.done,valuable,
-        loot:{...sum,items:Object.entries(sum.items).map(([id,count])=>({name:itemInfo(id),count})),
-          fossils:sum.fossils.map(id=>monInfo({id}).name),plates:sum.plates.map(p=>NS._t?.(UGC().LOOT.PLATES?.[p.type]||p.type)||p.type)}};
+        loot:{geodes:sum.geodes,rareCandy:sum.items['rare-candy']||0,shinyFossils,money:sum.money}};
     });
     const days=ugLogDays(owner),selected=days.find(x=>x.d===day)||days[0];
     const log={days:days.map(x=>x.d),day:selected?.d||'',runs:(selected?.runs||[]).map(x=>({

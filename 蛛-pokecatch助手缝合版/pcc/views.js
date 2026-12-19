@@ -644,6 +644,9 @@
         const line=entry?'<span class="up-yield'+(entry.now?' now':'')+'">'+(entry.now?'本轮 ':'预留 ≈')+
           Number((entry.x.geodes[3]+entry.x.geodes[4]).toFixed(2))+'</span>':'';
         const label = tr.offset === 0 ? '下一趟' : '+' + tr.offset + '趟';
+        const todayAttempt = folded && tr.offset < q.left
+          ? '<span class="up-today-attempt">今日第' + (q.sent + tr.offset + 1) + '次</span>'
+          : '';
         const parts = [];
         if (tr.plateCount) parts.push('<span class="up-g up-g3">' + tr.plateCount + '石板</span>');
         if (tr.superGeodes) {
@@ -660,7 +663,7 @@
         if (!parts.length && tr.rareGeodes) parts.push('<span class="up-g up-g2">' + tr.rareGeodes + '稀有</span>');
         if (!parts.length) parts.push('<span class="up-g up-g0">无传说/至尊</span>');
         return '<button type="button" class="up-rt' + (tr.superGeodes ? ' has-sup' : '') + (tr.offset === offset ? ' on' : '') + '" data-act="under-pred-offset" data-offset="' + tr.offset + '">' +
-          '<span class="rt-h"><b>' + label + '</b><span class="rn">#' + tr.runN + '</span></span>' +
+          '<span class="rt-h"><b>' + label + '</b><span class="rn">#' + tr.runN + '</span>' + todayAttempt + '</span>' +
           '<span class="rb up-rb-tags">' + parts.join('') + '</span>'+line+'</button>';
       }).join('') + '</div>';
     }
