@@ -1,13 +1,13 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.36",
-  "tag": "v12.36",
-  "zipPath": "releases/kumo-pokecatch-v12.36.zip",
-  "zipName": "蛛-v12.36-缝合版.zip",
-  "sha256": "b703b3c587603bca60c881a0fd2e3e9b06cf4f4b3160ff9247b7f481ce3b4da3",
-  "releasedAt": "2026-12-19T10:26:11.932Z",
+  "version": "12.37",
+  "tag": "v12.37",
+  "zipPath": "releases/kumo-pokecatch-v12.37.zip",
+  "zipName": "蛛-v12.37-缝合版.zip",
+  "sha256": "bc794bb0664de2e309c8931f9d28acd5740ceb0d490c86aaa39e04f310507ffb",
+  "releasedAt": "2026-12-19T11:37:58.666Z",
   "changelog": [
-    "一键扫荡会排除正在挖矿、参加糖果工厂或当前无法为目标上阵的宝可梦，并在应用队伍前重新检查。",
-    "普通传说配队失败时跳过本次捕捉，避免沿用原有队伍开打。"
+    "地下通道计算版新增「十次排班」测试功能，保存当天剩余最多十趟的队伍，按收益比较备选方案并呈现派遣与归来领取顺序。",
+    "矿道主题揭晓后可核验本趟。计算当前栏位、远古幽暗和顺序锁集中到出发计划，默认使用全部核心。"
   ]
 }

@@ -2,11 +2,10 @@
   'use strict';
   const byId=id=>document.getElementById(id);
   const module=byId('mine-module'),results=byId('mine-results'),status=byId('mine-status');
-  const planButton=byId('mine-plan'),stopButton=byId('mine-stop'),progress=byId('mine-progress');
-  const deepModeSelect=byId('mine-deep-mode'),coreSelect=byId('mine-core-pct');
+  const stopButton=byId('mine-stop'),progress=byId('mine-progress');
   const calcView = byId('mine-calculation-view');
   const progressRow=byId('mine-progress-row'),percent=byId('mine-percent'),elapsed=byId('mine-elapsed');
-  const deepModeKey='mineDeepMode',coreKey='mineCorePct',scanDepthKey='mineScanDepth',xrayExtraKey='mineXrayExtra',orderLockKey='mineOrderLock',preTeamsKey='minePreTeamsV1',foldKey='mineFoldStates',excludedKey='mineExcludedUids';
+  const deepModeKey='mineDeepMode',scanDepthKey='mineScanDepth',xrayExtraKey='mineXrayExtra',orderLockKey='mineOrderLock',preTeamsKey='minePreTeamsV1',foldKey='mineFoldStates',excludedKey='mineExcludedUids';
   const THEMES=[['flooded','水淹洞窟'],['volcanic','火山洞窟'],['crystal','晶石洞窟'],['dark','幽暗洞窟'],['ancient','古代洞窟'],['galleries','矿坑通道']];
   const THEME_LABEL=Object.fromEntries(THEMES);
   const completedTime=byId('mine-completed-time'),finished=byId('mine-finished');
@@ -240,7 +239,8 @@
   }
 
   function setup(send){
-    let request=0,reading=false,stamp='',selectedDay='',deepMode='exclude',corePct=100,scanDepth=400,xrayExtra=false,orderLock=true,settingsReady=false;
+    let activePlanTab='slots', scheduleIndex=0;
+    let request=0,reading=false,stamp='',selectedDay='',deepMode='exclude',scanDepth=400,xrayExtra=false,orderLock=true,settingsReady=false;
     const start150=false, fastMode=false, legendPriority=true;
     let preTeams=[], lastData=null;
     const chosenStarts=new Map();
@@ -285,12 +285,10 @@
         showElapsed();
       }
     }
-    const validCorePct=v=>[100,75,50,25].includes(Number(v))?Number(v):100;
     const validScanDepth=v=>[200,250,300,350,400].includes(Number(v))?Number(v):400;
     const validDeepMode=v=>['auto','allow','exclude'].includes(v)?v:'exclude';
-    const settings=chrome.storage.local.get([deepModeKey,coreKey,scanDepthKey,xrayExtraKey,orderLockKey,preTeamsKey,foldKey,excludedKey]).then(data=>{
+    const settings=chrome.storage.local.get([deepModeKey,scanDepthKey,xrayExtraKey,orderLockKey,preTeamsKey,foldKey,excludedKey]).then(data=>{
       deepMode=validDeepMode(data[deepModeKey]);
-      corePct=validCorePct(data[coreKey]);
       scanDepth=validScanDepth(data[scanDepthKey]);
       xrayExtra=data[xrayExtraKey]===true;
       orderLock=data[orderLockKey]!==false;
@@ -303,15 +301,7 @@
       }
     }).catch(()=>{}).finally(()=>{
       settingsReady=true;
-      if(deepModeSelect)deepModeSelect.value=deepMode;
-      coreSelect.value=String(corePct);
     });
-    function updateButtons(data){
-      const running=data?.progress!=null;
-      planButton.disabled=running||!data||!!data.error||!data?.left;
-      if(deepModeSelect)deepModeSelect.disabled=running;
-      coreSelect.disabled=running;
-    }
     function savePreTeams(){
       void chrome.storage.local.set({[preTeamsKey]:preTeams}).catch(()=>{});
     }
@@ -414,9 +404,62 @@
       return sec;
     }
 
+    const scheduleThemes={flooded:'水淹',volcanic:'火山',crystal:'水晶',dark:'幽暗',ancient:'远古',galleries:'坑道'};
+    function renderTenSchedules(data,plans){
+      const info=data.schedules;
+      if(!info?.scenarios?.length)return;
+      const chosen=Math.min(scheduleIndex,info.scenarios.length-1);
+      const scenario=info.scenarios[chosen];
+      const label=create('label',null,'mine-schedule-picker');
+      label.append(create('span','排班方案'));
+      const select=document.createElement('select');
+      info.scenarios.forEach((item,index)=>{
+        select.append(new Option((index===0?'推荐方案':'方案 '+(index+1))+' · '+item.sent+' 趟 · '+item.rewards[0]+'至尊',String(index)));
+      });
+      select.value=String(chosen);
+      select.onchange=()=>{scheduleIndex=Number(select.value);render(data);};
+      label.append(select);
+      plans.append(label);
+      const rewardNames=['至尊','传说','罕见','少见','常见','神奇糖果','化石','活动碎片','其他道具',' ₽'];
+      const rewards=rewardNames.flatMap((name,index)=>scenario.rewards[index]?[count(scenario.rewards[index])+name]:[]);
+      if(rewards.length)plans.append(chips(rewards));
+      plans.append(create('p','预计 '+scenario.sent+' 趟 · '+info.scenarios.length+' 个方案'+
+        (info.trimmed?' · 已按收益筛选分支':'')+'。按正常归来时间估算，同一时刻按列表顺序操作。','mine-plan-summary'));
+      const timeline=create('div',null,'mine-schedule-timeline');
+      const planTeams=new Map(data.plans.map(plan=>[plan.runN,plan.team]));
+      for(const [index,action] of scenario.actions.entries()){
+        const card=create('div',null,'mine-schedule-action');
+        const send=action.kind==='send';
+        const title=(index+1)+'　'+(send?'派遣':'领取')+' '+(action.bay+1)+' 号栏'+(action.tripNum?' · 第 '+action.tripNum+' 趟':' · 已出发');
+        const head=create('div',null,'mine-schedule-head');
+        const used=send&&action.runN<data.currentRunN;
+        if(used)card.classList.add('mine-schedule-spent');
+        const time=new Date(action.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        head.append(create('strong',title+(used?' · 序号已用':'')),create('time',time));
+        card.append(head);
+        if(send){
+          const result=action.result;
+          const floors=result.supremeFloors?.length?'（F'+result.supremeFloors.join('、F')+'）':'';
+          card.append(create('div',data.bays.find(b=>b.themeKey===action.th)?.theme||scheduleThemes[action.th]||action.th),
+            create('div',nameTeam(planTeams.get(action.runN)||[])),
+            create('div','F'+result.start+' 起 → F'+result.depth+' · 约 '+Math.ceil(result.duration/60000)+' 分钟'),
+            chips(rewardNames.flatMap((name,i)=>result.rewards[i]?[count(result.rewards[i])+name+(i===0?floors:'')]:[])));
+          if(result.items?.length){
+            const items=create('details');
+            items.append(create('summary','查看其他道具'),chips(result.items.map(item=>count(item.count)+item.name)));
+            card.append(items);
+          }
+          if(action.draws?.length)card.append(create('p','下次可抽到 '+action.draws.map(th=>scheduleThemes[th]||th).join('、')+
+            (action.next?' · 本方案按「'+(scheduleThemes[action.next]||action.next)+'」继续':''),'mine-plan-summary'));
+        }else if(action.team?.length)card.append(create('div',nameTeam(action.team)));
+        timeline.append(card);
+      }
+      plans.append(timeline);
+      if(chosen)plans.append(create('p','当前查看备选时间线。下方应用栏位按保存的推荐队伍显示。','mine-plan-summary'));
+    }
+
     function render(data){
       lastData=data;
-      updateButtons(data);
       if(data?.error||!data){
         status.textContent=data?.error||'还没连接到游戏页。';
         stopButton.hidden=progressRow.hidden=true;
@@ -451,17 +494,60 @@
         overview.append(line);
       }
       const plans=create('section',null,'casino-block');
+      const ten=activePlanTab==='ten';
       const planBar=create('div',null,'mine-plans-bar');
-      planBar.append(
-        create('h3','栏位出发计划'),
-        create('span','【重点】必须按顺序出发，结果才准确','mine-plans-warn')
-      );
+      const tabs=create('div',null,'mine-plan-tabs');
+      tabs.setAttribute('role','tablist');
+      tabs.setAttribute('aria-label','出发计划');
+      for(const [key,text] of [['slots','栏位出发计划'],['ten','十次排班']]){
+        const tab=create('button',text);
+        tab.id='mine-plan-tab-'+key;
+        tab.type='button';
+        tab.setAttribute('role','tab');
+        tab.setAttribute('aria-selected',String(activePlanTab===key));
+        tab.setAttribute('aria-controls','mine-plan-tab-content');
+        tab.onclick=()=>{
+          if(activePlanTab===key)return;
+          activePlanTab=key;
+          stamp='';
+          void perform('view');
+        };
+        tabs.append(tab);
+      }
+      planBar.append(tabs,create('span','【重点】必须按顺序出发，结果才准确','mine-plans-warn'));
+      plans.append(planBar);
+      const content=create('div');
+      content.id='mine-plan-tab-content';
+      content.setAttribute('role','tabpanel');
+      content.setAttribute('aria-labelledby','mine-plan-tab-'+activePlanTab);
+      const controls=create('div',null,'mine-tools mine-plan-controls');
+      const calculate=create('button',ten?'计算十趟':'计算当前栏位','primary');
+      calculate.type='button';
+      calculate.disabled=running||!data.left;
+      calculate.onclick=()=>{calculate.disabled=true;scheduleIndex=0;void perform(ten?'plan-ten':'plan');};
+      controls.append(calculate);
+      const deepModeSelect=create('select',null,'mine-core-select');
+      deepModeSelect.setAttribute('aria-label','远古幽暗处理方式');
+      for(const [key,text] of [['auto','自动判断'],['allow','照常参选'],['exclude','始终排除']]){
+        deepModeSelect.append(new Option('远古幽暗：'+text,key));
+      }
+      deepModeSelect.value=deepMode;
+      deepModeSelect.disabled=running;
+      deepModeSelect.onchange=()=>{
+        deepMode=validDeepMode(deepModeSelect.value);
+        void chrome.storage.local.set({[deepModeKey]:deepMode}).catch(()=>{});
+        stamp='';
+        void perform('filter');
+      };
+      controls.append(deepModeSelect);
+      if(ten)controls.append(create('span','测试版或存在损失风险，谨慎使用','mine-plans-warn'));
       const lockLabel=create('label',null,'mine-order-lock');
       lockLabel.title='开启后必须先完成上方栏位出发，下方栏位按钮才允许点击应用';
       const lockInput=document.createElement('input');
       lockInput.type='checkbox';
       lockInput.className='filter-toggle filter-toggle-sm';
-      lockInput.checked=orderLock;
+      lockInput.checked=data.planTen||orderLock;
+      lockInput.disabled=data.planTen;
       lockInput.onchange=()=>{
         orderLock=lockInput.checked;
         void chrome.storage.local.set({[orderLockKey]:orderLock}).catch(()=>{});
@@ -469,13 +555,18 @@
         if(lastData)render(lastData);
       };
       lockLabel.append(create('span','顺序锁'),lockInput);
-      planBar.append(lockLabel);
-      plans.append(planBar);
+      if(!ten)controls.append(lockLabel);
+      content.append(controls);
+      plans.append(content);
+      if(ten)renderTenSchedules(data,content);
+      if(data.planTen){
+        content.append(create('p','只开放下一趟序号。后面的队伍会保留，主题变化时请在对应栏位归来并领取后核验本趟。','mine-plan-summary'));
+      }
       if(data.savedPlanAt&&!running){
         const d=new Date(data.savedPlanAt);
         const pad2=n=>String(n).padStart(2,'0');
         const ts=pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+' '+pad2(d.getHours())+':'+pad2(d.getMinutes());
-        plans.append(create('div','💾 当前为 '+ts+' 自动保存的配队结果，如队伍或矿道状态有变化，建议重新计算。','mine-reserve-note mine-saved-note'));
+        content.append(create('div','💾 当前为 '+ts+' 自动保存的配队结果，如队伍或矿道状态有变化，建议重新计算。','mine-reserve-note mine-saved-note'));
       }
       if(Array.isArray(data.autoSkippedDeep)&&data.autoSkippedDeep.length){
         const skipBox=create('div',null,'mine-reserve-note mine-skip-note');
@@ -500,22 +591,25 @@
         plans.append(box);
       }
       for(const [planIdx,plan] of data.plans.entries()){
-        const lockedByOrder=orderLock&&planIdx>0;
+        const lockedByOrder=data.planTen?!plan.current:orderLock&&planIdx>0;
         const card=create('div',null,'mine-row mine-plan-card');
         const head=create('div',null,'mine-plan-head');
         head.append(
-          create('strong','栏位 '+(plan.bay+1)+' · '+plan.theme),
-          create('span',plan.occupied?'归来后可用':plan.ready?'当前可用':'暂不可用','mine-plan-state')
+          create('strong',data.planTen
+            ?'今日第 '+plan.tripNum+' 趟 · #'+plan.runN+(plan.verified?' · 栏位 '+(plan.bay+1)+' '+plan.theme:' · 预估 '+plan.theme)
+            :'栏位 '+(plan.bay+1)+' · '+plan.theme),
+          create('span',plan.spent?'序号已用':data.planTen&&!plan.current?'待轮到':plan.occupied?'归来后可用':plan.ready?'当前可用':data.planTen?'待核验':'暂不可用','mine-plan-state')
         );
         card.append(head);
         if(plan.team.length){
           card.append(create('p',nameTeam(plan.team)));
-          const opts=!start150&&Array.isArray(plan.startOptions)&&plan.startOptions.length?plan.startOptions:null;
+          const opts=!plan.spent&&!start150&&Array.isArray(plan.startOptions)&&plan.startOptions.length?plan.startOptions:null;
           let selectedStart=plan.start;
           if(opts){
-            const saved=chosenStarts.get(plan.bay);
+            const startKey=data.planTen?[plan.runN,plan.bay,plan.theme,plan.start].join(':'):plan.bay;
+            const saved=chosenStarts.get(startKey);
             if(opts.some(o=>o.start===saved))selectedStart=saved;
-            else chosenStarts.set(plan.bay,plan.start);
+            else chosenStarts.set(startKey,plan.start);
             const grid=create('div',null,'mine-start-choices');
             for(const opt of opts){
               const btn=create('button',null,'mine-start-choice'+(opt.start===selectedStart?' is-selected':''));
@@ -537,7 +631,7 @@
                 sub
               );
               btn.onclick=()=>{
-                chosenStarts.set(plan.bay,opt.start);
+                chosenStarts.set(startKey,opt.start);
                 stamp='';
                 if(lastData)render(lastData);
               };
@@ -553,14 +647,21 @@
           button.type='button';
           button.disabled=lockedByOrder||!plan.ready||isApplied||plan.floorPending||running;
           if(lockedByOrder)button.title='顺序锁已开启：请先应用并出发上方栏位，避免打乱预测序号';
-          button.onclick=()=>void perform('apply',{bay:plan.bay,start:selectedStart});
-          card.append(button);
-        }else card.append(create('p','可用剩余队伍补位。'));
-        plans.append(card);
+          button.onclick=()=>void perform('apply',{bay:plan.bay,start:selectedStart,runN:plan.runN});
+          if(!plan.spent)card.append(button);
+          if(data.planTen&&plan.verify){
+            const verify=create('button','核验本趟','mine-apply-btn');
+            verify.type='button';
+            verify.disabled=running;
+            verify.onclick=()=>void perform('verify-ten');
+            card.append(verify);
+          }
+        }else card.append(create('p',data.planTen?'本趟没有可预留的完整队伍。':'可用剩余队伍补位。'));
+        content.append(card);
       }
-      if(!data.plans.length)plans.append(create('p',data.planCalculated
-        ?'当前没有可应用的栏位计划。':'点击「计算当前栏位」生成出发计划。'));
-      if(data.plans.length&&data.unplanned)plans.append(create('p',deepMode==='exclude'?'今日另有 '+data.unplanned+' 次未纳入计划。':'今日另有 '+data.unplanned+' 次待抽取通道，抽取后可重新计算。'));
+      if(!data.plans.length)content.append(create('p',data.planCalculated
+        ?'当前没有可应用的栏位计划。':ten?'点击「计算十趟」生成排班。':'点击「计算当前栏位」生成出发计划。'));
+      if(data.plans.length&&data.unplanned)content.append(create('p',deepMode==='exclude'?'今日另有 '+data.unplanned+' 次未纳入计划。':'今日另有 '+data.unplanned+' 次待抽取通道，抽取后可重新计算。'));
       const teams=section('各通道推荐队伍');
       for(const channel of data.teams){
         const card=row(channel.theme,[channel.types.map(t=>types[t]||t).join('／'),
@@ -708,37 +809,15 @@
       if(module.hidden||calcView.hidden||op==='status'&&reading)return;
       const ticket=++request;
       reading=true;
-      const starting=op==='plan'||op==='recommend';
-      if(starting){
-        planButton.disabled=coreSelect.disabled=true;
-        if(deepModeSelect)deepModeSelect.disabled=true;
-      }
       let response;
-      try{response=await send('mega-mine-calc-'+(op==='filter'?'status':op),{day:selectedDay,deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct,scanDepth,excludedUids:[...excludedUids],...data});}
+      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{day:selectedDay,deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct:100,ten:activePlanTab==='ten',scanDepth,excludedUids:[...excludedUids],...data});}
       finally{if(ticket===request)reading=false;}
       if(ticket!==request||module.hidden||calcView.hidden)return;
       const value=JSON.stringify(response);
-      if(value===stamp){
-        if(starting)updateButtons(response);
-        return;
-      }
+      if(value===stamp&&op!=='plan'&&op!=='plan-ten')return;
       stamp=value;
       render(response);
     }
-    if(deepModeSelect){
-      deepModeSelect.onchange=()=>{
-        deepMode=validDeepMode(deepModeSelect.value);
-        void chrome.storage.local.set({[deepModeKey]:deepMode}).catch(()=>{});
-        stamp='';
-        void perform('filter');
-      };
-    }
-    coreSelect.onchange=()=>{
-      corePct=validCorePct(coreSelect.value);
-      coreSelect.value=String(corePct);
-      void chrome.storage.local.set({[coreKey]:corePct}).catch(()=>{});
-    };
-    planButton.onclick=()=>void perform('plan');
     stopButton.onclick=()=>void perform('stop');
     return {refresh:()=>perform('status')};
   }

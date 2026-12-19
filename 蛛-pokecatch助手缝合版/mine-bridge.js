@@ -134,8 +134,8 @@
       (async()=>{
         try{
           if(!sbPort)throw new Error('sandbox not ready');
-          const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed,withLoot:!!msg.withLoot},20000);
-          window.postMessage({type:'pc-ch:mr',id:msg.id,ok:true,floors:res.floors,supreme:res.supreme,legend:res.legend},location.origin);
+          const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed,withLoot:msg.withLoot},20000);
+          window.postMessage({type:'pc-ch:mr',id:msg.id,ok:true,floors:res.floors,supreme:res.supreme,legend:res.legend,rewards:res.rewards,items:res.items,supremeFloors:res.supremeFloors,duration:res.duration},location.origin);
         }catch(err){
           window.postMessage({type:'pc-ch:mr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
         }
@@ -152,7 +152,7 @@
     const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-elite-restore-bans','mega-elite-leave-catch','mega-elite-start-battle','mega-elite-battle-state','mega-spiky-pichu','mega-coyote-status','mega-candy-state','mega-candy-feed','mega-candy-stop','mega-ban-list','mega-ban-open','mega-ban-clear-all','mega-ban-stun-spore','mega-craft-rank-check','mega-eat-berry','mega-zone-enter'].includes(request.type);
     const calculation = request.type.startsWith('mega-mine-calc-');
     const op = request.type.slice(calculation ? 'mega-mine-calc-'.length : localRead ? 'mega-'.length : 'mega-mine-'.length);
-    const allowed = calculation ? ['status','plan','recommend','stop','apply','apply-preset'].includes(op) : ops.has(op);
+    const allowed = calculation ? ['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset'].includes(op) : ops.has(op);
     if(!allowed||!compatible||location.hostname!=='pokecatch-online.app'){
       return {error:localRead?'请打开已适配的游戏官网。':'请在已适配的游戏官网中打开地下通道。'};
     }
@@ -162,7 +162,7 @@
       const timeout=setTimeout(()=>settle({error:localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),op==='candy-feed'||(op==='pokeblock'&&request.options?.op==='feed')?60000:1400);
       pending.set(id,settle);
       const details = calculation ? {
-        day:request.day,start:request.start,deepMode:request.deepMode,
+        day:request.day,start:request.start,runN:request.runN,ten:request.ten,deepMode:request.deepMode,
         corePct:request.corePct,scanDepth:request.scanDepth,excludedUids:request.excludedUids
       } : op==='reports' ? {day:request.day} : {};
       window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,options:request.options,calculation,...details},location.origin);

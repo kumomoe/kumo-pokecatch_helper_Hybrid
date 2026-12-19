@@ -171,26 +171,49 @@
         const floors = Math.max(0, Math.floor(+r?.floors || 0));
         if (!withLoot) return floors;
         let legend = 0, supreme = 0;
+        const detail = withLoot === 'detail';
+        const rewards = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        const items = {};
+        const supremeFloors = [];
         const U = G.S?.under || {};
         const megaOpen = !!ns.Mega?.open?.();
         const loot = Array.isArray(r?.loot) ? r.loot.slice(0, floors) : [];
-        for (const entries of loot) {
+        const addGeode = (tier, floor) => {
+          if (tier === 4 && megaOpen) {
+            supreme++;
+            if (detail) supremeFloors.push(floor);
+          } else if (tier === 3) legend++;
+          else if (detail && tier >= 0 && tier <= 2) rewards[4 - tier]++;
+        };
+        for (const [index, entries] of loot.entries()) {
           if (!Array.isArray(entries)) continue;
           for (const e of entries) {
             if (!e) continue;
             if (e.k === 'geode') {
-              if (e.t === 4 && megaOpen) supreme++;
-              else if (e.t === 3) legend++;
+              addGeode(e.t, index + 1);
             } else if (e.k === 'plate' && e.type) {
               const owned = !!(U.plates?.[e.type] || (ns.FORMS?.plateForm && G.owns?.(ns.FORMS.plateForm(e.type))));
               if (owned) {
-                if (e.t === 4 && megaOpen) supreme++;
+                if (e.t === 4 && megaOpen) { supreme++; if (detail) supremeFloors.push(index + 1); }
                 else if (e.t === 3) legend++;
+              else if (detail && e.t >= 0 && e.t <= 2) rewards[4 - e.t]++;
               }
+            } else if (detail) {
+              if (e.k === 'item') {
+                if (e.id === 'rare-candy') rewards[5]++;
+                else { rewards[8]++; items[e.id] = (items[e.id] || 0) + 1; }
+              }
+              else if (e.k === 'fossil') rewards[6]++;
+              else if (e.k === 'shards') rewards[7] += Number(e.n) || 0;
+              else if (e.k === 'money') rewards[9] += Number(e.n) || 0;
             }
           }
         }
-        return { floors, supreme, legend };
+        if (!detail) return { floors, supreme, legend };
+        rewards[0] = supreme;
+        rewards[1] = legend;
+        const steps = Math.max(r.end ?? 0, r.at?.[r.at.length - 1] ?? r.steps ?? 0) + 1;
+        return { floors, supreme, legend, rewards, items, supremeFloors, duration: steps * ns.CONFIG.UNDERGROUND.STEP_MS };
       } finally {
         env.state.timers = false;
       }
@@ -223,7 +246,7 @@
           const data = runtime.loadSave(msg.saveJson);
           self.postMessage({ id, ok: true, data });
         } else if (type === 'sim') {
-          const res = await runtime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, !!msg.withLoot);
+          const res = await runtime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot);
           const data = typeof res === 'object' && res !== null ? res : { floors: res };
           self.postMessage({ id, ok: true, data });
         } else {
@@ -417,7 +440,7 @@
     }
     if (type === 'sim') {
       if (usePool && workers.length) {
-        dispatchSim({ type: 'sim', uids: msg.uids, themeKey: msg.themeKey, start: msg.start, seed: msg.seed, withLoot: !!msg.withLoot })
+        dispatchSim({ type: 'sim', uids: msg.uids, themeKey: msg.themeKey, start: msg.start, seed: msg.seed, withLoot: msg.withLoot })
           .then((data) => reply(true, data))
           .catch((e) => reply(false, null, String(e?.message || e)));
         return;
@@ -425,7 +448,7 @@
       localQueue = localQueue.then(async () => {
         try {
           await breathe();
-          const res = await localRuntime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, !!msg.withLoot);
+          const res = await localRuntime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot);
           reply(true, typeof res === 'object' && res !== null ? res : { floors: res });
         } catch (e) {
           reply(false, null, String(e?.message || e));
