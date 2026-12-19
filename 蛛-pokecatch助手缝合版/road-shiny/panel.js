@@ -9,6 +9,13 @@
       <section class="road-custom-card road-custom-summary">
         <div class="road-custom-head"><strong class="road-custom-next">等待实时预测</strong><span class="road-custom-capture"></span></div>
       </section>
+      <section class="road-custom-card road-auto-card">
+        <div class="road-custom-sorts" aria-label="全自动捕捉">
+          <label><span>全自动</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-road-auto="on" role="switch"></label>
+          <label><span>未收集</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-road-auto="uncollected" role="switch"></label>
+        </div>
+        <div class="road-auto-status" role="status"></div>
+      </section>
       <section class="road-custom-card">
         <div class="road-custom-head road-custom-toolbar">
           <h3>定制闪列表</h3>
@@ -27,6 +34,12 @@
     const list = $('.road-custom-rows');
     const result = $('.road-custom-result');
     const depart = $('.road-custom-depart');
+    const auto = $('[data-road-auto="on"]');
+    const preferNew = $('[data-road-auto="uncollected"]');
+    const autoStatus = $('.road-auto-status');
+    auto.onchange = preferNew.onchange = () => {
+      void send({type:'automatic', on:auto.checked, uncollected:preferNew.checked});
+    };
     let data;
     let draft = null;
     let reading = false;
@@ -67,7 +80,15 @@
       $('.road-custom-next').textContent = first ? '再打 ' + rounds(first.k) + ' 场 · ' + first.name :
         (Number.isFinite(data.next?.distance) ? '再打 ' + data.next.distance + ' 场 · 暂无可定制候选' : '暂无可预测的野外闪位');
       $('.road-custom-capture').textContent = first ? capture(first) : '';
-      depart.disabled = sending || !draft;
+      auto.disabled = preferNew.disabled = sending;
+      if (!sending) {
+        auto.checked = data.automatic?.on === true;
+        preferNew.checked = data.automatic?.uncollected === true;
+      }
+      autoStatus.textContent = data.automatic?.on
+        ? (active ? '当前目标 · ' + active.name : data.automatic.note || '等待实时候选')
+        : '全自动已关闭';
+      depart.disabled = sending || auto.checked || !draft;
       $('.road-custom-progress').textContent = active ?
         '队列 · ' + active.name + ' · ' + (active.routeName || '等待路线') +
         (active.restart ? ' · 第 ' + active.restart + ' 片草丛' : '') + (active.note ? ' · ' + active.note : '') :

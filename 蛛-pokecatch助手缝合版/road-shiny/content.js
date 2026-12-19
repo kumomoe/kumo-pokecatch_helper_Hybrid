@@ -2,10 +2,17 @@
   if(globalThis.SpiderRoadHandle)return;
   const ENABLED_KEY = 'spiderRoadPredictEnabled';
   let enabled = false;
+  let automatic = {on:false, uncollected:false, note:''};
+  let attemptedKey = '';
+  let autoAccount;
+  let dispatching = false;
   globalThis.SpiderRoadEnabled = () => enabled;
   function applySetting(value) {
     enabled = value === true;
-    if (!enabled) PCTAuto.suspend();
+    if (!enabled) {
+      automatic.on = false;
+      PCTAuto.suspend();
+    }
   }
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes[ENABLED_KEY]) applySetting(changes[ENABLED_KEY].newValue);
@@ -22,6 +29,7 @@
       next:exactCandidates(PCTLive.data),
       track: PCTAuto.state(),
       queue: PCTAuto.queueState(),
+      automatic,
     };
   }
 
@@ -58,24 +66,81 @@
     return cachedCandidates;
   }
 
+  async function launch(input) {
+    const live = PCTLive.live();
+    const id = Number(input.id), k = Number(input.k);
+    const data = PCTLive.data;
+    const list = exactCandidates(data);
+    if (k !== list.k || !list.rows.some(row => row.id === id)) {
+      return {ok:false,text:'当前闪位已变化，请重新选择'};
+    }
+    const roll = PCSP.fixed(data.save, 'wild', k);
+    const valid = PCSPPlans.forSpecies(data, k, id, {everyPatch:true, ordinaryOnly:true})
+      .filter(row => roll < PCSP.rate(data.save, row.ch, 'live', live.now));
+    const plan = valid.find(row => row.route === Number(input.route)) || valid[0];
+    return plan ? PCTAuto.customAdd(plan, live.account) : {ok:false,text:'该目标暂无可用路线'};
+  }
+
+  async function autoStep() {
+    if (!automatic.on || dispatching || PCTAuto.hasTargets()) return;
+    const live = PCTLive.live();
+    if (!live?.account) return;
+    if (autoAccount && live.account !== autoAccount) {
+      automatic.on = false;
+      automatic.note = '存档已切换';
+      return;
+    }
+    autoAccount = live.account;
+    const next = exactCandidates(PCTLive.data);
+    const {feedBag} = PCTAuto.queueState();
+    const captureBerries = feedBag.filter(item => item.qty > 0 &&
+      ['razz-berry', 'golden-razz-berry'].includes(item.key));
+    const eligible = next.rows.filter(row => row.capture.status === 'success' ||
+      (row.capture.status === 'fail' && captureBerries.some(item => {
+        const mult = PCTLive.data.capture.berries?.[item.key]?.mult;
+        return mult && PCTCapture.predict(PCTLive.data, row.id, row.k, row.capture.reg, mult).status === 'success';
+      })));
+    const target = (automatic.uncollected && eligible.find(row => row.collected === false)) || eligible[0];
+    if (!target) {
+      automatic.note = '等待可捕获且不会转成经验的候选';
+      return;
+    }
+    const key = target.k + ':' + target.id;
+    if (key === attemptedKey) return;
+    attemptedKey = key;
+    dispatching = true;
+    try {
+      const response = await launch(target);
+      automatic.note = response.ok ? '已锁定 · ' + target.name : response.text;
+    } catch (error) {
+      automatic.note = error.message;
+    } finally {
+      dispatching = false;
+    }
+  }
+
   async function action(input) {
     const type = input?.type;
-    if (type === 'customAdd') {
-      await PCTLive.ensure({maxAge:1000});
-      const live = PCTLive.live();
-      const id = Number(input.id), k = Number(input.k);
-      const data = PCTLive.data;
-      const list = exactCandidates(data);
-      if (k !== list.k || !list.rows.some(row => row.id === id)) {
-        return {ok:false,text:'当前闪位已变化，请重新选择'};
+    if (type === 'automatic') {
+      const on = input.on === true;
+      if (on && globalThis.SpiderLoopActive?.()) return {ok:false,text:'请先停止定点循环'};
+      if (on && !automatic.on) {
+        attemptedKey = '';
+        autoAccount = PCTLive.live()?.account;
       }
-      const roll = PCSP.fixed(data.save, 'wild', k);
-      const valid = PCSPPlans.forSpecies(data, k, id, {everyPatch:true, ordinaryOnly:true})
-        .filter(row => roll < PCSP.rate(data.save, row.ch, 'live', live.now));
-      const plan = valid.find(row => row.route === Number(input.route)) || valid[0];
-      return plan ? PCTAuto.customAdd(plan, live.account) : {ok:false,text:'该目标暂无可用路线'};
+      automatic = {on, uncollected:input.uncollected === true, note:on ? '等待实时候选' : ''};
+      return {ok:true};
     }
-    if (type === 'customRemove') return PCTAuto.customRemove(Number(input.id), Number(input.k));
+    if (type === 'customAdd') {
+      if (automatic.on || dispatching) return {ok:false,text:'请先关闭全自动'};
+      await PCTLive.ensure({maxAge:1000});
+      if (automatic.on || dispatching) return {ok:false,text:'请先关闭全自动'};
+      return launch(input);
+    }
+    if (type === 'customRemove') {
+      if (automatic.on) return {ok:false,text:'请先关闭全自动'};
+      return PCTAuto.customRemove(Number(input.id), Number(input.k));
+    }
     throw Error('未知路闪操作');
   }
 
@@ -94,11 +159,13 @@
   };
   let ticking = false;
   setInterval(async () => {
-    if (ticking || !enabled || document.hidden || globalThis.SpiderLoopActive?.() || !PCTAuto.hasTargets()) return;
+    if (ticking || !enabled || document.hidden || globalThis.SpiderLoopActive?.() || (!automatic.on && !PCTAuto.hasTargets())) return;
     ticking = true;
     try {
       await PCTLive.ensure({maxAge:1000});
-      if (enabled && !globalThis.SpiderLoopActive?.()) await PCTAuto.tick();
+      if (!enabled || globalThis.SpiderLoopActive?.()) return;
+      if (PCTAuto.hasTargets()) await PCTAuto.tick();
+      else await autoStep();
     } catch { /* 等待实时数据恢复 */ }
     finally { ticking = false; }
   }, 300);

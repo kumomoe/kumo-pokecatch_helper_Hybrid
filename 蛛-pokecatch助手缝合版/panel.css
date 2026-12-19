@@ -1308,6 +1308,8 @@ body.embedded .raid-strip{padding-right:134px}
 .shiny-section-wrap { position: relative; }
 .shiny-section > summary { padding-inline-end: 56px; }
 .shiny-master-switch { position: absolute; inset-block-start: 10px; inset-inline-end: 12px; }
+.road-auto-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.road-auto-status { color: #235f46; font-size: 13px; font-weight: 650; }
 .road-custom-toolbar { justify-content: flex-start; flex-wrap: wrap; }
 .road-custom-depart { margin-inline-start: auto; }
 
