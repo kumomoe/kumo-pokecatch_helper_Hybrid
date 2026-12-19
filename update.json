@@ -1,13 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.2",
-  "tag": "v12.50.0.2-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.2-beta.zip",
-  "zipName": "蛛-v12.50.0.2-缝合版-测试版.zip",
-  "sha256": "8fdd6f687cf4fe833161b54606a02b28599f90a267a3d12752abca84008eae8b",
-  "releasedAt": "2026-12-19T20:35:29.069Z",
+  "version": "12.50.0.3",
+  "tag": "v12.50.0.3-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.3-beta.zip",
+  "zipName": "蛛-v12.50.0.3-缝合版-测试版.zip",
+  "sha256": "9b5460a9a01f74e3ef3d6bb1f68c93ca1cf7d6d31937400b5566683a975af40f",
+  "releasedAt": "2026-12-19T20:47:32.703Z",
   "changelog": [
-    "路闪定制改为三列卡片，点选后按「出发」加入队列。只显示当前有效闪率下最近闪位的可达精灵。",
-    "按实际战斗间隔和备图耗时动态准备，逐片核对草丛入口，到合法入口才切图。"
+    "蛋闪和路闪总开关移到标题右侧，缩紧路闪界面。",
+    "定制闪列表支持「未收集」优先和稀有度排序，精灵名字按稀有度着色，并放大草丛数和「出发」按钮。"
   ]
 }
