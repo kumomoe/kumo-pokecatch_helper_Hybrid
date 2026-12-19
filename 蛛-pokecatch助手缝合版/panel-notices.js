@@ -4,40 +4,30 @@
   const byId = id => document.getElementById(id);
   const GUIDE_KEY = 'spiderUndergroundGuideSeenV1';
   const REMINDER_KEY = 'spiderUpdateReminderV1';
-  const REMINDER_MS = 30 * 60 * 1000;
+  const REMINDER_MS = 2 * 60 * 60 * 1000;
 
   function setupRules(dialog, confirm) {
-    const input = byId('risk-warning-text');
-    let readyAt = Infinity;
+    const acknowledge = byId('risk-warning-acknowledge');
     let saving = false;
-    let timer;
 
     function canConfirm() {
-      return dialog.open && !saving && Date.now() >= readyAt && input.value === '我已了解';
+      return dialog.open && !saving && acknowledge.checked;
     }
 
     function render() {
-      const seconds = Math.ceil((readyAt - Date.now()) / 1000);
+      acknowledge.disabled = saving;
       confirm.disabled = !canConfirm();
-      confirm.textContent = saving ? '正在保存…' : seconds > 0 ? '请阅读（' + seconds + ' 秒）' : '确认并继续';
-      if (seconds <= 0) clearInterval(timer);
+      confirm.textContent = saving ? '正在保存…' : '确定';
     }
 
-    for (const event of ['paste', 'drop']) input.addEventListener(event, e => e.preventDefault());
-    input.addEventListener('beforeinput', e => {
-      if (['insertFromPaste', 'insertFromDrop', 'insertReplacementText'].includes(e.inputType)) e.preventDefault();
-    });
-    input.addEventListener('input', render);
-    dialog.addEventListener('close', () => clearInterval(timer));
+    acknowledge.addEventListener('change', render);
 
     return {
       canConfirm,
       open() {
-        readyAt = Date.now() + 5000;
-        input.value = '';
+        acknowledge.checked = false;
         dialog.showModal();
         render();
-        timer = setInterval(render, 200);
       },
       setSaving(value) {
         saving = value;

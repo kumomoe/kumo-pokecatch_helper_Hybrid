@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.42-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.43-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -1171,16 +1171,17 @@
     <li><strong>群规</strong>。@群主要求添加已有功能的，禁言 8 小时。使用外挂后反馈插件冲突的，直接移出群聊。</li>
     <li><strong>路闪自动操作</strong>。自动追踪、快刷和喂果会操作游戏界面，喂果会消耗道具。开始自动追踪前请结束定点循环。</li>
   </ol>
-  <label class="risk-warning-input">请手动输入「我已了解」
-    <input id="risk-warning-text" type="text" autocomplete="off" spellcheck="false" placeholder="我已了解">
+  <label class="risk-warning-acknowledge">
+    <input id="risk-warning-acknowledge" type="checkbox">
+    <span>我已了解</span>
   </label>
   <p id="risk-warning-error" role="alert" hidden>未能保存确认状态，请重试。</p>
-  <button id="risk-warning-confirm" type="button" disabled>请阅读（5 秒）</button>
+  <button id="risk-warning-confirm" type="button" disabled>确定</button>
 </dialog>
 <dialog id="update-reminder" class="panel-notice" aria-labelledby="update-reminder-title">
   <h2 id="update-reminder-title">插件有新版本</h2>
   <p id="update-reminder-version"></p>
-  <p>新版可用期间，每隔 30 分钟提醒一次。</p>
+  <p>新版可用期间，每隔 2 小时提醒一次。</p>
   <div class="panel-notice-actions">
     <button id="update-reminder-later" type="button" autofocus>稍后提醒</button>
     <button id="update-reminder-open" class="primary" type="button">查看更新</button>
@@ -1199,10 +1200,10 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.42 更新公告</h2>
+  <h2 id="release-notes-title">12.43 更新公告</h2>
   <ol>
-    <li>蛋闪预测的普通亲代、闪光亲代、未来观测与总结提醒改为田字格，收回悬浮窗后各栏显示在对应开关下方。</li>
-    <li>路闪预测新增默认关闭的总开关，开启后直接显示闪位候选，保留搜索、筛选和追踪。移除了闪位序列与文件日志设置。</li>
+    <li>开场须知改为点选红框里的「我已了解」，再点「确定」。</li>
+    <li>新版更新弹窗每 2 小时提醒一次，后台每 30 分钟检测更新。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
