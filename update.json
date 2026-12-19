@@ -1,13 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.1",
-  "tag": "v12.50.0.1-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.1-beta.zip",
-  "zipName": "蛛-v12.50.0.1-缝合版-测试版.zip",
-  "sha256": "cef340add45829fd60e2117c4ecfb482a6ae2f0c33490d03161fb55ee607ca8c",
-  "releasedAt": "2026-12-19T18:04:33.162Z",
+  "version": "12.50.0.2",
+  "tag": "v12.50.0.2-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.2-beta.zip",
+  "zipName": "蛛-v12.50.0.2-缝合版-测试版.zip",
+  "sha256": "8fdd6f687cf4fe833161b54606a02b28599f90a267a3d12752abca84008eae8b",
+  "releasedAt": "2026-12-19T20:35:29.069Z",
   "changelog": [
-    "异色模块缩小蛋闪与路闪的间距。路闪改为下一闪预告与定制闪列表。",
-    "手动定制后，预计剩 30 场时开始准备，按需自动吃果；路线或加成失效时暂停该目标。"
+    "路闪定制改为三列卡片，点选后按「出发」加入队列。只显示当前有效闪率下最近闪位的可达精灵。",
+    "按实际战斗间隔和备图耗时动态准备，逐片核对草丛入口，到合法入口才切图。"
   ]
 }
