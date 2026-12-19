@@ -1,12 +1,13 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.30",
-  "tag": "v12.30",
-  "zipPath": "releases/kumo-pokecatch-v12.30.zip",
-  "zipName": "蛛-v12.30-缝合版.zip",
-  "sha256": "24772cee032015c2b1dc3aa1eaf773a198976077651281860188ffddbffbfc39",
-  "releasedAt": "2026-12-19T07:13:26.475Z",
+  "version": "12.31",
+  "tag": "v12.31",
+  "zipPath": "releases/kumo-pokecatch-v12.31.zip",
+  "zipName": "蛛-v12.31-缝合版.zip",
+  "sha256": "3da7e3ae49ce3ec2973f682abeca7c90ade4485a91ddc87945543b14f5c47772",
+  "releasedAt": "2026-12-19T07:17:35.056Z",
   "changelog": [
-    "地下通道手动版统一使用「自选层数」。有至尊时默认填最深至尊层加 5，可手动修改。搜队优先选择实际通过层数最接近目标的达标队伍，同层时选择更省战力的队伍。"
+    "培育屋满级时间每次进入只计算一次，停留时只更新倒计时，减少页面卡顿。",
+    "「寄养中满级时间」在本次更新后统一开启，之后会记住你新设置的开关状态。"
   ]
 }
