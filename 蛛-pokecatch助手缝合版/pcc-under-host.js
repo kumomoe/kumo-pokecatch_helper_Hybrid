@@ -110,6 +110,16 @@
   }
 
   let predSearchGen = 0;
+  let customTargetEdit;
+  app.underTargetValue = (key, suggested) =>
+    customTargetEdit?.key === key ? customTargetEdit.value : suggested;
+  ui.onChange(event => {
+    const input = event.target;
+    if (!input.matches?.('[data-under-target]')) return;
+    customTargetEdit = { key: input.dataset.underTarget, value: input.value };
+    invalidatePredSearch();
+    redraw();
+  });
 
   const exclusionKey = 'mineManualExcludedUids';
   const reservedTeamKey = 'mineManualReservedTeam';
@@ -135,8 +145,7 @@
     const out = search?.out;
     const uids = arr(out?.team);
     if (!out?.best || search.running || search.error || uids.length !== 3 ||
-        new Set(uids).size !== 3 || uids.some(uid => readExcluded().has(uid)) ||
-        (search.supremeOnly && out.supremeTargetMet !== true)) return;
+        new Set(uids).size !== 3 || uids.some(uid => readExcluded().has(uid))) return;
     store.set(reservedTeamKey, { uids, start: out.best.from || search.from });
     invalidatePredSearch();
     ui.render(true);
@@ -189,9 +198,6 @@
         uids.length !== 3 || !team || !uids.every((uid,index) => uid === team[index])) {
       return setSearchMessage('配队已失效，请重新搜队。');
     }
-    if (search.supremeOnly && search.out.supremeTargetMet !== true) {
-      return setSearchMessage('这支队伍未拿齐目标至尊，无法一键应用。');
-    }
     const excluded = readExcluded();
     if (uids.some(uid => excluded.has(uid))) {
       return setSearchMessage('这支队伍包含已保留的宝可梦，请重新搜队。');
@@ -205,7 +211,7 @@
     ui.render(true);
     window.parent.postMessage({ type: 'pcc-host:apply', bay, start, uids, runN, theme }, '*');
   }
-  async function predExactSearch(themeKey, from, runN, goal, supFloor, supCount) {
+  async function predExactSearch(themeKey, from, runN, goal) {
     const s = app.save;
     if (!s || !engine.supported) return;
     app.searchMessage = '';
@@ -213,17 +219,12 @@
     const g = goal === 'reward' ? 'reward' : 'floors';
     const f0 = Math.max(1, Math.floor(+from || 1));
     const n = Number.isInteger(+runN) && +runN >= 0 ? Math.floor(+runN) : PCC.underground.nextRunIndex(s);
-    const customTargetFloor = store.settings.underPredCustomOn ? Math.max(0, Math.floor(+store.settings.underPredCustomTarget || 0)) : 0;
-    if (store.settings.underPredCustomOn &&
-        (!customTargetFloor || customTargetFloor > (PCC.data.under?.floors || 500))) {
-      setSearchMessage('请先输入有效的自选层数。');
-      return;
-    }
-    const supremeOnly = !store.settings.underPredCustomOn && store.settings.underPredSupremeOnly !== false && Math.floor(+supFloor || 0) > 0;
-    const supremeTargetFloor = supremeOnly ? Math.floor(+supFloor || 0) : 0;
+    const targetInput = ui.shadow.querySelector('[data-under-target]');
+    if (targetInput && !targetInput.reportValidity()) return;
+    const customTargetFloor = Number(targetInput?.value || 0);
     const budget = Math.max(12, Math.min(36, store.settings.simRuns || 20));
     const gen = ++predSearchGen;
-    const st = app.predSearch = { running: true, theme: themeKey, from: f0, runN: n, goal: g, supremeOnly, supremeTargetFloor, customTargetFloor, used: 0, budget: supremeOnly ? budget + Math.ceil(budget / 2) + 1 : budget + 1, out: null, error: '' };
+    const st = app.predSearch = { running: true, theme: themeKey, from: f0, runN: n, goal: g, customTargetFloor, used: 0, budget: budget + 1, out: null, error: '' };
     redraw();
     try {
       await Promise.resolve(engine.call('cancel', { tag: 'pred-exact' })).catch(() => {});
@@ -235,7 +236,7 @@
       const pool = PCC.preselect ? PCC.preselect.underPool(themeKey, s) : [];
       const out = await engine.call('underExactSearch', {
         theme: themeKey, from: f0, starts: [f0], runN: n, exclude, pool, budget, goal: g,
-        supremeOnly, supremeTargetFloor, customTargetFloor, supremeTargetCount: supCount,
+        customTargetFloor,
         fossilBase: pending.fossilBaseAfter, ownedShinyIds, tag: 'pred-exact',
         reviewCount: 0, poolCount: PCC.floorReview.workers(),
       }, (p) => {
@@ -257,7 +258,6 @@
 
   Object.assign(ui.actions, {
     changed: (key, value) => {
-      if (key === 'underPredCustomTarget') invalidatePredSearch();
       if (key === 'underReservedBay') app.reservedUnderBay = value;
     },
     'under-reserve-team': reserveUnderTeam,
@@ -287,19 +287,7 @@
       ui.setTab('under', true);
       updateBackBar();
     },
-    'under-pred-search': (d) => predExactSearch(d.theme, +d.from, +d.runn, d.goal, +d.supfloor || 0, +d.supcount || 1),
-    'under-pred-supreme-only': () => {
-      invalidatePredSearch();
-      const curOn = store.settings.underPredSupremeOnly !== false && !store.settings.underPredCustomOn;
-      store.putMany({ underPredSupremeOnly: !curOn, underPredCustomOn: false });
-      ui.render(true);
-    },
-    'under-pred-custom-toggle': () => {
-      invalidatePredSearch();
-      const next = !store.settings.underPredCustomOn;
-      store.putMany({ underPredCustomOn: next });
-      ui.render(true);
-    },
+    'under-pred-search': (d) => predExactSearch(d.theme, +d.from, +d.runn, d.goal),
     'under-pred-apply': (d) => applyUnderTeam(+d.runn, d.theme, +d.from, String(d.uids || '').split(',').filter(Boolean)),
     'under-return-time': () => {
       store.set('spiderMineReturnEta', store.get('spiderMineReturnEta', false) !== true);
@@ -757,28 +745,6 @@
         font-size: 11.5px !important;
         font-weight: 700 !important;
         line-height: 1.2 !important;
-      }
-      .up-target-wrap.on {
-        border-color: rgba(29, 105, 71, 0.5) !important;
-        background: rgba(29, 105, 71, 0.12) !important;
-        color: #166534 !important;
-      }
-      .up-target-toggle {
-        display: inline-flex !important;
-        align-items: center !important;
-        gap: 5px !important;
-        padding: 1px 0 !important;
-        border: none !important;
-        background: transparent !important;
-        color: inherit !important;
-        font: inherit !important;
-        cursor: pointer !important;
-      }
-      .up-target-wrap.on .up-auto-track {
-        background: #1d6947 !important;
-      }
-      .up-target-wrap.on .up-auto-knob {
-        transform: translateX(12px) !important;
       }
       .up-target-num {
         width: 46px !important;

@@ -822,30 +822,25 @@
       }
     }
 
-    // 针对当前已精准预测主题的配队操作条：模拟搜队 + 「只拿至尊」(有至尊时显示且默认开) + 「自选层数」
+    // 当前路线的配队操作条：模拟搜队与可编辑的目标层。
     const ps = PCC.app && PCC.app.predSearch;
     const psMatch = ps && ps.theme === ex.theme && ps.from === ex.from && ps.runN === ex.runN;
     const maxSupFloor = keyDrops.filter((d) => d.t === 4).reduce((m, d) => Math.max(m, d.floor || 0), 0);
-    const customOn = !!st.underPredCustomOn;
-    const customTarget = Math.max(0, Math.min(maxF, Math.floor(+st.underPredCustomTarget || 0)));
-    const supOnly = maxSupFloor > 0 && st.underPredSupremeOnly !== false && !customOn;
+    const targetKey = [ex.runN, ex.theme, ex.from].join(':');
+    const suggestedTarget = maxSupFloor > 0 ? Math.min(maxF, maxSupFloor + 5) : '';
+    const customTarget = PCC.app?.underTargetValue?.(targetKey, suggestedTarget) ?? suggestedTarget;
     if (PCC.engine && PCC.engine.supported) {
-      const supBtnHtml = maxSupFloor > 0
-        ? '<button type="button" class="up-auto-btn btn-has-tip' + (supOnly ? ' on' : '') + '" data-act="under-pred-supreme-only" aria-pressed="' + (supOnly ? 'true' : 'false') + '"><span>只拿至尊</span><span class="info-tip" aria-hidden="true" data-tip="开启后只配一队稳过本趟最深至尊层（F' + maxSupFloor + '，预留 15 层余量）且总战力最省的队伍，不浪费顶级主力去追后面的传说。">ⓘ</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>'
-        : '';
-      const customTargetHtml = '<span class="up-target-wrap btn-has-tip' + (customOn ? ' on' : '') + '">' +
-        '<button type="button" class="up-target-toggle" data-act="under-pred-custom-toggle" aria-pressed="' + (customOn ? 'true' : 'false') + '"><span>自选层数</span>' +
-        '<span class="info-tip tip-right" aria-hidden="true" data-tip="按模拟实际通过的层数选队。先选达到目标且最接近目标层的队伍，同层时选战力更省的队伍。">ⓘ</span>' +
-        '<span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
-        (customOn ? '<input class="up-target-num" type="number" min="1" max="' + maxF + '" placeholder="层数" value="' + (customTarget || '') + '" data-set="underPredCustomTarget" data-num>' : '') +
-        '</span>';
+      const customTargetHtml = '<label class="up-target-wrap btn-has-tip"><span>自选层数</span>' +
+        '<span class="info-tip tip-right" aria-hidden="true" data-tip="默认比本趟最深的至尊高 5 层，可手动修改。留空按通常方式搜队。">ⓘ</span>' +
+        '<input class="up-target-num" type="number" min="1" max="' + maxF + '" step="1" placeholder="层数" value="' +
+        esc(customTarget) + '" data-under-target="' + esc(targetKey) + '"></label>';
       h += '<div class="acts" style="margin-top:8px;align-items:center">' +
         (autoBlocked
           ? '<button type="button" class="btn small" disabled title="当前没有可出发的非远古/幽暗空闲槽位，关闭「自动」可自选主题模拟">模拟搜队 #' + ex.runN + '（无可出发槽位）</button>'
           : ps && ps.running
             ? '<button type="button" class="btn small" data-act="under-pred-search-cancel">取消搜队（' + (ps.used || 0) + ' / ' + (ps.budget || 20) + '）</button>'
-            : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-supfloor="' + maxSupFloor + '" data-supcount="' + supFloors.length + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
-        supBtnHtml + customTargetHtml +
+            : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
+        customTargetHtml +
         '</div>';
       if (psMatch && !autoBlocked) {
         if (ps.running && ps.review) {
@@ -861,24 +856,19 @@
           const matchedBayObj = (mx.bayThemes || []).find((b) => b.theme && b.theme.key === ex.theme);
           const applyBay = matchedBayObj ? matchedBayObj.bay : -1;
           const applyFrom = ps.out.best.from || ex.from;
-          const missedSupreme = ps.supremeOnly && ps.out.supremeTargetMet !== true;
-          const applyBtnHtml = missedSupreme
-            ? '<button type="button" class="btn small" disabled>未拿齐目标至尊</button>'
-            : applyBay >= 0 && teamUids.length === 3 && (!folded || ex.runN === baseN)
+          const applyBtnHtml = applyBay >= 0 && teamUids.length === 3 && (!folded || ex.runN === baseN)
             ? '<button type="button" class="btn small main" data-act="under-pred-apply" data-bay="' + applyBay + '" data-runn="' + ex.runN + '" data-theme="' + esc(ex.theme) + '" data-from="' + applyFrom + '" data-uids="' + esc(teamUids.join(',')) + '"' + (ps.applying ? ' disabled' : '') + '>' + (ps.applying ? '正在应用…' : '一键应用到 栏位 ' + (applyBay + 1) + '（F' + applyFrom + ' 起）') + '</button>'
             : folded && ex.runN !== baseN ? '<button type="button" class="btn small" disabled>未来趟次 · 轮到后可应用</button>'
             : '<button type="button" class="btn small" disabled title="当前没有空闲的「' + esc(ex.themeName) + '」栏位">当前无空闲「' + esc(ex.themeName) + '」栏位</button>';
           const applyMsgHtml = ps.applyMsg
             ? '<div class="meta' + (ps.applyOk ? '' : ' badc') + '" style="margin-top:4px">' + esc(ps.applyMsg) + '</div>'
             : '';
-          if (missedSupreme) h += '<div class="note warn">本次未找到能拿齐目标至尊的队伍。最深目标 F' +
-            ps.supremeTargetFloor + '，下方仅供参考。</div>';
           if (ps.customTargetFloor > 0 && ps.out.best.floors < ps.customTargetFloor) {
             h += '<div class="note warn">本次候选未达到目标 F' + ps.customTargetFloor + '，模拟最远通过 F' +
               ps.out.best.floors + '。</div>';
           }
           const existingTeam = folded && PCC.app.reservedUnderTeam();
-          const reserveBtn = folded && teamMons.length === 3 && !missedSupreme
+          const reserveBtn = folded && teamMons.length === 3
             ? '<button type="button" class="btn small" data-act="under-reserve-team"' +
               (existingTeam || PCC.app.underApplying ? ' disabled' : '') + '>' +
               (existingTeam ? '已有保留队伍' : '保留此队') + '</button>' : '';
