@@ -684,7 +684,7 @@
         return '<button type="button" class="up-pre' + (f === to ? ' on' : '') + '" data-act="under-pred-to" data-to="' + f + '">' + esc(txt) + '</button>';
       }).join('') + '</span></div>';
 
-    const reservedRow = folded ? underReservedTeamHtml(s, now) : '';
+    const reservedRow = folded ? underReservedTeamHtml(s) : '';
     if (!mx.byStart || !mx.byStart.length) {
       const message = h + '<div class="meta">目标层低于已解锁出发层。</div>' + reservedRow + '</div>';
       return folded ? dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, message) : message;
@@ -899,7 +899,7 @@
     return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h);
   }
 
-  function underReservedTeamHtml(s, now) {
+  function underReservedTeamHtml(s) {
     const app = PCC.app;
     const team = app.reservedUnderTeam();
     if (!team) return '';
@@ -908,22 +908,23 @@
       const mon = mons.get(uid);
       return mon ? dex.name(mon.id) : '不在仓库';
     }).join('、');
-    const bays = app.emptyUnderBays(s, now);
-    const bayValue = ({ bay, theme }) => bay + ':' + theme.key;
-    const selected = app.reservedUnderBay || (bays[0] ? bayValue(bays[0]) : '');
-    const valid = bays.some(item => bayValue(item) === selected);
+    const themes = arr(PCC.data.under?.themes);
+    const selected = app.reservedUnderTheme(team);
+    const trip = Number.isInteger(team.runN) ? '第' + team.runN + '趟' : '趟次未知';
     const applying = !!app.underApplying;
     return '<div class="up-reserved-team"><b>保留队伍</b><span title="' + esc(names) + '">' + esc(names) + '</span>' +
+      '<small>' + esc(trip) + '</small>' +
       '<button type="button" class="btn small" data-act="under-reserve-cancel"' + (applying ? ' disabled' : '') + '>取消保留</button>' +
       '<button type="button" class="btn small main" data-act="under-reserve-apply"' +
-      (!valid || applying || app.predSearch?.running ? ' disabled' : '') + '>' +
+      (!selected || applying || app.predSearch?.running ? ' disabled' : '') + '>' +
       (app.underApplying === 'reserved' ? '应用中…' : '一键应用') + '</button>' +
-      '<select aria-label="选择当前空闲主题" data-set="underReservedBay"' +
-      (!bays.length || applying ? ' disabled' : '') + '>' +
-      (!valid ? '<option value="" selected>' + (bays.length ? '请选择主题' : '无空闲栏位') + '</option>' : '') +
-      bays.map(({ bay, theme }) => '<option value="' + esc(bayValue({ bay, theme })) + '"' +
-        (bayValue({ bay, theme }) === selected ? ' selected' : '') + '>' + esc(theme.name) + ' · 栏位 ' + (bay + 1) + '</option>').join('') +
-      '</select></div>';
+      '<select aria-label="选择主题" data-set="underReservedTheme"' +
+      (!themes.length || applying ? ' disabled' : '') + '>' +
+      (!themes.some(theme => theme.key === selected) ? '<option value="" selected disabled>请选择主题</option>' : '') +
+      themes.map(theme => '<option value="' + esc(theme.key) + '"' +
+        (theme.key === selected ? ' selected' : '') + '>' + esc(theme.name) + '</option>').join('') +
+      '</select></div>' +
+      (app.searchMessage ? '<p class="meta" role="status">' + esc(app.searchMessage) + '</p>' : '');
   }
 
   function geodeHtml(s) {

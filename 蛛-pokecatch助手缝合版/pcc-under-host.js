@@ -147,6 +147,8 @@
     })).filter(item => !busy.has(item.bay) && item.theme);
   };
 
+  app.reservedUnderTheme = team => app.reservedUnderThemeChoice || team.theme || '';
+
   function reserveUnderTeam(d) {
     if (app.underApplying || app.predSearch?.running || app.reservedUnderTeam()) return;
     const search = app.underSearchResult(+d.runn, d.theme, +d.from, +d.target);
@@ -154,7 +156,8 @@
     const uids = arr(out?.team);
     if (!out?.best || search.running || search.error || uids.length !== 3 ||
         new Set(uids).size !== 3 || uids.some(uid => readExcluded().has(uid))) return;
-    store.set(reservedTeamKey, { uids, start: out.best.from || search.from });
+    app.reservedUnderThemeChoice = '';
+    store.set(reservedTeamKey, { uids, start: out.best.from || search.from, theme: search.theme, runN: search.runN });
     invalidatePredSearch();
     ui.render(true);
   }
@@ -165,9 +168,10 @@
     if (app.underApplying || app.predSearch?.running || !s || team?.uids?.length !== 3) return;
     const now = PCC.now();
     const bays = app.emptyUnderBays(s, now);
-    const chosen = app.reservedUnderBay;
-    const slot = chosen ? bays.find(item => item.bay + ':' + item.theme.key === chosen) : bays[0];
-    if (!slot) return setSearchMessage('所选栏位已变化，请重新选择空闲主题。');
+    const themeKey = app.reservedUnderTheme(team);
+    if (!themeKey) return setSearchMessage('请先选择要应用的主题。');
+    const slot = bays.find(item => item.theme.key === themeKey);
+    if (!slot) return setSearchMessage('所选主题当前没有空闲栏位。');
     const { bay, theme } = slot;
     if (!PCC.underground.quota(s, now).starts.includes(team.start)) {
       return setSearchMessage('当前未解锁这支队伍的出发层。');
@@ -270,14 +274,17 @@
 
   Object.assign(ui.actions, {
     changed: (key, value) => {
-      if (key === 'underReservedBay') app.reservedUnderBay = value;
+      if (key === 'underReservedTheme') {
+        app.reservedUnderThemeChoice = value;
+        app.searchMessage = '';
+      }
     },
     'under-reserve-team': reserveUnderTeam,
     'under-reserve-apply': applyReservedUnderTeam,
     'under-reserve-cancel': () => {
       if (app.underApplying) return;
       store.set(reservedTeamKey, null);
-      app.reservedUnderBay = '';
+      app.reservedUnderThemeChoice = '';
       invalidatePredSearch();
       ui.render(true);
     },
@@ -587,7 +594,8 @@
       .up-reserve-result button,.up-reserved-team button{white-space:nowrap}
       .up-reserved-team{display:flex;align-items:center;gap:5px;margin-top:7px;padding:3px 5px;
         border:1px solid rgba(255,255,255,.7);border-radius:8px;background:rgba(255,255,255,.25);font-size:12px}
-      .up-reserved-team b{white-space:nowrap}
+      .up-reserved-team b,.up-reserved-team small{white-space:nowrap}
+      .up-reserved-team small{color:#495863}
       .up-reserved-team>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .up-reserved-team .btn,.up-reserved-team select{padding:2px 5px;min-height:24px;font-size:11px}
       .up-reserved-team select{max-width:32%;min-width:0}
@@ -877,6 +885,7 @@
     app.history = arr(store.get('history'));
     chrome.storage.onChanged.addListener((changes, area) => {
       if(area!=='local'||!mounted)return;
+      if(changes[reservedTeamKey]) app.reservedUnderThemeChoice = '';
       if(changes[exclusionKey] || changes[reservedTeamKey]){
         invalidatePredSearch();
         redraw();
