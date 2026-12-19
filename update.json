@@ -1,13 +1,13 @@
 {
-  "name": "蛛-pokecatch助手缝合版",
-  "version": "12.50",
-  "tag": "v12.50",
-  "zipPath": "releases/kumo-pokecatch-v12.50.zip",
-  "zipName": "蛛-v12.50-缝合版.zip",
-  "sha256": "ff5bcd90c68a2747bba4b4c9f981cc5db4aa91c5727847f78edcd4d3e4f25123",
-  "releasedAt": "2026-12-19T17:45:00.894Z",
+  "channel": "beta",
+  "version": "12.50.0.1",
+  "tag": "v12.50.0.1-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.1-beta.zip",
+  "zipName": "蛛-v12.50.0.1-缝合版-测试版.zip",
+  "sha256": "cef340add45829fd60e2117c4ecfb482a6ae2f0c33490d03161fb55ee607ca8c",
+  "releasedAt": "2026-12-19T18:04:33.162Z",
   "changelog": [
-    "插件更新新增「正式版」和「测试版」两个通道。测试版使用浅蓝主题，仅手动查看和安装。",
-    "一键安装页面支持切换通道。测试版更新不会点亮侧栏或弹出提醒。"
+    "异色模块缩小蛋闪与路闪的间距。路闪改为下一闪预告与定制闪列表。",
+    "手动定制后，预计剩 30 场时开始准备，按需自动吃果；路线或加成失效时暂停该目标。"
   ]
 }

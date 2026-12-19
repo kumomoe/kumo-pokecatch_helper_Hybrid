@@ -1201,7 +1201,7 @@ body.embedded .raid-strip{padding-right:134px}
 .mine-schedule-spent{opacity:.72}
 
 /* 异色模块 */
-.shiny-section { margin-bottom: 12px; }
+.shiny-section { margin-bottom: 0; }
 .shiny-section > summary { cursor: pointer; font-weight: 750; padding: 4px 0; }
 .shiny-section[open] > summary { margin-bottom: 10px; }
 #road-predict-host { min-width: 0; }
@@ -1277,3 +1277,17 @@ body.embedded .raid-strip{padding-right:134px}
   border-color: #2f6b9f;
   color: #fff;
 }
+
+.road-custom-card { padding: 11px; margin: 8px 0 0; border: 1px solid #fff9; border-radius: 12px; background: #ffffff86; }
+.road-custom-card h3 { margin: 0 0 6px; font-size: 14px; }
+.road-custom-card p { margin: 4px 0; }
+.road-custom-head,.road-custom-row,.road-custom-search { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.road-custom-row { padding: 6px 8px; margin-top: 5px; border-radius: 8px; background: #75867a17; }
+.road-custom-row[data-selected] { background: #8dc7a33b; }
+.road-custom-row small { display: block; color: #47574f; }
+.road-custom-search input { flex: 1; min-width: 0; }
+.road-custom-search { margin-bottom: 6px; }
+.road-custom-head strong { font-size: 15px; }
+.road-custom-eta { font-size: 20px; color: #725226; }
+.road-custom-capture { color: #205f43; font-size: 12px; font-weight: 700; }
+.road-custom-message { color: #41584b; font-size: 12px; }

@@ -9,8 +9,9 @@
   'use strict';
   if (globalThis.PCTAuto) return;
 
-  const PREP_LEAD = 2;          // 正式切换前 2 场才预切换
-  const STORAGE_KEY = 'pctAutoV10';
+  const PREP_LEAD = 2;
+  const CUSTOM_PREP_LEAD = 30;
+  const STORAGE_KEY = 'pctCustomRoadV1';
   /* 入口公式版本：2 = entryK=(K+2)-restart。10.4.19 实测 (K+3) 进晚一场，回调；
      存档按 entryFormula 版本迁移：记为 3 的，未进入/未锚定的入口回调 1 场。 */
   const ENTRY_FORMULA = 2;
@@ -33,6 +34,8 @@
     return `闪点K=${shineK} · 基准K=${t.K} · 章=${t.chapter || ('第' + (Number(t.chId) + 1) + '章')} · 街道=${t.routeName || t.areaName || '?'} · 地段=${areas || t.areaName || '?'} · 目标草丛=第${t.restart}丛（整章） · 路线内第${t.slot}丛 · 目标节点=${t.restart} · 闪点=${t.spot || '?'}`;
   }
   let auto = true;
+  let account = null;
+  let restored = false;
   let track = null;
   let note = '';
   let busy = false;
@@ -41,7 +44,7 @@
   let megaClickCount = 0;
   let queue = [];                       // 接力队列：{...plan, addedAt}
   let relayOn = false;                  // 完成后自动接力
-  let feedCfg = { on: false, items: {}, starfKeep: true, hintFeed: true }; // 自动吃果子
+  let feedCfg = { on: true, items: {}, starfKeep: true, hintFeed: true }; // 自动吃果子
   let feedNote = '未开启';              // 最近一次喂食判断/结果，面板显示
   let chainAt = 0;                      // 接力节流
   let chainNoteText = '';               // 接力状态说明（面板显示）
@@ -206,7 +209,7 @@
       document.querySelector('.mp-row.sel[data-ch]'));
   }
   function clickRoadControl(button) {
-    if (!globalThis.SpiderRoadEnabled?.() || globalThis.SpiderLoopActive?.()) {
+    if (!globalThis.SpiderRoadEnabled?.() || globalThis.SpiderLoopActive?.() || account !== PCTLive.live()?.account) {
       throw new Error('路闪自动操作已暂停');
     }
     button.click();
@@ -1087,16 +1090,6 @@
     if (current) return { plan: current, kind: 'current' };
     const alt = all.find(p => !samePlanRoute(p, t) && Number(p.entryK) > base && captureInfo(d, p).rank > 0) || null;
     if (alt) return { plan: alt, kind: 'species' };
-    const own = ownedPlanIds(d);
-    const other = otherOwnedPlans(d, t, base, own)[0] || null;
-    if (other) return { plan: other, kind: 'other' };
-    /* 规则 2 仍找不到：放开“未拥有”，继续找同 K、还差 ≥2 场的其他精灵。 */
-    const any = otherAnyPlans(d, t, base, own)[0] || null;
-    if (any) return { plan: any, kind: 'any' };
-    /* 最后一级：同 K 只要有任意一个还没过的方案就用它，不再卡“未拥有/隔 2 场”。
-       同 K 全消失往往只是路线表更新导致查不到，不应该因此直接停止。 */
-    const loose = anyPlansAtK(d, t.K).filter(p => Number(p.entryK) > base)[0] || null;
-    if (loose) return { plan: loose, kind: 'loose' };
     return { plan: null, kind: 'none' };
   }
   /* 某个闪点 K 上的全部方案（不限物种、不限是否已拥有），按“能抓到 + 概率”降序。 */
@@ -1207,7 +1200,7 @@
 
   function persist() {
     try {
-      chrome.storage.local.set({ [STORAGE_KEY]: { auto, track, queue, prefs: { relay: relayOn, feed: feedCfg, fast: fastCfg } } }).catch(() => {});
+      chrome.storage.local.set({ [STORAGE_KEY]: { account, auto, track, queue, prefs: { relay: relayOn, feed: feedCfg, fast: fastCfg } } }).catch(() => {});
     } catch (e) { /* ignore */ }
   }
   function publicTrack() {
@@ -1222,7 +1215,7 @@
       weather: track.weather, tide: track.tide, kind: track.kind, kindLabel: track.kindLabel,
       p: track.p, routeName: track.routeName, areaName: track.areaName, test: !!track.test,
       testLead: track.testLead, prepStage: track.prepStage, restarted: !!track.restarted,
-      base, need: base == null ? null : track.entryK - base, note,
+      base, need: base == null ? null : track.entryK - base, note, feedNote,
       align: track.align || null, done: !!track.done, failed: !!track.failed, prepLead: PREP_LEAD
     };
   }
@@ -1461,8 +1454,10 @@
         } else {
           const cands = all.filter(p => Number(p.entryK) >= baseNow);
           if (!cands.length) {
-            /* 10.4.21：到点就进。重算不出候选时只记日志，不再“不点进入”。 */
-            dlog(`开火: K=${track.K} 重算无候选（原节点在当前环境下出不了目标），按原方案照常进入`);
+            track.holdUntilPast = true;
+            note = "目标路线已失效，暂停本轮";
+            persist();
+            return;
           } else {
             const best = cands[0];
             const where = `${best.chapter || ('第 ' + (best.ch + 1) + ' 章')} · ${best.routeName || best.map || ''}`;
@@ -1479,8 +1474,15 @@
           }
         }
       }
-    } catch (e) { /* 重算失败就按原方案继续；落地后只记日志，不拦进入 */ }
+    } catch (e) { note = "路线复核失败，暂未切章"; return; }
 
+    const snapshot = PCTLive.save();
+    if (!snapshot || PCSP.fixed(snapshot, 'wild', track.K) >= PCSP.rate(snapshot, track.chId, 'live', live.now)) {
+      track.holdUntilPast = true;
+      note = '当前闪光加成不足，已暂停本轮';
+      persist();
+      return;
+    }
     track.restarted = true;
     track.done = false;
     track.align = null;
@@ -2047,8 +2049,8 @@
     const l = PCTLive.live();
     const start = l && Number.isFinite(Number(l.wildN)) ? Number(l.wildN) : NaN;
     if (!s || !Number.isFinite(start) || typeof PCSP === 'undefined' || !PCSP.shinyPositions) return { feed: false, need: null, reason: '野外计数未就绪' };
-    const inSeq = rate => { try { return PCSP.shinyPositions(s, start, rate, 12).indexOf(K) >= 0; } catch (e) { return false; } };
-    const need = inSeq(1 / 512) ? 'double' : (inSeq(1 / 1024) ? 'one' : 'none');
+    const roll = PCSP.fixed(s, 'wild', K);
+    const need = roll < 1 / 2048 ? 'none' : roll < 1 / 1024 ? 'one' : 'double';
     let dexFull = false, regName = '';
     try {
       const ch = Number(head.chId != null ? head.chId : head.ch);
@@ -2058,7 +2060,8 @@
     } catch (e) { /* 图鉴状态读不到时按未达成处理 */ }
     let slot = null;
     if (need !== 'none') { try { slot = PCTLive.nextSlot({ bonus: need, transient: true }); } catch (e) { slot = null; } }
-    return { feed: need !== 'none', need, head, slot, dexFull, regName, reason: '' };
+    const liveRate = PCSP.rate(s, Number(head.chId ?? head.ch), 'live', l.now);
+    return { feed: roll >= liveRate && roll < 2 * liveRate, need, head, slot, dexFull, regName, reason: '' };
   }
   let slotCache = { at: 0, v: null, n: null };
   let lastFeedWildN = null;
@@ -2077,7 +2080,7 @@
     const n = nextSlotDouble();
     if (!d || !n || n.status !== 'ok' || track.id == null || !Number.isFinite(base)) return;
     const plans = (typeof PCSPPlans !== 'undefined')
-      ? PCSPPlans.forSpecies(d, n.k, track.id).filter(p => Number(p.entryK) >= base) : [];
+      ? PCSPPlans.forSpecies(d, track.K, track.id).filter(p => Number(p.entryK) >= base) : [];
     if (plans.length) {
       const same = Number(plans[0].entryK) === Number(track.entryK)
         && Number(plans[0].ch) === Number(track.chId) && Number(plans[0].restart) === Number(track.restart);
@@ -2135,7 +2138,7 @@
       need = slotCache.n || null;
       slot = slotCache.v;
     }
-    const inWindow = !!(slot && slot.status === 'ok' && Number.isFinite(Number(slot.distance)) && Number(slot.distance) <= 50);
+    const inWindow = Number(track?.K) - wildNow + 1 <= CUSTOM_PREP_LEAD;
     const normalDue = now >= nextNormalFeedAt;
 
     /* 推荐稀有果：只在窗口内追踪目标时计算。每次状态变化都写入 console 和日志。 */
@@ -2191,12 +2194,25 @@
      *           ③ 常规勾选果子 */
     const cand = [];
     if (feedCfg.starfKeep && need && need.feed && !(need.need === 'one' && need.dexFull)
-      && inWindow && slot && slot.status === 'ok' && slot.mode === need.need
+      && inWindow
       && advanced && !(track && track.test)) {
       const it = byKey.get('starf-berry');
       if (it && it.qty > 0 && !activeKeys.shiny) cand.push('starf-berry');
     }
     for (const h of hints) if (!cand.includes(h.key)) cand.push(h.key);
+    if (tracking && inWindow && globalThis.PCTCapture && PCTLive.data?.capture) {
+      const region = PCSP.D.chapters[track.chId]?.region;
+      const current = PCTCapture.predict(PCTLive.data, track.id, track.K, region);
+      if (current.status === 'fail') {
+        for (const key of ['razz-berry', 'golden-razz-berry']) {
+          const mult = PCTLive.data.capture.berries?.[key]?.mult;
+          if (mult && byKey.get(key)?.qty && PCTCapture.predict(PCTLive.data, track.id, track.K, region, mult).status === 'success') {
+            cand.push(key);
+            break;
+          }
+        }
+      }
+    }
     for (const it of items) if (feedCfg.items[it.key] && !cand.includes(it.key)) cand.push(it.key);
 
     for (const key of cand) {
@@ -2263,15 +2279,20 @@
     if (document.hidden) return;
     try { probeTick(); } catch (e) { /* 诊断不影响主流程 */ }
     try { logStateChanges(); } catch (e) { /* 日志永不影响主流程 */ }
-    /* 星桃果跟随「自动吃果子」总开关；推荐/普通果同样受总开关控制。 */
-    if (feedCfg.on) { try { feedTick(Date.now()); } catch (e) { /* 喂食失败不影响追踪 */ } }
-    if (starfRecalcQueued && !busy && !document.hidden) { starfRecalcQueued = false; recalcAfterStarf().catch(() => {}); }
-    if (busy || !auto) return;
-    /* 队列不足 5 个时按闪位自动补齐（只看前 5 个闪位）。 */
-    if (queue.length < QUEUE_MAX && Date.now() >= fillAt) {
-      fillAt = Date.now() + 4000;
-      try { queueFill(); } catch (e) { /* 补齐失败不影响追踪 */ }
+    if (!restored || busy || !auto) return;
+    const liveNow = PCTLive.live();
+    if (!liveNow?.account) return;
+    if (account !== liveNow.account) {
+      account = liveNow.account;
+      queue = [];
+      stop();
+      return;
     }
+    const preparing = track && !track.done && !track.restarted && track.K - liveNow.wildN + 1 <= CUSTOM_PREP_LEAD;
+    if (preparing && !track.holdUntilPast && track.prepStage === 0 && !liveNow.battle) {
+      try { feedTick(Date.now()); } catch (e) { /* 等待下次检查 */ }
+    }
+    if (starfRecalcQueued && !busy) { starfRecalcQueued = false; recalcAfterStarf().catch(() => {}); }
     /* 任何来源（手加/补齐/恢复）让队列出现更小 K 时，都改成追最小的。 */
     try { preemptIfCloser('tick'); } catch (e) { /* ignore */ }
     /* 每小时 :01 起做一次队列/追踪重排，不等天气变化。 */
@@ -2286,7 +2307,7 @@
       let live = PCTLive.live();
       if (!live) return;
       /* 快速刷优先：距离目标入口还早时只刷草丛，剩余 <50 场立即交回追踪。 */
-      if (await fastGrindTick(live)) return;
+      if (!track.restarted && track.K - live.wildN + 1 > CUSTOM_PREP_LEAD) return;
       const forced = forcedEntryFor(track.K, track.restart);
 
       if (!forced && !track.test && !track.restarted && Number(live.wildN) > Number(track.K)) {
@@ -2462,6 +2483,7 @@
   try {
     chrome.storage.local.get(STORAGE_KEY).then(v => {
       const s = v && v[STORAGE_KEY];
+      account = s?.account || null;
       if (s && typeof s.auto === 'boolean') auto = s.auto;
       if (s && s.track && Number.isFinite(Number(s.track.K)) && !s.track.done) {
         track = { ...s.track };
@@ -2510,22 +2532,23 @@
           }
           return q;
         }).slice(0, 20);
-      if (s && s.prefs && typeof s.prefs === 'object') {
-        if (typeof s.prefs.relay === 'boolean') relayOn = s.prefs.relay;
-        if (s.prefs.feed && typeof s.prefs.feed === 'object') {
-          feedCfg = { on: !!s.prefs.feed.on, items: pruneFeedItems(s.prefs.feed.items), starfKeep: true, hintFeed: true };
-          if (typeof s.prefs.feed.starfKeep === 'boolean') feedCfg.starfKeep = s.prefs.feed.starfKeep;
-          if (typeof s.prefs.feed.hintFeed === 'boolean') feedCfg.hintFeed = s.prefs.feed.hintFeed;
-        }
-        if (s.prefs.fast && typeof s.prefs.fast === 'object') {
-          fastCfg = { on: !!s.prefs.fast.on, ch: Number.isFinite(Number(s.prefs.fast.ch)) ? Number(s.prefs.fast.ch) : null };
-        }
-      }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => { restored = true; });
   } catch (e) { /* ignore */ }
 
   globalThis.PCTAuto = {
-    PREP_LEAD, start, stop, tick, testStart, testTarget, clearMegaBoss, checkAlignment, specialNodes, rerollSpecialNodes,
+    PREP_LEAD, start, stop, tick,
+    hasTargets: () => !!(track && !track.done || queue.length),
+    customRemove(id, k) {
+      if (busy) return {ok:false,text:"正在准备，请稍后再试"};
+      if (track?.id === id && track.K === k && !track.done) return stop();
+      const index = queue.findIndex(plan => Number(plan.id) === id && Number(plan.K) === k);
+      return index < 0 ? {ok:false,text:"定制已失效"} : queueRemove(index);
+    },
+    customAdd(plan, liveAccount) {
+      if (!restored || !liveAccount || busy) return {ok:false,text:"游戏状态尚未就绪，请重试"};
+      if (account !== liveAccount) { account = liveAccount; queue = []; stop(); }
+      return trackOrQueue(plan);
+    }, testStart, testTarget, clearMegaBoss, checkAlignment, specialNodes, rerollSpecialNodes,
     hourlyReplan,
     queueAdd, queueRemove, queueClear, setRelay, setFeed, setFast, fastState, testFeed, queueFill,
     nodeProbe, setProbe, poolProbe, dumpNodes,
@@ -2554,7 +2577,7 @@
       fireQueued = false;
       void PCTLive.disarmWatch();
     },
-    isActing: () => busy || !!(globalThis.SpiderRoadEnabled?.() && (feedCfg.on || (auto && (track && !track.done || fastCfg.on || relayOn || queue.length)))),
+    isActing: () => busy || !!(globalThis.SpiderRoadEnabled?.() && (auto && (track && !track.done || queue.length))),
     get auto() { return auto; },
     setAuto(v) { auto = !!v; persist(); return { ok: true, text: auto ? '自动追踪已开启' : '自动追踪已暂停' }; },
     get track() { return track; }

@@ -216,6 +216,16 @@
   /* 唯一的面板动作：按当前游戏构建做一次适配校验。 */
   async function action(input){
     const type = typeof input === 'string' ? input : input && input.type;
+    if (type === 'customAdd') {
+      await PCTLive.ensure({maxAge:1000});
+      const live = PCTLive.live();
+      const id = Number(input.id), k = Number(input.k);
+      const plans = PCSPPlans.forSpecies(PCTLive.data, k, id);
+      const valid = plans.filter(row => Number(row.entryK) >= Number(live?.wildN));
+      const plan = valid.find(row => Number(row.route) === Number(input.route)) || valid[0];
+      return plan ? PCTAuto.customAdd(plan, live?.account) : {ok:false,text:'该目标暂无可用路线'};
+    }
+    if (type === 'customRemove') return PCTAuto.customRemove(Number(input.id), Number(input.k));
     if(type==='track'){
       if(!globalThis.PCTAuto) throw Error('自动切换模块未加载');
       /* 点「追踪」直接入队：整个追踪是一个按 K 升序的队列，队首最接近。*/
@@ -328,7 +338,7 @@
   }
 
 
-  const readOnly = new Set(['plans', 'search', 'searchK', 'debug', 'verify', 'nodeProbe', 'nodesDump', 'nodeProbeWatch', 'poolProbe', 'listSamples', 'addSample', 'stop', 'queueRemove', 'queueClear']);
+  const readOnly = new Set(['plans', 'search', 'searchK', 'debug', 'verify', 'nodeProbe', 'nodesDump', 'nodeProbeWatch', 'poolProbe', 'listSamples', 'addSample', 'stop', 'queueRemove', 'queueClear', 'customRemove']);
   globalThis.SpiderRoadHandle = async request => {
     try {
       if (!enabled) return {error:'路闪预测已关闭'};
@@ -342,7 +352,14 @@
       return {error:String(error.message || error)};
     }
   };
-  setInterval(() => {
-    if (enabled && !document.hidden && !globalThis.SpiderLoopActive?.()) void PCTAuto.tick();
+  let ticking = false;
+  setInterval(async () => {
+    if (ticking || !enabled || document.hidden || globalThis.SpiderLoopActive?.() || !PCTAuto.hasTargets()) return;
+    ticking = true;
+    try {
+      await PCTLive.ensure({maxAge:1000});
+      if (enabled && !globalThis.SpiderLoopActive?.()) await PCTAuto.tick();
+    } catch { /* 等待实时数据恢复 */ }
+    finally { ticking = false; }
   }, 300);
 })();
