@@ -264,6 +264,75 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
   transform-origin: center bottom;
   image-rendering: pixelated;
 }
+.spider-trade-verdict-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid #c0ccda;
+  background: #f8fafc;
+  color: #152033;
+  cursor: pointer;
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.spider-trade-verdict-toggle i {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 17px;
+  padding: 2px;
+  border-radius: 999px;
+  background: #677789;
+}
+.spider-trade-verdict-toggle i::after {
+  content: "";
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: white;
+}
+.spider-trade-verdict-toggle[aria-checked="true"] i {
+  justify-content: flex-end;
+  background: #18824f;
+}
+.ot-mine .ot-link-act:has(.spider-trade-verdict) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, max-content);
+  align-content: center;
+  column-gap: 8px;
+  flex: 0 1 auto;
+}
+.ot-mine .ot-link-act:has(.spider-trade-verdict) > :not(button, .spider-trade-verdict) {
+  grid-column: 1 / -1;
+}
+.spider-trade-verdict {
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid #c4cdd7;
+  background: #eff3f8;
+  color: #3c4a5d;
+  font-size: .78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.spider-trade-verdict[data-state="passed"] {
+  border-color: #9bcdb2;
+  background: #e5f6eb;
+  color: #17613a;
+}
+.spider-trade-verdict[data-state="failed"] {
+  border-color: #e4b1ac;
+  background: #fbecea;
+  color: #9a3128;
+}
+
 .ot-pick-search.spider-has-wanted-filters {
   display: flex;
   flex-wrap: wrap;

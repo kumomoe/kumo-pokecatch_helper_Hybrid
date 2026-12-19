@@ -15,6 +15,7 @@
   const TRADE_HEAT_EN_KEY = 'spiderTradeHeatEnabled';
   const TRADE_UNCOLLECTED_EN_KEY = 'spiderTradeUncollectedEnabled';
   const TRADE_FIRST_STAGE_EN_KEY = 'spiderTradeFirstStageEnabled';
+  const TRADE_VERDICT_EN_KEY = 'spiderTradeVerdictEnabled';
   const BERRY_EFFECT_KEY = 'spiderBerryEffectEnabled';
   const BATTLE_OPT_KEY = 'spiderBattleOptEnabled';
   const FAMILY_CAUGHT_KEY = 'spiderFamilyCaughtEnabled';
@@ -42,6 +43,7 @@
   let tradeRegionEnabled = true;
   let tradeFavEnabled = true;
   let tradeHeatEnabled = true;
+  let tradeVerdictEnabled = true;
   let pcEnabled = true;
   let penEnabled = true;
   let penXpEtaEnabled = false;
@@ -590,11 +592,73 @@
     }
   }
 
+  function updateTradeVerdicts() {
+    if (!tradeRoot) return;
+    const heading = tradeRoot.querySelector('.map-region.ot .map-head');
+    let toggle = heading?.querySelector('.spider-trade-verdict-toggle');
+    if (heading && tradeEnabled) {
+      if (!toggle) {
+        toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'spider-trade-verdict-toggle';
+        toggle.setAttribute('role', 'switch');
+        const label = document.createElement('span');
+        label.textContent = '查询是否交换成功';
+        const track = document.createElement('i');
+        track.setAttribute('aria-hidden', 'true');
+        toggle.append(label, track);
+        toggle.onclick = () => {
+          tradeVerdictEnabled = !tradeVerdictEnabled;
+          schedule();
+          void chrome.storage.local.set({ [TRADE_VERDICT_EN_KEY]: tradeVerdictEnabled }).catch(() => {});
+        };
+        heading.append(toggle);
+      }
+      toggle.setAttribute('aria-checked', String(tradeVerdictEnabled));
+    } else {
+      toggle?.remove();
+    }
+
+    if (!tradeEnabled || !tradeVerdictEnabled) {
+      tradeRoot.querySelectorAll('.spider-trade-verdict').forEach(badge => badge.remove());
+      return;
+    }
+    const rows = tradeRoot.querySelectorAll('.ot-mine .ot-link-act button[data-wd], .ot-mine .ot-link-act #ot-withdraw');
+    if (!rows.length) return;
+    let save;
+    try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
+    const orders = Array.isArray(save?.worldOuts) ? save.worldOuts : [];
+    const byId = new Map(orders.filter(order => typeof order?.id === 'string').map(order => [order.id, order]));
+    for (const button of rows) {
+      const order = button.hasAttribute('data-wd') ? byId.get(button.dataset.wd) : save?.tradeOut;
+      let state = 'unknown';
+      if (order?.world === true && typeof order?.id === 'string' && /^world-\d+$/.test(order.id)) {
+        if (order.no === true) state = 'failed';
+        else if (typeof order.ready === 'number' && order.ready > 0 && order.ready < order.expires) state = 'passed';
+      }
+      const presentation = {
+        passed: ['判定通过 · 待结算', '已通过接受判定，是否成交以游戏实际结算为准。'],
+        failed: ['判定未通过', '游戏已记录这笔挂单未通过接受判定。'],
+        unknown: ['暂无判定', '目前未读到可确认的接受判定。'],
+      }[state];
+      let badge = button.nextElementSibling;
+      if (!badge?.classList.contains('spider-trade-verdict')) {
+        badge = document.createElement('span');
+        badge.className = 'spider-trade-verdict';
+        button.after(badge);
+      }
+      badge.dataset.state = state;
+      if (badge.textContent !== presentation[0]) badge.textContent = presentation[0];
+      badge.title = presentation[1];
+    }
+  }
+
   function updateGrid() {
     ensurePcFilterBar();
     tagMegaSprites();
     updateFamilyCaughtBadges();
     updateTradeWantedShiny();
+    updateTradeVerdicts();
     if (!tradeRoot) return;
     if (!tradeEnabled || !tradeRoot.querySelector('.ot-tabs button[data-ot-tab="1"].on')) {
       cleanupTrade();
@@ -726,6 +790,7 @@
       if (saved[TRADE_HEAT_EN_KEY] === false) tradeHeatEnabled = false;
       tradeWantedUncollectedEnabled = saved[TRADE_UNCOLLECTED_EN_KEY] !== false;
       tradeWantedFirstStageEnabled = saved[TRADE_FIRST_STAGE_EN_KEY] !== false;
+      tradeVerdictEnabled = saved[TRADE_VERDICT_EN_KEY] !== false;
       if (saved[PC_ENABLED_KEY] === false) pcEnabled = false;
       penEnabled = saved[PEN_ENABLED_KEY] != null ? saved[PEN_ENABLED_KEY] !== false : pcEnabled;
       penXpEtaEnabled = saved[PEN_XP_ETA_KEY] === true;
@@ -769,6 +834,7 @@
         else if (key === TRADE_REGION_EN_KEY) { tradeRegionEnabled = change.newValue !== false; if (regionBar) regionBar.hidden = !tradeRegionEnabled; dirty = true; }
         else if (key === TRADE_FAV_EN_KEY) { tradeFavEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_HEAT_EN_KEY) { tradeHeatEnabled = change.newValue !== false; dirty = true; }
+        else if (key === TRADE_VERDICT_EN_KEY) { tradeVerdictEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_UNCOLLECTED_EN_KEY) {
           tradeWantedUncollectedEnabled = change.newValue !== false;
           if (!tradeWantedUncollectedEnabled) tradeWantedUncollectedOnly = false;
@@ -822,6 +888,9 @@
       if (dirty) schedule();
     });
 
+    window.addEventListener('storage', event => {
+      if (event.key === 'gachamon-save-v1' && tradeRoot?.querySelector('.ot-mine')) schedule();
+    });
     document.addEventListener('spider-pc-filter-counts', event => {
       if (event.detail && typeof event.detail === 'object') {
         pcCounts = event.detail;

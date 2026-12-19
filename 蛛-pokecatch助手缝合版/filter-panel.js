@@ -8,6 +8,7 @@
     tradeHeat: 'spiderTradeHeatEnabled',
     tradeUncollected: 'spiderTradeUncollectedEnabled',
     tradeFirstStage: 'spiderTradeFirstStageEnabled',
+    tradeVerdict: 'spiderTradeVerdictEnabled',
     battle: 'spiderBattleOptEnabled',
     pc: 'spiderPcFilterEnabled',
     pen: 'spiderPenFilterEnabled',
@@ -32,6 +33,7 @@
     const tradeRegion = byId('filter-trade-region');
     const tradeFav = byId('filter-trade-fav');
     const tradeHeat = byId('filter-trade-heat');
+    const tradeVerdict = byId('filter-trade-verdict');
     const wantedFilters = [
       [byId('filter-trade-uncollected'), KEYS.tradeUncollected, '未收集'],
       [byId('filter-trade-first-stage'), KEYS.tradeFirstStage, '初始形态'],
@@ -79,6 +81,7 @@
       tradeRegion.checked = data?.[KEYS.tradeRegion] !== false;
       tradeFav.checked = data?.[KEYS.tradeFav] !== false;
       if (tradeHeat) tradeHeat.checked = data?.[KEYS.tradeHeat] !== false;
+      tradeVerdict.checked = data?.[KEYS.tradeVerdict] !== false;
       for (const [toggle, key] of wantedFilters) toggle.checked = data?.[key] !== false;
 
       const battleOn = data?.[KEYS.battle] !== false;
@@ -118,6 +121,12 @@
       }
     }
 
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes[KEYS.tradeVerdict]) {
+        tradeVerdict.checked = changes[KEYS.tradeVerdict].newValue !== false;
+      }
+    });
+
     async function refresh() {
       try {
         const data = await chrome.storage.local.get(Object.values(KEYS));
@@ -148,6 +157,11 @@
         note.textContent = (tradeHeat.checked ? '已开启' : '已关闭') + '交换页按热门程度排序。';
       };
     }
+
+    tradeVerdict.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.tradeVerdict]: tradeVerdict.checked }).catch(() => {});
+      note.textContent = (tradeVerdict.checked ? '已开启' : '已关闭') + '交换判定显示。';
+    };
 
     for (const [toggle, key, name] of wantedFilters) {
       toggle.onchange = async () => {
