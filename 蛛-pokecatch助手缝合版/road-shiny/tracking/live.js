@@ -515,7 +515,7 @@
     ensureTargets,
     refresh: () => ensure({ maxAge: -1 }),
     configure,
-    live, save, version, lastError,
+    live, readLive: () => rpc({cmd: 'live'}), save, version, lastError,
     compat: () => compat,
     checkCompat,
     hashCheck,

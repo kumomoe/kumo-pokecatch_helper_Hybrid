@@ -1291,3 +1291,11 @@ body.embedded .raid-strip{padding-right:134px}
 .road-custom-eta { font-size: 20px; color: #725226; }
 .road-custom-capture { color: #205f43; font-size: 12px; font-weight: 700; }
 .road-custom-message { color: #41584b; font-size: 12px; }
+
+.road-custom-summary { padding-block: 8px; }
+.road-custom-head h3 { margin: 0; }
+.road-custom-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.road-custom-tile { min-width: 0; display: grid; gap: 3px; text-align: left; padding: 6px 8px; border-radius: 8px; }
+.road-custom-tile small { color: #4f6057; }
+.road-custom-tile[aria-pressed="true"] { border-color: #368063; background: #def1e5; color: #174e39; }
+.road-custom-tile strong { overflow-wrap: anywhere; }

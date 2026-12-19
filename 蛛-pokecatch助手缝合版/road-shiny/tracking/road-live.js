@@ -65,6 +65,7 @@
       wildN: c.n,
       fallback: !Number.isFinite(c.s.wildN),
       chapter: c.a.chapter,
+      node: c.a.node,
       paused: !!c.a.paused,
       battle: !!c.a.battle,
       pending: c.a.pending ? c.a.pending.type || true : false,
@@ -376,6 +377,7 @@
     try {
       if (req.cmd === 'arm') return armWatch(req);
       if (req.cmd === 'disarm') return disarmWatch();
+      if (req.cmd === 'live') return {ok:true,data:live(ctx())};
       if (req.cmd === 'nodes') { var nc = ctx(); return { ok: true, data: rawNodes(nc) }; }
       if (req.cmd === 'digest') { var dc = ctx(); return { ok: true, data: digest(dc) }; }
       if (req.cmd !== 'read') throw Error('未知读取命令');
