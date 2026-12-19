@@ -3347,7 +3347,8 @@
     }catch{}
     return {left:false};
   }
-  const operations=new Set(['status','plan','recommend','stop','apply','apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
+  const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset']);
+  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
@@ -3355,7 +3356,8 @@
       try { setUgReturnTime(enabled === true); } catch {}
       return;
     }
-    if(type!=='pc-ch:r' || typeof id!=='string'||!operations.has(op))return;
+    const isCalculation=calculation===true&&calculationOperations.has(op);
+    if(type!=='pc-ch:r'||typeof id!=='string'||(!isCalculation&&!operations.has(op)))return;
     const colorFeed=op==='pokeblock'&&options?.op==='feed';
     if(op==='candy-feed'||op==='elite-apply'||colorFeed){
       (async()=>{
@@ -3375,7 +3377,7 @@
     try{
       if(op==='elite-box')data=eliteBox(options);
       else if(op==='candy-stop'){candyFeedCancelled=true;data={cancelled:true};}
-      else if(!nativeReady())data={error:'暂未读到游戏运行数据，请刷新游戏页。'};
+      else if(!nativeReady())data={error:isCalculation?'计算版尚未读到游戏数据，请刷新官网并打开游戏内的地下通道。':'暂未读到游戏运行数据，请刷新游戏页。'};
       else if(op==='candy-state')data=candyState();
       else if(op==='ban-list')data=banList();
       else if(op==='ban-open')data=banOpen(options);
@@ -3400,7 +3402,7 @@
         monitor();
         data=readMineReports(typeof day==='string'?day:'');
       }
-      else if(calculation===true&&['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset'].includes(op)){
+      else if(isCalculation){
         mineMonitoringActive=true;
         calculationActive=true;
         monitor();

@@ -153,7 +153,11 @@
     const calculation = request.type.startsWith('mega-mine-calc-');
     const op = request.type.slice(calculation ? 'mega-mine-calc-'.length : localRead ? 'mega-'.length : 'mega-mine-'.length);
     const allowed = calculation ? ['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset'].includes(op) : ops.has(op);
-    if(!allowed||!compatible||location.hostname!=='pokecatch-online.app'){
+    if(calculation&&location.origin!=='https://pokecatch-online.app'){
+      return {error:'计算版仅支持 pokecatch-online.app，请在该官网打开地下通道。'};
+    }
+    if(calculation&&!allowed)return {error:'当前插件不支持这项地下通道操作。'};
+    if(!allowed||(!calculation&&!compatible)||location.hostname!=='pokecatch-online.app'){
       return {error:localRead?'请打开已适配的游戏官网。':'请在已适配的游戏官网中打开地下通道。'};
     }
     return new Promise(resolve=>{
