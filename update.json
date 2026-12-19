@@ -1,13 +1,12 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.31",
-  "tag": "v12.31",
-  "zipPath": "releases/kumo-pokecatch-v12.31.zip",
-  "zipName": "蛛-v12.31-缝合版.zip",
-  "sha256": "3da7e3ae49ce3ec2973f682abeca7c90ade4485a91ddc87945543b14f5c47772",
-  "releasedAt": "2026-12-19T07:17:35.056Z",
+  "version": "12.32",
+  "tag": "v12.32",
+  "zipPath": "releases/kumo-pokecatch-v12.32.zip",
+  "zipName": "蛛-v12.32-缝合版.zip",
+  "sha256": "a84b44699155a3cf2eda3cc4e86f6f24eb624a97c60bc7cfefd06dbc7087fb01",
+  "releasedAt": "2026-12-19T07:21:23.466Z",
   "changelog": [
-    "培育屋满级时间每次进入只计算一次，停留时只更新倒计时，减少页面卡顿。",
-    "「寄养中满级时间」在本次更新后统一开启，之后会记住你新设置的开关状态。"
+    "更新插件内使用指南和地下通道图文教程，补齐自选层数、交换筛选与挂单判定、彩色方块喂养、定点循环道具结算和培育屋满级倒计时的用法。"
   ]
 }
