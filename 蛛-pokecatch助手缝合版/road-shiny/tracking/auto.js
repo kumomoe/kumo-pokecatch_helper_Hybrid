@@ -2610,7 +2610,7 @@
     chrome.storage.local.get([STORAGE_KEY,'spiderRefreshResume','spiderStopAllTasksAt']).then(v => {
       if (stopGeneration) return;
       let s = v?.[STORAGE_KEY];
-      if (s && (v.spiderRefreshResume === false ||
+      if (s && (v.spiderRefreshResume !== true ||
           (v.spiderStopAllTasksAt && !(s.savedAt > v.spiderStopAllTasksAt)))) {
         s = {...s, track:null, queue:[]};
         chrome.storage.local.set({[STORAGE_KEY]:s}).catch(() => {});

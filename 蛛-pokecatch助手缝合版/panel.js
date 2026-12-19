@@ -205,11 +205,11 @@
     planStatus.textContent=text;
   }
   void chrome.storage.local.get(resumeKey).then(values=>{
-    resumeTasks.checked=values[resumeKey]!==false;
+    resumeTasks.checked=values[resumeKey]===true;
     resumeTasks.disabled=false;
   }).catch(()=>showPlanStatus('暂时无法读取刷新接续设置'));
   chrome.storage.onChanged.addListener((changes,area)=>{
-    if(area==='local'&&changes[resumeKey])resumeTasks.checked=changes[resumeKey].newValue!==false;
+    if(area==='local'&&changes[resumeKey])resumeTasks.checked=changes[resumeKey].newValue===true;
   });
   resumeTasks.onchange=async()=>{
     try{await chrome.storage.local.set({[resumeKey]:resumeTasks.checked});}

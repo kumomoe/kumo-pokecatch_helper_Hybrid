@@ -1,12 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.11",
-  "tag": "v12.50.0.11-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.11-beta.zip",
-  "zipName": "蛛-v12.50.0.11-缝合版-测试版.zip",
-  "sha256": "1f2800cef857342f7adc46b44fc512e39df15906a0a3b12d1e96a10a08e0e5a2",
-  "releasedAt": "2026-12-19T23:37:28.345Z",
+  "version": "12.50.0.12",
+  "tag": "v12.50.0.12-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.12-beta.zip",
+  "zipName": "蛛-v12.50.0.12-缝合版-测试版.zip",
+  "sha256": "58777b22418ef8eae5abadac6ac6cf097ceff9476214ead23da2ae648b02ca0e",
+  "releasedAt": "2026-12-19T23:51:31.862Z",
   "changelog": [
-    "地下通道计算版的十次排班，每张派遣卡片新增「一键应用」，可将该趟的三只精灵和起始层填入对应栏位。备选方案同样支持。"
+    "「刷新接续」改为默认关闭，已保存的开关设置保留。",
+    "地下通道十次排班的矿道主题和「一键应用」移至派遣卡片标题行。"
   ]
 }

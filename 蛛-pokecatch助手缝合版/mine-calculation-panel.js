@@ -437,13 +437,20 @@
         const used=send&&action.runN<data.currentRunN;
         if(used)card.classList.add('mine-schedule-spent');
         const time=new Date(action.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-        head.append(create('strong',title+(used?' · 序号已用':'')),create('time',time));
+        const heading=create('div',null,'mine-schedule-heading');
+        heading.append(create('strong',title+(used?' · 序号已用':'')));
+        if(send){
+          const theme=scheduleThemes[action.th]||data.bays.find(b=>b.themeKey===action.th)?.theme||action.th;
+          heading.append(create('span',theme,'mine-schedule-theme'));
+        }
+        const actions=create('div',null,'mine-schedule-actions');
+        actions.append(create('time',time));
+        head.append(heading,actions);
         card.append(head);
         if(send){
           const result=action.result;
           const floors=result.supremeFloors?.length?'（F'+result.supremeFloors.join('、F')+'）':'';
-          card.append(create('div',data.bays.find(b=>b.themeKey===action.th)?.theme||scheduleThemes[action.th]||action.th),
-            create('div',nameTeam(info.teams?.[action.teamKey]||planTeams.get(action.runN)||[])),
+          card.append(create('div',nameTeam(info.teams?.[action.teamKey]||planTeams.get(action.runN)||[])),
             create('div','F'+result.start+' 起 → F'+result.depth+' · 约 '+Math.ceil(result.duration/60000)+' 分钟'),
             chips(rewardNames.flatMap((name,i)=>result.rewards[i]?[count(result.rewards[i])+name+(i===0?floors:'')]:[])));
           if(result.items?.length){
@@ -473,7 +480,7 @@
               scenario:chosen,action:index,runN:action.runN,theme:action.th,teamKey:action.teamKey,start:result.start
             }}).finally(()=>{if(apply.isConnected)apply.disabled=false;});
           };
-          card.append(apply);
+          actions.prepend(apply);
         }else if(action.team?.length)card.append(create('div',nameTeam(action.team)));
         timeline.append(card);
       }

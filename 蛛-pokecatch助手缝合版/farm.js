@@ -2735,7 +2735,7 @@
     }
   }
   const resumeSettings=chrome.storage.local.get(['spiderRefreshResume','spiderStopAllTasksAt']).then(values=>{
-    refreshResume=values.spiderRefreshResume!==false;
+    refreshResume=values.spiderRefreshResume===true;
     resumeConfigured=true;
     stopAllAt=Math.max(stopAllAt,Number(values.spiderStopAllTasksAt)||0);
     prepareMineRecovery();
@@ -2748,7 +2748,7 @@
   }).catch(()=>{resumeConfigured=true;});
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area!=='local')return;
-    if(changes.spiderRefreshResume)refreshResume=changes.spiderRefreshResume.newValue!==false;
+    if(changes.spiderRefreshResume)refreshResume=changes.spiderRefreshResume.newValue===true;
     if(changes.spiderStopAllTasksAt){
       stopAllAt=Number(changes.spiderStopAllTasksAt.newValue)||0;
       if(stopAllAt)stopAllTasks();

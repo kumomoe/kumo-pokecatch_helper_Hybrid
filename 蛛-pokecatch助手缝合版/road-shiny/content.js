@@ -41,7 +41,7 @@
   };
   void chrome.storage.local.get([ENABLED_KEY,'spiderRefreshResume','spiderStopAllTasksAt']).then(values => {
     applySetting(values[ENABLED_KEY]);
-    if (!enabled || stoppedAll || values.spiderRefreshResume === false ||
+    if (!enabled || stoppedAll || values.spiderRefreshResume !== true ||
         !(resume?.savedAt > (Number(values.spiderStopAllTasksAt) || 0)) ||
         typeof resume.account !== 'string' || resume.on !== true) {
       if (!automatic.on) saveAuto();
