@@ -276,6 +276,28 @@
     return container;
   }
 
+  function isFirstStage(rawId) {
+    const id = Number(rawId);
+    return id < 70000 && !evolvedSpecies.has(baseDexId(id));
+  }
+
+  function collectedShinyIds() {
+    let save = null;
+    try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
+    const ids = new Set(Object.keys(save?.dex || {}).filter(id => save.dex[id]?.shiny).map(Number));
+    for (const m of save?.mons || []) if (m?.shiny) ids.add(Number(m.id));
+    for (const p of save?.pension?.mons || []) if (p?.mon?.shiny) ids.add(Number(p.mon.id));
+    for (const s of save?.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny) ids.add(Number(m.id));
+    return ids;
+  }
+
+  function toggleTradeFilter(key) {
+    if (key === 'first-stage') tradeWantedFirstStageOnly = !tradeWantedFirstStageOnly;
+    else tradeWantedUncollectedOnly = !tradeWantedUncollectedOnly;
+    limit = 48;
+    schedule();
+  }
+
   function ensureRegionBar(anchor) {
     if (!regionBar?.isConnected || regionBar.nextElementSibling !== anchor) {
       regionBar?.remove();
@@ -294,15 +316,31 @@
         });
         bar.append(btn);
       }
+      for (const [key, label] of [['first-stage', '初始形态'], ['uncollected', '未收集']]) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.filter = key;
+        btn.textContent = label;
+        btn.onclick = () => toggleTradeFilter(key);
+        bar.append(btn);
+      }
       anchor.before(bar);
       regionBar = bar;
     }
-    for (const btn of regionBar.querySelectorAll('button')) {
+    for (const btn of regionBar.querySelectorAll('[data-region]')) {
+      btn.hidden = !tradeRegionEnabled;
       btn.setAttribute('aria-pressed', String(btn.dataset.region === tradeRegion));
     }
+    const first = regionBar.querySelector('[data-filter="first-stage"]');
+    first.hidden = !tradeWantedFirstStageEnabled || !evolvedSpecies.size;
+    first.setAttribute('aria-pressed', String(tradeWantedFirstStageOnly));
+    const uncollected = regionBar.querySelector('[data-filter="uncollected"]');
+    uncollected.hidden = !tradeWantedUncollectedEnabled;
+    uncollected.setAttribute('aria-pressed', String(tradeWantedUncollectedOnly));
+    regionBar.hidden = !tradeRegionEnabled && first.hidden && uncollected.hidden;
   }
 
-  function updateMissing(grid, listed) {
+  function updateMissing(grid, listed, filterFirstStage, collected) {
     if (!missingPanel?.isConnected || missingPanel.nextElementSibling !== grid) {
       missingPanel?.remove();
       const root = document.createElement('details');
@@ -356,14 +394,16 @@
     const input = missingPanel.querySelector('input');
     if (!editingSearch && input.value !== search) input.value = search;
     if (!missingPanel.open) return;
-    const key = JSON.stringify([search, tradeRegion, limit, [...listed].sort(), [...starred].sort()]);
+    const key = JSON.stringify([search, tradeRegionEnabled, tradeRegion, filterFirstStage, collected && [...collected].sort(), limit, [...listed].sort(), [...starred].sort()]);
     if (key === missingKey) return;
     missingKey = key;
     const query = search.trim().toLowerCase().replace(/^#/, '').replace(/\s+/g, '-');
     const speciesList = typeof pcShinySpecies !== 'undefined' ? pcShinySpecies : [];
     const options = speciesList.filter(([id, name, slug]) =>
       !listed.has(id) &&
-      inRegion(id, tradeRegion) &&
+      (!tradeRegionEnabled || inRegion(id, tradeRegion)) &&
+      (!filterFirstStage || isFirstStage(id)) &&
+      (!collected || !collected.has(Number(id))) &&
       (!query || id.includes(query) || name.toLowerCase().includes(query) || slug.includes(query))
     ).sort(([a], [b]) => Number(starred.has(b)) - Number(starred.has(a)));
     const cards = missingPanel.querySelector('.pc-shiny-missing-grid');
@@ -476,15 +516,9 @@
     const showUncollected = isWantedShiny && tradeEnabled && tradeWantedUncollectedEnabled;
     const showFirstStage = isWantedShiny && tradeEnabled && tradeWantedFirstStageEnabled && evolvedSpecies.size > 0;
     const uncollected = wantedFilterButton(searchRow, firstTier, 'uncollected', '未收集',
-      showUncollected, tradeWantedUncollectedOnly, () => {
-        tradeWantedUncollectedOnly = !tradeWantedUncollectedOnly;
-        updateTradeWantedShiny();
-      });
+      showUncollected, tradeWantedUncollectedOnly, () => toggleTradeFilter('uncollected'));
     wantedFilterButton(searchRow, uncollected || firstTier, 'first-stage', '初始形态',
-      showFirstStage, tradeWantedFirstStageOnly, () => {
-        tradeWantedFirstStageOnly = !tradeWantedFirstStageOnly;
-        updateTradeWantedShiny();
-      });
+      showFirstStage, tradeWantedFirstStageOnly, () => toggleTradeFilter('first-stage'));
     searchRow.classList.toggle('spider-has-wanted-filters', showUncollected || showFirstStage);
 
     const showRegionBar = isWantedModal && tradeEnabled && tradeRegionEnabled;
@@ -527,16 +561,7 @@
       return;
     }
 
-    let dex = {};
-    const ownedShiny = new Set();
-    if (filterUncollected) {
-      let save = null;
-      try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
-      dex = save?.dex || {};
-      for (const m of save?.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
-      for (const p of save?.pension?.mons || []) if (p?.mon?.shiny) ownedShiny.add(Number(p.mon.id));
-      for (const s of save?.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
-    }
+    const collected = filterUncollected ? collectedShinyIds() : null;
 
     for (const cell of grid.querySelectorAll('.ot-cell')) {
       if (cell.classList.contains('ot-any-cell')) {
@@ -550,8 +575,8 @@
         if (m) id = Number(m[1]);
       }
       const hide = id > 0 && (
-        (filterUncollected && (!!dex[id]?.shiny || ownedShiny.has(id))) ||
-        (filterFirstStage && (id >= 70000 || evolvedSpecies.has(baseDexId(id)))) ||
+        collected?.has(id) ||
+        (filterFirstStage && !isFirstStage(id)) ||
         (filterRegion && !inRegion(id, tradeWantedRegion))
       );
       cell.classList.toggle('spider-wanted-filtered-out', hide);
@@ -675,12 +700,15 @@
       const id = speciesId(child);
       return id ? [wrap(child, id, position)] : [];
     });
+    const filterFirstStage = tradeWantedFirstStageEnabled && tradeWantedFirstStageOnly && evolvedSpecies.size > 0;
+    const collected = tradeWantedUncollectedEnabled && tradeWantedUncollectedOnly ? collectedShinyIds() : null;
     for (const row of rows) {
       const id = row.dataset.speciesId;
       const starBtn = row.lastElementChild;
       if (starBtn) starBtn.hidden = !tradeFavEnabled;
       updateStar(starBtn, id);
-      row.hidden = tradeRegionEnabled ? !inRegion(id, tradeRegion) : false;
+      row.hidden = (tradeRegionEnabled && !inRegion(id, tradeRegion)) ||
+        (filterFirstStage && !isFirstStage(id)) || !!collected?.has(Number(id));
     }
     const sorted = [...rows].sort((a, b) =>
       (tradeFavEnabled ? Number(starred.has(b.dataset.speciesId)) - Number(starred.has(a.dataset.speciesId)) : 0) ||
@@ -689,9 +717,8 @@
     for (let index = 0; index < sorted.length; index++) {
       if (grid.children[index] !== sorted[index]) grid.insertBefore(sorted[index], grid.children[index] ?? null);
     }
-    if (tradeRegionEnabled) syncFromGame();
-    else if (regionBar) regionBar.hidden = true;
-    updateMissing(grid, new Set(rows.map(row => row.dataset.speciesId)));
+    syncFromGame();
+    updateMissing(grid, new Set(rows.map(row => row.dataset.speciesId)), filterFirstStage, collected);
   }
 
   const observer = new MutationObserver(schedule);
@@ -831,7 +858,7 @@
       let dirty = false;
       for (const [key, change] of Object.entries(changes)) {
         if (key === TRADE_ENABLED_KEY) { tradeEnabled = change.newValue !== false; dirty = true; }
-        else if (key === TRADE_REGION_EN_KEY) { tradeRegionEnabled = change.newValue !== false; if (regionBar) regionBar.hidden = !tradeRegionEnabled; dirty = true; }
+        else if (key === TRADE_REGION_EN_KEY) { tradeRegionEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_FAV_EN_KEY) { tradeFavEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_HEAT_EN_KEY) { tradeHeatEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_VERDICT_EN_KEY) { tradeVerdictEnabled = change.newValue !== false; dirty = true; }

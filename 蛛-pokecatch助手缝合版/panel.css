@@ -1215,13 +1215,20 @@ body.embedded .raid-strip{padding-right:134px}
   gap: 8px 10px;
   margin-top: 8px;
 }
-.egg-option { min-width: 0; }
-.egg-option > .filter-sub-item { min-height: 32px; padding: 4px 9px; font-size: 13px; }
-.egg-option-preview:not([hidden]) { margin-top: 5px; }
-.egg-option-preview > .segg-col {
-  min-width: 0;
-  height: clamp(150px, 22vh, 230px);
+.egg-option.segg-col { min-width: 0; padding: 7px; overflow: hidden; }
+.egg-option-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; cursor: pointer; }
+.egg-option-header .segg-pill { margin: 0; }
+.egg-option-preview:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: clamp(145px, 21vh, 220px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #8b8b8b88 transparent;
 }
+.egg-option-preview > * { flex-shrink: 0; }
+.egg-option:last-child .egg-option-preview:not([hidden]) { overflow-y: scroll; scrollbar-gutter: stable; }
 #egg-dock-status { margin-top: 8px; }
 
 .egg-dock-option {

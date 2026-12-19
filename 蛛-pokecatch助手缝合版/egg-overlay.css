@@ -413,3 +413,6 @@
   color: #ffffff;
   box-shadow: 0 2px 6px rgba(239, 68, 68, 0.4);
 }
+
+.segg-col-summary { overflow-y: scroll; scrollbar-gutter: stable; }
+.segg-col-summary > * { flex-shrink: 0; }

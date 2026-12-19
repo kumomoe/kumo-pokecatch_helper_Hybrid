@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.43-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.44-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -916,20 +916,32 @@
       </label>
       <div id="egg-dock-status" class="loop-status" role="status" hidden></div>
       <div id="egg-predict-sub" class="filter-sub-grid" hidden>
-        <div class="egg-option">
-          <label class="filter-sub-item"><span>普通亲代</span><input id="egg-col-1" data-egg-col="c1" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <div class="egg-option segg-col">
+          <label class="egg-option-header">
+            <span class="segg-pill segg-pill-normal">普通亲代</span>
+            <input id="egg-col-1" data-egg-col="c1" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
+          </label>
           <div class="egg-option-preview" hidden></div>
         </div>
-        <div class="egg-option">
-          <label class="filter-sub-item"><span>闪光亲代</span><input id="egg-col-2" data-egg-col="c2" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <div class="egg-option segg-col">
+          <label class="egg-option-header">
+            <span class="segg-pill segg-pill-shiny">闪光亲代</span>
+            <input id="egg-col-2" data-egg-col="c2" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
+          </label>
           <div class="egg-option-preview" hidden></div>
         </div>
-        <div class="egg-option">
-          <label class="filter-sub-item"><span>未来观测</span><input id="egg-col-3" data-egg-col="c3" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <div class="egg-option segg-col">
+          <label class="egg-option-header">
+            <span class="segg-pill segg-pill-list">未来观测</span>
+            <input id="egg-col-3" data-egg-col="c3" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
+          </label>
           <div class="egg-option-preview" hidden></div>
         </div>
-        <div class="egg-option">
-          <label class="filter-sub-item"><span>总结提醒</span><input id="egg-col-4" data-egg-col="c4" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <div class="egg-option segg-col">
+          <label class="egg-option-header">
+            <span class="segg-pill segg-pill-summary">总结提醒</span>
+            <input id="egg-col-4" data-egg-col="c4" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
+          </label>
           <div class="egg-option-preview" hidden></div>
         </div>
       </div>
@@ -1096,7 +1108,7 @@
       <summary>优化模块（优）与禁用技能（技） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
-          <li><strong>交换界面筛选</strong> 在「想要的异色」里，「初始形态」只保留进化链的第一阶段和无进化链的精灵，可和「未收集」、地区、稀有度及搜索一起用。到「优化 → 交换界面」可分别显示或隐藏这两个按钮。</li>
+          <li><strong>交换界面筛选</strong> 在交换页的「异色」和「想要的异色」里，「初始形态」只保留进化链的第一阶段和无进化链的精灵，可和「未收集」、地区、稀有度及搜索一起用。到「优化 → 交换界面」可分别显示或隐藏这两个按钮。</li>
           <li><strong>主动交换判定</strong> 「查询是否交换成功」默认开启。在「我的交换」中，每笔挂单的「撤回交换」右侧显示「判定通过 · 待结算」「判定未通过」或「暂无判定」。实际成交以游戏结算为准。</li>
           <li><strong>寄养中满级时间</strong> 在「优化 → 培育屋页面」设置，本次更新后默认开启。每次进入培育屋时计算一次，停留时只更新倒计时。中途新寄养的精灵在下次进入时计算。</li>
           <li><strong>培育屋与电脑页面筛选</strong> 独立分标签控制「电脑」与「培育屋」快捷筛选按钮（含五阶无性格、闪光 mega、已升阶未满级、已有性格、可升阶、已升阶无性格、忽略满级、只看未收藏、异色重复家族）。</li>
@@ -1200,10 +1212,10 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.43 更新公告</h2>
+  <h2 id="release-notes-title">12.44 更新公告</h2>
   <ol>
-    <li>开场须知改为点选红框里的「我已了解」，再点「确定」。</li>
-    <li>新版更新弹窗每 2 小时提醒一次，后台每 30 分钟检测更新。</li>
+    <li>异色交换页新增「初始形态」和「未收集」，可以叠加使用，并与「想要的异色」同步。</li>
+    <li>蛋闪四栏开关移到悬浮窗卡片右上角，「总结提醒」支持纵向滚动。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

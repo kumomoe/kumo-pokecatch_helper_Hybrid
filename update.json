@@ -1,13 +1,13 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.43",
-  "tag": "v12.43",
-  "zipPath": "releases/kumo-pokecatch-v12.43.zip",
-  "zipName": "蛛-v12.43-缝合版.zip",
-  "sha256": "ebe227fc5311299d2579c0068717fcd64e49735faa1ac45500df432eba7a19a3",
-  "releasedAt": "2026-12-19T16:14:40.776Z",
+  "version": "12.44",
+  "tag": "v12.44",
+  "zipPath": "releases/kumo-pokecatch-v12.44.zip",
+  "zipName": "蛛-v12.44-缝合版.zip",
+  "sha256": "a4633a4cbf2e5116c2510d641bc64c425eca467e9d0c2bf3f17c54269e60e48c",
+  "releasedAt": "2026-12-19T17:25:54.404Z",
   "changelog": [
-    "开场须知改为点选红框里的「我已了解」，再点「确定」。",
-    "新版更新弹窗每 2 小时提醒一次，后台每 30 分钟检测更新。"
+    "异色交换页新增「初始形态」和「未收集」，可以叠加使用，并与「想要的异色」同步。",
+    "蛋闪四栏开关移到悬浮窗卡片右上角，「总结提醒」支持纵向滚动。"
   ]
 }

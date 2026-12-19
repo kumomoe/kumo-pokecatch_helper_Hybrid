@@ -166,7 +166,7 @@
     for (const [toggle, key, name] of wantedFilters) {
       toggle.onchange = async () => {
         await chrome.storage.local.set({ [key]: toggle.checked }).catch(() => {});
-        note.textContent = (toggle.checked ? '已显示' : '已隐藏') + '「想要的异色」里的「' + name + '」按钮。';
+        note.textContent = (toggle.checked ? '已显示' : '已隐藏') + '交换页和「想要的异色」里的「' + name + '」按钮。';
       };
     }
 

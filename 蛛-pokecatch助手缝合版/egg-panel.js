@@ -46,10 +46,11 @@
         previews.forEach((preview, index) => {
           const column = body.children[index];
           const shown = column?.classList.contains('segg-col') && colToggles[index].checked;
-          const scrollTop = preview.firstElementChild?.scrollTop || 0;
-          preview.replaceChildren(...(shown ? [copy(column)] : []));
+          const scrollTop = preview.scrollTop;
+          const content = shown ? [...column.children].filter(node => !node.classList.contains('segg-pill')) : [];
+          preview.replaceChildren(...content.map(copy));
           preview.hidden = !shown;
-          if (shown) preview.firstElementChild.scrollTop = scrollTop;
+          if (shown) preview.scrollTop = scrollTop;
         });
       } finally {
         reading = false;

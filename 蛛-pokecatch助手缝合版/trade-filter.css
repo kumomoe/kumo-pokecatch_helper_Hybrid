@@ -450,3 +450,6 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
   background: rgba(245, 158, 11, 0.15);
   border-color: rgba(245, 158, 11, 0.4);
 }
+
+.pc-trade-region-bar[hidden], .pc-trade-region-bar button[hidden] { display: none; }
+.pc-trade-region-bar button[data-filter="first-stage"] { margin-inline-start: 4px; }
