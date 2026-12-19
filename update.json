@@ -1,12 +1,12 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.27",
-  "tag": "v12.27",
-  "zipPath": "releases/kumo-pokecatch-v12.27.zip",
-  "zipName": "蛛-v12.27-缝合版.zip",
-  "sha256": "f49893b9eeea23b6659711765360367c2748cf2c6fb5d2277ae64cc50a0a12ad",
-  "releasedAt": "2026-12-18T22:32:39.771Z",
+  "version": "12.28",
+  "tag": "v12.28",
+  "zipPath": "releases/kumo-pokecatch-v12.28.zip",
+  "zipName": "蛛-v12.28-缝合版.zip",
+  "sha256": "03e49a5051c256acf760e7aa70e426166a2c51a144ab5bbbb25f1b1115403245",
+  "releasedAt": "2026-12-19T06:25:13.465Z",
   "changelog": [
-    "修复自定义定点循环在摇晃草丛、尘云等特殊点开出道具时卡住或走过头的问题。道具结算后，按原定草丛位置完成本轮并重开。"
+    "交换的「想要的异色」新增「初始形态」筛选，可与「未收集」、地区、稀有度和搜索一起使用。两个按钮可在「优化 → 交换界面」分别显示或隐藏。"
   ]
 }
