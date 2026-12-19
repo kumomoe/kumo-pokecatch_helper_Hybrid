@@ -835,7 +835,7 @@
         : '';
       const customTargetHtml = '<span class="up-target-wrap btn-has-tip' + (customOn ? ' on' : '') + '">' +
         '<button type="button" class="up-target-toggle" data-act="under-pred-custom-toggle" aria-pressed="' + (customOn ? 'true' : 'false') + '"><span>自选层数</span>' +
-        '<span class="info-tip tip-right" aria-hidden="true" data-tip="开启后可填入任意目标层数（如 300），搜队时会配出一队稳过该层且最省战力的队伍。">ⓘ</span>' +
+        '<span class="info-tip tip-right" aria-hidden="true" data-tip="按模拟实际通过的层数选队。先选达到目标且最接近目标层的队伍，同层时选战力更省的队伍。">ⓘ</span>' +
         '<span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
         (customOn ? '<input class="up-target-num" type="number" min="1" max="' + maxF + '" placeholder="层数" value="' + (customTarget || '') + '" data-set="underPredCustomTarget" data-num>' : '') +
         '</span>';
@@ -873,6 +873,10 @@
             : '';
           if (missedSupreme) h += '<div class="note warn">本次未找到能拿齐目标至尊的队伍。最深目标 F' +
             ps.supremeTargetFloor + '，下方仅供参考。</div>';
+          if (ps.customTargetFloor > 0 && ps.out.best.floors < ps.customTargetFloor) {
+            h += '<div class="note warn">本次候选未达到目标 F' + ps.customTargetFloor + '，模拟最远通过 F' +
+              ps.out.best.floors + '。</div>';
+          }
           const existingTeam = folded && PCC.app.reservedUnderTeam();
           const reserveBtn = folded && teamMons.length === 3 && !missedSupreme
             ? '<button type="button" class="btn small" data-act="under-reserve-team"' +

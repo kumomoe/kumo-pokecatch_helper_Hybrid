@@ -214,6 +214,11 @@
     const f0 = Math.max(1, Math.floor(+from || 1));
     const n = Number.isInteger(+runN) && +runN >= 0 ? Math.floor(+runN) : PCC.underground.nextRunIndex(s);
     const customTargetFloor = store.settings.underPredCustomOn ? Math.max(0, Math.floor(+store.settings.underPredCustomTarget || 0)) : 0;
+    if (store.settings.underPredCustomOn &&
+        (!customTargetFloor || customTargetFloor > (PCC.data.under?.floors || 500))) {
+      setSearchMessage('请先输入有效的自选层数。');
+      return;
+    }
     const supremeOnly = !store.settings.underPredCustomOn && store.settings.underPredSupremeOnly !== false && Math.floor(+supFloor || 0) > 0;
     const supremeTargetFloor = supremeOnly ? Math.floor(+supFloor || 0) : 0;
     const budget = Math.max(12, Math.min(36, store.settings.simRuns || 20));

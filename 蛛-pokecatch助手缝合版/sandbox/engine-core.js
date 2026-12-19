@@ -846,7 +846,7 @@
       const supremeOnly = !customTarget && !!a.supremeOnly && Math.floor(+a.supremeTargetFloor || 0) > 0;
       const targetMode = customTarget > 0 ? 'custom' : (supremeOnly ? 'supreme' : '');
       const supremeTarget = customTarget > 0 ? customTarget : (supremeOnly ? Math.floor(+a.supremeTargetFloor || 0) : 0);
-      const supremeSafe = supremeTarget ? supremeTarget + 15 : 0;
+      const targetGuardLimit = supremeOnly ? supremeTarget + 15 : supremeTarget;
       const requiredSupremes = Math.max(1, Math.floor(+a.supremeTargetCount || 1));
       const reachesSupremeTarget = result => result.floors >= supremeTarget && result.superGeodes >= requiredSupremes;
       const baseFrom = Math.max(1, Math.floor(+a.from || 1));
@@ -913,7 +913,7 @@
       const baseRes = incByStart.get(searchFrom) || best;
       const actualGuards = [];
       if (baseRes && baseRes.gfoes) {
-        const gFloors = Object.keys(baseRes.gfoes).map(Number).filter((f) => f >= searchFrom && (!supremeTarget || f <= supremeSafe) && isFinite(f)).sort((x, y) => x - y);
+        const gFloors = Object.keys(baseRes.gfoes).map(Number).filter((f) => f >= searchFrom && (!targetGuardLimit || f <= targetGuardLimit) && isFinite(f)).sort((x, y) => x - y);
         // 聚焦中后程（最近 8 个守卫），按本趟真实出场频次保留，避免为本趟未出现的守卫浪费名额
         const tail = gFloors.slice(Math.max(0, gFloors.length - 8));
         for (const f of tail) {
@@ -942,7 +942,8 @@
         const xHit = x.floors >= supremeTarget ? 1 : 0, yHit = y.floors >= supremeTarget ? 1 : 0;
         if (xHit !== yHit) return xHit - yHit;
         if (xHit && yHit) {
-          const xSafe = x.floors >= supremeSafe ? 1 : 0, ySafe = y.floors >= supremeSafe ? 1 : 0;
+          if (targetMode === 'custom' && x.floors !== y.floors) return y.floors - x.floors;
+          const xSafe = x.floors >= targetGuardLimit ? 1 : 0, ySafe = y.floors >= targetGuardLimit ? 1 : 0;
           if (xSafe !== ySafe) return xSafe - ySafe;
           const xp = teamPower(x.team), yp = teamPower(y.team);
           if (Math.abs(xp - yp) > 1e-6) return yp - xp; // 同等稳过目标层：战力越省越优先
