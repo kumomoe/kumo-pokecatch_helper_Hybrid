@@ -2491,6 +2491,7 @@
     }catch{}
     const clearedElite={};
     const shinyCaught={};
+    const shinyFoes={};
     const openElite={};
     const openChroma={};
     const chromaStage={};
@@ -2508,13 +2509,16 @@
         if(!m?.shiny)continue;
         ownedShiny.add(Number(m.id));
       }
+      for(const id of ownedShiny)shinyFoes[id]=true;
+      for(const [id,entry] of Object.entries(save.dex||{}))if(entry?.shiny)shinyFoes[id]=true;
       const allZones=[...(NS.LegendZones?.ZONES||[]),...(NS.LegendZones?.ROAM_ZONES||[]),...(NS.LegendZones?.MEGA_ZONES||[])];
       for(const z of allZones){
         const zid=Number(z?.id);
         if(!zid)continue;
         const foe=Number(NS.LegendZones?.eliteFoe?.(z)||z.foe||zid);
         const stage=Number(NS.LegendZones?.chromaStage?.(zid))||0;
-        const hasShiny=stage>=3||!!save.dex?.[foe]?.shiny||ownedShiny.has(foe);
+        if(stage>=3&&!(Array.isArray(z.forms)&&z.forms.length>1))shinyFoes[foe]=true;
+        const hasShiny=!!shinyFoes[foe];
         if(hasShiny)shinyCaught[String(zid)]=true;
         chromaStage[String(zid)]=stage;
         const zState=String(NS.LegendZones?.state?.(z)||'locked');
@@ -2542,7 +2546,7 @@
         if(NS.LegendZones?.leagueOpen?!!NS.LegendZones.leagueOpen(reg):true)openLeague[reg]=true;
       }
     }catch{}
-    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,openElite,openChroma,chromaStage,normalState,isRoam,openLeague}};
+    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,shinyFoes,openElite,openChroma,chromaStage,normalState,isRoam,openLeague}};
   }
   async function applyEliteTeam(options){
     const game=NS.Game, save=game.S;
@@ -3305,6 +3309,10 @@
         const zid=Number(options?.zoneId), tier=Math.max(1,Math.floor(Number(options?.tier)||1));
         const z=NS.LegendZones?.get?.(zid);
         if(!z)return {error:'找不到目标传说首领'};
+        if(Array.isArray(z.forms)&&z.forms.length>1&&Number.isInteger(options.foeId)&&
+            Number(NS.LegendZones?.eliteFoe?.(z))!==options.foeId){
+          return {error:'当前首领形态已变化，请重新模拟。'};
+        }
         if(tier<=5&&NS.LegendZones?.eliteCan&&!NS.LegendZones.eliteCan(zid,tier))return {error:'该首领档位尚未开放'};
         if(tier===6&&NS.LegendZones?.chromaStage){
           const liveStage=Number(NS.LegendZones.chromaStage(zid))||0;

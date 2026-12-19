@@ -125,8 +125,9 @@
     }
 
     function bossShinyCaught(item){
-      const zid=String(item?.key||'').split(':')[0];
-      return !!cleared.shinyCaught?.[zid];
+      const [zid,foeId]=String(item?.key||'').split(':');
+      if(cleared.shinyFoes)return !!cleared.shinyFoes[foeId||zid];
+      return (!cleared.openElite?.[zid]||Number(foeId||zid)===Number(cleared.openElite[zid]))&&!!cleared.shinyCaught?.[zid];
     }
 
     function bossMaxTier(item){
@@ -238,8 +239,9 @@
       for(const item of catalog.legendBosses){
         const [zid,fid]=String(item.key||'').split(':');
         if(!zid)continue;
-        if(bossShinyCaught(item))continue;
         const activeFoe=cleared.openElite?.[zid];
+        if(activeFoe&&Number(fid||zid)!==Number(activeFoe))continue;
+        if(bossShinyCaught(item))continue;
         const eliteOpen=hasOpen?!!activeFoe:true;
         const normSt=hasNormal?(cleared.normalState?.[zid]||'locked'):'done';
         const normalOpen=normSt==='open'||normSt==='roam_open';
@@ -520,6 +522,7 @@
           elite:box.cleared.elite||{},
           league:box.cleared.league||{},
           shinyCaught:box.cleared.shinyCaught||{},
+          shinyFoes:box.cleared.shinyFoes||null,
           openElite:box.cleared.openElite||{},
           openChroma:box.cleared.openChroma||{},
           chromaStage:box.cleared.chromaStage||{},
@@ -1038,6 +1041,7 @@
             return z===zid&&(f?Number(f)===Number(activeFoe):Number(z)===Number(activeFoe));
           })||entry.item;
 
+          const foeId=Number(activeItem.key.split(':')[1]);
           // Phase 1: Elites 1..5 (retry indefinitely until cleared; skip for noElite Drive forms)
           let curBest=bossBestTier(activeItem);
           if(!activeItem.noElite){
@@ -1050,7 +1054,7 @@
               while(!autoGoStop){
                 tries++;
                 const trySuffix=tries>1?`（第 ${tries} 次）`:'';
-                const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:tierNum}});
+                const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,foeId,tier:tierNum}});
                 if(!launched?.started){
                   skippedCount++;
                   setApplyMsg(`${prefix}${trySuffix} · 未能进入战斗：${launched?.error||'跳过'}`);
@@ -1082,7 +1086,7 @@
             while(!autoGoStop){
               tries++;
               const trySuffix=tries>1?`（第 ${tries} 次）`:'';
-              const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:6,allowCatch:false}});
+              const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,foeId,tier:6,allowCatch:false}});
               if(!launched?.started){
                 skippedCount++;
                 setApplyMsg(`${prefix}${trySuffix} · 未能进入闪光挑战：${launched?.error||'跳过'}`);
@@ -1112,7 +1116,7 @@
                 if(!prep.ok)return;
                 cachedChromaPrep=prep;
               }
-              const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,tier:6,allowCatch:true}});
+              const launched=await send('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,foeId,tier:6,allowCatch:true}});
               if(!launched?.started){
                 setApplyMsg(`${prefix} · 未能进入捕捉战：${launched?.error||'跳过'}`);
                 return;
