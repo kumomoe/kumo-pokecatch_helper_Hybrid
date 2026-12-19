@@ -13,6 +13,8 @@
   const TRADE_REGION_EN_KEY = 'spiderTradeRegionEnabled';
   const TRADE_FAV_EN_KEY = 'spiderTradeFavEnabled';
   const TRADE_HEAT_EN_KEY = 'spiderTradeHeatEnabled';
+  const TRADE_UNCOLLECTED_EN_KEY = 'spiderTradeUncollectedEnabled';
+  const TRADE_FIRST_STAGE_EN_KEY = 'spiderTradeFirstStageEnabled';
   const BERRY_EFFECT_KEY = 'spiderBerryEffectEnabled';
   const BATTLE_OPT_KEY = 'spiderBattleOptEnabled';
   const FAMILY_CAUGHT_KEY = 'spiderFamilyCaughtEnabled';
@@ -53,6 +55,9 @@
   let megaAllyScale = 1;
   let megaEnemyScale = 1;
   let tradeWantedUncollectedOnly = false;
+  let tradeWantedFirstStageOnly = false;
+  let tradeWantedUncollectedEnabled = true;
+  let tradeWantedFirstStageEnabled = true;
   let tradeWantedRegion = '';
   let lastPickDlg = null;
   let tradeRegion = '';
@@ -76,6 +81,14 @@
     if (n >= 70000) return Math.floor((n - 70000) / 10);
     if (n >= 10000) return Math.floor(n / 100);
     return n;
+  }
+
+  const evolvedSpecies = new Set();
+  for (const [from, targets] of Object.entries(globalThis.PCC_DATA?.under?.evolutionTargets || {})) {
+    for (const target of targets) {
+      const species = baseDexId(target);
+      if (species && species !== baseDexId(from)) evolvedSpecies.add(species);
+    }
   }
 
   function inRegion(rawId, regionKey) {
@@ -414,6 +427,28 @@
     }
   }
 
+  function wantedFilterButton(row, before, key, label, show, active, toggle) {
+    let button = row.querySelector('[data-spider-wanted-filter="' + key + '"]');
+    if (!show) {
+      button?.remove();
+      return;
+    }
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chip btn small ghost spider-ot-wanted-btn';
+      button.dataset.spiderWantedFilter = key;
+      button.textContent = label;
+      button.onclick = toggle;
+      row.insertBefore(button, before);
+    } else if (button.nextElementSibling !== before) {
+      row.insertBefore(button, before);
+    }
+    button.classList.toggle('on', active);
+    button.setAttribute('aria-pressed', String(active));
+    return button;
+  }
+
   function updateTradeWantedShiny() {
     const dlg = document.querySelector('#modal-root .dexcard-modal.ot-dlg.ot-pickdlg');
     if (!dlg) {
@@ -429,28 +464,26 @@
     if (!searchRow) return;
     const titleText = dlg.querySelector('.dc-head h2')?.textContent || '';
     const firstTier = searchRow.querySelector('[data-tier]');
-    const isWantedShiny = !!firstTier && !searchRow.querySelector('[data-shiny]') &&
+    const isWantedShiny = !!firstTier && !dlg.classList.contains('ot-wishdlg') &&
+      !searchRow.querySelector('[data-shiny]') &&
       (/异色|shiny|chromatique/i.test(titleText) ||
         !!dlg.querySelector('.ot-grid img[src*="/shiny/"]'));
     const isWantedModal = isWantedShiny || dlg.classList.contains('ot-wishdlg') ||
       /想要|心愿|许愿|cherché|souhait|wanted|wish/i.test(titleText);
 
-    if (isWantedShiny) {
-      let btn = searchRow.querySelector('.spider-ot-uncollected-btn');
-      if (!btn) {
-        btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'chip btn small ghost spider-ot-uncollected-btn';
-        btn.textContent = '未收集过精灵';
-        btn.onclick = () => {
-          tradeWantedUncollectedOnly = !tradeWantedUncollectedOnly;
-          updateTradeWantedShiny();
-        };
-        searchRow.insertBefore(btn, firstTier);
-      }
-      btn.classList.toggle('on', tradeWantedUncollectedOnly);
-      btn.setAttribute('aria-pressed', String(tradeWantedUncollectedOnly));
-    }
+    const showUncollected = isWantedShiny && tradeEnabled && tradeWantedUncollectedEnabled;
+    const showFirstStage = isWantedShiny && tradeEnabled && tradeWantedFirstStageEnabled && evolvedSpecies.size > 0;
+    const uncollected = wantedFilterButton(searchRow, firstTier, 'uncollected', '未收集',
+      showUncollected, tradeWantedUncollectedOnly, () => {
+        tradeWantedUncollectedOnly = !tradeWantedUncollectedOnly;
+        updateTradeWantedShiny();
+      });
+    wantedFilterButton(searchRow, uncollected || firstTier, 'first-stage', '初始形态',
+      showFirstStage, tradeWantedFirstStageOnly, () => {
+        tradeWantedFirstStageOnly = !tradeWantedFirstStageOnly;
+        updateTradeWantedShiny();
+      });
+    searchRow.classList.toggle('spider-has-wanted-filters', showUncollected || showFirstStage);
 
     const showRegionBar = isWantedModal && tradeEnabled && tradeRegionEnabled;
     let wantedRegionBar = dlg.querySelector('.spider-wanted-region-bar');
@@ -479,14 +512,16 @@
       tradeWantedRegion = '';
     }
 
-    if (!isWantedModal) return;
     const grid = dlg.querySelector('.ot-grid');
     if (!grid) return;
 
-    const filterUncollected = isWantedShiny && tradeWantedUncollectedOnly;
+    const filterUncollected = showUncollected && tradeWantedUncollectedOnly;
+    const filterFirstStage = showFirstStage && tradeWantedFirstStageOnly;
     const filterRegion = showRegionBar && !!tradeWantedRegion;
-    if (!filterUncollected && !filterRegion) {
-      for (const cell of grid.querySelectorAll('.ot-cell')) cell.hidden = false;
+    if (!filterUncollected && !filterFirstStage && !filterRegion) {
+      for (const cell of grid.querySelectorAll('.spider-wanted-filtered-out')) {
+        cell.classList.remove('spider-wanted-filtered-out');
+      }
       return;
     }
 
@@ -503,7 +538,7 @@
 
     for (const cell of grid.querySelectorAll('.ot-cell')) {
       if (cell.classList.contains('ot-any-cell')) {
-        cell.hidden = false;
+        cell.classList.remove('spider-wanted-filtered-out');
         continue;
       }
       const img = cell.querySelector('img[data-id], img[src*="/pokemon/"]');
@@ -512,10 +547,12 @@
         const m = img.src.match(/\/pokemon\/(?:shiny\/)?(\d+)\.png/i);
         if (m) id = Number(m[1]);
       }
-      if (!id) { cell.hidden = false; continue; }
-      const hideUncollected = filterUncollected && (!!dex[id]?.shiny || ownedShiny.has(id));
-      const hideRegion = filterRegion && !inRegion(id, tradeWantedRegion);
-      cell.hidden = hideUncollected || hideRegion;
+      const hide = id > 0 && (
+        (filterUncollected && (!!dex[id]?.shiny || ownedShiny.has(id))) ||
+        (filterFirstStage && (id >= 70000 || evolvedSpecies.has(baseDexId(id)))) ||
+        (filterRegion && !inRegion(id, tradeWantedRegion))
+      );
+      cell.classList.toggle('spider-wanted-filtered-out', hide);
     }
   }
 
@@ -687,6 +724,8 @@
       if (saved[TRADE_REGION_EN_KEY] === false) tradeRegionEnabled = false;
       if (saved[TRADE_FAV_EN_KEY] === false) tradeFavEnabled = false;
       if (saved[TRADE_HEAT_EN_KEY] === false) tradeHeatEnabled = false;
+      tradeWantedUncollectedEnabled = saved[TRADE_UNCOLLECTED_EN_KEY] !== false;
+      tradeWantedFirstStageEnabled = saved[TRADE_FIRST_STAGE_EN_KEY] !== false;
       if (saved[PC_ENABLED_KEY] === false) pcEnabled = false;
       penEnabled = saved[PEN_ENABLED_KEY] != null ? saved[PEN_ENABLED_KEY] !== false : pcEnabled;
       penXpEtaEnabled = saved[PEN_XP_ETA_KEY] === true;
@@ -730,6 +769,16 @@
         else if (key === TRADE_REGION_EN_KEY) { tradeRegionEnabled = change.newValue !== false; if (regionBar) regionBar.hidden = !tradeRegionEnabled; dirty = true; }
         else if (key === TRADE_FAV_EN_KEY) { tradeFavEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_HEAT_EN_KEY) { tradeHeatEnabled = change.newValue !== false; dirty = true; }
+        else if (key === TRADE_UNCOLLECTED_EN_KEY) {
+          tradeWantedUncollectedEnabled = change.newValue !== false;
+          if (!tradeWantedUncollectedEnabled) tradeWantedUncollectedOnly = false;
+          dirty = true;
+        }
+        else if (key === TRADE_FIRST_STAGE_EN_KEY) {
+          tradeWantedFirstStageEnabled = change.newValue !== false;
+          if (!tradeWantedFirstStageEnabled) tradeWantedFirstStageOnly = false;
+          dirty = true;
+        }
         else if (key === BERRY_EFFECT_KEY) { berryEffectEnabled = change.newValue !== false; applyVisualSettings(); }
         else if (key === BATTLE_OPT_KEY) { battleOptEnabled = change.newValue !== false; applyVisualSettings(); dirty = true; }
         else if (key === FAMILY_CAUGHT_KEY) { familyCaughtEnabled = change.newValue !== false; dirty = true; }

@@ -6,6 +6,8 @@
     tradeRegion: 'spiderTradeRegionEnabled',
     tradeFav: 'spiderTradeFavEnabled',
     tradeHeat: 'spiderTradeHeatEnabled',
+    tradeUncollected: 'spiderTradeUncollectedEnabled',
+    tradeFirstStage: 'spiderTradeFirstStageEnabled',
     battle: 'spiderBattleOptEnabled',
     pc: 'spiderPcFilterEnabled',
     pen: 'spiderPenFilterEnabled',
@@ -30,6 +32,10 @@
     const tradeRegion = byId('filter-trade-region');
     const tradeFav = byId('filter-trade-fav');
     const tradeHeat = byId('filter-trade-heat');
+    const wantedFilters = [
+      [byId('filter-trade-uncollected'), KEYS.tradeUncollected, '未收集'],
+      [byId('filter-trade-first-stage'), KEYS.tradeFirstStage, '初始形态'],
+    ];
     const battleToggle = byId('filter-battle-toggle');
     const battleSub = byId('filter-battle-sub');
     const pcToggle = byId('filter-pc-toggle');
@@ -73,6 +79,7 @@
       tradeRegion.checked = data?.[KEYS.tradeRegion] !== false;
       tradeFav.checked = data?.[KEYS.tradeFav] !== false;
       if (tradeHeat) tradeHeat.checked = data?.[KEYS.tradeHeat] !== false;
+      for (const [toggle, key] of wantedFilters) toggle.checked = data?.[key] !== false;
 
       const battleOn = data?.[KEYS.battle] !== false;
       if (battleToggle) battleToggle.checked = battleOn;
@@ -139,6 +146,13 @@
       tradeHeat.onchange = async () => {
         await chrome.storage.local.set({ [KEYS.tradeHeat]: tradeHeat.checked }).catch(() => {});
         note.textContent = (tradeHeat.checked ? '已开启' : '已关闭') + '交换页按热门程度排序。';
+      };
+    }
+
+    for (const [toggle, key, name] of wantedFilters) {
+      toggle.onchange = async () => {
+        await chrome.storage.local.set({ [key]: toggle.checked }).catch(() => {});
+        note.textContent = (toggle.checked ? '已显示' : '已隐藏') + '「想要的异色」里的「' + name + '」按钮。';
       };
     }
 

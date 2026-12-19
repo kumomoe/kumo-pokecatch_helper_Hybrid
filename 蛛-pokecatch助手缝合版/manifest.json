@@ -106,6 +106,7 @@
         "casino-model.js",
         "mine-bridge.js",
         "species.js",
+        "pcc/data.js",
         "trade-filter.js",
         "egg-overlay.js",
         "farm.js",

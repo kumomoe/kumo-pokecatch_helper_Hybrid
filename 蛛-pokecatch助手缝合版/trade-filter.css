@@ -264,11 +264,24 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
   transform-origin: center bottom;
   image-rendering: pixelated;
 }
-.spider-ot-uncollected-btn {
+.ot-pick-search.spider-has-wanted-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.ot-pick-search.spider-has-wanted-filters > input[type="search"] {
+  flex: 1 1 5.5rem;
+  min-width: 0;
+  width: auto;
+}
+.spider-ot-wanted-btn {
   white-space: nowrap;
   flex: none;
 }
-.spider-ot-uncollected-btn.on {
+.ot-pickdlg .ot-cell.spider-wanted-filtered-out {
+  display: none !important;
+}
+.spider-ot-wanted-btn.on {
   color: #111827 !important;
   font-weight: 700 !important;
   text-shadow: none !important;
