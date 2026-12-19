@@ -1310,3 +1310,7 @@ body.embedded .raid-strip{padding-right:134px}
 .shiny-master-switch { position: absolute; inset-block-start: 10px; inset-inline-end: 12px; }
 .road-custom-toolbar { justify-content: flex-start; flex-wrap: wrap; }
 .road-custom-depart { margin-inline-start: auto; }
+
+.road-custom-tile-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; min-width: 0; }
+.road-custom-uncollected { color: #235f46; background: #cee6d8; padding: 1px 5px; border-radius: 5px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.road-custom-rate { white-space: nowrap; font-variant-numeric: tabular-nums; }

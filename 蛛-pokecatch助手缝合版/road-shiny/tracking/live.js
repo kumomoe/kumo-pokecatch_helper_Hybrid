@@ -516,6 +516,7 @@
     refresh: () => ensure({ maxAge: -1 }),
     configure,
     live, readLive: () => rpc({cmd: 'live'}), save, version, lastError,
+    enterChapter: args => rpc({cmd:'enter-exact', ...args}),
     compat: () => compat,
     checkCompat,
     hashCheck,

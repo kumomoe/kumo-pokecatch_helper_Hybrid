@@ -2,6 +2,7 @@
   'use strict';
   const SORT_KEY = 'spiderRoadCustomSort';
   const RARITY_ORDER = {rare:0, uncommon:1, common:2};
+  const capturePercent = new Intl.NumberFormat('zh-CN', {style:'percent', maximumFractionDigits:2});
 
   function create(host, {read, action}) {
     host.innerHTML = `
@@ -76,7 +77,7 @@
       rows.sort((a,b) =>
         (sorts.uncollected.checked ? Number(b.collected === false) - Number(a.collected === false) : 0) ||
         (sorts.rarity.checked ? (RARITY_ORDER[a.rarity] ?? 3) - (RARITY_ORDER[b.rarity] ?? 3) : 0));
-      const signature = JSON.stringify([rows.map(row => [keyOf(row), row.name, row.siteCount, row.rarity, capture(row)]), [...queuedKeys], draft, sending]);
+      const signature = JSON.stringify([rows.map(row => [keyOf(row), row.name, row.siteCount, row.rarity, row.collected, row.capture?.prob, capture(row)]), [...queuedKeys], draft, sending]);
       if (signature === renderKey) return;
       renderKey = signature;
       const focus = list.contains(document.activeElement) ? document.activeElement.dataset.key : '';
@@ -88,12 +89,27 @@
         tile.dataset.key = key;
         tile.setAttribute('aria-pressed', String(queued || draft === key));
         tile.disabled = sending;
+        const title = document.createElement('span');
+        title.className = 'road-custom-tile-line';
         const name = document.createElement('strong');
         name.textContent = row.name;
         name.dataset.rarity = Object.hasOwn(RARITY_ORDER, row.rarity) ? row.rarity : 'unknown';
+        title.append(name);
+        if (row.collected === false) {
+          const badge = document.createElement('span');
+          badge.className = 'road-custom-uncollected';
+          badge.textContent = '未收集';
+          title.append(badge);
+        }
+        const meta = document.createElement('span');
+        meta.className = 'road-custom-tile-line';
         const detail = document.createElement('small');
         detail.textContent = queued ? '已出发 · 点击取消' : (row.siteCount ?? 0) + ' 处草丛';
-        tile.append(name, detail);
+        const rate = document.createElement('small');
+        rate.className = 'road-custom-rate';
+        rate.textContent = '捕获率 ' + (Number.isFinite(row.capture?.prob) ? capturePercent.format(row.capture.prob) : '—');
+        meta.append(detail, rate);
+        tile.append(title, meta);
         tile.onclick = () => {
           if (queued) { void send({type:'customRemove',id:row.id,k:row.k ?? row.K}); return; }
           draft = draft === key ? null : key;

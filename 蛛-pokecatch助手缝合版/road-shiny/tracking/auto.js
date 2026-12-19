@@ -1473,8 +1473,36 @@
       return;
     }
     applyPinned(exact);
-    if (track.prepStage !== 1) return;
     const target = track;
+    if (live.nativeChapter && PCTLive.enterChapter) {
+      let commit;
+      try {
+        commit = await PCTLive.enterChapter({chapter:target.chId, fromChapter:live.chapter, entryK:target.entryK, account});
+      } catch {
+        commit = {status:'uncertain'};
+      }
+      if (commit.status === 'entered') {
+        armedFor = null;
+        target.restarted = true;
+        target.align = null;
+        target.entryBase = commit.landed.wildN;
+        target.entryNode = 0;
+        target.checkAt = Date.now() + 500;
+        note = '已直接进章，等待核对目标草丛';
+        persist();
+        return;
+      }
+      if (commit.status !== 'unavailable') {
+        if (commit.status === 'misaligned' || commit.status === 'uncertain') {
+          target.done = true;
+          target.failed = true;
+          note = '原生进章后的状态未通过核对，已停止本轮';
+          persist();
+        }
+        return;
+      }
+    }
+    if (track.prepStage !== 1) return;
     const valid = state => track === target && !document.hidden && state?.account === account &&
       state.wildN === target.entryK && !state.battle && !state.special && !state.pending;
     const fresh = await PCTLive.readLive();
@@ -1525,8 +1553,9 @@
     if (busy || !auto || !track || track.done || track.restarted || document.hidden) return;
     busy = true;
     try {
-      await PCTLive.refresh();
-      await fireAtK(PCTLive.live());
+      const live = await PCTLive.readLive();
+      if (live.nativeChapter) await fireAtK(live);
+      else { await PCTLive.refresh(); await fireAtK(PCTLive.live()); }
     } catch (e) {
       note = '快速开火异常：' + (e && e.message ? e.message : e);
     } finally {
@@ -1536,7 +1565,8 @@
   }
   function armForTrack() {
     if (!globalThis.SpiderRoadEnabled?.() || !PCTLive.armWatch || !track || track.restarted || track.done) return;
-    const entryK = Number(track.entryK), ch = Number(track.chId);
+    const entryK = Number(track.entryK), ch = Number(PCTLive.live()?.chapter);
+    if (!Number.isSafeInteger(ch)) return;
     if (armedFor && armedFor.entryK === entryK && armedFor.ch === ch) return;
     armedFor = { entryK, ch };
     PCTLive.armWatch(entryK, ch, onWatchFire).catch(() => { armedFor = null; });
@@ -2322,7 +2352,7 @@
         const need = Number(track.entryK) - Number(live.wildN);
         if (!Number.isFinite(need)) { note = '追踪方案缺少切换点，已停止'; track.done = true; persist(); return; }
         if (need > 0) {
-          if (need <= lead && track.prepStage === 0 && !live.pending && !live.special && !document.querySelector('#modal-root.open')) {
+          if (!live.nativeChapter && need <= lead && track.prepStage === 0 && !live.pending && !live.special && !document.querySelector('#modal-root.open')) {
             const started = Date.now();
             track.prepStage = 1;
             note = `预切换：正式切换前 ${need} 场，正在打开地图/章节…`;
@@ -2333,7 +2363,7 @@
             persist();
           }
           /* 武装主世界每帧观察器：到点那一帧直接回调开火，不等 300ms tick / 1s 缓存 */
-          if (track.prepStage === 1 && need <= lead) armForTrack();
+          if ((live.nativeChapter || track.prepStage === 1) && need <= lead) armForTrack();
           return;
         }
 

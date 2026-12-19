@@ -1,11 +1,4 @@
-/* Read-only bridge to the game's namespace.
- *
- * Exposes one command: read. It deep-copies the parts of the native save the
- * predictors need and returns them as a plain JSON snapshot.
- *
- * This file never writes the save, never sets adventure.paused, never clicks a
- * button and never calls a mutating game function. It only reads.
- */
+/* Read game snapshots and request the native chapter action at an exact encounter count. */
 (function (root) {
   'use strict';
   if (root.PCTravMain) return;
@@ -58,6 +51,38 @@
       ['rare', 'dex', 'shiny'].map(function (k) { return c.g.buffMult(k); })]);
   }
 
+  function chapterAction(c, ch) {
+    const screen = c.ns.Screens?.adventure;
+    const method = c.a.chapter === ch ? 'restartChapter' : 'goChapter';
+    return typeof screen?.[method] === 'function' ? () => screen[method](ch) : null;
+  }
+
+  function enterChapter(req) {
+    const c = ctx();
+    const chapter = req.chapter;
+    if (!Number.isSafeInteger(chapter) || chapter < 0 || !Number.isSafeInteger(c.a.unlocked) || chapter > c.a.unlocked ||
+        !c.ns.STORY?.CHAPTERS?.[chapter] || c.ns.STORY.CHAPTERS[chapter].league) {
+      return {status:'blocked'};
+    }
+    if (root.document.hidden || root.document.querySelector('#modal-root.open') ||
+        c.account !== req.account || c.a.chapter !== req.fromChapter || c.n !== req.entryK ||
+        c.a.battle || c.a.pending || c.a.event || c.a.zone || c.a.tower || c.a.league) {
+      return {status:'stale'};
+    }
+    const enter = chapterAction(c, chapter);
+    if (!enter) return {status:'unavailable'};
+    try {
+      enter();
+      const landed = live(ctx());
+      const exact = landed.account === c.account && landed.chapter === chapter &&
+        Number(landed.node) === 0 && landed.wildN === req.entryK &&
+        !landed.battle && !landed.pending && !landed.special;
+      return {status:exact ? 'entered' : 'misaligned', landed};
+    } catch (error) {
+      return {status:'uncertain', message:String(error.message || error)};
+    }
+  }
+
   function live(c) {
     return {
       account: c.account,
@@ -66,6 +91,7 @@
       fallback: !Number.isFinite(c.s.wildN),
       chapter: c.a.chapter,
       node: c.a.node,
+      nativeChapter: !!chapterAction(c, c.a.chapter) && typeof c.ns.Screens?.adventure?.goChapter === 'function',
       paused: !!c.a.paused,
       battle: !!c.a.battle,
       pending: c.a.pending ? c.a.pending.type || true : false,
@@ -377,6 +403,7 @@
     try {
       if (req.cmd === 'arm') return armWatch(req);
       if (req.cmd === 'disarm') return disarmWatch();
+      if (req.cmd === 'enter-exact') return {ok:true,data:enterChapter(req)};
       if (req.cmd === 'live') return {ok:true,data:live(ctx())};
       if (req.cmd === 'nodes') { var nc = ctx(); return { ok: true, data: rawNodes(nc) }; }
       if (req.cmd === 'digest') { var dc = ctx(); return { ok: true, data: digest(dc) }; }
