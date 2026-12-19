@@ -826,12 +826,13 @@
     }
 
     // 当前路线的配队操作条：模拟搜队与可编辑的目标层。
-    const ps = PCC.app && PCC.app.predSearch;
-    const psMatch = ps && ps.theme === ex.theme && ps.from === ex.from && ps.runN === ex.runN;
+    const activeSearch = PCC.app?.predSearch;
     const maxSupFloor = keyDrops.filter((d) => d.t === 4).reduce((m, d) => Math.max(m, d.floor || 0), 0);
     const targetKey = [ex.runN, ex.theme, ex.from].join(':');
     const suggestedTarget = maxSupFloor > 0 ? Math.min(maxF, maxSupFloor + 5) : '';
     const customTarget = PCC.app?.underTargetValue?.(targetKey, suggestedTarget) ?? suggestedTarget;
+    const ps = folded ? PCC.app.underSearchResult(ex.runN, ex.theme, ex.from, customTarget) : activeSearch;
+    const psMatch = ps && ps.theme === ex.theme && ps.from === ex.from && ps.runN === ex.runN;
     if (PCC.engine && PCC.engine.supported) {
       const customTargetHtml = '<label class="up-target-wrap btn-has-tip"><span>自选层数</span>' +
         '<span class="info-tip tip-right" aria-hidden="true" data-tip="默认比本趟最深的至尊高 5 层，可手动修改。留空按通常方式搜队。">ⓘ</span>' +
@@ -840,8 +841,8 @@
       h += '<div class="acts" style="margin-top:8px;align-items:center">' +
         (autoBlocked
           ? '<button type="button" class="btn small" disabled title="当前没有可出发的非远古/幽暗空闲槽位，关闭「自动」可自选主题模拟">模拟搜队 #' + ex.runN + '（无可出发槽位）</button>'
-          : ps && ps.running
-            ? '<button type="button" class="btn small" data-act="under-pred-search-cancel">取消搜队（' + (ps.used || 0) + ' / ' + (ps.budget || 20) + '）</button>'
+          : activeSearch?.running
+            ? '<button type="button" class="btn small" data-act="under-pred-search-cancel">取消搜队（' + (activeSearch.used || 0) + ' / ' + (activeSearch.budget || 20) + '）</button>'
             : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
         customTargetHtml +
         '</div>';
@@ -859,8 +860,10 @@
           const matchedBayObj = (mx.bayThemes || []).find((b) => b.theme && b.theme.key === ex.theme);
           const applyBay = matchedBayObj ? matchedBayObj.bay : -1;
           const applyFrom = ps.out.best.from || ex.from;
+          const route = ' data-runn="' + ex.runN + '" data-theme="' + esc(ex.theme) + '" data-target="' + (ps.customTargetFloor || 0) + '"';
+          const actionBusy = folded && (PCC.app.underApplying || activeSearch?.running);
           const applyBtnHtml = applyBay >= 0 && teamUids.length === 3 && (!folded || ex.runN === baseN)
-            ? '<button type="button" class="btn small main" data-act="under-pred-apply" data-bay="' + applyBay + '" data-runn="' + ex.runN + '" data-theme="' + esc(ex.theme) + '" data-from="' + applyFrom + '" data-uids="' + esc(teamUids.join(',')) + '"' + (ps.applying ? ' disabled' : '') + '>' + (ps.applying ? '正在应用…' : '一键应用到 栏位 ' + (applyBay + 1) + '（F' + applyFrom + ' 起）') + '</button>'
+            ? '<button type="button" class="btn small main" data-act="under-pred-apply" data-bay="' + applyBay + '"' + route + ' data-route="' + ex.from + '" data-from="' + applyFrom + '" data-uids="' + esc(teamUids.join(',')) + '"' + (ps.applying || actionBusy ? ' disabled' : '') + '>' + (ps.applying ? '正在应用…' : '一键应用到 栏位 ' + (applyBay + 1) + '（F' + applyFrom + ' 起）') + '</button>'
             : folded && ex.runN !== baseN ? '<button type="button" class="btn small" disabled>未来趟次 · 轮到后可应用</button>'
             : '<button type="button" class="btn small" disabled title="当前没有空闲的「' + esc(ex.themeName) + '」栏位">当前无空闲「' + esc(ex.themeName) + '」栏位</button>';
           const applyMsgHtml = ps.applyMsg
@@ -872,9 +875,10 @@
           }
           const existingTeam = folded && PCC.app.reservedUnderTeam();
           const reserveBtn = folded && teamMons.length === 3
-            ? '<button type="button" class="btn small" data-act="under-reserve-team"' +
-              (existingTeam || PCC.app.underApplying ? ' disabled' : '') + '>' +
-              (existingTeam ? '已有保留队伍' : '保留此队') + '</button>' : '';
+            ? '<div class="up-reserve-controls"><button type="button" class="btn small" data-act="under-reserve-team"' +
+              route + ' data-from="' + ex.from + '"' + (existingTeam || actionBusy ? ' disabled' : '') + '>' +
+              (existingTeam ? '已有保留队伍' : '保留此队') + '</button>' +
+              (ps.customTargetFloor > 0 ? '<span class="up-reserve-target">自选目标' + ps.customTargetFloor + '层</span>' : '') + '</div>' : '';
           h += '<div style="margin-top:8px"><div class="meta" style="margin-bottom:4px"><b>本地序号下的入选队伍</b>（共模拟 ' + (ps.out.tested || ps.out.used || 1) + ' 组）：</div>' +
             (reserveBtn ? '<div class="up-reserve-result">' + monCards(teamMons) + reserveBtn + '</div>' : monCards(teamMons)) +
             '<div class="acts" style="margin:6px 0 4px">' + applyBtnHtml + '</div>' +

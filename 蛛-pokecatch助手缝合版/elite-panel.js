@@ -139,7 +139,7 @@
 
     function fillGroupedBosses(select,items,shinyOnly=false){
       const prev=select.value;
-      const base=(items||[]).filter(item=>!item.noElite);
+      const base=items||[];
       const filtered=hideCleared.checked
         ?base.filter(item=>shinyOnly?!bossShinyCaught(item):bossBestTier(item)<bossMaxTier(item))
         :base;
@@ -186,9 +186,10 @@
       for(const opt of selectTier.options){
         const v=Number(opt.value);
         const noChroma=v===6&&!selected?.chroma;
-        const alreadyCleared=(v<=5&&hidePassedTiers&&v<=best)||(v===6&&shinyDone);
-        opt.disabled=!selected||noChroma||alreadyCleared;
-        opt.hidden=alreadyCleared;
+        const unavailable=v===0?!selected?.noElite:!!selected?.noElite&&v<=5;
+        const alreadyCleared=(v>=1&&v<=5&&hidePassedTiers&&v<=best)||(v===6&&shinyDone);
+        opt.disabled=!selected||unavailable||noChroma||alreadyCleared;
+        opt.hidden=unavailable||alreadyCleared;
         if(!opt.disabled&&!firstAvail)firstAvail=opt;
       }
       const curOpt=selectTier.selectedOptions[0];
@@ -689,7 +690,7 @@
         const matched=slots.length>0&&slots.length<=maxSlots&&new Set(slots.map(slot=>box.choices?.[slot.index]?.key??slot.index)).size===slots.length
           &&slots.every(slot=>Number.isInteger(slot.index)&&box.mons[slot.index]?.id===slot.id&&box.mons[slot.index].shiny===slot.shiny);
         if(matched){
-          pendingApply={rosterId:box.rosterId,slots,mode:value.mode,zoneId:value.zoneId,region:value.region};
+          pendingApply={rosterId:box.rosterId,slots,mode:value.mode==='legend_capture'?'legend_elite':value.mode,zoneId:value.zoneId,region:value.region};
           applyBtn.textContent='一键应用';
           applyBtn.disabled=false;
           applyBtn.title='用推荐阵容替换该模式的专属队伍';
@@ -743,7 +744,10 @@
 
     function collectOptions(){
       const base={mode:activeMode,runs:Number(runs.value)||300};
-      if(activeMode==='legend_elite')return {...base,boss:boss.value,tier:Number(tier.value)};
+      if(activeMode==='legend_elite'){
+        if(!tier.value||tier.selectedOptions[0]?.disabled)throw Error('请选择有效的传说挑战难度。');
+        return {...base,mode:tier.value==='0'?'legend_capture':'legend_elite',boss:boss.value,tier:Number(tier.value)};
+      }
       if(activeMode==='league_elite')return {...base,region:leagueRegion.value,tier:Number(leagueTier.value)};
       if(activeMode==='mega_raid')return {...base,boss:megaBoss.value,tier:Number(megaTier.value)};
       if(activeMode==='world_boss')return {mode:'world_boss',runs:Number(runs.value)||300};

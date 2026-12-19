@@ -110,14 +110,22 @@
   }
 
   let predSearchGen = 0;
-  let customTargetEdit;
-  app.underTargetValue = (key, suggested) =>
-    customTargetEdit?.key === key ? customTargetEdit.value : suggested;
+  let applyingSearch;
+  const predSearches = new Map();
+  const customTargets = new Map();
+  const searchKey = (runN, theme, from, target) => JSON.stringify([runN, theme, from, Number(target) || 0]);
+  const searchScope = save => save && JSON.stringify([
+    save.trainer?.id, save.trainer?.since, PCC.underground.nextRunIndex(save), app.bundle,
+  ]);
+  app.underSearchResult = (runN, theme, from, target) => {
+    const key = searchKey(runN, theme, from, target);
+    return app.predSearch?.key === key ? app.predSearch : predSearches.get(key);
+  };
+  app.underTargetValue = (key, suggested) => customTargets.get(key) ?? suggested;
   ui.onChange(event => {
     const input = event.target;
     if (!input.matches?.('[data-under-target]')) return;
-    customTargetEdit = { key: input.dataset.underTarget, value: input.value };
-    invalidatePredSearch();
+    customTargets.set(input.dataset.underTarget, input.value);
     redraw();
   });
 
@@ -139,9 +147,9 @@
     })).filter(item => !busy.has(item.bay) && item.theme);
   };
 
-  function reserveUnderTeam() {
-    if (app.underApplying || app.reservedUnderTeam()) return;
-    const search = app.predSearch;
+  function reserveUnderTeam(d) {
+    if (app.underApplying || app.predSearch?.running || app.reservedUnderTeam()) return;
+    const search = app.underSearchResult(+d.runn, d.theme, +d.from, +d.target);
     const out = search?.out;
     const uids = arr(out?.team);
     if (!out?.best || search.running || search.error || uids.length !== 3 ||
@@ -174,11 +182,12 @@
   }
 
   function invalidatePredSearch() {
+    predSearches.clear();
     if(app.predSearch?.running){
       predSearchGen++;
       void engine.call('cancel',{tag:'pred-exact'}).catch(()=>{});
     }
-    if(!app.underApplying)app.predSearch=null;
+    app.predSearch=null;
     app.searchMessage='';
   }
 
@@ -187,14 +196,14 @@
     ui.render(true);
   }
 
-  function applyUnderTeam(runN, theme, start, uids) {
-    if (app.underApplying) return;
+  function applyUnderTeam(runN, theme, from, target, start, uids) {
+    if (app.underApplying || app.predSearch?.running) return;
     if (!app.save || runN !== PCC.underground.nextRunIndex(app.save)) {
       return setSearchMessage('请等到 #' + runN + ' 成为下一趟再应用。');
     }
-    const search = app.predSearch;
+    const search = app.underSearchResult(runN, theme, from, target);
     const team = search?.out?.team;
-    if (!search || search.runN !== runN || search.theme !== theme || search.from !== start ||
+    if (!search?.out?.best || search.error || (search.out.best.from || search.from) !== start ||
         uids.length !== 3 || !team || !uids.every((uid,index) => uid === team[index])) {
       return setSearchMessage('配队已失效，请重新搜队。');
     }
@@ -206,6 +215,7 @@
     const bay = matrix.bayThemes?.find(item => item.theme.key === theme)?.bay;
     if (!Number.isInteger(bay)) return setSearchMessage('该主题当前没有空闲栏位。');
     app.underApplying = 'search';
+    applyingSearch = search;
     app.searchMessage = '';
     search.applying = true;
     ui.render(true);
@@ -213,7 +223,7 @@
   }
   async function predExactSearch(themeKey, from, runN, goal) {
     const s = app.save;
-    if (!s || !engine.supported) return;
+    if (!s || !engine.supported || app.underApplying || app.predSearch?.running) return;
     app.searchMessage = '';
     const exclude = [...readExcluded()];
     const g = goal === 'reward' ? 'reward' : 'floors';
@@ -224,7 +234,8 @@
     const customTargetFloor = Number(targetInput?.value || 0);
     const budget = Math.max(12, Math.min(36, store.settings.simRuns || 20));
     const gen = ++predSearchGen;
-    const st = app.predSearch = { running: true, theme: themeKey, from: f0, runN: n, goal: g, customTargetFloor, used: 0, budget: budget + 1, out: null, error: '' };
+    const key = searchKey(n, themeKey, f0, customTargetFloor);
+    const st = app.predSearch = { key, running: true, theme: themeKey, from: f0, runN: n, goal: g, customTargetFloor, used: 0, budget: budget + 1, out: null, error: '' };
     redraw();
     try {
       await Promise.resolve(engine.call('cancel', { tag: 'pred-exact' })).catch(() => {});
@@ -248,6 +259,7 @@
       st.used = out.used || st.used;
       if (out.cancelled) st.error = '已取消精确搜队';
       else if (out.why && !out.best) st.error = out.why;
+      if (!st.error && out.best) predSearches.set(key, st);
     } catch (err) {
       if (gen !== predSearchGen) return;
       st.error = err.message || String(err);
@@ -288,7 +300,7 @@
       updateBackBar();
     },
     'under-pred-search': (d) => predExactSearch(d.theme, +d.from, +d.runn, d.goal),
-    'under-pred-apply': (d) => applyUnderTeam(+d.runn, d.theme, +d.from, String(d.uids || '').split(',').filter(Boolean)),
+    'under-pred-apply': (d) => applyUnderTeam(+d.runn, d.theme, +d.route, +d.target, +d.from, String(d.uids || '').split(',').filter(Boolean)),
     'under-return-time': () => {
       store.set('spiderMineReturnEta', store.get('spiderMineReturnEta', false) !== true);
       ui.render(true);
@@ -568,9 +580,10 @@
       }
       .up-rt .rb.gold { color: #b45309 !important; }
       .up-rt .rb.ok { color: #1d6947 !important; }
-      .up-reserve-result{display:flex;align-items:center;gap:8px}
+      .up-reserve-result{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
       .up-reserve-result>.pks.mini{min-width:0;flex:0 1 246px;grid-template-columns:repeat(3,minmax(0,1fr))}
-      .up-reserve-result>button{flex-shrink:0}
+      .up-reserve-controls{display:inline-flex;align-items:center;gap:6px}
+      .up-reserve-target{white-space:nowrap;font-size:11px;color:#495863}
       .up-reserve-result button,.up-reserved-team button{white-space:nowrap}
       .up-reserved-team{display:flex;align-items:center;gap:5px;margin-top:7px;padding:3px 5px;
         border:1px solid rgba(255,255,255,.7);border-radius:8px;background:rgba(255,255,255,.25);font-size:12px}
@@ -891,10 +904,11 @@
     if (msg.type === 'pcc-host:apply-result') {
       const action = app.underApplying;
       app.underApplying = '';
-      if (action === 'search' && app.predSearch) {
-        app.predSearch.applying = false;
-        app.predSearch.applyOk = !!msg.ok;
-        app.predSearch.applyMsg = String(msg.message || (msg.ok ? '已应用队伍与起始层。' : '应用失败。'));
+      if (action === 'search' && applyingSearch) {
+        applyingSearch.applying = false;
+        applyingSearch.applyOk = !!msg.ok;
+        applyingSearch.applyMsg = String(msg.message || (msg.ok ? '已应用队伍与起始层。' : '应用失败。'));
+        applyingSearch = null;
       } else if (action === 'reserved') {
         app.searchMessage = String(msg.message || (msg.ok ? '已应用队伍与起始层。' : '应用失败。'));
       }
@@ -906,12 +920,17 @@
     if (msg.origin) gameOrigin = msg.origin;
     if (msg.appUrl) updateRefScript('pcc-ref-app', msg.appUrl);
     if (msg.langUrl) updateRefScript('pcc-ref-lang', msg.langUrl);
+    const previousScope = searchScope(app.save);
     if (typeof msg.saveJson === 'string' && msg.saveJson && msg.saveJson !== lastSaveStr) {
       lastSaveStr = msg.saveJson;
       try { localStorage.setItem('gachamon-save-v1', msg.saveJson); } catch {}
       app.save = PCC.save.read();
       updateHistory(app.save, PCC.now());
       checkBundle();
+      if (previousScope !== searchScope(app.save)) {
+        invalidatePredSearch();
+        customTargets.clear();
+      }
       if (mounted) { ui.invalidate(); ui.render(true); updateBackBar(); }
     } else if (mounted && !app.save && msg.saveJson) {
       try { localStorage.setItem('gachamon-save-v1', msg.saveJson); } catch {}
