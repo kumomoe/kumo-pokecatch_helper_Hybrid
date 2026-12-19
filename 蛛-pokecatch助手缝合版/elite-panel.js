@@ -1317,8 +1317,6 @@
       if(!state||(state.ready===false&&state.pending!==false)){queueSweepResume();return;}
       if(!state.plan)return;
       setApplyMsg('正在接续上次扫荡…');
-      const battle=await send('mega-elite-battle-state');
-      if(!battle?.ready||battle.special||battle.pending){queueSweepResume();return;}
       await saved;
       if(!catalog&&!load.disabled)await load.onclick();
       if(!catalog){queueSweepResume(2000);return;}

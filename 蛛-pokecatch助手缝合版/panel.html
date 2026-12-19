@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.50.0.9-缝合版（测试版）</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.50.0.10-缝合版（测试版）</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -1241,10 +1241,10 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.50.0.9 测试版更新公告</h2>
+  <h2 id="release-notes-title">12.50.0.10 测试版更新公告</h2>
   <ol>
-    <li>修复一键扫荡在刷新后首次读取超时，或遇到普通野外战斗时可能无法自动接续的问题。</li>
-    <li>点击「全任务中止」时按钮会短暂变色。</li>
+    <li>一键扫荡改用扩展存储记录运行进度，刷新后直接接续，免等刷新前的战斗结算。</li>
+    <li>刷新接续覆盖定点循环、老虎机连转、宝石合成、道具售卖、喂糖、喂方块和地下通道计算。批量操作按剩余进度恢复。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

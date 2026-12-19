@@ -1901,7 +1901,7 @@
   function selectOwner(){
     const current=trainerKey();
     if(current===owner)return;
-    if(ugJob){ugJob.stop=true;ugJob=null;}
+    if(ugJob){ugJob.stop=true;ugJob=null;rememberMine('mine',null);}
     owner=current;ugResults.plan=ugResults.ten=ugResults.recommend=ugCompleted=null;notice='';ugFromWant.clear();
     ugMemo={day:null,map:new Map()};
     ugCache={stamp:'',map:new Map()};
@@ -2122,6 +2122,7 @@
     const previous=ten?ugResults.ten:null;
     const job={done:0,total:1,stop:false,mode,ten,scope,startedAt:Date.now()};
     ugJob=job;if(mode!=='plan')ugResults[mode]=null;ugCompleted=null;notice='';
+    rememberMine('mine',{mode,scope,ten,recheck});
     try{
       const result=await ugFindTeams(st,job,partial=>{
         if(ugJob===job)ugResults[mode]={...partial,rows:[...partial.rows],partial:true};
@@ -2146,7 +2147,7 @@
       }
     }catch{
       if(ugJob===job)notice=job.stop?'已停止计算。':'模拟未完成，请重新计算。';
-    }finally{if(ugJob===job)ugJob=null;}
+    }finally{if(ugJob===job){ugJob=null;rememberMine('mine',null);}}
   }
   function expectedGeodes(team){
     return (ugExpect(team.start).tiers[team.floors-1]||[]).map(n=>Math.round(n*100)/100);
@@ -2329,6 +2330,41 @@
     });
     return {day,mons};
   }
+  const MINE_RESUME_PREFIX='spider-mine-resume:';
+  function rememberMine(kind,plan){
+    try{
+      const key=MINE_RESUME_PREFIX+kind;
+      if(plan)sessionStorage.setItem(key,JSON.stringify({plan,account:trainerKey(),savedAt:Date.now()}));
+      else sessionStorage.removeItem(key);
+      return true;
+    }catch{return false;}
+  }
+  function readMineResume(kind){
+    try{return JSON.parse(sessionStorage.getItem(MINE_RESUME_PREFIX+kind));}
+    catch{return null;}
+  }
+  let mineResumeTimer=null;
+  function restoreMineTasks(enabled){
+    clearTimeout(mineResumeTimer);
+    const definitions=[
+      ['blocks',()=>!!colorFeedJob,plan=>feedColorToMax(plan)],
+      ['candy',()=>candyFeedBusy,plan=>candyFeed(plan,true)],
+      ['mine',()=>!!ugJob,plan=>startSearch(plan.mode,plan.scope,plan.ten,plan.recheck)]
+    ];
+    if(!enabled)return;
+    const pending=definitions.filter(([kind])=>readMineResume(kind));
+    if(!pending.length)return;
+    if(!nativeReady()||NS.TabLock?.mine?.()===false||NS.CatchUp?.held){
+      mineResumeTimer=setTimeout(()=>restoreMineTasks(true),1200);
+      return;
+    }
+    for(const [kind,busy,start] of pending){
+      const record=readMineResume(kind);
+      if(!record||busy())continue;
+      rememberMine(kind,null);
+      if(record.account===trainerKey())void start(record.plan).catch(()=>{});
+    }
+  }
   let colorFeedJob=null;
 
   function colorFeedState({uid,stat}) {
@@ -2363,6 +2399,7 @@
       return {...result,error:'游戏的彩色方块规则已变化，请更新插件。'};
     }
     const job=colorFeedJob={cancelled:false};
+    rememberMine('blocks',{uid,stat});
     try {
       for(let step=0;step<=80;step++){
         if(job.cancelled){result.reason='stopped';break;}
@@ -2390,6 +2427,7 @@
       result.error=String(error?.message||error);
     } finally {
       colorFeedJob=null;
+      rememberMine('blocks',null);
       if(result.used)try{NS.App?.refresh?.();}catch{}
     }
     return result;
@@ -2399,6 +2437,7 @@
     if(options?.op==='feed-state')return colorFeedState(options);
     if(options?.op==='feed-stop'){
       if(colorFeedJob)colorFeedJob.cancelled=true;
+      rememberMine('blocks',null);
       return {stopped:!!colorFeedJob};
     }
     const model=pokeblockModel,game=NS.Game,save=game.S;
@@ -2953,7 +2992,7 @@
     });
     return {xp,values,items,mons,busy:candyFeedBusy};
   }
-  async function candyFeed(options){
+  async function candyFeed(options,resuming=false){
     const game=NS?.Game;
     const result={used:{},level:null,error:null,cancelled:false};
     if(candyFeedBusy)return {...result,error:'已有喂糖操作正在进行，请稍后重试。'};
@@ -2984,9 +3023,12 @@
       if(bagBlock)throw new Error(typeof bagBlock==='string'?bagBlock:'游戏当前限制对该宝可梦使用糖果。');
 
       const requestedTarget=Number(options?.expTarget);
-      const expTarget=Number.isInteger(requestedTarget)&&requestedTarget>=mon.level&&requestedTarget<=100
+      const expTarget=Number.isInteger(requestedTarget)&&requestedTarget>=(resuming?1:mon.level)&&requestedTarget<=100
         ?requestedTarget:Math.max(mon.level,100-counts['rare-candy']);
+      const remaining={...counts};
+      const saveRemaining=()=>rememberMine('candy',{uid,items:remaining,snapshot:snap,expTarget});
       let used=0;
+      saveRemaining();
       for(const key of keys){
         for(let n=0;n<counts[key];){
           if(NS.CatchUp?.held)throw new Error('游戏正在补算离线进度，请稍后重试。');
@@ -3000,13 +3042,13 @@
               const live=game.getMon(uid);
               if(!live)throw new Error('宝可梦已不可用，喂食已停止。');
               if(live.level>=100||(game.capped&&game.capped(live)))return result;
-              if(key!=='rare-candy'&&live.level>=expTarget){n=counts[key];break;}
+              if(key!=='rare-candy'&&live.level>=expTarget){n=counts[key];remaining[key]=0;break;}
               if(key==='rare-candy'&&live.level<expTarget)throw new Error('实际升级低于方案预期，神奇糖果暂不使用，请重新计算。');
               const before=game.itemCount(key);
               attempted=true;
               const outcome=game.useItem(uid,key);
               const after=game.itemCount(key);
-              if(after<before){result.used[key]=(result.used[key]||0)+(before-after);used+=before-after;}
+              if(after<before){result.used[key]=(result.used[key]||0)+(before-after);used+=before-after;remaining[key]=Math.max(0,remaining[key]-(before-after));}
               if(!outcome||after!==before-1)throw new Error('游戏未确认正常喂食，已停止。');
             }
           }finally{
@@ -3015,7 +3057,7 @@
               if(attempted)game.save();
             }
           }
-          if(attempted)await new Promise(resolve=>setTimeout(resolve,0));
+          if(attempted){saveRemaining();await new Promise(resolve=>setTimeout(resolve,0));}
         }
       }
     }catch(error){
@@ -3023,6 +3065,7 @@
     }finally{
       try{result.level=game?.getMon?.(String(options?.uid||''))?.level??null;}catch{}
       candyFeedBusy=false;
+      rememberMine('candy',null);
       try{if(Object.keys(result.used).length)NS.App?.refresh?.();}catch{}
     }
     return result;
@@ -3419,11 +3462,8 @@
   }
   function eliteBattleState(){
     const adv=NS?.Game?.S?.adv;
-    if(!adv)return {ready:false,inBattle:false};
-    const special=!!(adv.zone||adv.league||adv.event||adv.tower||adv.battle?.boss);
-    return {ready:!NS.CatchUp?.pending&&!NS.CatchUp?.launching,
-      inBattle:!!(adv.zone||adv.league||adv.battle||adv.pending),special,pending:!!adv.pending,
-      zoneId:adv.zone?.id||0,leagueReg:adv.league?.reg||''};
+    if(!adv)return {inBattle:false};
+    return {inBattle:!!(adv.zone||adv.league||adv.battle||adv.pending),zoneId:adv.zone?.id||0,leagueReg:adv.league?.reg||''};
   }
   function eliteLeaveChromaCatch(){
     const adv=NS?.Game?.S?.adv;
@@ -3442,6 +3482,7 @@
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
+    if(type==='spider-mine-resume-settings'){restoreMineTasks(enabled===true);return;}
     if(type==='pc-ch:eta-setting'){
       try { setUgReturnTime(enabled === true); } catch {}
       return;
@@ -3466,7 +3507,7 @@
     let data;
     try{
       if(op==='elite-box')data=eliteBox(options);
-      else if(op==='candy-stop'){candyFeedCancelled=true;data={cancelled:true};}
+      else if(op==='candy-stop'){candyFeedCancelled=true;rememberMine('candy',null);data={cancelled:true};}
       else if(!nativeReady())data={error:isCalculation?'计算版尚未读到游戏数据，请刷新官网并打开游戏内的地下通道。':'暂未读到游戏运行数据，请刷新游戏页。'};
       else if(op==='candy-state')data=candyState();
       else if(op==='ban-list')data=banList();
@@ -3496,7 +3537,7 @@
         mineMonitoringActive=true;
         calculationActive=true;
         monitor();
-        if(op==='stop'&&ugJob)ugJob.stop=true;
+        if(op==='stop'){if(ugJob)ugJob.stop=true;rememberMine('mine',null);}
         const corePct=100;
         const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
         const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:'exclude';

@@ -251,8 +251,24 @@ chrome.alarms.onAlarm.addListener(function (alarm) {
   }
 });
 
+const sweepStorage = chrome.storage.local;
+const sweepStorageKey = tabId => 'spiderSweepCheckpoint:' + tabId;
+chrome.tabs.onRemoved.addListener(tabId => {
+  void sweepStorage.remove(sweepStorageKey(tabId)).catch(() => {});
+});
+
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (!msg || !msg.type) return;
+
+  if(msg.type==='spider-sweep-checkpoint'){
+    if(!Number.isInteger(sender.tab?.id)||sender.frameId!==0)return;
+    const key=sweepStorageKey(sender.tab.id);
+    const operation=Object.hasOwn(msg,'run')
+      ? (msg.run?sweepStorage.set({[key]:msg.run}):sweepStorage.remove(key)).then(()=>({ok:true}))
+      : sweepStorage.get(key).then(values=>({ok:true,run:values[key]||null}));
+    operation.then(sendResponse,()=>sendResponse({ok:false}));
+    return true;
+  }
 
   if (msg.type === 'spider-update-state') {
     readUpdateState(msg.channel).then(function (st) { sendResponse({ ok: true, state: st }); });
