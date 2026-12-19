@@ -1210,7 +1210,8 @@
     );
 
     const taken = new Set();
-    const assigned = new Map(); // trip -> { ps, mons, powerSum, startOptions, bestOpt, bestScore, searchStarts }
+    const assigned = new Map();
+    const jointCandidates = new Map();
 
     for (const trip of allocOrder) {
       if (job.stop) throw new Error('stopped');
@@ -1287,6 +1288,13 @@
         cur = won;
       }
 
+      if (ten) {
+        const viable = [...evaluated.values()].filter(entry => entry.bestOpt?.passed);
+        const byPower = [...viable].sort((a,b)=>a.powerSum-b.powerSum);
+        const byReward = viable.sort(compareEntry);
+        const different = byReward.find(entry => cur && entry.mons.every(mon => !cur.mons.some(m => m.uid === mon.uid)));
+        jointCandidates.set(trip.runN, [cur, byPower[0], different, ...byReward.slice(0,3)].filter(Boolean));
+      }
       if (cur && cur.bestOpt) {
         for (const m of cur.mons) taken.add(m.uid);
         assigned.set(trip, { ...cur, searchStarts });
@@ -1296,7 +1304,7 @@
     // 3. 全日重排（DayPass 精英对调优化）：把所有「可见栏位 ↔ 其他可见/未来预留强队」两两对调，
     // 在单次并发批次里核验对调后全天总至尊/传说收益是否更高，若更优则直接互换！
     const assignedTrips = dayTrips.filter((tr) => assigned.has(tr));
-    if (assignedTrips.length >= 2) {
+    if (!ten && assignedTrips.length >= 2) {
       const swapPairs = [];
       const swapTasks = [];
       for (let i = 0; i < assignedTrips.length; i++) {
@@ -1358,7 +1366,7 @@
       const missing = starts.filter((s) => !cur.startOptions.some((o) => o.start === s));
       for (const s of missing) fillTasks.push({ tr, cur, start: s });
     }
-    if (fillTasks.length) {
+    if (!ten && fillTasks.length) {
       job.total = Math.max(job.total, job.done + fillTasks.length);
       const extra = await ugRunPool(fillTasks, ({ tr, cur, start }) => ugSimExact(cur.mons, tr.th, start, tr.runN, job), job);
       for (let i = 0; i < fillTasks.length; i++) fillTasks[i].cur.startOptions.push(extra[i]);
@@ -1391,6 +1399,13 @@
 
     if (ten) {
       const visibleSteps = new Map(steps.map(step => [step.bay, step]));
+      const shared = [...assigned.values()].sort((a,b)=>a.powerSum-b.powerSum);
+      const sharedTeams = [shared[0], shared[1], shared.at(-1), shared.at(-2)].filter(Boolean);
+      out.candidates = new Map(dayTrips.map(tr => {
+        const entries = [assigned.get(tr), ...(jointCandidates.get(tr.runN)||[]), ...sharedTeams].filter(Boolean);
+        const unique = new Map(entries.map(entry => [keyOf(entry.ps), entry]));
+        return [tr.runN,[...unique].slice(0,8).map(([key,entry])=>({key,mons:entry.mons,power:entry.powerSum}))];
+      }));
       out.plan = { ten: true, autoSkippedDeep, steps: dayTrips.map(tr => {
         const cur = assigned.get(tr);
         const known = !tr.future && visibleSteps.get(tr.bay);
@@ -1919,16 +1934,47 @@
     return themes;
   }
   async function buildMineSchedules({steps,bays,themes,options,now,deadline},job){
-    const branchLimit=64;
-    const compare=(a,b)=>b.sent-a.sent||compareScheduleLoot(a.rewards,b.rewards)||a.at-b.at;
-    const initial={sent:0,at:now,bays,actions:[],rewards:new Array(10).fill(0)};
+    const branchLimit=96;
+    const compare=(a,b)=>b.sent-a.sent||b.coverage-a.coverage||compareScheduleLoot(a.rewards,b.rewards)||
+      a.power-b.power||a.at-b.at;
+    const initial={sent:0,at:now,bays,actions:[],rewards:new Array(10).fill(0),used:0n,power:0,coverage:0};
+    const upper=new Map(steps.map(step=>{
+      const entries=[...(options.get(step.runN)?.values()||[])].flat();
+      const teams=new Map();
+      for(const result of entries){
+        const best=teams.get(result.mask);
+        if(!best||result.result.rewards[0]>best.supreme)teams.set(result.mask,{mask:result.mask,supreme:result.result.rewards[0],coverage:result.coverage});
+      }
+      return [step.runN,[...teams.values()]];
+    }));
+    const bounds=new Map();
+    const remaining=(sent,used)=>{
+      const key=sent+':'+used;
+      if(bounds.has(key))return bounds.get(key);
+      let count=sent,coverage=0,supreme=0;
+      for(const step of steps.slice(sent)){
+        const available=upper.get(step.runN).filter(team=>!(team.mask&used));
+        if(!available.length)break;
+        count++;
+        coverage+=Math.max(...available.map(team=>team.coverage));
+        supreme+=Math.max(...available.map(team=>team.supreme));
+      }
+      const bound={count,coverage,supreme};
+      bounds.set(key,bound);
+      return bound;
+    };
+    const prioritize=(a,b)=>{
+      const x=remaining(a.sent,a.used),y=remaining(b.sent,b.used);
+      return y.count-x.count||(b.coverage+y.coverage)-(a.coverage+x.coverage)||
+        (b.rewards[0]+y.supreme)-(a.rewards[0]+x.supreme)||compare(a,b);
+    };
     let paths=[initial], explored=0, trimmed=false;
     const finished=new Map();
     for(let turn=0;paths.length&&turn<steps.length*2+bays.length+1;turn++){
       if(job.stop)throw new Error('stopped');
       const next=[];
       for(const state of paths){
-        const {sent,at,bays,actions,rewards}=state;
+        const {sent,at,bays,actions,rewards,used,power,coverage}=state;
         const current=steps[sent];
         const busy=bays.filter(bay=>bay.end!=null);
         const nextEnd=busy.length?Math.max(at,Math.min(...busy.map(bay=>bay.end))):null;
@@ -1939,7 +1985,7 @@
           }
         }
         let dispatched=false;
-        if(current?.mons?.length===3&&at<deadline){
+        if(current&&at<deadline){
           for(const bay of bays.filter(b=>b.end==null)){
             const siblings=bays.filter(b=>b!==bay);
             const shown=siblings.map(b=>b.theme||b.next).filter(Boolean);
@@ -1947,59 +1993,87 @@
             const conflict=siblings.some(b=>(b.theme||b.next)===bay.next&&(b.end!=null||b.bay<bay.bay));
             const choices=bay.next&&!conflict?[bay.next]:scheduleThemePool(themes,[shown,upcoming]);
             for(const th of choices){
-              const results=options.get(current.runN)?.get(th)||[];
-              for(const result of results){
+              for(const option of options.get(current.runN)?.get(th)||[]){
+                if(option.mask&used)continue;
+                const {mask,teamKey,coverage:teamCoverage,power:teamPower,result}=option;
                 dispatched=true;
                 const draws=scheduleThemePool(themes,[[th],shown,upcoming]);
                 const branches=sent+1<steps.length?draws:[draws[0]];
                 for(const draw of branches){
                   const end=at+result.duration;
-                  const action={kind:'send',bay:bay.bay,tripNum:current.tripNum,runN:current.runN,th,
+                  const action={kind:'send',bay:bay.bay,tripNum:current.tripNum,runN:current.runN,th,teamKey,
                     at,end,result,draws,next:branches.length>1?draw:null};
-                  next.push({sent:sent+1,at,bays:bays.map(b=>b===bay?{...b,next:draw,theme:th,end,tripNum:current.tripNum,team:null}:b),
-                    actions:[...actions,action],rewards:rewards.map((value,i)=>value+(result.rewards[i]||0))});
+                  const knownNow=sent===0&&at===now&&bays.some(b=>b===bay&&b.next===th)&&!conflict;
+                  const value=knownNow?result.rewards[0]:teamCoverage;
+                  next.push({sent:sent+1,at,used:used|mask,power:power+teamPower,coverage:coverage+value,
+                    bays:bays.map(b=>b===bay?{...b,next:draw,theme:th,end,tripNum:current.tripNum,team:null}:b),
+                    actions:[...actions,action],rewards:rewards.map((v,i)=>v+(result.rewards[i]||0))});
                 }
               }
             }
           }
         }
         if(nextEnd==null&&!dispatched){
-          const key=JSON.stringify(actions.map(a=>[a.kind,a.bay,a.runN,a.th,a.result?.start]));
+          const key=JSON.stringify(actions.map(a=>[a.kind,a.bay,a.runN,a.th,a.teamKey,a.result?.start]));
           if(!finished.has(key))finished.set(key,state);
         }
       }
       explored+=next.length;
-      next.sort(compare);
+      next.sort(prioritize);
       if(next.length>branchLimit)trimmed=true;
       paths=next.slice(0,branchLimit);
+      bounds.clear();
       await ugBreathe();
     }
     const ranked=[...finished.values()].sort(compare);
-    return {explored,trimmed,scenarios:ranked.map(({sent,at,actions,rewards})=>({sent,at,actions,rewards}))};
+    return {explored,trimmed,scenarios:ranked.map(({sent,at,actions,rewards,power,coverage})=>({sent,at,actions,rewards,power,coverage}))};
   }
 
   async function ugSchedulePlan(st,result,job){
     const {steps}=result.plan;
     const starts=ugStarts(st);
     const themes=st.C.THEMES.map(t=>t.key);
+    const allowed=themes.filter(th=>ugAllowedTheme(th,job.scope.excludeDeep));
+    const xray=ugXray10(st,job.scope.scanDepth);
     const options=new Map(steps.map(step=>[step.runN,new Map()]));
-    const tasks=steps.flatMap(step=>step.mons?themes.filter(th=>ugAllowedTheme(th,job.scope.excludeDeep))
-      .flatMap(th=>starts.map(start=>({step,th,start}))):[]);
+    const candidateTeams=new Map();
+    const uidBits=new Map();
+    const tasks=steps.flatMap((step,index)=>{
+      const preferred=[...(xray.trips[index]?.byStart||[])].sort((a,b)=>b.supreme-a.supreme||b.legend-a.legend||b.start-a.start);
+      const shortlist=[...new Set([step.start,preferred[0]?.start,preferred[1]?.start,starts.at(-1)].filter(start=>starts.includes(start)))];
+      return (result.candidates?.get(step.runN)||[]).flatMap(team=>{
+        const mask=team.mons.reduce((bits,mon)=>{
+          if(!uidBits.has(mon.uid))uidBits.set(mon.uid,1n<<BigInt(uidBits.size));
+          return bits|uidBits.get(mon.uid);
+        },0n);
+        candidateTeams.set(team.key,team.mons);
+        return allowed.flatMap(th=>shortlist.map(start=>({step,th,start,team,mask})));
+      });
+    });
     job.total=Math.max(job.total,job.done+tasks.length);
-    const outcomes=await ugRunPool(tasks,({step,th,start})=>ugSimExact(step.mons,th,start,step.runN,job),job);
-    for(const [i,{step,th}] of tasks.entries()){
+    const outcomes=await ugRunPool(tasks,({step,th,start,team})=>ugSimExact(team.mons,th,start,step.runN,job),job);
+    const coverageByTrip=new Map();
+    for(const [i,{step,th,team,mask}] of tasks.entries()){
       const outcome=outcomes[i], byTheme=options.get(step.runN);
       if(!outcome?.passed||!(outcome.duration>0)||!Array.isArray(outcome.rewards))continue;
       if(!byTheme.has(th))byTheme.set(th,[]);
-      byTheme.get(th).push({...outcome,items:Object.entries(outcome.items||{}).map(([id,count])=>({name:itemInfo(id),count}))});
+      const detail={...outcome,items:Object.entries(outcome.items||{}).map(([id,count])=>({name:itemInfo(id),count}))};
+      byTheme.get(th).push({mask,teamKey:team.key,power:team.power,result:detail});
+      if(!coverageByTrip.has(step.runN))coverageByTrip.set(step.runN,new Map());
+      const byTeam=coverageByTrip.get(step.runN);
+      if(!byTeam.has(team.key))byTeam.set(team.key,new Map());
+      const byTeamTheme=byTeam.get(team.key);
+      byTeamTheme.set(th,Math.max(byTeamTheme.get(th)||0,outcome.supreme));
     }
-    // 每个趟次和主题保留收益、时间均不被另一方案同时超过的起步层。
-    for(const byTheme of options.values())for(const [th,list] of byTheme){
-      list.sort((a,b)=>a.duration-b.duration||compareScheduleLoot(a.rewards,b.rewards));
-      let best=null;
+    for(const [runN,byTheme] of options)for(const [th,list] of byTheme){
+      const bestByTeam=new Map();
+      list.sort((a,b)=>a.result.duration-b.result.duration||compareScheduleLoot(a.result.rewards,b.result.rewards));
       byTheme.set(th,list.filter(option=>{
-        if(best&&compareScheduleLoot(best.rewards,option.rewards)<=0)return false;
-        best=option;
+        const best=bestByTeam.get(option.teamKey);
+        if(best&&compareScheduleLoot(best,option.result.rewards)<=0)return false;
+        bestByTeam.set(option.teamKey,option.result.rewards);
+        const byTeamTheme=coverageByTrip.get(runN).get(option.teamKey);
+        option.coverage=Math.min(...allowed.map(theme=>byTeamTheme.get(theme)||0));
         return true;
       }));
     }
@@ -2011,61 +2085,39 @@
       steps,bays,themes,options,now,
       deadline:NS.Underground.dayEnds?.(now)||Infinity,
     },job);
-    result.plan.schedules=agenda;
-    if(!agenda.scenarios[0])return;
-    for(const step of steps)step.verified=false;
-    const sends=agenda.scenarios[0].actions.filter(action=>action.kind==='send');
-    for(const action of sends){
-      const step=steps.find(item=>item.runN===action.runN);
-      const first=action===sends[0];
-      const known=first&&bays.some(b=>b.bay===action.bay&&b.end==null&&b.next===action.th);
-      Object.assign(step,{bay:action.bay,th:action.th,verified:known,start:action.result.start,
-        floors:action.result.depth,at:[action.result.depth],startOptions:known?[action.result]:[]});
+    const teamLabels={};
+    for(const scenario of agenda.scenarios)for(const action of scenario.actions){
+      if(action.kind==='send'&&!teamLabels[action.teamKey])teamLabels[action.teamKey]=safeTeam(candidateTeams.get(action.teamKey));
     }
+    result.plan.schedules={...agenda,teams:teamLabels};
+    const sends=agenda.scenarios[0]?.actions.filter(action=>action.kind==='send')||[];
+    for(const step of steps){
+      step.verified=false;
+      step.mons=null;
+      step.startOptions=[];
+      step.at=[];
+      step.floors=0;
+    }
+    for(const [index,action] of sends.entries()){
+      const step=steps.find(item=>item.runN===action.runN);
+      const known=index===0&&bays.some(b=>b.bay===action.bay&&b.end==null&&b.next===action.th);
+      Object.assign(step,{bay:action.bay,th:action.th,verified:known,mons:candidateTeams.get(action.teamKey),
+        start:action.result.start,floors:action.result.depth,at:[action.result.depth],startOptions:known?[action.result]:[]});
+    }
+    delete result.candidates;
   }
   async function verifyTenTrip(scope){
     const st=ugState(), best=ugResults.ten;
-    if(ugJob||!st||!best?.plan?.ten||!ugMatches(best,scope))return;
-    const runN=Number.isInteger(st.U.n)?st.U.n:0;
-    const step=ugLive(st,best).steps.find(item=>item.runN===runN);
-    if(!step?.mons||!ugStepOk(st,step))return;
-    const bays=ugBays(st).filter(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep));
-    if(!bays.length)return;
-    const starts=ugStarts(st);
-    const tasks=bays.flatMap(bay=>starts.map(start=>({bay,start})));
-    const job={done:0,total:tasks.length,stop:false,mode:'verify',ten:true,scope,startedAt:Date.now()};
-    ugJob=job;
-    notice='';
-    try{
-      await ugPrepareSandbox(job);
-      if(!job.useSandbox)throw new Error('sandbox unavailable');
-      const opts=await ugRunPool(tasks,({bay,start})=>ugSimExact(step.mons,bay.next,start,runN,job),job);
-      if(job.stop||ugJob!==job)return;
-      const live=ugState();
-      if(!live||live.day!==st.day||(live.U.n||0)!==runN||!ugStepOk(live,step)){
-        notice='趟次或队员已变化，本次核验作废。';
-        return;
-      }
-      const free=ugBays(live).filter(b=>!b.slot);
-      const ranked=tasks.map((task,i)=>({...task,result:opts[i]}))
-        .filter(x=>x.result?.passed&&free.some(b=>b.bay===x.bay.bay&&b.next===x.bay.next))
-        .sort((a,b)=>compareScheduleLoot(a.result.rewards,b.result.rewards)||b.result.depth-a.result.depth);
-      const pick=ranked[0];
-      if(!pick){notice='本趟预留队伍未能通过当前矿道的起始层。';return;}
-      Object.assign(step,{bay:pick.bay.bay,th:pick.bay.next,verified:true,start:pick.start,floors:pick.result.depth,
-        at:[pick.result.depth],startOptions:ranked.filter(x=>x.bay.bay===pick.bay.bay).map(x=>x.result).sort((a,b)=>a.start-b.start)});
-      ugSavePlan(owner,best);
-      notice='已按当前矿道核验第 '+step.tripNum+' 趟，预计 '+pick.result.supreme+' 至尊、'+pick.result.legend+' 传说。';
-    }catch{
-      if(ugJob===job)notice=job.stop?'已停止核验。':'矿道核验失败，请重试。';
-    }finally{
-      if(ugJob===job)ugJob=null;
-    }
+    if(ugJob||!st||!best?.plan?.ten||best.day!==st.day||!ugMatches(best,scope))return;
+    if(!ugBays(st).some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep)))return;
+    return startSearch('plan',scope,true,true);
   }
-  async function startSearch(mode,scope,ten=false){
+  async function startSearch(mode,scope,ten=false,recheck=false){
     const st=ugState();
     if(ugJob||!st||(mode==='plan'&&!st.left))return;
     if(scope.start150&&!ugStarts(st).includes(UG_FIXED_START))return;
+    const runN=Number.isInteger(st.U.n)?st.U.n:0;
+    const previous=ten?ugResults.ten:null;
     const job={done:0,total:1,stop:false,mode,ten,scope,startedAt:Date.now()};
     ugJob=job;if(mode!=='plan')ugResults[mode]=null;ugCompleted=null;notice='';
     try{
@@ -2075,10 +2127,20 @@
       if(ugJob===job){
         if(ten&&result.plan)await ugSchedulePlan(st,result,job);
         if(job.stop||ugJob!==job)return;
+        const current=ten?ugState():null;
+        if(ten&&(!current||current.day!==st.day||(current.U.n||0)!==runN)){
+          notice='计算期间出发序号已变化，请按当前进度重新排班。';
+          return;
+        }
+        if(recheck&&result.plan&&previous?.day===st.day){
+          const used=(previous.plan?.steps||[]).filter(step=>step.runN<runN);
+          result.plan.steps=[...used,...result.plan.steps];
+        }
         ugResults[ten?"ten":mode]=result;
         if(mode==='plan')ugSavePlan(owner,result);
         ugCompleted={scope,elapsedMs:Math.max(0,Date.now()-job.startedAt)};
         if(result.pool<3)notice='目前凑不出三只可出发的宝可梦。';
+        else if(recheck)notice='已按实际矿道重新安排剩余趟次。';
       }
     }catch{
       if(ugJob===job)notice=job.stop?'已停止计算。':'模拟未完成，请重新计算。';
@@ -2153,7 +2215,7 @@
       const bay=bays.find(b=>b.bay===step.bay),occupied=!!bay?.slot&&(best?.plan?.ten||!bay.prog?.done);
       const held=!!step.mons&&Number.isInteger(step.bay)&&ugHolds(step);
       const current=Number.isInteger(step.runN)&&step.runN===(st.U.n||0);
-      const verify=current&&!!step.mons&&ugStepOk(st,step)&&bays.some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep));
+      const verify=current&&planTen&&bays.some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep));
       return {bay:step.bay,theme:labelTheme(step.th),ready:go.includes(step),occupied,start:step.start,depth:step.floors,
         runN:step.runN,tripNum:step.tripNum,verified:step.verified,current,verify,spent:planTen&&step.runN<(st.U.n||0),
         team:safeTeam(step.mons),samples:step.at,geodes:step.mons?expectedGeodes(step):[],

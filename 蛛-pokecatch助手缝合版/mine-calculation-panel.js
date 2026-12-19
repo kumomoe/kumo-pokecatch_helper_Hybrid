@@ -414,7 +414,8 @@
       label.append(create('span','排班方案'));
       const select=document.createElement('select');
       info.scenarios.forEach((item,index)=>{
-        select.append(new Option((index===0?'推荐方案':'方案 '+(index+1))+' · '+item.sent+' 趟 · '+item.rewards[0]+'至尊',String(index)));
+        const coverage=Number.isInteger(item.coverage)?' · 跨主题估计 '+item.coverage+'至尊':'';
+        select.append(new Option((index===0?'推荐方案':'方案 '+(index+1))+' · '+item.sent+' 趟 · '+item.rewards[0]+'至尊'+coverage,String(index)));
       });
       select.value=String(chosen);
       select.onchange=()=>{scheduleIndex=Number(select.value);render(data);};
@@ -424,7 +425,7 @@
       const rewards=rewardNames.flatMap((name,index)=>scenario.rewards[index]?[count(scenario.rewards[index])+name]:[]);
       if(rewards.length)plans.append(chips(rewards));
       plans.append(create('p','预计 '+scenario.sent+' 趟 · '+info.scenarios.length+' 个方案'+
-        (info.trimmed?' · 已按收益筛选分支':'')+'。按正常归来时间估算，同一时刻按列表顺序操作。','mine-plan-summary'));
+        (info.trimmed?' · 已筛选分支':'')+'。跨主题估计取各已模拟主题中的较低收益。按正常归来时间估算，同一时刻按列表顺序操作。','mine-plan-summary'));
       const timeline=create('div',null,'mine-schedule-timeline');
       const planTeams=new Map(data.plans.map(plan=>[plan.runN,plan.team]));
       for(const [index,action] of scenario.actions.entries()){
@@ -441,7 +442,7 @@
           const result=action.result;
           const floors=result.supremeFloors?.length?'（F'+result.supremeFloors.join('、F')+'）':'';
           card.append(create('div',data.bays.find(b=>b.themeKey===action.th)?.theme||scheduleThemes[action.th]||action.th),
-            create('div',nameTeam(planTeams.get(action.runN)||[])),
+            create('div',nameTeam(info.teams?.[action.teamKey]||planTeams.get(action.runN)||[])),
             create('div','F'+result.start+' 起 → F'+result.depth+' · 约 '+Math.ceil(result.duration/60000)+' 分钟'),
             chips(rewardNames.flatMap((name,i)=>result.rewards[i]?[count(result.rewards[i])+name+(i===0?floors:'')]:[])));
           if(result.items?.length){
@@ -560,7 +561,7 @@
       plans.append(content);
       if(ten)renderTenSchedules(data,content);
       if(data.planTen){
-        content.append(create('p','只开放下一趟序号。后面的队伍会保留，主题变化时请在对应栏位归来并领取后核验本趟。','mine-plan-summary'));
+        content.append(create('p','只开放下一趟序号。矿道主题变化后，领取已归来的队伍，再点「核验本趟」重排剩余队伍。','mine-plan-summary'));
       }
       if(data.savedPlanAt&&!running){
         const d=new Date(data.savedPlanAt);
@@ -649,14 +650,14 @@
           if(lockedByOrder)button.title='顺序锁已开启：请先应用并出发上方栏位，避免打乱预测序号';
           button.onclick=()=>void perform('apply',{bay:plan.bay,start:selectedStart,runN:plan.runN});
           if(!plan.spent)card.append(button);
-          if(data.planTen&&plan.verify){
-            const verify=create('button','核验本趟','mine-apply-btn');
-            verify.type='button';
-            verify.disabled=running;
-            verify.onclick=()=>void perform('verify-ten');
-            card.append(verify);
-          }
         }else card.append(create('p',data.planTen?'本趟没有可预留的完整队伍。':'可用剩余队伍补位。'));
+        if(data.planTen&&plan.verify){
+          const verify=create('button','核验本趟','mine-apply-btn');
+          verify.type='button';
+          verify.disabled=running;
+          verify.onclick=()=>{verify.disabled=true;scheduleIndex=0;void perform('verify-ten');};
+          card.append(verify);
+        }
         content.append(card);
       }
       if(!data.plans.length)content.append(create('p',data.planCalculated
@@ -814,7 +815,7 @@
       finally{if(ticket===request)reading=false;}
       if(ticket!==request||module.hidden||calcView.hidden)return;
       const value=JSON.stringify(response);
-      if(value===stamp&&op!=='plan'&&op!=='plan-ten')return;
+      if(value===stamp&&!['plan','plan-ten','verify-ten'].includes(op))return;
       stamp=value;
       render(response);
     }
