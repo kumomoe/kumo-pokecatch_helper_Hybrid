@@ -1206,8 +1206,38 @@ body.embedded .raid-strip{padding-right:134px}
 .shiny-section { margin-bottom: 12px; }
 .shiny-section > summary { cursor: pointer; font-weight: 750; padding: 4px 0; }
 .shiny-section[open] > summary { margin-bottom: 10px; }
-#egg-dock-grid:not([hidden]) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 12px; }
-#egg-dock-grid > :is(.segg-col,.segg-col-hidden) { min-width: 0; height: clamp(176px, 25vh, 270px); }
 #road-predict-host { min-width: 0; }
 
 .road-test-warning { margin: 0 0 10px; color: #a51d22; font-weight: 700; }
+
+#egg-predict-sub:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px 10px;
+  margin-top: 8px;
+}
+.egg-option { min-width: 0; }
+.egg-option > .filter-sub-item { min-height: 32px; padding: 4px 9px; font-size: 13px; }
+.egg-option-preview:not([hidden]) { margin-top: 5px; }
+.egg-option-preview > .segg-col {
+  min-width: 0;
+  height: clamp(150px, 22vh, 230px);
+}
+#egg-dock-status { margin-top: 8px; }
+
+.egg-dock-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin-top: 5px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  background: #ffffffa8;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.road-master { margin-bottom: 9px; }

@@ -5,10 +5,9 @@
 *,*::before,*::after{box-sizing:border-box}button,input,select{font:inherit}button,select{color:inherit}button{cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}[hidden]{display:none!important}
 .shell{width:410px;max-width:calc(100vw - 24px);background:linear-gradient(145deg,#172335,#101823 68%);border:1px solid #61728a50;border-radius:22px;box-shadow:0 18px 70px #0007;overflow:hidden;color:#e9eef8}
 .header{display:flex;align-items:center;gap:10px;padding:19px 20px 13px;touch-action:none;user-select:none;cursor:grab}.logo{width:38px;height:38px;display:grid;place-items:center;background:#75ead113;border:1px solid #75ead132;border-radius:13px;color:var(--accent);font-size:23px}.heading{flex:1}.heading b{font-size:17px;letter-spacing:.6px}.eyebrow{font-size:10px;letter-spacing:2px;color:var(--accent)}.icon{width:30px;height:30px;border-radius:10px;background:#ffffff08;border:1px solid var(--line);color:#b3c1d6;font-size:18px}.icon:hover{background:#ffffff14;color:#fff}
-.nav{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;background:#090f1980;margin:0 18px;padding:5px;border:1px solid var(--line);border-radius:13px}.tab{border:0;background:transparent;color:var(--muted);border-radius:9px;padding:8px 0;font-size:11px}.tab.active{background:#26384a;color:var(--accent);box-shadow:0 2px 6px #0003}
-.toolbar{display:flex;align-items:center;justify-content:space-between;padding:13px 20px 10px;gap:10px}.status{color:var(--muted);font-size:11px;display:flex;align-items:center;gap:6px}.dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 9px #75ead140}.dot.bad{background:#fbbd76}.text-button{border:0;background:none;color:var(--accent);padding:2px 0;font-size:12px}.scroll{max-height:min(65vh,620px);overflow:auto;padding:0 18px 16px;scrollbar-width:thin;scrollbar-color:#34465d transparent}.section-title{display:flex;align-items:center;justify-content:space-between;margin:15px 0 9px;font-size:13px;color:#dce7f5}.section-title small{font-size:11px;color:var(--muted);font-weight:400}.card{background:#ffffff04;border:1px solid var(--line);border-radius:15px;padding:14px;margin-bottom:10px}.card.highlight{background:linear-gradient(120deg,#75ead10c,#75ead103);border-color:#75ead128}.card h3{font-size:13px;margin:0 0 10px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px}.muted{color:var(--muted)}.small{font-size:11px}.badge{font-size:10px;white-space:nowrap;color:#b7c6da;border:1px solid #ffffff14;background:#ffffff05;padding:2px 7px;border-radius:6px;font-weight:400}.badge.green{color:var(--accent);background:#75ead110;border-color:#75ead120}.positions{display:flex;flex-wrap:wrap;gap:8px}.position{display:flex;gap:3px;align-items:baseline;justify-content:center;min-width:57px;padding:8px 11px;border-radius:10px;background:#ffffff06;border:1px solid #ffffff08;font-size:21px;font-weight:650;font-variant-numeric:tabular-nums}.position small{font-size:10px;font-weight:400;color:var(--muted)}.position:first-child{color:var(--accent);background:#75ead10b;border-color:#75ead124}
+.toolbar{display:flex;align-items:center;justify-content:space-between;padding:13px 20px 10px;gap:10px}.status{color:var(--muted);font-size:11px;display:flex;align-items:center;gap:6px}.dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 9px #75ead140}.dot.bad{background:#fbbd76}.text-button{border:0;background:none;color:var(--accent);padding:2px 0;font-size:12px}.scroll{max-height:min(65vh,620px);overflow:auto;padding:0 18px 16px;scrollbar-width:thin;scrollbar-color:#34465d transparent}.section-title{display:flex;align-items:center;justify-content:space-between;margin:15px 0 9px;font-size:13px;color:#dce7f5}.section-title small{font-size:11px;color:var(--muted);font-weight:400}.card{background:#ffffff04;border:1px solid var(--line);border-radius:15px;padding:14px;margin-bottom:10px}.card.highlight{background:linear-gradient(120deg,#75ead10c,#75ead103);border-color:#75ead128}.card h3{font-size:13px;margin:0 0 10px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px}.muted{color:var(--muted)}.small{font-size:11px}.badge{font-size:10px;white-space:nowrap;color:#b7c6da;border:1px solid #ffffff14;background:#ffffff05;padding:2px 7px;border-radius:6px;font-weight:400}.badge.green{color:var(--accent);background:#75ead110;border-color:#75ead120}
 .options{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:3px 0 12px}.check{display:flex;align-items:center;gap:7px;color:#b8c6db;font-size:12px;cursor:pointer}.check input{accent-color:var(--accent);width:14px;height:14px;margin:0}select{background:#172437;border:1px solid #ffffff15;border-radius:9px;padding:7px 9px;max-width:100%;font-size:12px}.note{font-size:11px;color:var(--muted);line-height:1.8;margin:10px 2px 0}.empty{text-align:center;padding:24px 12px}.empty .symbol{font-size:30px;color:var(--accent);margin:0 0 8px}.empty b{display:block;margin-bottom:6px;font-size:14px}.error{border-color:#fbbd7633;background:#fbbd7607;color:#f6c692}.start-badges{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.footer{display:flex;justify-content:space-between;gap:8px;padding:11px 20px;background:#090f1940;border-top:1px solid var(--line);color:#71839c;font-size:10px}.mini{display:flex;align-items:center;gap:8px;background:#152334f5;border:1px solid #75ead143;border-radius:40px;padding:10px 16px;box-shadow:0 8px 32px #0005;color:#dce8f7;touch-action:none;user-select:none}.mini strong{color:var(--accent);font-size:16px}.mini span{font-size:11px}.mini:hover{background:#203447}
-@media(max-width:440px){.shell{width:calc(100vw - 24px)}.header{padding:15px 16px 12px}.scroll{max-height:60vh}.position{font-size:19px;min-width:52px}.footer{padding:10px 16px}}
+@media(max-width:440px){.shell{width:calc(100vw - 24px)}.header{padding:15px 16px 12px}.scroll{max-height:60vh}.footer{padding:10px 16px}}
 `;
 
   /* 闪位候选页需要的少量布局规则。 */
@@ -83,8 +82,6 @@
   const num=v=>Number(v||0).toLocaleString('zh-CN');
   const pct=v=>(100*(v||0)).toFixed(1)+'%';
   const options=(list,value)=>list.map(([key,title])=>`<option value="${key}"${value===key?' selected':''}>${title}</option>`).join('');
-  const TABS=['wild','next'];
-  const SLOT_LABELS=['无加成','图鉴或树果 · 一种加成','图鉴＋树果 · 双加成'];
   const TYPES=[['normal','一般'],['fire','火'],['water','水'],['electric','电'],['grass','草'],['ice','冰'],['fighting','格斗'],['poison','毒'],['ground','地面'],['flying','飞行'],['psychic','超能'],['bug','虫'],['rock','岩石'],['ghost','幽灵'],['dragon','龙'],['dark','恶'],['steel','钢'],['fairy','妖精']];
   const RARITIES=[['common','常见'],['uncommon','少见'],['rare','稀有'],['legendary','传说'],['unique','独一无二']];
   const CAPTURE_FILTERS=[['all','全部结果'],['success','预计能捕获'],['fail','预计捕获失败'],['duplicate','按重复精灵结算'],['blocked','捕获条件未满足'],['unknown','暂无法判断']];
@@ -105,18 +102,19 @@
 
   function create(host,config) {
     const root=host.attachShadow({mode:'open'});
-    root.innerHTML=`<style>${css}</style><style>${extraCss}</style><link rel="stylesheet" href="${chrome.runtime.getURL('road-shiny/theme.css')}"><section class="shell"><header class="header"><div class="heading"><b>闪位追踪</b></div><button class="icon minimize" title="最小化" aria-label="最小化">−</button></header><nav class="nav" aria-label="功能"><button class="tab" data-tab="wild">闪位序列</button><button class="tab" data-tab="next">闪位候选</button></nav><div class="toolbar"><span class="status"><i class="dot"></i><span class="stamp">正在读取本地存档</span></span><button class="text-button refresh">刷新 ↻</button></div><div class="build-warning" hidden><span class="build-note"></span><button class="text-button verify-build" type="button">适配</button></div><main class="scroll" aria-live="polite"></main><footer class="footer"><span>预测只读 · 自动切换可暂停</span><span class="data-version">数据适配 · v10</span></footer></section><button class="mini" hidden title="点击恢复，拖动移动" aria-label="恢复预测助手"><strong>✧</strong><span class="mini-label">旅伴预测</span></button>`;
+    root.innerHTML=`<style>${css}</style><style>${extraCss}</style><link rel="stylesheet" href="${chrome.runtime.getURL('road-shiny/theme.css')}"><section class="shell"><header class="header"><div class="heading"><b>闪位候选</b></div><button class="icon minimize" title="最小化" aria-label="最小化">−</button></header><div class="toolbar"><span class="status"><i class="dot"></i><span class="stamp">正在读取本地存档</span></span><button class="text-button refresh">刷新 ↻</button></div><div class="build-warning" hidden><span class="build-note"></span><button class="text-button verify-build" type="button">适配</button></div><main class="scroll" aria-live="polite"></main></section><button class="mini" hidden title="点击恢复，拖动移动" aria-label="恢复预测助手"><strong>✧</strong><span class="mini-label">旅伴预测</span></button>`;
     const $=s=>root.querySelector(s);
-    const state={tab:'wild',limit:3,nextType:'all',nextRarity:'all',nextCapture:'all',nextMissing:false,nextShare100:false,nextAll:false,nextBonus:'double',nextSort:'wait',autoOpen:true,filterOpen:false,fontScale:1,search:'',searchRows:null,searchMsg:'',openPlanId:null,plans:{},kView:'',kRows:null,kMsg:'',testId:'',testLead:15,testCity:'',testGrass:1,testTargetLead:0,feedTestKey:'',...config.prefs};
+    const state={nextType:'all',nextRarity:'all',nextCapture:'all',nextMissing:false,nextShare100:false,nextAll:false,nextBonus:'double',nextSort:'wait',autoOpen:true,filterOpen:false,fontScale:1,search:'',searchRows:null,searchMsg:'',openPlanId:null,plans:{},kView:'',kRows:null,kMsg:'',testId:'',testLead:15,testCity:'',testGrass:1,testTargetLead:0,feedTestKey:'',...config.prefs};
     if(!SORTS.some(([key])=>key===state.nextSort))state.nextSort='wait';
     /* 加成口径已固定双加成：旧存档里的 nextBonus 只清掉，不再有下拉。 */
     delete state.nextBonus;
+    delete state.tab;
+    delete state.limit;
     /* K 视图和搜索都是临时状态：不从旧 prefs 恢复，避免旧的 kView 把搜索挡在下面。*/
     state.kView='';state.kRows=null;state.kMsg='';
     if(typeof state.autoOpen!=='boolean')state.autoOpen=true;
     if(typeof state.filterOpen!=='boolean')state.filterOpen=false;
     state.fontScale=Math.min(1,Math.max(.5,Number(state.fontScale)||1));
-    if(!TABS.includes(state.tab))state.tab='wild';
     let data=null,error='',busy=false,destroyed=false,actionBusy=false,localNote='',composing=false;
     let pinTopUntil=0;   // 点追踪后的一小段时间内，重绘也强制 .scroll 回顶
     function change(p){
@@ -132,7 +130,7 @@
       if(shell)shell.style.zoom='';
       if(mini)mini.style.zoom=String(scale);
     }
-    const waitStart=()=>Number(data?.wild?.start);
+    const waitStart=()=>Number(data?.wildN);
     function waitOfPlan(p){
       const start=waitStart(),entry=Number(p&&p.entryK);
       return Number.isFinite(start)&&Number.isFinite(entry)?entry-start:Infinity;
@@ -169,11 +167,9 @@
     }
     const note=s=>`<p class="note">${s}</p>`;
     const empty=(title,text)=>`<div class="card empty"><div class="symbol">◇</div><b>${title}</b><div class="muted small">${text}</div></div>`;
-    const chips=(list,unit)=>`<div class="positions">${list.slice(0,state.limit).map(n=>`<span class="position"><small>第</small>${num(n)}<small>${unit}</small></span>`).join('')}</div>`;
     const banner=()=>{
       const bits=[];
       if(data?.soft)bits.push(esc(data.soft));
-      if(data?.compat)bits.push(esc(data.compat));
       return bits.length?`<p class="note" style="color:#f6c692">${bits.join('<br>')}</p>`:'';
     };
 
@@ -328,7 +324,7 @@
       const season=SEASON_LABEL[p.season]||p.season||'';
       const tide=p.tide?(' · '+(TIDE_LABEL[p.tide]||p.tide)):'';
       const kind=p.kindLabel||(p.kind&&data?.labels?.phenomLabels?.[p.kind])||p.kind||'';
-      const start=Number(data?.wild?.start);
+      const start=Number(data?.wildN);
       const entry=Number(p.entryK);
       const wait=Number.isFinite(start)&&Number.isFinite(entry)?entry-start:null;
       /* 进入点已经过去（wait<0）就是迟了：不再显示“现在进入”，也不允许再点追踪。*/
@@ -389,7 +385,7 @@
     function autoCard(){
       const on=data?.auto!==false;
       const scale=Math.round((Number(state.fontScale)||1)*100);
-      return `<div class="card"><label class="check"><input id="auto-track" type="checkbox"${on?' checked':''}>自动追踪（只选章/重开，仅负责选章和重开）</label><div class="setting-row"><span>最小化卡片缩放</span><input id="ui-scale" type="range" min="50" max="100" step="5" value="${scale}"><b id="ui-scale-value" class="scale-value">${scale}%</b></div><p class="note">预切换固定提前 ${num(data?.prepLead||2)} 场；只在 need&lt;=0 的瞬间进，不提前、不等待；重新开始失败才会重试 5 次。搜索非候选精灵也可点「追踪」。</p>${fastSettings()}${feedSettings()}<div class="setting-row" style="justify-content:flex-start;gap:10px;flex-wrap:wrap"><button class="text-button" id="copy-debug" type="button">📋 复制切换日志</button><label class="check" style="margin:0"><input id="logfile-auto" type="checkbox"${(data?.logStatus?.auto===false)?'':' checked'}>自动写日志</label><button class="text-button" id="logfile-dir" type="button">选择保存位置</button><button class="text-button" id="logfile-copy" type="button">复制当前日志</button><span class="note" id="logfile-note" style="margin:0">${esc(logStatusText())}</span></div><button class="text-button" id="node-dump-now" type="button">🔍 抓取节点</button><span class="note" id="node-dump-note" style="margin:0"></span></div></div>`;
+      return `<div class="card"><label class="check"><input id="auto-track" type="checkbox"${on?' checked':''}>自动追踪</label><div class="setting-row"><span>最小化卡片缩放</span><input id="ui-scale" type="range" min="50" max="100" step="5" value="${scale}"><b id="ui-scale-value" class="scale-value">${scale}%</b></div><p class="note">预切换固定提前 ${num(data?.prepLead||2)} 场；只在 need&lt;=0 的瞬间进，不提前、不等待；重新开始失败才会重试 5 次。搜索非候选精灵也可点「追踪」。</p>${fastSettings()}${feedSettings()}</div></div>`;
     }
     function autoTestCards(){
       const open=state.autoOpen!==false;
@@ -428,7 +424,7 @@
       /* next.k 就是闪点。 */
       const k=Number(n?.k);
       if(!Number.isFinite(k)) return '';
-      const wildStart=Number(data?.wild?.start);
+      const wildStart=Number(data?.wildN);
       const trackBase=Number(data?.track?.base);
       const cur=Number.isFinite(wildStart)?wildStart:(Number.isFinite(trackBase)?trackBase:null);
       if(cur==null) return '';
@@ -451,7 +447,7 @@
       const q=data?.queue;
       if(!q)return '';
       const items=Array.isArray(q.queue)?q.queue:[];
-      const start0=Number(data?.wild?.start);
+      const start0=Number(data?.wildN);
       const rows=items.map((p,i)=>{
         const wait=Number.isFinite(start0)&&Number.isFinite(Number(p.entryK))?Number(p.entryK)-start0:null;
         const when=wait==null?`进入第 ${num(p.entryK)} 次`:(wait>0?`再挂 ${num(wait)} 场`:'现在进入');
@@ -476,7 +472,7 @@
       return `<div class="card filter-card"><button class="collapse-head" id="filter-toggle" type="button"><span>筛选 / 排序</span><span class="collapse-arrow">${open?'▲ 收起':'▼ 展开'}</span></button>${open?`<div class="filter-body"><label class="field">排序<select id="next-sort">${options(SORTS,state.nextSort)}</select></label>
       ${(function(){
         const dn=data?.nextDefault||n;
-        const cur=Number(dn?.k ?? n.k), start=Number(data?.wild?.start);
+        const cur=Number(dn?.k ?? n.k), start=Number(data?.wildN);
         const ks=[...new Set([...(Array.isArray(data?.ks)?data.ks:[]).map(Number), ...(Number(state.kView)?[Number(state.kView)]:[]), cur].filter(Number.isFinite))]
           .filter(k=>k>=cur).sort((a,b)=>a-b);
         const distanceOf=k=>Number.isFinite(start)?Math.max(0,k-start+1):null;
@@ -575,61 +571,6 @@
       }catch(e){localNote=e.message||String(e);}
       finally{actionBusy=false;render();}
     }
-    /* 切换链路日志：优先写剪贴板；浏览器拦截时弹只读文本域，方便全选复制。 */
-    function debugModal(txt){
-      const old=document.getElementById('pct-debug-modal'); if(old) old.remove();
-      const box=document.createElement('div'); box.id='pct-debug-modal';
-      box.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147483647;background:#121a24;border:1px solid #2a3a4d;border-radius:10px;padding:14px;width:540px;max-width:92vw;color:#dce7f5;font:13px/1.5 -apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5)';
-      box.innerHTML='<div style="margin-bottom:8px;font-weight:600">切换链路日志（全选复制后发我）</div><textarea id="pct-debug-out" readonly style="width:100%;height:280px;padding:8px;background:#0d141c;border:1px solid #2a3a4d;border-radius:6px;color:#8fa3b8;font:12px/1.5 monospace;box-sizing:border-box;resize:vertical"></textarea><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button id="pct-debug-copy" style="padding:6px 12px;border-radius:6px;border:1px solid #2f6b55;background:#123a2c;color:#75ead1;cursor:pointer">复制</button><button id="pct-debug-close" style="padding:6px 12px;border-radius:6px;border:1px solid #2a3a4d;background:#0d141c;color:#dce7f5;cursor:pointer">关闭</button></div>';
-      document.body.appendChild(box);
-      const ta=document.getElementById('pct-debug-out');
-      ta.value=txt; ta.focus(); ta.select();
-      document.getElementById('pct-debug-close').onclick=()=>box.remove();
-      document.getElementById('pct-debug-copy').onclick=async()=>{
-        ta.select();
-        try{ await navigator.clipboard.writeText(txt); }
-        catch(e){ try{ document.execCommand('copy'); }catch(e2){ /* 让用户手动复制 */ } }
-      };
-    }
-    let logNote='';
-    function logStatusText(){
-      const s=data?.logStatus;
-      if(!s)return '等待日志状态';
-      let base;
-      if(s.auto===false) base='自动写日志已关闭';
-      else if(s.state==='writing') base=`自动写入 · ${s.dir?'目录 '+s.dir+' · ':''}${s.file||''} · ${Math.round((s.bytes||0)/1024)}/${Math.round((s.limit||102400)/1024)}KB · 已记 ${s.lines} 行`;
-      else if(s.state==='needDir') base='自动写日志：还没选保存位置';
-      else if(s.state==='prompt') base='自动写日志：浏览器要重新授权，点页面任意处自动完成';
-      else if(s.state==='error') base=s.error||'写文件失败';
-      else base='自动写日志：待开始';
-      return logNote?`${base} · ${logNote}`:base;
-    }
-    async function logFileAuto(on){
-      try{ const r=await config.log('auto',!!on); logNote=r?.text||r?.error||''; }
-      catch(e){ logNote='设置失败：'+(e&&e.message||e); }
-      render();
-    }
-    async function logFileDir(){
-      logNote='请点击游戏页面右下方的目录选择按钮';
-      render();
-      try{ const r=await config.log('directory'); logNote=r?.text||r?.error||(r?.ok?'已选日志目录':'已取消'); }
-      catch(e){ logNote='选择失败：'+(e&&e.message||e); }
-      render();
-    }
-    async function logFileCopy(){
-      const txt=(await config.log('copy'))?.text||'';
-      try{ await navigator.clipboard.writeText(txt); logNote=`当前日志已复制（${txt.split('\n').length} 行）`; }
-      catch(e){ logNote='浏览器拒绝了剪贴板，请到控制台复制'; }
-      render();
-    }
-    async function copyDebug(){
-      let txt='';
-      try{ const r=await config.action({type:'debug'}); txt=String((r&&r.text)||'没有日志'); }
-      catch(e){ txt='读取日志失败：'+(e&&e.message||e); }
-      try{ await navigator.clipboard.writeText(txt); localNote='切换日志已复制（'+txt.split('\n').length+' 行），可直接粘贴'; }
-      catch(e){ debugModal(txt); localNote='浏览器拒绝了剪贴板，请在弹窗里全选复制'; }
-      render();
-    }
     function renderBuild(){
       const bar=$('.build-warning');
       if(!bar)return;
@@ -638,23 +579,15 @@
       const all=!!b.checked&&!b.remaining.length;
       bar.hidden=all;
       if(all)return;
-      $('.build-note').textContent=!b.checked?'当前游戏版本未适配，可能出错':'尚未适配：'+b.remaining.join('、')+'，使用时可能出错'+((b.reasons&&b.reasons.data)?'（'+b.reasons.data+'）':'')+(b.bundle?'\n'+b.bundle:'');
+      $('.build-note').textContent='当前游戏版本待适配';
       const r=b.reasons||{};
       $('.build-note').title=[r.version,r.structure,r.data].filter(Boolean).join('；')||b.bundle||'';
     }
     function miniLabel(){
-
-      /* Each page reports its own headline number: the candidate page is about
-       * how far away the slot is, the sequence page is about the slot positions.
-       * Showing an absolute wild counter here read like a sequence value. */
-      if(state.tab==='next'){
-        const t=data?.track;
-        if(t)return t.done?'追踪 · 已结束':'追踪 · 还差 '+num(t.need==null?0:t.need)+' 场';
-        const n=data?.nextDefault||data?.next;
-        return n&&Number.isFinite(n.distance)?'候选 · 还有 '+num(Number(n.distance))+' 次':'候选 · 读取中';
-      }
-      const first=data?.wild?.lists?.[2]?.[0];
-      return first?'序列 · 双加成第 '+num(first)+' 次':'序列 · 读取中';
+      const t=data?.track;
+      if(t)return t.done?'追踪 · 已结束':'追踪 · 还差 '+num(t.need==null?0:t.need)+' 场';
+      const n=data?.nextDefault||data?.next;
+      return n&&Number.isFinite(n.distance)?'候选 · 还有 '+num(Number(n.distance))+' 次':'候选 · 读取中';
     }
     function miniStatus(t){
       if(t.done){
@@ -699,14 +632,13 @@
       /* keep the real input node alive through IME composition and slow typing */
       const active=root.activeElement, focusId=active&&active.id, selStart=active&&active.selectionStart, selEnd=active&&active.selectionEnd;
 
-      root.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===state.tab);b.setAttribute('aria-pressed',String(b.dataset.tab===state.tab));});
       $('.shell').hidden=!!state.minimized;$('.mini').hidden=!state.minimized;
       if(error){$('.scroll').innerHTML=`<div class="card error"><h3>暂时无法读取</h3><div class="small">${esc(error)}</div></div>`;$('.stamp').textContent='等待游戏存档';$('.dot').classList.add('bad');$('.mini').classList.remove('tracking');$('.mini').innerHTML='<strong>✧</strong><span class="mini-label">等待存档</span>';return;}
       if(!data){$('.scroll').innerHTML=empty('正在读取','请稍候…');return;}
       $('.dot').classList.remove('bad');$('.stamp').textContent='实时读取 · '+new Date(data.at).toLocaleTimeString('zh-CN',{hour12:false});
       const scroll=$('.scroll'),top=scroll.scrollTop;
       let body='';
-      try { body=({wild,next}[state.tab]||wild)(); }
+      try { body=next(); }
       catch(e){
         /* 渲染抛错时不要留在旧 DOM（旧面板会看起来像“点了没反应”）。*/
         try{ console.error('[pct] render failed',e); }catch(e2){}
@@ -715,7 +647,6 @@
       scroll.innerHTML=body;
       /* 刚点过追踪的 2.5 秒内强制回顶：重绘不能把位置又还原到下面。*/
       scroll.scrollTop=Date.now()<pinTopUntil?0:top;
-      if($('#limit'))$('#limit').onchange=e=>change({limit:+e.target.value});
       if($('#next-sort'))$('#next-sort').onchange=e=>change({nextSort:e.target.value,nextAll:false});
       if($('#next-k'))$('#next-k').onchange=e=>loadK(e.target.value);
       if($('#auto-test-toggle'))$('#auto-test-toggle').onclick=()=>change({autoOpen:!state.autoOpen});
@@ -734,10 +665,6 @@
       if($('#next-search-btn'))$('#next-search-btn').onclick=()=>{composing=false;runSearch();};
       if($('#next-search-clear'))$('#next-search-clear').onclick=()=>{state.search='';state.searchRows=null;state.searchMsg='';state.openPlanId=null;state.plans={};render();};
       if($('#auto-track'))$('#auto-track').onchange=e=>{state.auto=e.target.checked;act({type:'auto',value:e.target.checked});};
-      if($('#copy-debug'))$('#copy-debug').onclick=()=>copyDebug();
-      if($('#logfile-auto'))$('#logfile-auto').onchange=e=>logFileAuto(e.target.checked);
-      if($('#logfile-dir'))$('#logfile-dir').onclick=()=>logFileDir();
-      if($('#logfile-copy'))$('#logfile-copy').onclick=()=>logFileCopy();
       if($('#track-stop'))$('#track-stop').onclick=()=>act({type:'stop'});
       if($('#test-id'))$('#test-id').oninput=e=>{state.testId=e.target.value;};
       if($('#test-lead'))$('#test-lead').oninput=e=>{state.testLead=e.target.value;};
@@ -789,20 +716,6 @@
       if($('#node-probe-on'))$('#node-probe-on').onchange=e=>act({type:'nodeProbeWatch',value:e.target.checked});
       if($('#pool-probe-now'))$('#pool-probe-now').onclick=()=>act({type:'poolProbe'});
       */
-      /* 抓取节点：只在用户点击时读一次原始节点，写控制台 + 复制到剪贴板。 */
-      if($('#node-dump-now'))$('#node-dump-now').onclick=async()=>{
-        const note=$('#node-dump-note');
-        if(note)note.textContent='抓取中…';
-        let res=null;
-        try{ res=await config.action({type:'nodesDump'}); }catch(e){ res={ok:false,text:e.message}; }
-        const full=(res&&(res.full||res.text))||'';
-        let copied=false;
-        if(full){ try{ await navigator.clipboard.writeText(full); copied=true; }catch(e){ copied=false; } }
-        if(full&&!copied){ try{ debugModal(full); }catch(e){} }
-        const txt=res&&res.ok===false?(res.text||full||'抓取失败'):(copied?'已写入 console 并复制到剪贴板（直接粘贴给我即可）':(full?'已写入 console（剪贴板被拦截，已弹窗）':'已抓取'));
-        if(note)note.textContent=txt;
-        localNote=txt;render();
-      };
       if($('#feed-on'))$('#feed-on').onchange=e=>act({type:'feed',value:e.target.checked});
       if($('#feed-starf'))$('#feed-starf').onchange=e=>act({type:'feed',starfKeep:e.target.checked});
       if($('#feed-hints'))$('#feed-hints').onchange=e=>act({type:'feed',hintFeed:e.target.checked});
@@ -822,7 +735,6 @@
         try{if(selStart!=null&&focusEl.setSelectionRange)focusEl.setSelectionRange(selStart,selEnd);}catch(e){}
       }
       renderBuild();
-      if($('.data-version'))$('.data-version').textContent='数据适配 v'+(data?.dataVersion||'?')+' · v10';
       if($('.verify-build'))$('.verify-build').onclick=()=>act('verify');
       $('.mini').classList.toggle('tracking',!!data?.track);
       $('.mini').innerHTML=miniView();
@@ -841,7 +753,6 @@
     root.addEventListener('compositionstart',()=>{composing=true;},true);
     root.addEventListener('compositionend',()=>{composing=false;},true);
 
-    root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{change({tab:b.dataset.tab});refresh();});
     $('.refresh').onclick=()=>refresh(true);
     $('.minimize').onclick=()=>{change({minimized:true});config.onResize?.();};
     // 拖动小窗时由 content.js 处理恢复；键盘仍能用 click 操作。

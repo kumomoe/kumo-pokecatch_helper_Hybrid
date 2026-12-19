@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "蛛-v12.41-缝合版",
-  "version": "12.41",
-  "version_name": "12.41",
+  "name": "蛛-v12.42-缝合版",
+  "version": "12.42",
+  "version_name": "12.42",
   "description": "查看超级石收集进度、章节活动天气与时间，并一键挑战开放的章节 Mega 战。",
   "host_permissions": [
     "https://pokecatch-online.app/*",
@@ -40,7 +40,7 @@
     "128": "icons/spider-128.png"
   },
   "action": {
-    "default_title": "蛛-v12.41-缝合版",
+    "default_title": "蛛-v12.42-缝合版",
     "default_popup": "panel.html",
     "default_icon": {
       "16": "icons/spider-16.png",
@@ -123,8 +123,6 @@
         "trade-filter.js",
         "egg-overlay.js",
         "farm.js",
-        "road-shiny/core.js",
-        "road-shiny/tracking/logfile.js",
         "road-shiny/tracking/road-catalog.js",
         "road-shiny/tracking/kalos-data.js",
         "road-shiny/tracking/kalos-merge.js",
@@ -138,7 +136,6 @@
         "road-shiny/tracking/auto.js",
         "road-shiny/tracking/data-digest.js",
         "road-shiny/tracking/build.js",
-        "road-shiny/wild.js",
         "road-shiny/content.js",
         "floating.js"
       ],

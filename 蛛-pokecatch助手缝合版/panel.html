@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.41-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.42-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -910,23 +910,38 @@
         <strong>开启蛋闪预测</strong>
         <input id="egg-predict-toggle" type="checkbox" class="filter-toggle">
       </label>
-      <p id="egg-predict-status" class="loop-status" role="status">已关闭：打开上方「蛋闪预测」开关后，将在培育屋页面显示四栏内置预测 UI。</p>
-      <label class="filter-switch-row">
-        <strong>收回到悬浮窗</strong>
-        <input id="egg-predict-dock-toggle" type="checkbox" class="filter-toggle">
+      <label class="egg-dock-option">
+        <span>收回到悬浮窗</span>
+        <input id="egg-predict-dock-toggle" type="checkbox" class="filter-toggle filter-toggle-sm">
       </label>
-      <div id="egg-predict-sub" class="filter-sub-grid" hidden style="margin-top:8px;grid-template-columns:1fr;">
-        <label class="filter-sub-item"><span>第 1 栏开启 · 普通亲代（普通 / 吃果闪混排）</span><input id="egg-col-1" data-egg-col="c1" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
-        <label class="filter-sub-item"><span>第 2 栏开启 · 闪光亲代（闪光 / 吃果闪混排）</span><input id="egg-col-2" data-egg-col="c2" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
-        <label class="filter-sub-item"><span>第 3 栏开启 · 未来 50 颗蛋总览</span><input id="egg-col-3" data-egg-col="c3" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
-        <label class="filter-sub-item"><span>第 4 栏开启 · 孵蛋总结与 5 颗内连闪提醒</span><input id="egg-col-4" data-egg-col="c4" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+      <div id="egg-dock-status" class="loop-status" role="status" hidden></div>
+      <div id="egg-predict-sub" class="filter-sub-grid" hidden>
+        <div class="egg-option">
+          <label class="filter-sub-item"><span>普通亲代</span><input id="egg-col-1" data-egg-col="c1" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+          <div class="egg-option-preview" hidden></div>
+        </div>
+        <div class="egg-option">
+          <label class="filter-sub-item"><span>闪光亲代</span><input id="egg-col-2" data-egg-col="c2" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+          <div class="egg-option-preview" hidden></div>
+        </div>
+        <div class="egg-option">
+          <label class="filter-sub-item"><span>未来观测</span><input id="egg-col-3" data-egg-col="c3" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+          <div class="egg-option-preview" hidden></div>
+        </div>
+        <div class="egg-option">
+          <label class="filter-sub-item"><span>总结提醒</span><input id="egg-col-4" data-egg-col="c4" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+          <div class="egg-option-preview" hidden></div>
+        </div>
       </div>
-      <div id="egg-dock-grid" hidden></div>
     </details>
     <details id="road-predict-details" class="elite-card shiny-section">
       <summary>路闪预测</summary>
       <p class="road-test-warning">测试中，不保证准确可靠</p>
-      <div id="road-predict-host"></div>
+      <label class="filter-switch-row road-master">
+        <strong>开启路闪预测</strong>
+        <input id="road-predict-toggle" type="checkbox" class="filter-toggle" disabled>
+      </label>
+      <div id="road-predict-host" hidden></div>
     </details>
   </div>
 </section>
@@ -1184,9 +1199,10 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.41 更新公告</h2>
+  <h2 id="release-notes-title">12.42 更新公告</h2>
   <ol>
-    <li>「路闪预测」展开后会显示红字提醒「测试中，不保证准确可靠」。</li>
+    <li>蛋闪预测的普通亲代、闪光亲代、未来观测与总结提醒改为田字格，收回悬浮窗后各栏显示在对应开关下方。</li>
+    <li>路闪预测新增默认关闭的总开关，开启后直接显示闪位候选，保留搜索、筛选和追踪。移除了闪位序列与文件日志设置。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

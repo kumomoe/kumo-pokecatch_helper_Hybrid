@@ -16,12 +16,10 @@
   box-shadow: inset 0 1px 1px #fff8;
 }
 .header { padding: 12px 16px 8px; cursor: default; }
-.nav { background: #c4cbc64d; }
-.tab.active { color: #154d39; background: #fff9; }
 .toolbar { padding-block: 9px; }
 .scroll { max-height: min(66vh, 650px); scrollbar-color: #78827c80 transparent; }
-.card,.next-row,.collapse-head,.plan-line,.position,.badge { background: #ffffff94; color: #262b28; }
-.badge.green,.position:first-child,.track-card h3,.plan-line .plan-p,.hunt-result.good { color: #166348; }
+.card,.next-row,.collapse-head,.plan-line,.badge { background: #ffffff94; color: #262b28; }
+.badge.green,.track-card h3,.plan-line .plan-p,.hunt-result.good { color: #166348; }
 .section-title,.check,.setting-row,.track-card .shiny-cur,.track-card .shiny-k,.current-shiny-line .line-k { color: #353c37; }
 .field :is(select,input),.search-row input,.test-row input,.test-target-row :is(select,input),select {
   background: #fbfcfb;
@@ -39,6 +37,15 @@
 :host :is(.note,.small,span)[style*="#f6c692"] { color: #785016 !important; }
 :host .note[style*="#9fb7c9"] { color: #505452 !important; }
 @media(max-width: 450px) {
-  .nav { margin-inline: 10px; }
   .scroll { padding-inline: 10px; }
 }
+
+/* Match the silver module cards and keep route results legible at popup sizes. */
+:host { font: 13px/1.55 system-ui, "Microsoft YaHei UI", sans-serif; }
+.header,.toolbar { padding-inline: 14px; }
+.heading b { font-size: 15px; font-weight: 750; }
+.scroll { padding-inline: 14px; padding-bottom: 12px; }
+.card { padding: 11px 12px; border-radius: 12px; }
+.card h3,.section-title { font-size: 14px; }
+.note,.small,.field,.status,.plan-line { font-size: 12px; line-height: 1.55; }
+.text-button { font-weight: 650; }

@@ -1,5 +1,16 @@
 (() => {
   if(globalThis.SpiderRoadHandle)return;
+  const ENABLED_KEY = 'spiderRoadPredictEnabled';
+  let enabled = false;
+  globalThis.SpiderRoadEnabled = () => enabled;
+  function applySetting(value) {
+    enabled = value === true;
+    if (!enabled) PCTAuto.suspend();
+  }
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[ENABLED_KEY]) applySetting(changes[ENABLED_KEY].newValue);
+  });
+  void chrome.storage.local.get(ENABLED_KEY).then(values => applySetting(values[ENABLED_KEY])).catch(() => {});
   /* 面板数据入口：实时快照 -> 闪位序列 + 闪位候选，外加构建适配状态。
    * 读取失败但已有旧数据时，保留旧数据并把原因作为软提示返回。 */
   async function read(force){
@@ -13,20 +24,15 @@
     }catch(e){soft=e.message||String(e);}
     const live=PCTLive.live(),snapshot=PCTLive.save();
     if(!live||!snapshot)throw Error(soft||'正在等待游戏实时接口，请刷新游戏网页后重试');
-    const compat=PCTLive.compat();
     return {
       at:Date.now(),
-      wild:pokeWildPredict(live,snapshot),
+      wildN:live.wildN,
       next:PCTLive.nextSlot({bonus:'double'}),
       /* 顶部“下一闪”固定按双加成展示；下面的候选列表仍按筛选口径。 */
       nextDefault:PCTLive.nextSlotDouble?PCTLive.nextSlotDouble():null,
       build:PCTBuild?PCTBuild.status():null,
-      dataVersion:globalThis.PCSP&&PCSP.D?PCSP.D.version:'',
-      shiny:PCTLive.shinyInfo(),
       buffs:PCTLive.buffs(),
-      hash:PCTLive.hashCheck(),
       soft,
-      compat:compat.level==='warn'?compat.message:'',
       track:globalThis.PCTAuto?PCTAuto.state():null,
       queue:globalThis.PCTAuto?PCTAuto.queueState():null,
       fast:globalThis.PCTAuto?PCTAuto.fastState():null,
@@ -323,34 +329,10 @@
 
 
   const readOnly = new Set(['plans', 'search', 'searchK', 'debug', 'verify', 'nodeProbe', 'nodesDump', 'nodeProbeWatch', 'poolProbe', 'listSamples', 'addSample', 'stop', 'queueRemove', 'queueClear']);
-  function chooseLogDirectory() {
-    const id = 'spider-road-log-directory';
-    document.getElementById(id)?.remove();
-    const button = document.createElement('button');
-    button.id = id;
-    button.type = 'button';
-    button.textContent = '点击选择路闪日志目录';
-    Object.assign(button.style, {position:'fixed', bottom:'16px', right:'16px', zIndex:'2147483647', padding:'12px'});
-    const result = new Promise(resolve => {
-      const timer = setTimeout(() => { button.remove(); resolve({ok:false,text:'目录选择已超时'}); }, 60000);
-      button.onclick = async () => {
-        clearTimeout(timer);
-        button.remove();
-        try { resolve(await PCTLogFile.pickDir()); }
-        catch (error) { resolve({ok:false,text:String(error.message || error)}); }
-      };
-    });
-    document.body.append(button);
-    return result;
-  }
   globalThis.SpiderRoadHandle = async request => {
     try {
-      if (request.type === 'mega-road-read') return {data:{...await read(!!request.force), logStatus:PCTLogFile.status()}};
-      if (request.type === 'mega-road-log') {
-        if (request.op === 'auto') return PCTLogFile.setAuto(!!request.value);
-        if (request.op === 'directory') return chooseLogDirectory();
-        if (request.op === 'copy') return {text:PCTLogFile.text()};
-      }
+      if (!enabled) return {error:'路闪预测已关闭'};
+      if (request.type === 'mega-road-read') return {data:await read(!!request.force)};
       if (request.type !== 'mega-road-action') return {error:'未知路闪操作'};
       if (globalThis.SpiderLoopActive?.() && !readOnly.has(request.action?.type) && request.action?.value !== false) {
         return {error:'请先停止定点循环，再启动路闪动作。'};
@@ -361,6 +343,6 @@
     }
   };
   setInterval(() => {
-    if (!document.hidden && !globalThis.SpiderLoopActive?.()) void PCTAuto.tick();
+    if (enabled && !document.hidden && !globalThis.SpiderLoopActive?.()) void PCTAuto.tick();
   }, 300);
 })();

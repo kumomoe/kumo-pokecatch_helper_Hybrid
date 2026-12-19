@@ -8,24 +8,27 @@
 
   function setup(send) {
     const dock = document.getElementById('egg-predict-dock-toggle');
-    const grid = document.getElementById('egg-dock-grid');
+    const previews = [...document.querySelectorAll('.egg-option-preview')];
+    const dockStatus = document.getElementById('egg-dock-status');
+    let dockVisible = false;
     const details = document.getElementById('egg-predict-details');
     let lastHtml = null;
     let reading = false;
     let generation = 0;
 
     async function refreshDock() {
-      if (reading || grid.hidden || !details.open || details.closest('section').hidden) return;
+      if (reading || !dockVisible || !details.open || details.closest('section').hidden) return;
       reading = true;
       const current = generation;
       try {
         const result = await send('mega-egg-dock');
-        if (grid.hidden || generation !== current) return;
+        if (!dockVisible || generation !== current) return;
         const html = result?.html || '';
         if (html && html === lastHtml) return;
         lastHtml = html;
         if (!html) {
-          grid.textContent = '等待游戏存档载入';
+          dockStatus.textContent = '等待游戏存档载入';
+          dockStatus.hidden = false;
           return;
         }
         const body = new DOMParser().parseFromString(html, 'text/html').body;
@@ -39,7 +42,15 @@
           node.append(...Array.from(source.childNodes, copy));
           return node;
         }
-        grid.replaceChildren(...Array.from(body.childNodes, copy));
+        dockStatus.hidden = true;
+        previews.forEach((preview, index) => {
+          const column = body.children[index];
+          const shown = column?.classList.contains('segg-col') && colToggles[index].checked;
+          const scrollTop = preview.firstElementChild?.scrollTop || 0;
+          preview.replaceChildren(...(shown ? [copy(column)] : []));
+          preview.hidden = !shown;
+          if (shown) preview.firstElementChild.scrollTop = scrollTop;
+        });
       } finally {
         reading = false;
       }
@@ -53,29 +64,30 @@
     const toggle = document.getElementById('egg-predict-toggle');
     const subWrap = document.getElementById('egg-predict-sub');
     const colToggles = [...document.querySelectorAll('[data-egg-col]')];
-    const status = document.getElementById('egg-predict-status');
 
     function render(on, cols, docked = false) {
       dock.checked = docked;
-      const hidden = !on || !docked;
-      if (grid.hidden !== hidden) {
+      const showDock = !!on && docked;
+      if (dockVisible !== showDock) {
         generation++;
         lastHtml = null;
-        grid.hidden = hidden;
-        if (hidden) grid.replaceChildren();
+        dockVisible = showDock;
+        dockStatus.hidden = true;
+        if (!showDock) {
+          for (const preview of previews) {
+            preview.hidden = true;
+            preview.replaceChildren();
+          }
+        }
       }
-      void refreshDock();
       if (toggle) toggle.checked = !!on;
       if (subWrap) subWrap.hidden = !on;
       const map = cols && typeof cols === 'object' ? cols : {};
-      for (const el of colToggles) {
+      colToggles.forEach((el, index) => {
         el.checked = map[el.dataset.eggCol] !== false;
-      }
-      if (status) {
-        status.textContent = on
-          ? docked ? '已收回到悬浮窗，预测随存档更新。' : '已开启：打开游戏「培育屋」页面即可实时查看蛋闪预测与左右高亮，可在下方分别开关各栏。'
-          : '已关闭：打开上方「蛋闪预测」开关后，将在培育屋页面显示内置预测 UI。';
-      }
+        previews[index].hidden = !dockVisible || !el.checked || !previews[index].firstElementChild;
+      });
+      void refreshDock();
     }
 
     function readColsFromDom() {

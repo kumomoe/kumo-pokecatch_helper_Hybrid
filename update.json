@@ -1,12 +1,13 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.41",
-  "tag": "v12.41",
-  "zipPath": "releases/kumo-pokecatch-v12.41.zip",
-  "zipName": "蛛-v12.41-缝合版.zip",
-  "sha256": "64ec3fec3b9090a785a296038c14d0244ab0690170ec6c5e31c598c774ca36b0",
-  "releasedAt": "2026-12-19T15:52:50.460Z",
+  "version": "12.42",
+  "tag": "v12.42",
+  "zipPath": "releases/kumo-pokecatch-v12.42.zip",
+  "zipName": "蛛-v12.42-缝合版.zip",
+  "sha256": "0ac048201dd2e3246bb784b37f277ed06824c7db79882afe5fb3c896487057ea",
+  "releasedAt": "2026-12-19T16:10:35.689Z",
   "changelog": [
-    "「路闪预测」展开后会显示红字提醒「测试中，不保证准确可靠」。"
+    "蛋闪预测的普通亲代、闪光亲代、未来观测与总结提醒改为田字格，收回悬浮窗后各栏显示在对应开关下方。",
+    "路闪预测新增默认关闭的总开关，开启后直接显示闪位候选，保留搜索、筛选和追踪。移除了闪位序列与文件日志设置。"
   ]
 }

@@ -282,7 +282,7 @@
     // 第 3 栏：未来 50 颗蛋总预测列表
     const col3 = el('div', 'segg-col');
     col3.append(
-      el('div', 'segg-pill segg-pill-list', '未来 50 颗蛋总览'),
+      el('div', 'segg-pill segg-pill-list', '未来观测'),
       el('div', 'segg-meta', '当前 k=' + data.laid + (data.bx > 0 ? ' · 已吃果剩 ' + data.bx + ' 颗' : ' · 未吃果'))
     );
     const listWrap = el('div', 'segg-rows');
@@ -317,7 +317,7 @@
 
     // 第 4 栏：总结与连闪提醒（紧凑零滚动）
     const col4 = el('div', 'segg-col segg-col-summary');
-    col4.append(el('div', 'segg-pill segg-pill-summary', '孵蛋总结与提醒'));
+    col4.append(el('div', 'segg-pill segg-pill-summary', '总结提醒'));
 
     const nextNormalAny = normalMerged[0] || null;
     const nextShinyAny = shinyMerged[0] || null;

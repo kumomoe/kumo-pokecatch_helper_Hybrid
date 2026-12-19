@@ -179,7 +179,7 @@
     if (megaClickCount >= 3) return false;
     lastMegaClickAt = now;
     megaClickCount++;
-    try { b.click(); note = '检测到超级团体战 Boss，已点「章节」'; return true; }
+    try { clickRoadControl(b); note = '检测到超级团体战 Boss，已点「章节」'; return true; }
     catch (e) { return false; }
   }
 
@@ -205,11 +205,18 @@
     return pick(document.querySelector('#screen-map .mp-row.sel[data-ch]') ||
       document.querySelector('.mp-row.sel[data-ch]'));
   }
+  function clickRoadControl(button) {
+    if (!globalThis.SpiderRoadEnabled?.() || globalThis.SpiderLoopActive?.()) {
+      throw new Error('路闪自动操作已暂停');
+    }
+    button.click();
+  }
+
   async function selectChapterOnMap(chId) {
     clearMegaBoss();
     const mapTab = document.querySelector('#side [data-screen="map"]');
     if (mapTab && !document.querySelector('#screen-map.active')) {
-      mapTab.click();
+      clickRoadControl(mapTab);
       await waitFor(() => document.querySelector('#screen-map.active'), 800);
     }
     dlog(`备图: 地图页${document.querySelector('#screen-map.active') ? '已打开' : '未打开'}`);
@@ -219,11 +226,11 @@
       const rgKey = (chs[chId] && chs[chId].g) || (globalThis.PCSP && PCSP.D && PCSP.D.chapters[chId] && PCSP.D.chapters[chId].region) || 'kanto';
       const rg = document.querySelector(`.rg[data-rg="${rgKey}"]`);
       dlog(`备图: 首次未找到章节行，点地区卡 ${rgKey} ${rg ? '成功' : '也失败'}`);
-      if (rg) { rg.click(); row = await waitFor(() => document.querySelector(`.mp-row[data-ch="${chId}"]`), 700); }
+      if (rg) { clickRoadControl(rg); row = await waitFor(() => document.querySelector(`.mp-row[data-ch="${chId}"]`), 700); }
     }
     if (!row) { dlog(`备图失败: 第${chId + 1}章的章节行找不到`); return false; }
     if (!row.classList.contains('sel')) {
-      row.click();
+      clickRoadControl(row);
       await waitFor(() => document.querySelector('.pg-info .mp-go'), 600);
     }
     if (clearMegaBoss()) await waitFor(() => document.querySelector('.pg-info .mp-go'), 600);
@@ -631,11 +638,11 @@
   async function fireButton(b) {
     let clicked = false;
     for (let attempt = 0; attempt < 3; attempt++) {
-      try { b.click(); clicked = true; } catch (e) { return false; }
+      try { clickRoadControl(b); clicked = true; } catch (e) { return false; }
       const confirm = await waitFor(() => document.querySelector('#modal-root.open button.btn.primary'), 500);
       const guard = modalGuard();
       if (!guard.ok) { note = '事件/超级进化弹窗，已拒点'; return false; }
-      if (confirm) { confirm.click(); return true; }
+      if (confirm) { clickRoadControl(confirm); return true; }
       await sleep(120);
     }
     /* v9.2 行为：按钮已经点过，确认框没抓到不等于重开没发生；
@@ -1431,7 +1438,7 @@
   /* K 已到（need<=0）的开火路径：tick 与主世界 rAF fire 事件共用。
    * 与 v9.2 一致：不等待战斗/结算结束，否则 0 会被等成 -1。 */
   async function fireAtK(live) {
-    if (globalThis.SpiderLoopActive?.()) return;
+    if (!globalThis.SpiderRoadEnabled?.() || globalThis.SpiderLoopActive?.()) return;
     if (track.nextAttempt && Date.now() < track.nextAttempt) return;
     const forced = forcedEntryFor(track.K, track.restart);
 
@@ -1518,7 +1525,7 @@
    * 这里强刷缓存后走与 tick 相同的 fireAtK。观察器故障/桥未注入时
    * 自动静默退回 300ms tick，功能不变只是慢。 */
   function onWatchFire(d) {
-    if (!track || track.done || track.restarted || !auto) return;
+    if (!globalThis.SpiderRoadEnabled?.() || !track || track.done || track.restarted || !auto) return;
     if (d && Number.isFinite(Number(d.entryK)) && Number(d.entryK) !== Number(track.entryK)) return;
     if (busy) { fireQueued = true; return; }
     fireNow();
@@ -1547,7 +1554,7 @@
     }
   }
   function armForTrack() {
-    if (!PCTLive.armWatch || !track || track.restarted || track.done) return;
+    if (!globalThis.SpiderRoadEnabled?.() || !PCTLive.armWatch || !track || track.restarted || track.done) return;
     const entryK = Number(track.entryK), ch = Number(track.chId);
     if (armedFor && armedFor.entryK === entryK && armedFor.ch === ch) return;
     armedFor = { entryK, ch };
@@ -2003,7 +2010,7 @@
     const before = cellQty(cell);
     feedTesting = true;
     try {
-      try { cell.click(); } catch (e) {
+      try { clickRoadControl(cell); } catch (e) {
         feedNote = '测试点击失败：' + k;
         return { ok: false, text: feedNote };
       }
@@ -2097,7 +2104,7 @@
       const tab = document.querySelector('#side [data-screen="bag"], [data-screen="bag"], #side [data-tab="bag"]');
       if (tab && now - lastBagOpenAt > 5000) {
         lastBagOpenAt = now;
-        try { tab.click(); } catch (e) { /* ignore */ }
+        try { clickRoadControl(tab); } catch (e) { /* ignore */ }
         feedNote = '背包未打开，已尝试打开背包页';
         return;
       }
@@ -2230,7 +2237,7 @@
       const line = `吃果: 点击${verb} ${key}（库存 ${it.qty}，生效 ${activeKey || '无'}${act && act.left != null ? '，剩余 ' + fmtBuffLeft(act.left) : ''}）`;
       /* 自动喂果子不写日志；只在点击失败时记原因。 */
       void line;
-      try { cell.click(); } catch (e) { feedNote = '点击失败：' + key; continue; }
+      try { clickRoadControl(cell); } catch (e) { feedNote = '点击失败：' + key; continue; }
       if (key === 'starf-berry' && track && !track.test) starfRecalcQueued = true;
       break;
     }
@@ -2542,7 +2549,12 @@
       probe: { on: probeOn, note: probeNote }
     }),
     state: publicTrack,
-    isActing: () => !!(busy || feedCfg.on || (auto && (track && !track.done || fastCfg.on || relayOn || queue.length))),
+    suspend() {
+      armedFor = null;
+      fireQueued = false;
+      void PCTLive.disarmWatch();
+    },
+    isActing: () => busy || !!(globalThis.SpiderRoadEnabled?.() && (feedCfg.on || (auto && (track && !track.done || fastCfg.on || relayOn || queue.length)))),
     get auto() { return auto; },
     setAuto(v) { auto = !!v; persist(); return { ok: true, text: auto ? '自动追踪已开启' : '自动追踪已暂停' }; },
     get track() { return track; }

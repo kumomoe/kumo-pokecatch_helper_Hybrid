@@ -190,8 +190,10 @@
   }
   const ready = load();
   /* 没有结论（或结论刚失效）时自动跑一次适配，避免玩家还要手动点 */
-  ready.then(function () {
-    if (verified || busy) return;
+  ready.then(async function () {
+    const key = 'spiderRoadPredictEnabled';
+    const settings = await chrome.storage.local.get(key).catch(() => ({}));
+    if (settings[key] !== true || verified || busy) return;
     verify().catch(function () {});
   });
 
