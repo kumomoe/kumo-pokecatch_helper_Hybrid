@@ -53,6 +53,7 @@
   let auto = true;
   let account = null;
   let restored = false;
+  let preparingTeam = false;
   let track = null;
   let note = '';
   let busy = false;
@@ -928,7 +929,7 @@
       const speciesOk = speciesUnknown || t.id == null ? true : nodeHas(n, t.id);
       const wantKind = t.kind || null, haveKind = kindOf(n);
       /* 现象节点是硬条件：读不到类型不能当作通过，否则会把普通节点误判成目标。 */
-      const kindOk = !wantKind || wantKind === haveKind;
+      const kindOk = wantKind ? wantKind === haveKind : !haveKind && !n?.phenom && !n?.roamer && !n?.event && !n?.way;
       return { areasMatch, speciesOk, kindOk, speciesUnknown, areasUnknown, wantKind, haveKind, ok: areasMatch && speciesOk && kindOk };
     };
     /* 按给定的“野生节点序列”算一次落点。 */
@@ -1285,6 +1286,7 @@
     return { ok: true, text: note };
   }
   function stop() {
+    void PCTLive.cancelTrial?.().catch(() => {});
     track = null; note = ''; fastRun.active = false; fastRun.note = '未开启'; persist();
     armedFor = null;
     if (PCTLive.disarmWatch) PCTLive.disarmWatch().catch(() => {});
@@ -1472,14 +1474,29 @@
       persist();
       return;
     }
+    const expected = data.contexts?.[exact.route];
+    if (!expected?.open || typeof data.live?.proof !== 'string') return;
     applyPinned(exact);
     const target = track;
+    const environment = {...expected};
     if (live.nativeChapter && PCTLive.enterChapter) {
       let commit;
       try {
-        commit = await PCTLive.enterChapter({chapter:target.chId, fromChapter:live.chapter, entryK:target.entryK, account});
+        commit = await PCTLive.enterChapter({
+          chapter:target.chId, fromChapter:live.chapter, entryK:target.entryK, account,
+          route:exact.route, patch:exact.restart, environment, proof:data.live.proof
+        });
       } catch {
         commit = {status:'uncertain'};
+      }
+      if (commit.status === 'retry') {
+        target.trialRetry = true;
+        target.entryEnvironment = environment;
+        target.trialNextAt = Date.now() + 1000;
+        armedFor = null;
+        note = commit.reason + '，正在空队重开核对';
+        persist();
+        return;
       }
       if (commit.status === 'entered') {
         armedFor = null;
@@ -1487,17 +1504,23 @@
         target.align = null;
         target.entryBase = commit.landed.wildN;
         target.entryNode = 0;
+        target.entryEnvironment = environment;
         target.checkAt = Date.now() + 500;
         note = '已直接进章，等待核对目标草丛';
         persist();
         return;
       }
       if (commit.status !== 'unavailable') {
-        if (commit.status === 'misaligned' || commit.status === 'uncertain') {
+        if (commit.status === 'misaligned' || commit.status === 'uncertain' || commit.status === 'team-changed') {
           target.done = true;
           target.failed = true;
-          note = '原生进章后的状态未通过核对，已停止本轮';
+          note = commit.status === 'team-changed' ? '五号队伍状态已变化，请重新点「清空五号队伍并出发」' :
+            commit.reason ? commit.reason + '，已停止本轮' : '原生进章后的状态未通过核对，已停止本轮';
           persist();
+        }
+        if (commit.status === 'conditions-changed') {
+          note = '天气、昼夜、潮汐或加成已变化，重新核对路线';
+          try { await PCTLive.refresh(); } catch {}
         }
         return;
       }
@@ -1507,6 +1530,8 @@
       state.wildN === target.entryK && !state.battle && !state.special && !state.pending;
     const fresh = await PCTLive.readLive();
     if (!valid(fresh) || document.querySelector('#modal-root.open')) return;
+    const fallbackEnv = await PCTLive.routeContext(exact.route, target.chId).catch(() => null);
+    if (!fallbackEnv?.open || !['phase','season','weather','tide'].every(key => fallbackEnv[key] === environment[key])) return;
     const ch = target.chId;
     const screen = document.querySelector('#screen-map.active');
     if (!screen?.querySelector('.mp-row.sel[data-ch="' + ch + '"]')) return;
@@ -1532,6 +1557,7 @@
     armedFor = null;
     target.entryBase = landed.wildN;
     target.entryNode = 0;
+    target.entryEnvironment = environment;
     track.checkAt = Date.now() + 1000;
     note = `已切换进第 ${track.chId + 1} 章（锚点 ${track.entryBase == null ? '?' : track.entryBase}）`;
     persist();
@@ -2107,6 +2133,23 @@
       chainNext().catch(() => {});
     }
   }
+  function rareBerryImprovesPatch(data, target, key) {
+    if (!data?.save || !target || !['cheri-berry','bluk-berry','nanab-berry'].includes(key)) return false;
+    const options = {everyPatch:true, ordinaryOnly:true};
+    const samePatch = plan => samePlanRoute(plan, target) && plan.entryK === target.entryK &&
+      plan.phase === target.phase && plan.season === target.season &&
+      (plan.weather || null) === (target.weather || null) && (plan.tide || '') === (target.tide || '');
+    const probability = snapshot => PCSPPlans.forSpecies(snapshot, target.K, target.id, options)
+      .filter(samePatch).reduce((best, plan) => Math.max(best, plan.p), 0);
+    const before = probability(data);
+    if (before <= 0 || before >= 1) return false;
+    const save = data.save;
+    const simulated = {...data, save:{...save, buffs:{...save.buffs, rare:{
+      key, until:Infinity, side:save.link?.side
+    }}}};
+    return probability(simulated) > before + 1e-9;
+  }
+
   function feedTick(now) {
     if (busy || feedTesting) return;
     if (document.querySelector('#modal-root.open')) { feedNote = '弹窗打开中，暂不喂'; return; }
@@ -2157,7 +2200,11 @@
       try {
         const reg = PCSP.D.chapters[track.chId] && PCSP.D.chapters[track.chId].region;
         for (const h of (PCTLive.berryHintsFor ? (PCTLive.berryHintsFor(track.id, reg) || []) : [])) {
-          if (h && h.key && FEED_FAMILY[h.key] && !hintKeys.has(h.key)) { hintKeys.add(h.key); hints.push(h); }
+          if (h?.key && byKey.get(h.key)?.qty > 0 && !hintKeys.has(h.key) &&
+              rareBerryImprovesPatch(PCTLive.data, track, h.key)) {
+            hintKeys.add(h.key);
+            hints.push(h);
+          }
         }
       } catch (e) { /* ignore */ }
     }
@@ -2284,11 +2331,58 @@
     }
   }
 
+  async function retryTrial(target) {
+    if (Date.now() < (target.trialNextAt || 0)) return;
+    target.trialNextAt = Date.now() + 1000;
+    const attempt = async () => {
+      const current = await PCTLive.readLive();
+      if (track !== target || current.chapter !== target.chId || current.wildN !== target.entryK ||
+          current.battle || current.special || current.pending || document.querySelector('#modal-root.open')) return;
+      if (!(await selectChapterOnMap(target.chId))) return;
+      const before = await PCTLive.readLive();
+      const button = document.querySelector('#screen-map.active .mp-restart[data-restart="' + target.chId + '"]');
+      if (!button || button.disabled || !visible(button) || before.account !== account ||
+          before.chapter !== target.chId || before.wildN !== target.entryK ||
+          before.battle || before.pending || before.special || document.querySelector('#modal-root.open')) return;
+      target.trialNextAt = Date.now() + 1000;
+      clickRoadControl(button);
+      const confirm = document.querySelector('#modal-root.open button.btn.primary');
+      if (confirm && /recommencer|restart|重新开始|relancer/i.test(textOf(confirm.closest('#modal-root')))) {
+        const fresh = await PCTLive.readLive();
+        if (fresh.wildN === target.entryK && !fresh.battle && !fresh.pending) clickRoadControl(confirm);
+      }
+    };
+    let check = await PCTLive.inspectTrial();
+    if (check.status === 'retry') {
+      await attempt();
+      check = await PCTLive.inspectTrial();
+    }
+    if (track !== target) return;
+    if (check.status === 'retry') {
+      note = check.reason + '，继续空队重开核对';
+      return;
+    }
+    target.trialRetry = false;
+    if (check.status === 'entered') {
+      target.restarted = true;
+      target.entryBase = check.landed.wildN;
+      target.entryNode = 0;
+      target.checkAt = Date.now() + 500;
+      note = '草丛核对通过，已恢复原队伍';
+    } else {
+      await PCTLive.cancelTrial().catch(() => {});
+      target.done = true;
+      target.failed = true;
+      note = '场次或路线环境已变化，已停止空队试图';
+    }
+    persist();
+  }
+
   async function tick() {
     if (document.hidden) return;
     try { probeTick(); } catch (e) { /* 诊断不影响主流程 */ }
     try { logStateChanges(); } catch (e) { /* 日志永不影响主流程 */ }
-    if (!restored || busy || !auto) return;
+    if (!restored || busy || preparingTeam || !auto) return;
     const liveNow = PCTLive.live();
     if (!liveNow?.account) return;
     if (account !== liveNow.account) {
@@ -2298,6 +2392,12 @@
       navigationMs = 3500;
       queue = [];
       stop();
+      return;
+    }
+    if (track?.trialRetry) {
+      busy = true;
+      try { await retryTrial(track); } catch { note = '暂未取得试图结果，等待下次核对'; }
+      finally { busy = false; }
       return;
     }
     observeBattleInterval(liveNow.wildN, Date.now());
@@ -2380,6 +2480,16 @@
       track.align = res;
       if (res.state === 'nosave' || res.state === 'noTimeline') return;
       const current = PCTLive.live();
+      if (track.entryEnvironment && Number(current?.wildN) <= track.K) {
+        const ctx = await PCTLive.routeContext(track.route, track.chId).catch(() => null);
+        if (ctx && ['phase','season','weather','tide'].some(key => ctx[key] !== track.entryEnvironment[key])) {
+          track.done = true;
+          track.failed = true;
+          note = '等待出闪时天气、昼夜或潮汐已变化，已停止本轮追踪';
+          persist();
+          return;
+        }
+      }
       if (Number(current?.wildN) <= track.K && (res.state !== 'ok' || res.earlyBy ||
           res.off !== track.restart - 1)) {
         track.done = true;
@@ -2520,6 +2630,11 @@
           track.entryFormula = ENTRY_FORMULA;
         }
         /* 刷新后地图详情页已经不存在；预切换阶段归零，下一拍按剩余场次重新备图。 */
+        if (track.trialRetry) {
+          track.trialRetry = false;
+          track.done = true;
+          track.failed = true;
+        }
         track.prepStage = 0;
         track.nextAttempt = 0;
         track.stale = track.stale || 0;
@@ -2555,10 +2670,21 @@
       const index = queue.findIndex(plan => Number(plan.id) === id && Number(plan.K) === k);
       return index < 0 ? {ok:false,text:"定制已失效"} : queueRemove(index);
     },
-    customAdd(plan, liveAccount) {
-      if (!restored || !liveAccount || busy) return {ok:false,text:"游戏状态尚未就绪，请重试"};
-      if (account !== liveAccount) { account = liveAccount; queue = []; stop(); }
-      return trackOrQueue(plan);
+    async customAdd(plan, liveAccount) {
+      if (!restored || !liveAccount || busy || preparingTeam || track?.trialRetry) return {ok:false,text:'游戏状态尚未就绪，请重试'};
+      preparingTeam = true;
+      try {
+        const prepared = await PCTLive.prepareEmptyTeam(liveAccount);
+        if (!prepared.ok) return prepared;
+        if (!globalThis.SpiderRoadEnabled?.() || globalThis.SpiderLoopActive?.()) {
+          return {ok:false,text:'五号队伍已清空，路闪当前已暂停'};
+        }
+        if (account !== liveAccount) { account = liveAccount; queue = []; stop(); }
+        const result = trackOrQueue(plan);
+        return {...result,text:'五号队伍已清空 · ' + result.text};
+      } finally {
+        preparingTeam = false;
+      }
     }, testStart, testTarget, clearMegaBoss, checkAlignment, specialNodes, rerollSpecialNodes,
     hourlyReplan,
     queueAdd, queueRemove, queueClear, setRelay, setFeed, setFast, fastState, testFeed, queueFill,
@@ -2584,6 +2710,14 @@
     }),
     state: publicTrack,
     suspend() {
+      if (track?.trialRetry) {
+        track.trialRetry = false;
+        track.done = true;
+        track.failed = true;
+        note = '已取消空队试图';
+        persist();
+      }
+      void PCTLive.cancelTrial?.().catch(() => {});
       armedFor = null;
       fireQueued = false;
       void PCTLive.disarmWatch();

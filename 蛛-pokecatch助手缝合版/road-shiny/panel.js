@@ -16,7 +16,7 @@
             <label><span>未收集</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-road-sort="uncollected" role="switch"></label>
             <label><span>稀有度</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-road-sort="rarity" role="switch"></label>
           </div>
-          <button class="road-custom-depart" type="button" disabled>出发</button>
+          <button class="road-custom-depart" type="button" disabled>清空五号队伍并出发</button>
         </div>
         <div class="road-custom-rows"></div>
         <p class="road-custom-progress road-custom-message" role="status"></p>
@@ -71,7 +71,7 @@
       $('.road-custom-progress').textContent = active ?
         '队列 · ' + active.name + ' · ' + (active.routeName || '等待路线') +
         (active.restart ? ' · 第 ' + active.restart + ' 片草丛' : '') + (active.note ? ' · ' + active.note : '') :
-        (draft ? '已选 1 只，点「出发」加入队列。' : '同一个闪位可定制一只。');
+        (draft ? '已选 1 只，点击后清空五号队伍并加入队列。' : '同一个闪位可定制一只。');
 
       const rows = [...new Map([...queued, ...candidates].map(row => [keyOf(row), row])).values()];
       rows.sort((a,b) =>
