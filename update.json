@@ -1,13 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.21",
-  "tag": "v12.50.0.21-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.21-beta.zip",
-  "zipName": "蛛-v12.50.0.21-缝合版-测试版.zip",
-  "sha256": "4ea3d30d7a039eea3522720573d162772349b4eda608ee8aefd5b0ea3e195b35",
-  "releasedAt": "2026-12-20T16:47:14.504Z",
+  "version": "12.50.0.22",
+  "tag": "v12.50.0.22-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.22-beta.zip",
+  "zipName": "蛛-v12.50.0.22-缝合版-测试版.zip",
+  "sha256": "7266523c74bea0833e3a6f5e329b5b40f158879417b98c55e2eea5c0722deaed",
+  "releasedAt": "2026-12-20T17:13:28.887Z",
   "changelog": [
-    "修复地下通道排班标签切换，统一为空闲排班、十次排班、手动排班。",
-    "派遣栏去掉「已用完」并保持单行，精灵排除控件并入「保留配队」。"
+    "地下通道的 3／5／10 趟透视设置会记住上次选择。",
+    "修复十次排班有历史结果时卡在读取的情况。重算时标注旧方案并锁定应用按钮，核验条件不足时显示原因。"
   ]
 }
