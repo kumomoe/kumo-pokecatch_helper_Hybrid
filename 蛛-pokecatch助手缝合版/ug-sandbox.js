@@ -32,6 +32,11 @@
           if (prop === 'hidden') return true;
           if (prop === 'matches') return false;
           if (prop === 'toString' || prop === 'valueOf') return () => '';
+          // 标题页会从 template 取节点，并读取查询结果的父节点。
+          if (prop === 'querySelector') return () => new Proxy(stub, {
+            get(target, key) { return key === 'parentNode' ? stub : target[key]; }
+          });
+          if (prop === 'createElement') return name => name === 'template' ? { content: { firstElementChild: stub } } : stub;
           if (NULL_PROPS.has(prop)) return null;
           if (NULL_CALLS.has(prop)) return nil;
           return stub;

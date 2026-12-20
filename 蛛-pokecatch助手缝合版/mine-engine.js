@@ -2219,6 +2219,8 @@
     const start150Locked=scope.start150&&!ugStarts(st).includes(UG_FIXED_START);
     const saved=scope.ten?ugResults.ten:ugResults.plan;
     const best=!start150Locked&&ugMatches(saved,scope)?saved:null;
+    const job=ugJob && !!ugJob.ten===scope.ten ? ugJob : null;
+    const otherPlanRunning=!!ugJob&&!job;
     const recommendations=!start150Locked&&ugMatches(ugResults.recommend,scope)?ugResults.recommend:null;
     const bays=ugBays(st),live=ugLive(st,best),go=ugGoNow(st,bays,live),now=NS.Game.time();
     const summaries=bays.map(({bay,slot,prog,next})=>({
@@ -2255,9 +2257,9 @@
       xray,reserveInfo,autoSkippedDeep,planTen,schedules:planTen?best.plan.schedules:null,savedPlanAt:best?.restored&&best?.savedAt?best.savedAt:null,
       starts:ugStarts(st),availableMons:availPool,usedUids,
       partial:!!recommendations?.partial,stale:!!best&&(best.day!==st.day||live.since)||!!recommendations&&recommendations.day!==st.day,
-      planCalculated:!!best,start150Locked,elapsedMs:!start150Locked&&ugMatches(ugCompleted,scope)?ugCompleted.elapsedMs:null,
-      startedAt:ugJob?.startedAt??null,workers:ugJob?.workers??0,runningFast:ugJob?!!ugJob.scope?.fastMode:null,
-      progress:ugJob?Math.max(0,Math.min(99,Math.round(100*ugJob.done/Math.max(1,ugJob.total)))):null};
+      planCalculated:!!best,start150Locked,elapsedMs:!start150Locked&&!!ugCompleted?.scope?.ten===scope.ten&&ugMatches(ugCompleted,scope)?ugCompleted.elapsedMs:null,
+      otherPlanRunning,startedAt:job?.startedAt??null,workers:job?.workers??0,runningFast:job?!!job.scope?.fastMode:null,
+      progress:job?Math.max(0,Math.min(99,Math.round(100*job.done/Math.max(1,job.total)))):null};
   }
   const manualFromWant = new Map();
   let ugEtaEnabled = false;
@@ -3578,14 +3580,25 @@
         mineMonitoringActive=true;
         calculationActive=true;
         monitor();
-        if(op==='stop'){if(ugJob)ugJob.stop=true;legacyMine?.stop();rememberMine('mine',null);}
+        if(op==='stop' && (typeof event.data.ten!=='boolean' || (ugJob && !!ugJob.ten===event.data.ten))){
+          if(ugJob)ugJob.stop=true;
+          if(typeof event.data.ten!=='boolean')legacyMine?.stop();
+          rememberMine('mine',null);
+        }
         const corePct=100;
         const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
         const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:'exclude';
         const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];
         const scope={deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:true,corePct,scanDepth,excludedUids,ten:event.data.ten===true||op==="plan-ten"||op==="verify-ten"};
-        if((op==='plan'||op==='plan-ten'||op==='recommend')&&ugOpen())void startSearch(op==='plan-ten'?'plan':op,scope,op==='plan-ten');
-        if(op==='verify-ten'&&ugOpen())void verifyTenTrip(scope);
+        let blocked='';
+        if(['plan','plan-ten','recommend','verify-ten'].includes(op)){
+          if(ugJob && !!ugJob.ten!==scope.ten)blocked='另一项排班正在计算，请等它结束后再开始。';
+          else if(legacyMine?.busy())blocked='旧版地下通道正在计算，请等它结束。';
+          else if(ugOpen()){
+            if(op==='verify-ten')void verifyTenTrip(scope);
+            else void startSearch(op==='plan-ten'?'plan':op,scope,op==='plan-ten');
+          }
+        }
         const clearing=op==='clear-ten'||op==='clear-slots';
         const clearBlocked=clearing&&ugJob&&!!ugJob.ten===(op==='clear-ten');
         if(clearing&&!clearBlocked)clearSavedSchedule(op==='clear-ten');
@@ -3600,6 +3613,7 @@
             :'无法应用，请刷新计划并检查栏位与精灵状态。';
         }
         data=snapshot(typeof day==='string'?day:'',scope);
+        if(blocked)data.notice=blocked;
         if(clearing)data.notice=clearBlocked?'请先停止当前排班计算，再清空保存方案。':'';
       }
       else if(op==='apply-preset'){

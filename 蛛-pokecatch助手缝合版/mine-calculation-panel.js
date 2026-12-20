@@ -283,7 +283,7 @@
     syncTabs();
     let request=0,reading=false,stamp='',deepMode='exclude',orderLock=true,settingsReady=false;
     const start150=false, fastMode=false, legendPriority=true;
-    let lastData=null, submitting=false;
+    let lastData=null, submitting=null;
     const chosenStarts=new Map();
     const expandedSchedule=new Set();
     const excludedUids=new Set();
@@ -467,10 +467,11 @@
         fossilMount.replaceChildren(foldSection('化石预测','暂无'));
         return;
       }
-      const running=submitting||data.progress!=null;
-      const runModeNote=submitting?'正在启动计算…':running?(data.workers>1?data.workers+' 核并行精准计算中…':'精准计算中…'):'';
+      const startingHere=submitting===activePlanTab;
+      const running=startingHere||data.progress!=null;
+      const runModeNote=startingHere?'正在启动计算…':running?(data.workers>1?data.workers+' 核并行精准计算中…':'精准计算中…'):'';
       status.textContent=[data.start150Locked?'尚未解锁第 150 层起点。关闭「150层开始」可按已解锁的起点计算。':'',
-        runModeNote,data.notice,data.stale?'探险状态已变，建议重新计算。':'',data.partial?'显示已计算的部分结果。':''].filter(Boolean).join(' ');
+        runModeNote,data.otherPlanRunning?'另一项排班正在计算，结束后可开始本项。':data.notice,data.stale?'探险状态已变，建议重新计算。':'',data.partial?'显示已计算的部分结果。':''].filter(Boolean).join(' ');
       stopButton.hidden=progressRow.hidden=data.progress==null;
       setClock(running?data.startedAt:null);
       completedTime.hidden=running||!Number.isFinite(data.elapsedMs);
@@ -484,7 +485,7 @@
       const controls=create('div',null,'mine-tools mine-plan-controls');
       const calculate=create('button',ten?'计算十趟':'计算当前栏位','primary');
       calculate.type='button';
-      calculate.disabled=running||!data.left;
+      calculate.disabled=running||data.otherPlanRunning||!data.left;
       calculate.onclick=()=>{scheduleIndex=0;void perform(ten?'plan-ten':'plan');};
       controls.append(calculate);
       const deepModeSelect=create('select',null,'mine-core-select');
@@ -559,7 +560,7 @@
       if(ten&&data.plans.some(plan=>plan.verify)){
         const verify=create('button','核验本趟','mine-apply-btn');
         verify.type='button';
-        verify.disabled=running;
+        verify.disabled=running||data.otherPlanRunning;
         verify.onclick=()=>{scheduleIndex=0;void perform('verify-ten');};
         content.append(verify);
       }
@@ -648,14 +649,14 @@
       const ticket=++request;
       reading=true;
       if(starting){
-        submitting=true;
+        submitting=selectedTab;
         if(lastData&&!lastData.error)render(lastData);
       }
       let response;
       try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct:100,ten:activePlanTab==='ten',excludedUids:[...excludedUids],...data});}
       catch { response={error:'暂未读到栏位排班，请刷新游戏页后重试。'}; }
       finally{
-        if(starting)submitting=false;
+        if(starting)submitting=null;
         if(ticket===request)reading=false;
       }
       if(ticket!==request||!calcView.isConnected||selectedTab!==activePlanTab)return;
