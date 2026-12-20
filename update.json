@@ -1,12 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.20",
-  "tag": "v12.50.0.20-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.20-beta.zip",
-  "zipName": "蛛-v12.50.0.20-缝合版-测试版.zip",
-  "sha256": "799199001f51b85fd089c8c18859651dc8f5d80c1a28834943adade35b148b8a",
-  "releasedAt": "2026-12-20T16:31:41.657Z",
+  "version": "12.50.0.21",
+  "tag": "v12.50.0.21-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.21-beta.zip",
+  "zipName": "蛛-v12.50.0.21-缝合版-测试版.zip",
+  "sha256": "4ea3d30d7a039eea3522720573d162772349b4eda608ee8aefd5b0ea3e195b35",
+  "releasedAt": "2026-12-20T16:47:14.504Z",
   "changelog": [
-    "地下通道挖矿记录在日期旁新增当天的至尊、传说晶洞合计，分别沿用彩色渐变和金色。"
+    "修复地下通道排班标签切换，统一为空闲排班、十次排班、手动排班。",
+    "派遣栏去掉「已用完」并保持单行，精灵排除控件并入「保留配队」。"
   ]
 }
