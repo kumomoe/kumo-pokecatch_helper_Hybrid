@@ -11,7 +11,7 @@
     const loadingText = document.getElementById('mine-manual-message');
     const retryButton = document.getElementById('mine-manual-retry');
     const guideButton = document.getElementById('mine-guide-open');
-    const modeButtons = [...module.querySelectorAll('.mine-mode-seg button')];
+    const modeButtons = [...module.querySelectorAll('.mine-mode-seg button[data-mode]')];
     const modeKey = 'spiderMineMode';
     let mode = 'manual';
     let userSelectedMode = false;

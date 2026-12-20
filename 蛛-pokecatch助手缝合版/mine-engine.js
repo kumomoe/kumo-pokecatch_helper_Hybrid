@@ -3491,7 +3491,7 @@
     return {left:false};
   }
   let legacyMine;
-  const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply', 'apply-preset']);
+  const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
   const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten']);
   const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{

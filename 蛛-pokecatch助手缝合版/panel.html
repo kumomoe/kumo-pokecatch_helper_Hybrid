@@ -107,11 +107,7 @@
   <div id="mine-legacy-view" class="casino-scroll" hidden>
     <div class="mine-tools">
       <button id="mine-legacy-plan" class="primary" type="button" disabled>计算当前栏位</button>
-      <select id="mine-legacy-deep-mode" class="mine-core-select" aria-label="远古幽暗处理方式" disabled>
-        <option value="auto">远古幽暗：自动判断</option>
-        <option value="allow">远古幽暗：照常参选</option>
-        <option value="exclude" selected>远古幽暗：始终排除</option>
-      </select>
+      <button id="mine-legacy-recommend" class="primary" type="button" disabled>计算各通道推荐</button>
       <select id="mine-legacy-core-pct" class="mine-core-select" aria-label="计算核心占用比例" disabled>
         <option value="100" selected>计算核心：全部</option>
         <option value="75">计算核心：75%</option>
@@ -120,6 +116,15 @@
       </select>
       <button id="mine-legacy-stop" type="button" hidden>停止计算</button>
       <span id="mine-legacy-completed-time" class="mine-timer" hidden>已用时 <time id="mine-legacy-finished">00:00</time></span>
+    </div>
+    <div class="mine-options">
+      <button id="mine-legacy-exclude" type="button" aria-pressed="false" disabled>排除远古幽暗</button>
+      <button id="mine-legacy-start-150" type="button" aria-pressed="true" disabled>150层开始</button>
+      <div class="mine-mode-seg" role="group" aria-label="计算模式">
+        <button id="mine-legacy-mode-fast" type="button" aria-pressed="true" disabled title="精简搜索轮次，速度更快">快速</button>
+        <button id="mine-legacy-mode-precise" type="button" aria-pressed="false" disabled title="完整原版参数，精度无损">精准</button>
+      </div>
+      <button id="mine-legacy-legend-priority" class="btn-has-tip" type="button" aria-pressed="true" disabled><span>传说至尊优先</span><span class="info-tip tip-right" data-tip="开启（默认）：优先追求传说与至尊晶洞的期望产出；关闭：综合考虑所有品质晶洞的总期望价值与推进层数（更适合弱队稳定吃收益）。" aria-hidden="true">ⓘ</span></button>
     </div>
     <div id="mine-legacy-progress-row" class="mine-progress-row" hidden>
       <progress id="mine-legacy-progress" max="100" aria-label="配队模拟进度"></progress>
@@ -1266,10 +1271,9 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.50.0.17 测试版更新公告</h2>
+  <h2 id="release-notes-title">12.50.0.18 测试版更新公告</h2>
   <ol>
-    <li>修复地下通道旧版空白，移植 v11.90 的工具箱配队、晶洞透视和探险记录。</li>
-    <li>修复 NPC 交换挂单判定，新增预计成交或到期退回的实时倒计时。</li>
+    <li>地下通道「旧版」恢复 v10.66 界面和配队算法，支持当前栏位、各通道推荐、快速／精准模式与多核计算，不含未来十趟透视和十次排班。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
