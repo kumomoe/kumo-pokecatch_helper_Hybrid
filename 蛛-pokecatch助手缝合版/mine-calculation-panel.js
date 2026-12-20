@@ -353,6 +353,13 @@
       calcView.append(dialog);
       dialog.showModal();
     }
+    function clearScheduleButton(ten,running){
+      const clear=create('button','清空');
+      clear.type='button';
+      clear.disabled=running;
+      clear.onclick=()=>confirmClearSchedule(ten);
+      return clear;
+    }
     function renderTenSchedules(data,plans,running){
       const info=data.schedules;
       if(!info?.scenarios?.length)return;
@@ -368,12 +375,8 @@
       select.value=String(chosen);
       select.onchange=()=>{scheduleIndex=Number(select.value);render(data);};
       label.append(select);
-      const clear=create('button','清空');
-      clear.type='button';
-      clear.disabled=running;
-      clear.onclick=()=>confirmClearSchedule(true);
       const choices=create('div',null,'mine-schedule-choices');
-      choices.append(label,clear);
+      choices.append(label,clearScheduleButton(true,running));
       plans.append(choices);
       const rewardNames=['至尊','传说','罕见','少见','常见','神奇糖果','化石','活动碎片','其他道具',' ₽'];
       const rewards=rewardNames.flatMap((name,index)=>[6,7,9].includes(index)||!scenario.rewards[index]?[]:[count(scenario.rewards[index])+name]);
@@ -512,13 +515,8 @@
         if(lastData)render(lastData);
       };
       lockLabel.append(create('span','顺序锁'),lockInput);
-      if(!ten){
-        const clear=create('button','清空');
-        clear.type='button';
-        clear.disabled=running;
-        clear.onclick=()=>confirmClearSchedule(false);
-        controls.append(clear,lockLabel);
-      }
+      if(!ten||!data.schedules?.scenarios?.length)controls.append(clearScheduleButton(ten,running));
+      if(!ten)controls.append(lockLabel);
       content.append(controls);
       if(ten){
         if(running&&data.schedules?.scenarios?.length){
