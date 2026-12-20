@@ -1,13 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.50.0.17",
-  "tag": "v12.50.0.17-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.17-beta.zip",
-  "zipName": "蛛-v12.50.0.17-缝合版-测试版.zip",
-  "sha256": "6fd7e179f2c66f85a8b1fbf16f6e6dc543eea632121dc72ee711320df2559f76",
-  "releasedAt": "2026-12-20T12:13:28.727Z",
+  "version": "12.50.0.18",
+  "tag": "v12.50.0.18-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.18-beta.zip",
+  "zipName": "蛛-v12.50.0.18-缝合版-测试版.zip",
+  "sha256": "f43caa8a3111f764ea6a43b95d6efd7589e1ec0d4f68f9049aab24cf8dd5e6c3",
+  "releasedAt": "2026-12-20T12:27:22.781Z",
   "changelog": [
-    "修复地下通道旧版空白，移植 v11.90 的工具箱配队、晶洞透视和探险记录。",
-    "修复 NPC 交换挂单判定，新增预计成交或到期退回的实时倒计时。"
+    "地下通道「旧版」恢复 v10.66 界面和配队算法，支持当前栏位、各通道推荐、快速／精准模式与多核计算，不含未来十趟透视和十次排班。"
   ]
 }
