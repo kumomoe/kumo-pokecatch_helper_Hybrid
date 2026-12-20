@@ -1,12 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.50.0.29",
-  "tag": "v12.50.0.29-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.29-beta.zip",
-  "zipName": "蛛-v12.50.0.29-缝合版-测试版.zip",
-  "sha256": "6f4189fac728a9815a2dccaf17fc500f1b941e9cabf7e7fb0188e3bad87284aa",
-  "releasedAt": "2026-12-20T22:07:26.171Z",
+  "version": "12.50.0.30",
+  "tag": "v12.50.0.30-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.30-beta.zip",
+  "zipName": "蛛-v12.50.0.30-缝合版-测试版.zip",
+  "sha256": "ded27d462a9830d626d418e0206e284be214286239fb652b5c9dfcecc3384735",
+  "releasedAt": "2026-12-20T23:16:11.268Z",
   "changelog": [
-    "异色模块移除路闪预测，停用路闪自动任务。"
+    "修复地下通道模拟初始化。空闲排班与十次排班分别显示自己的计算进度和停止按钮。"
   ]
 }
