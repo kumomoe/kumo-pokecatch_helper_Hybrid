@@ -542,8 +542,57 @@
     return snap;
   }
 
+  // Replay the NPC scheduler from the saved order without changing game state.
+  function predictTrade(order, market) {
+    const { id, ready, expires, at, tx, tp, tf, tr, tt, ta, t0, sure, ask, roll } = order;
+    if (order.no === true) return { no: true };
+    if (ask != null && order.no == null && ready > 0) {
+      if (!market?.mood || !Number.isFinite(roll)) return {};
+      return { no: roll >= Math.min(.95, ask * market.mood(ready)), ready };
+    }
+    if (ready > 0 || order.no != null) return { no: order.no, ready };
+    if (!tx) return ready === 0 && expires > 0 ? { no: true } : {};
+    if (!market?.speed || !id || ![at, tx, tp, expires].every(Number.isFinite) || at <= 0 || tx <= 0) return {};
+
+    const cutoff = expires - 5 * 60000;
+    const target = tt ? at + tt * 60000 : Infinity;
+    let time = at;
+    for (let tick = 0; tick < 1000; tick++) {
+      time += (tick === 0 && t0 || tx) * 60000 / (market.speed(time) || 1);
+      if (sure && time > Math.min(target, cutoff)) return { no: false, ready: Math.round(Math.min(target, cutoff)) };
+      if (time > cutoff) return { no: true };
+      let draw = 2166136261;
+      for (const char of id + ':' + tick) draw = Math.imul(draw ^ char.charCodeAt(0), 16777619);
+      draw = Math.imul(draw ^ (draw >>> 15), 2246822507);
+      draw ^= draw >>> 13;
+      const chance = Math.max(tp, (tf ?? tp) * (tr ?? 0) ** tick) * (time > target ? ta ?? 1 : 1);
+      if ((draw >>> 0) / 4294967296 < chance) return { no: false, ready: Math.round(time) };
+    }
+    return {};
+  }
+
+  function tradeVerdicts() {
+    const ns = root.__SPIDER_ROAD_NS__;
+    const save = (ns?.Game || root.__SPIDER_ROAD_GAME__?.())?.S;
+    if (!save) return null;
+    function summary(order, npc = false) {
+      if (!order) return null;
+      const world = npc || order.world === true;
+      return {
+        id: order.id == null ? null : String(order.id), world,
+        expires: order.expires, sending: order.sending === true,
+        ...(world ? predictTrade(order, ns?.WorldTrade) : {}),
+      };
+    }
+    return {
+      worldOuts: (Array.isArray(save.worldOuts) ? save.worldOuts : []).map(order => summary(order, true)).filter(Boolean),
+      tradeOut: summary(save.tradeOut),
+    };
+  }
+
   function command(req) {
     try {
+      if (req.cmd === 'trade-verdicts') return {ok:true,data:tradeVerdicts()};
       if (req.cmd === 'arm') return armWatch(req);
       if (req.cmd === 'disarm') return disarmWatch();
       if (req.cmd === 'prepare-empty-team') return {ok:true,data:prepareEmptyTeam(req)};

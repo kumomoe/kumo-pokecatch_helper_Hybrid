@@ -83,6 +83,7 @@
       ],
       "js": [
         "pokeblock-model.js",
+        "mine-legacy-engine.js",
         "mine-engine.js",
         "road-shiny/tracking/road-live.js"
       ],

@@ -619,6 +619,7 @@
       }
       let response;
       try{response=await send('mega-mine-calc-'+(op==='filter'?'status':op),{legacy:true,day:selectedDay,deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct,scanDepth,excludedUids:[...excludedUids],...data});}
+      catch { response={error:'旧版暂时未连上游戏，请刷新游戏页后重试。'}; }
       finally{if(ticket===request)reading=false;}
       if(ticket!==request||module.hidden)return;
       const value=JSON.stringify(response);

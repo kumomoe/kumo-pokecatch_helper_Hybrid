@@ -1916,7 +1916,9 @@
   }
   let mineMonitoringActive = false;
   let calculationActive = false;
-  setInterval(()=>{if(mineMonitoringActive){try{monitor();}catch{}}},5000);
+  setInterval(()=>{if(mineMonitoringActive){try{monitor();}catch{}}
+    try{legacyMine?.monitor();}catch{}
+  },5000);
   document.addEventListener('click',event=>{
     if(mineMonitoringActive&&event.target instanceof Element&&event.target.closest('#ug-root [data-ug-take]')){
       try{monitor();}catch{}
@@ -2109,13 +2111,13 @@
   }
   async function verifyTenTrip(scope){
     const st=ugState(), best=ugResults.ten;
-    if(ugJob||!st||!best?.plan?.ten||best.day!==st.day||!ugMatches(best,scope))return;
+    if(ugJob||legacyMine?.busy()||!st||!best?.plan?.ten||best.day!==st.day||!ugMatches(best,scope))return;
     if(!ugBays(st).some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep)))return;
     return startSearch('plan',scope,true,true);
   }
   async function startSearch(mode,scope,ten=false,recheck=false){
     const st=ugState();
-    if(ugJob||!st||(mode==='plan'&&!st.left))return;
+    if(ugJob||legacyMine?.busy()||!st||(mode==='plan'&&!st.left))return;
     if(scope.start150&&!ugStarts(st).includes(UG_FIXED_START))return;
     const runN=Number.isInteger(st.U.n)?st.U.n:0;
     const previous=ten?ugResults.ten:null;
@@ -3488,6 +3490,8 @@
     }catch{}
     return {left:false};
   }
+  let legacyMine;
+  const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply', 'apply-preset']);
   const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten']);
   const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
@@ -3499,6 +3503,7 @@
       return;
     }
     const isCalculation=calculation===true&&calculationOperations.has(op);
+    const isLegacy = isCalculation && event.data.legacy === true;
     if(type!=='pc-ch:r'||typeof id!=='string'||(!isCalculation&&!operations.has(op)))return;
     const colorFeed=op==='pokeblock'&&options?.op==='feed';
     if(op==='candy-feed'||op==='elite-apply'||colorFeed){
@@ -3544,12 +3549,17 @@
         monitor();
         data=readMineReports(typeof day==='string'?day:'');
       }
+      else if (isLegacy) {
+        if (!legacyOperations.has(op)) throw Error('旧版不支持此操作');
+        legacyMine ||= window.SpiderCreateLegacyMine(NS, { ADV, trainerKey, shinyBase, store, ugSbCall });
+        data = legacyMine.handle(event.data, !!ugJob);
+      }
       else if(isCalculation){
         mineMonitoringActive=true;
         calculationActive=true;
         monitor();
-        if(op==='stop'){if(ugJob)ugJob.stop=true;rememberMine('mine',null);}
-        const corePct=event.data.legacy===true&&[100,75,50,25].includes(Number(event.data.corePct))?Number(event.data.corePct):100;
+        if(op==='stop'){if(ugJob)ugJob.stop=true;legacyMine?.stop();rememberMine('mine',null);}
+        const corePct=100;
         const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
         const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:'exclude';
         const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];

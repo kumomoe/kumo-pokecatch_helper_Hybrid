@@ -619,6 +619,68 @@
     }
   }
 
+  function readTradeVerdicts() {
+    let live;
+    const rid = 'trade-' + crypto.randomUUID();
+    const receive = event => {
+      try {
+        const reply = JSON.parse(event.detail);
+        if (reply.rid === rid && reply.ok) live = reply.data;
+      } catch {}
+    };
+    document.addEventListener('spider-road-result',receive);
+    try {
+      document.dispatchEvent(new CustomEvent('spider-road-request',{
+        detail:JSON.stringify({cmd:'trade-verdicts',rid})
+      }));
+    } finally {
+      document.removeEventListener('spider-road-result',receive);
+    }
+    try {
+      let save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null');
+      if (typeof save === 'string') save = JSON.parse(save);
+      const stored = save?.data || save;
+      return { live, stored };
+    } catch { return { live }; }
+  }
+
+  function tradeVerdict(order) {
+    if (!order) return 'unknown';
+    if (order.sending) return 'sending';
+    if (order.world !== true) return 'player';
+    if (order.no === true) return 'failed';
+    if (order.ask != null && order.no == null) return 'pending';
+    if (Number.isFinite(order.ready) && order.ready > 0 &&
+        Number.isFinite(order.expires) && order.ready <= order.expires) return 'passed';
+    return 'pending';
+  }
+
+  const tradeOrderButtons = '.ot-mine .ot-link-act button[data-wd], .ot-link-act #ot-withdraw';
+  const tradeTimeFormat = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+
+  function updateTradeCountdown(button, order, state) {
+    let countdown = button.closest('.ot-link')?.querySelector('.spider-trade-countdown');
+    const time = state === 'passed' ? order?.ready : order?.expires;
+    if (!Number.isFinite(time) || time <= 0) {
+      countdown?.remove();
+      return;
+    }
+    const seconds = Math.max(0, Math.ceil((time - Date.now()) / 1000));
+    const label = state === 'passed' ? '距预计成交' : state === 'failed' ? '距到期退回' : '距挂单到期';
+    const remaining = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map(value => String(value).padStart(2, '0')).join(':');
+    if (!countdown) {
+      countdown = document.createElement('div');
+      countdown.className = 'spider-trade-countdown';
+      countdown.append(document.createElement('span'), document.createElement('strong'));
+      button.closest('.ot-link')?.append(countdown);
+    }
+    countdown.firstElementChild.textContent = seconds ? label + ' · ' + tradeTimeFormat.format(time) + '（北京时间）' : '等待游戏结算';
+    countdown.lastElementChild.textContent = remaining;
+  }
+
   function updateTradeVerdicts() {
     if (!tradeRoot) return;
     const heading = tradeRoot.querySelector('.map-region.ot .map-head');
@@ -647,26 +709,33 @@
     }
 
     if (!tradeEnabled || !tradeVerdictEnabled) {
-      tradeRoot.querySelectorAll('.spider-trade-verdict').forEach(badge => badge.remove());
+      tradeRoot.querySelectorAll('.spider-trade-verdict, .spider-trade-countdown').forEach(badge => badge.remove());
       return;
     }
-    const rows = tradeRoot.querySelectorAll('.ot-mine .ot-link-act button[data-wd], .ot-mine .ot-link-act #ot-withdraw');
+    const rows = tradeRoot.querySelectorAll(tradeOrderButtons);
     if (!rows.length) return;
-    let save;
-    try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
-    const orders = Array.isArray(save?.worldOuts) ? save.worldOuts : [];
-    const byId = new Map(orders.filter(order => typeof order?.id === 'string').map(order => [order.id, order]));
-    for (const button of rows) {
-      const order = button.hasAttribute('data-wd') ? byId.get(button.dataset.wd) : save?.tradeOut;
-      let state = 'unknown';
-      if (order?.world === true && typeof order?.id === 'string' && /^world-\d+$/.test(order.id)) {
-        if (order.no === true) state = 'failed';
-        else if (typeof order.ready === 'number' && order.ready > 0 && order.ready < order.expires) state = 'passed';
+    const { live, stored } = readTradeVerdicts();
+    const ordersById = new Map();
+    for (const save of [stored, live]) {
+      const orders = Array.isArray(save?.worldOuts) ? save.worldOuts : [];
+      for (const order of orders) {
+        if (order?.id != null) ordersById.set(String(order.id), { ...order, world: true });
       }
+      if (save?.tradeOut?.id != null) ordersById.set(String(save.tradeOut.id), save.tradeOut);
+    }
+    for (const button of rows) {
+      const order = button.hasAttribute('data-wd')
+        ? ordersById.get(button.dataset.wd)
+        : live ? live.tradeOut : stored?.tradeOut;
+      const state = tradeVerdict(order);
+      updateTradeCountdown(button, order, state);
       const presentation = {
-        passed: ['判定通过 · 待结算', '已通过接受判定，是否成交以游戏实际结算为准。'],
-        failed: ['判定未通过', '游戏已记录这笔挂单未通过接受判定。'],
-        unknown: ['暂无判定', '目前未读到可确认的接受判定。'],
+        passed: ['预计成交', '已通过接受判定，是否成交以游戏实际结算为准。'],
+        failed: ['预计到期退回', '当前挂单参数下没有可成交的时点，以游戏结算为准。'],
+        pending: ['等待判定', '挂单已读到，游戏还没有记录接受结果。'],
+        sending: ['正在挂单', '游戏还在提交这笔挂单。'],
+        player: ['玩家交换', '等待对方接受，由游戏确认是否成交。'],
+        unknown: ['暂无判定', '目前没有读到与此卡片对应的挂单。'],
       }[state];
       let badge = button.nextElementSibling;
       if (!badge?.classList.contains('spider-trade-verdict')) {
@@ -917,6 +986,10 @@
       if (dirty) schedule();
     });
 
+    setInterval(() => {
+      if (!document.hidden && tradeEnabled && tradeVerdictEnabled &&
+          tradeRoot?.querySelector(tradeOrderButtons)) schedule();
+    }, 1000);
     window.addEventListener('storage', event => {
       if (event.key === 'gachamon-save-v1' && tradeRoot?.querySelector('.ot-mine')) schedule();
     });

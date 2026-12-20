@@ -333,6 +333,28 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
   color: #9a3128;
 }
 
+.spider-trade-countdown {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid #9bcdb2;
+  border-radius: 8px;
+  background: #e5f6eb;
+  color: #17613a;
+  font-size: .8rem;
+}
+.spider-trade-countdown strong {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.ot-link:has(.spider-trade-countdown) .ot-link-act > .ot-exp {
+  display: none;
+}
+
 .ot-pick-search.spider-has-wanted-filters {
   display: flex;
   flex-wrap: wrap;
