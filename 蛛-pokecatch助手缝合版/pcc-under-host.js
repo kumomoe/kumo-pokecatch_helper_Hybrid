@@ -413,6 +413,7 @@
       const n = [3, 5, 10].includes(+d.n) ? +d.n : 5;
       const curOff = Math.floor(+store.settings.underPredOffset || 0);
       store.putMany({ underPredCount: n, underPredOffset: Math.min(curOff, n - 1) });
+      store.flush();
       ui.render(true);
     },
     'under-pred-to': (d) => { store.put('underPredTo', Math.max(1, +d.to || 0)); ui.render(true); },

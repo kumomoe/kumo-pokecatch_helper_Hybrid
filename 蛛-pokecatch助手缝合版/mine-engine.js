@@ -2111,8 +2111,15 @@
   }
   async function verifyTenTrip(scope){
     const st=ugState(), best=ugResults.ten;
-    if(ugJob||legacyMine?.busy()||!st||!best?.plan?.ten||best.day!==st.day||!ugMatches(best,scope))return;
-    if(!ugBays(st).some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep)))return;
+    if(ugJob||legacyMine?.busy())return;
+    if(!st||!best?.plan?.ten||best.day!==st.day||!ugMatches(best,scope)){
+      notice='当前没有可核验的排班，请重新计算十趟。';
+      return;
+    }
+    if(!ugBays(st).some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep))){
+      notice='还没有符合条件的空闲矿位。请先领取归来的队伍，再核验本趟。';
+      return;
+    }
     return startSearch('plan',scope,true,true);
   }
   async function startSearch(mode,scope,ten=false,recheck=false){

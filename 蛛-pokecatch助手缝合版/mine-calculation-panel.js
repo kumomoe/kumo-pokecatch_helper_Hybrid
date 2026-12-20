@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const deepModeKey='mineDeepMode',orderLockKey='mineOrderLock',foldKey='mineFoldStates',excludedKey='mineManualExcludedUids';
+  const scheduleThemes={flooded:'水淹',volcanic:'火山',crystal:'水晶',dark:'幽暗',ancient:'远古',galleries:'坑道'};
   const tiers=['常见','少见','罕见','传说','至尊'];
   const count=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2});
   const nameTeam=team=>team.map(mon=>(mon.shiny?'✦ ':'')+mon.name+
@@ -278,7 +279,7 @@
     syncTabs();
     let request=0,reading=false,stamp='',deepMode='exclude',orderLock=true,settingsReady=false;
     const start150=false, fastMode=false, legendPriority=true;
-    let lastData=null;
+    let lastData=null, submitting=false;
     const chosenStarts=new Map();
     const expandedSchedule=new Set();
     const excludedUids=new Set();
@@ -324,7 +325,7 @@
     }).catch(()=>{}).finally(()=>{
       settingsReady=true;
     });
-    function renderTenSchedules(data,plans){
+    function renderTenSchedules(data,plans,running){
       const info=data.schedules;
       if(!info?.scenarios?.length)return;
       const chosen=Math.min(scheduleIndex,info.scenarios.length-1);
@@ -394,7 +395,7 @@
           const uids=action.teamKey?.split('|')||[];
           const blocked=used?'此趟序号已使用':
             action.runN!==data.currentRunN?'轮到此趟后可以应用':
-            data.progress!=null?'计算结束后可以应用':
+            running?'计算结束后可以应用':
             data.left<=0?'今日已无剩余出发次数':
             !bay?.free||bay.floor!=null?'请先领取这一栏位的队伍':
             bay.nextKey!==action.th?'当前矿道主题不同，请核验本趟':
@@ -431,15 +432,15 @@
         fossilMount.replaceChildren(foldSection('化石预测','暂无'));
         return;
       }
-      const running=data.progress!=null;
-      const runModeNote=running?(data.workers>1?data.workers+' 核并行精准计算中…':'精准计算中…'):'';
+      const running=submitting||data.progress!=null;
+      const runModeNote=submitting?'正在启动计算…':running?(data.workers>1?data.workers+' 核并行精准计算中…':'精准计算中…'):'';
       status.textContent=[data.start150Locked?'尚未解锁第 150 层起点。关闭「150层开始」可按已解锁的起点计算。':'',
         runModeNote,data.notice,data.stale?'探险状态已变，建议重新计算。':'',data.partial?'显示已计算的部分结果。':''].filter(Boolean).join(' ');
-      stopButton.hidden=progressRow.hidden=!running;
+      stopButton.hidden=progressRow.hidden=data.progress==null;
       setClock(running?data.startedAt:null);
       completedTime.hidden=running||!Number.isFinite(data.elapsedMs);
       if(!completedTime.hidden)showTime(finished,data.elapsedMs);
-      if(running){
+      if(data.progress!=null){
         progress.value=data.progress;
         percent.textContent=data.progress+'%';
       }
@@ -449,7 +450,7 @@
       const calculate=create('button',ten?'计算十趟':'计算当前栏位','primary');
       calculate.type='button';
       calculate.disabled=running||!data.left;
-      calculate.onclick=()=>{calculate.disabled=true;scheduleIndex=0;void perform(ten?'plan-ten':'plan');};
+      calculate.onclick=()=>{scheduleIndex=0;void perform(ten?'plan-ten':'plan');};
       controls.append(calculate);
       const deepModeSelect=create('select',null,'mine-core-select');
       deepModeSelect.setAttribute('aria-label','远古幽暗处理方式');
@@ -482,9 +483,21 @@
       lockLabel.append(create('span','顺序锁'),lockInput);
       if(!ten)controls.append(lockLabel);
       content.append(controls);
-      if(ten)renderTenSchedules(data,content);
+      if(ten){
+        if(running&&data.schedules?.scenarios?.length){
+          content.append(create('p','正在重算。下方是上一次的方案，新结果算完后会替换。','mine-reserve-note mine-saved-note'));
+        }
+        const schedule=create('div');
+        try{
+          renderTenSchedules(data,schedule,running);
+          content.append(schedule);
+        }catch(error){
+          console.error('地下通道十次排班显示失败',error);
+          content.append(create('p','这份排班结果暂时无法显示，可以重新计算。','mine-report-status'));
+        }
+      }
       if(data.planTen){
-        content.append(create('p','只开放下一趟序号。矿道主题变化后，领取已归来的队伍，再点「核验本趟」重排剩余队伍。','mine-plan-summary'));
+        content.append(create('p','后续矿道主题为预估。领取归来的队伍后，可点「核验本趟」按实际主题重排剩余趟次。','mine-plan-summary'));
       }
       if(data.savedPlanAt&&!running){
         const d=new Date(data.savedPlanAt);
@@ -580,7 +593,7 @@
           const verify=create('button','核验本趟','mine-apply-btn');
           verify.type='button';
           verify.disabled=running;
-          verify.onclick=()=>{verify.disabled=true;scheduleIndex=0;void perform('verify-ten');};
+          verify.onclick=()=>{scheduleIndex=0;void perform('verify-ten');};
           card.append(verify);
         }
         planList.append(card);
@@ -602,16 +615,25 @@
     async function perform(op,data={}){
       if(!settingsReady)await settings;
       if(!calcView.isConnected||op==='status'&&(reading||activePlanTab==='manual'))return;
+      const starting=['plan','plan-ten','verify-ten'].includes(op);
+      if(starting&&(submitting||lastData?.progress!=null))return;
       const selectedTab=activePlanTab;
       const ticket=++request;
       reading=true;
+      if(starting){
+        submitting=true;
+        if(lastData&&!lastData.error)render(lastData);
+      }
       let response;
       try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct:100,ten:activePlanTab==='ten',excludedUids:[...excludedUids],...data});}
       catch { response={error:'暂未读到栏位排班，请刷新游戏页后重试。'}; }
-      finally{if(ticket===request)reading=false;}
+      finally{
+        if(starting)submitting=false;
+        if(ticket===request)reading=false;
+      }
       if(ticket!==request||!calcView.isConnected||selectedTab!==activePlanTab)return;
       const value=JSON.stringify(response);
-      if(value===stamp&&!['plan','plan-ten','verify-ten'].includes(op))return;
+      if(value===stamp&&!starting)return;
       stamp=value;
       render(response);
     }
