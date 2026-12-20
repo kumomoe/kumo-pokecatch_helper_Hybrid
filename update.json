@@ -1,13 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.12",
-  "tag": "v12.50.0.12-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.12-beta.zip",
-  "zipName": "蛛-v12.50.0.12-缝合版-测试版.zip",
-  "sha256": "58777b22418ef8eae5abadac6ac6cf097ceff9476214ead23da2ae648b02ca0e",
-  "releasedAt": "2026-12-19T23:51:31.862Z",
+  "version": "12.50.0.13",
+  "tag": "v12.50.0.13-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.13-beta.zip",
+  "zipName": "蛛-v12.50.0.13-缝合版-测试版.zip",
+  "sha256": "dfefd32d86814658c95562bd1b14b7462112f84c3aee979a8267d0a8a7ff4faa",
+  "releasedAt": "2026-12-20T07:20:19.021Z",
   "changelog": [
-    "「刷新接续」改为默认关闭，已保存的开关设置保留。",
-    "地下通道十次排班的矿道主题和「一键应用」移至派遣卡片标题行。"
+    "地下通道手动版可同时保留多支队伍，主题可以重复，保存时无需绑定矿位。",
+    "新增手填预留队伍。精灵菜单内支持按名称或图鉴编号搜索可派遣精灵，可自选趟次、主题和起始层。"
   ]
 }

@@ -131,10 +131,13 @@
 
   const exclusionKey = 'mineManualExcludedUids';
   const reservedTeamKey = 'mineManualReservedTeam';
-  app.reservedUnderTeam = () => store.get(reservedTeamKey) || null;
+  const asReservedTeams = value => (Array.isArray(value) ? value : value ? [value] : [])
+    .filter(team => Array.isArray(team?.uids) && team.uids.length === 3)
+    .map(team => team.id ? team : {...team,id:'legacy'});
+  app.reservedUnderTeams = () => asReservedTeams(store.get(reservedTeamKey));
   const readExcluded = () => new Set([
     ...arr(store.get(exclusionKey)),
-    ...arr(app.reservedUnderTeam()?.uids),
+    ...app.reservedUnderTeams().flatMap(team => team.uids),
   ].filter(uid => typeof uid === 'string'));
   app.excludedUnderCount = () => readExcluded().size;
 
@@ -147,28 +150,105 @@
     })).filter(item => !busy.has(item.bay) && item.theme);
   };
 
-  app.reservedUnderTheme = team => app.reservedUnderThemeChoice || team.theme || '';
+  ui.onChange(event => {
+    const picker = event.target.closest('[data-under-reserved-theme]');
+    if (!picker || app.underApplying) return;
+    const teams = app.reservedUnderTeams();
+    const id = picker.dataset.underReservedTheme;
+    if (!teams.some(team => team.id === id)) return;
+    store.set(reservedTeamKey, teams.map(team => team.id === id ? {...team,theme:picker.value} : team));
+    redraw();
+  });
 
   function reserveUnderTeam(d) {
-    if (app.underApplying || app.predSearch?.running || app.reservedUnderTeam()) return;
+    if (app.underApplying || app.predSearch?.running) return;
     const search = app.underSearchResult(+d.runn, d.theme, +d.from, +d.target);
     const out = search?.out;
     const uids = arr(out?.team);
     if (!out?.best || search.running || search.error || uids.length !== 3 ||
         new Set(uids).size !== 3 || uids.some(uid => readExcluded().has(uid))) return;
-    app.reservedUnderThemeChoice = '';
-    store.set(reservedTeamKey, { uids, start: out.best.from || search.from, theme: search.theme, runN: search.runN });
+    const teams = app.reservedUnderTeams();
+    const roster = new Map(arr(app.save?.mons).map(mon => [mon.uid, mon]));
+    const entry = {id:crypto.randomUUID(),uids,
+      names:uids.map(uid => PCC.dex.name(roster.get(uid)?.id) || uid),
+      start:out.best.from || search.from, theme:search.theme, runN:search.runN,
+      floors:out.best.floors, geodes:out.best.loot?.geodes};
+    store.set(reservedTeamKey, [...teams,entry]);
     invalidatePredSearch();
     ui.render(true);
   }
 
-  function applyReservedUnderTeam() {
-    const team = app.reservedUnderTeam();
+  async function loadReservationPool() {
+    const report = await requestReports(null,{});
+    if (!Array.isArray(report?.availableMons)) throw Error(report?.error || '暂时无法读取可派遣精灵');
+    const excluded = readExcluded();
+    return report.availableMons.filter(mon => mon.uid && !excluded.has(mon.uid));
+  }
+
+  async function toggleReservationEditor() {
+    if (app.underReservationDraft) {
+      app.underReservationDraft = null;
+      redraw();
+      return;
+    }
+    if (!app.save || app.underApplying || app.predSearch?.running) return;
+    const starts = PCC.underground.quota(app.save,PCC.now()).starts;
+    const draft = {uids:['','',''],runN:PCC.underground.nextRunIndex(app.save),
+      theme:arr(PCC.data.under?.themes)[0]?.key || '',start:starts[0],pool:[],loading:true};
+    app.underReservationDraft = draft;
+    redraw();
+    try { draft.pool = await loadReservationPool(); }
+    catch (error) { draft.error = error.message; }
+    finally { draft.loading = false; if (app.underReservationDraft === draft) redraw(); }
+  }
+
+  ui.onChange(event => {
+    const input = event.target.closest('[data-reservation-field]');
+    const draft = app.underReservationDraft;
+    if (!input || !draft) return;
+    const field = input.dataset.reservationField;
+    if (/^[0-2]$/.test(field)) draft.uids[Number(field)] = input.value;
+    else if (['runN','theme','start'].includes(field)) draft[field] = input.value;
+  });
+
+  async function saveManualReservation(_,button) {
+    const draft = app.underReservationDraft;
+    if (!draft || draft.loading || app.underApplying) return;
+    const form = button.closest('.up-reserve-editor');
+    const value = field => form.querySelector('[data-reservation-field="'+field+'"]').value;
+    const uids = ['0','1','2'].map(value);
+    const rawRun = value('runN');
+    const runN = Number(rawRun), start = Number(value('start')), theme = value('theme');
+    if (uids.some(uid => !uid) || new Set(uids).size !== 3 || !rawRun || !Number.isSafeInteger(runN) || runN < 0 ||
+        !PCC.underground.quota(app.save,PCC.now()).starts.includes(start) ||
+        !arr(PCC.data.under?.themes).some(item => item.key === theme)) {
+      draft.error = '请选三只不同的精灵，并填写有效的趟次、主题和起始层。';
+      redraw();
+      return;
+    }
+    draft.loading = true;
+    button.disabled = true;
+    try {
+      const pool = await loadReservationPool();
+      if (app.underReservationDraft !== draft) return;
+      draft.pool = pool;
+      const byUid = new Map(pool.map(mon => [mon.uid,mon]));
+      if (uids.some(uid => !byUid.has(uid))) throw Error('所选精灵的派遣状态已变化，请重新选择。');
+      const entry = {id:crypto.randomUUID(),uids,names:uids.map(uid => byUid.get(uid).name),runN,start,theme};
+      store.set(reservedTeamKey,[...app.reservedUnderTeams(),entry]);
+      app.underReservationDraft = null;
+      invalidatePredSearch();
+    } catch (error) { draft.error = error.message; }
+    finally { draft.loading = false; redraw(); }
+  }
+
+  function applyReservedUnderTeam({id}) {
+    const team = app.reservedUnderTeams().find(item => item.id === id);
     const s = app.save;
     if (app.underApplying || app.predSearch?.running || !s || team?.uids?.length !== 3) return;
     const now = PCC.now();
     const bays = app.emptyUnderBays(s, now);
-    const themeKey = app.reservedUnderTheme(team);
+    const themeKey = team.theme;
     if (!themeKey) return setSearchMessage('请先选择要应用的主题。');
     const slot = bays.find(item => item.theme.key === themeKey);
     if (!slot) return setSearchMessage('所选主题当前没有空闲栏位。');
@@ -177,6 +257,7 @@
       return setSearchMessage('当前未解锁这支队伍的出发层。');
     }
     app.underApplying = 'reserved';
+    app.underApplyingTeam = id;
     app.searchMessage = '';
     ui.render(true);
     root.parent.postMessage({
@@ -273,20 +354,23 @@
   }
 
   Object.assign(ui.actions, {
-    changed: (key, value) => {
-      if (key === 'underReservedTheme') {
-        app.reservedUnderThemeChoice = value;
-        app.searchMessage = '';
-      }
+    'under-reserve-add': toggleReservationEditor,
+    'under-reserve-save': saveManualReservation,
+    'under-reserve-pick': ({slot,uid}) => {
+      const draft = app.underReservationDraft, index = Number(slot);
+      if (!draft || draft.loading || !Number.isInteger(index) || index<0 || index>2 ||
+          !draft.pool.some(mon=>mon.uid===uid) || draft.uids.some((value,i)=>value===uid && i!==index)) return;
+      draft.uids[index]=uid;
+      redraw();
+      ui.shadow.querySelectorAll('.up-reserve-picker > summary')[index]?.focus({preventScroll:true});
     },
     'under-reserve-team': reserveUnderTeam,
     'under-reserve-apply': applyReservedUnderTeam,
-    'under-reserve-cancel': () => {
+    'under-reserve-cancel': ({id}) => {
       if (app.underApplying) return;
-      store.set(reservedTeamKey, null);
-      app.reservedUnderThemeChoice = '';
+      store.set(reservedTeamKey,app.reservedUnderTeams().filter(team => team.id !== id));
       invalidatePredSearch();
-      ui.render(true);
+      redraw();
     },
     'under-fold': ({key}) => {
       const name = { dispatch: 'underDispatchOpen', team: 'underTeamOpen' }[key];
@@ -592,11 +676,24 @@
       .up-reserve-controls{display:inline-flex;align-items:center;gap:6px}
       .up-reserve-target{white-space:nowrap;font-size:11px;color:#495863}
       .up-reserve-result button,.up-reserved-team button{white-space:nowrap}
-      .up-reserved-team{display:flex;align-items:center;gap:5px;margin-top:7px;padding:3px 5px;
+      .up-reserve-add{margin-top:6px}
+      .up-reserve-editor input[type=number]{width:62px}
+      .up-reserve-editor input,.up-reserve-editor .up-reserve-picks select{padding:2px 5px;min-height:24px;font-size:11px}
+      .up-reserve-picks{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+      .up-reserve-picker{position:relative}
+      .up-reserve-picker > summary{cursor:pointer;white-space:nowrap}
+      .up-reserve-menu{position:absolute;z-index:10;top:calc(100% + 3px);left:0;width:min(210px,55vw);padding:6px;border:1px solid #cbd5cf;border-radius:8px;background:#fff;box-shadow:0 4px 13px #0002;color:#22332d}
+      .up-reserve-menu input{width:100%;box-sizing:border-box}
+      .up-reserve-options{display:grid;gap:3px;max-height:130px;overflow:auto;margin-top:4px}
+      .up-reserve-options button{text-align:left}
+      .up-reserve-options button[hidden],.up-reserve-menu [hidden]{display:none}
+      .up-reserve-editor label{white-space:nowrap;font-size:11px}
+      .up-reserve-editor p{flex-basis:100%;margin:0}
+      .up-reserved-team{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:7px;padding:3px 5px;
         border:1px solid rgba(255,255,255,.7);border-radius:8px;background:rgba(255,255,255,.25);font-size:12px}
       .up-reserved-team b,.up-reserved-team small{white-space:nowrap}
       .up-reserved-team small{color:#495863}
-      .up-reserved-team>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .up-reserved-team>span{flex:1 1 130px;min-width:0;overflow-wrap:anywhere}
       .up-reserved-team .btn,.up-reserved-team select{padding:2px 5px;min-height:24px;font-size:11px}
       .up-reserved-team select{max-width:32%;min-width:0}
       /* 起步层卡片：干净毛玻璃 + 去花哨色块，保留清晰文字色 */
@@ -885,14 +982,42 @@
     app.history = arr(store.get('history'));
     chrome.storage.onChanged.addListener((changes, area) => {
       if(area!=='local'||!mounted)return;
-      if(changes[reservedTeamKey]) app.reservedUnderThemeChoice = '';
-      if(changes[exclusionKey] || changes[reservedTeamKey]){
+      const changedTeams=changes[reservedTeamKey];
+      const uids=value=>JSON.stringify(asReservedTeams(value).flatMap(team=>team.uids).sort());
+      if(changes[exclusionKey] || (changedTeams && uids(changedTeams.oldValue)!==uids(changedTeams.newValue))){
         invalidatePredSearch();
         redraw();
       }
       if(changes.spiderMineReturnEta)redraw();
     });
     ui.mount();
+    ui.shadow.addEventListener('input',event => {
+      const input = event.target;
+      if (!input.matches?.('[data-reservation-query]')) return;
+      const menu = input.closest('.up-reserve-menu');
+      const query = input.value.trim().toLowerCase();
+      let matches = 0;
+      for (const option of menu.querySelectorAll('[data-reservation-search]')) {
+        option.hidden = !option.dataset.reservationSearch.includes(query);
+        if (!option.hidden) matches++;
+      }
+      menu.querySelector('[data-reservation-empty]').hidden = matches !== 0;
+    });
+    ui.shadow.addEventListener('toggle',event => {
+      const picker = event.target;
+      if (!picker.matches?.('.up-reserve-picker[open]')) return;
+      for (const other of ui.shadow.querySelectorAll('.up-reserve-picker[open]')) {
+        if (other!==picker) other.open=false;
+      }
+      picker.querySelector('[data-reservation-query]')?.focus({preventScroll:true});
+    },true);
+    ui.shadow.addEventListener('keydown',event => {
+      const picker = event.target.closest?.('.up-reserve-picker[open]');
+      if (!picker || event.key!=='Escape') return;
+      event.stopPropagation();
+      picker.open=false;
+      picker.querySelector('summary')?.focus({preventScroll:true});
+    });
     applyEmbeddedChrome();
     ui.el.classList.add('open');
     ui.setTab('under', true);
@@ -913,6 +1038,7 @@
     if (msg.type === 'pcc-host:apply-result') {
       const action = app.underApplying;
       app.underApplying = '';
+      app.underApplyingTeam = '';
       if (action === 'search' && applyingSearch) {
         applyingSearch.applying = false;
         applyingSearch.applyOk = !!msg.ok;

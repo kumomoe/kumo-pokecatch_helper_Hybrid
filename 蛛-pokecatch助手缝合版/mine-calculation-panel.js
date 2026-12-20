@@ -173,6 +173,7 @@
   function setupReports(send,container,isSearching=()=>false){
     const manualExcludedKey='mineManualExcludedUids';
     const reservedTeamKey='mineManualReservedTeam';
+    const reservedUids=value=>(Array.isArray(value)?value:value?[value]:[]).flatMap(team=>team?.uids||[]);
     let lastReport=null;
     const editor={
       query:'',uids:new Set(),teamUids:new Set(),foldKey:'mine-manual-exclude-fold',
@@ -189,14 +190,14 @@
     chrome.storage.onChanged?.addListener((changes,area)=>{
       if(area!=='local'||(!changes[manualExcludedKey]&&!changes[reservedTeamKey]))return;
       if(changes[manualExcludedKey])loadExcluded(changes[manualExcludedKey].newValue);
-      if(changes[reservedTeamKey])editor.teamUids=new Set(changes[reservedTeamKey].newValue?.uids||[]);
+      if(changes[reservedTeamKey])editor.teamUids=new Set(reservedUids(changes[reservedTeamKey].newValue));
       stamp='';
       if(lastReport)render(lastReport);
     });
     let selectedDay='', stamp='', generation=0, loading=false;
     const foldsReady=chrome.storage.local.get([foldKey,manualExcludedKey,reservedTeamKey]).then(data=>{
       loadExcluded(data[manualExcludedKey]);
-      editor.teamUids=new Set(data[reservedTeamKey]?.uids||[]);
+      editor.teamUids=new Set(reservedUids(data[reservedTeamKey]));
       if(data[foldKey]&&typeof data[foldKey]==='object'){
         for(const [key,value] of Object.entries(data[foldKey])) foldStates.set(key,Boolean(value));
       }
