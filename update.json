@@ -1,13 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.14",
-  "tag": "v12.50.0.14-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.14-beta.zip",
-  "zipName": "蛛-v12.50.0.14-缝合版-测试版.zip",
-  "sha256": "35b307c1f3abb21197ecfab91a499b56b012789c35584ac5458323d4c31d1411",
-  "releasedAt": "2026-12-20T07:28:10.348Z",
+  "version": "12.50.0.15",
+  "tag": "v12.50.0.15-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.15-beta.zip",
+  "zipName": "蛛-v12.50.0.15-缝合版-测试版.zip",
+  "sha256": "f5ef8eb20888bd46c40ebff0cbd3ece5980a89653e1d5e98b9efb0df49d0fec7",
+  "releasedAt": "2026-12-20T07:49:29.174Z",
   "changelog": [
-    "修复地下通道手动预留的精灵菜单被裁切的问题。点击菜单外可收起，趟次输入框更紧凑。",
-    "打开插件更新时，「更新内容」默认展开。"
+    "地下通道手动版新增独立「保留配队」区块。模拟保留的队伍汇总在这里，手填选项直接显示，选好后点「＋」保存。",
+    "更新历史在每个版本号后显示发布时间。"
   ]
 }

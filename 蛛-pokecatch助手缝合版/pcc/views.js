@@ -684,10 +684,11 @@
         return '<button type="button" class="up-pre' + (f === to ? ' on' : '') + '" data-act="under-pred-to" data-to="' + f + '">' + esc(txt) + '</button>';
       }).join('') + '</span></div>';
 
-    const reservedRow = folded ? underReservedTeamHtml(s) : '';
+    const reservedSection = folded ? '<section class="card up-reserved-section"><h3>保留配队</h3>' +
+      underReservedTeamHtml(s) + '</section>' : '';
     if (!mx.byStart || !mx.byStart.length) {
-      const message = h + '<div class="meta">目标层低于已解锁出发层。</div>' + reservedRow + '</div>';
-      return folded ? dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, message) : message;
+      const message = h + '<div class="meta">目标层低于已解锁出发层。</div></div>';
+      return folded ? dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, message) + reservedSection : message;
     }
 
     const curStart = mx.byStart.find((r) => r.from === st.underPredFrom) || mx.byStart[0];
@@ -747,7 +748,7 @@
       '<span>自动</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
       (autoBlocked ? '' : themeBtns) + autoEmptyHint + '</div>';
 
-    if (folded && !pickableThemes.length) return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h + reservedRow + '</div>');
+    if (folded && !pickableThemes.length) return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h + '</div>') + reservedSection;
 
     // 5. 当前选中组合的结构化明细区
     const keyDrops = ex.drops.filter((d) => d.k === 'geode' && d.t >= 3);
@@ -892,10 +893,9 @@
       }
     }
 
-    h += reservedRow + '</div></div>';
+    h += '</div></div>';
     if (!folded) return h;
-    if (PCC.app?.searchMessage && !reservedRow) h += '<p class="meta" role="status">' + esc(PCC.app.searchMessage) + '</p>';
-    return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h);
+    return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h) + reservedSection;
   }
 
   function underReservedTeamHtml(s) {
@@ -930,11 +930,7 @@
 
   function underReservationEditor(s) {
     const app = PCC.app, draft = app.underReservationDraft;
-    const add = '<div class="up-reserve-add"><button type="button" class="btn small" aria-label="' +
-      (draft ? '取消手填预留队伍' : '新增预留队伍') + '" aria-expanded="' + !!draft +
-      '" data-act="under-reserve-add"' + (!draft && (app.underApplying || app.predSearch?.running) ? ' disabled' : '') +
-      '>' + (draft ? '取消' : '＋') + '</button></div>';
-    if (!draft) return add;
+    if (!draft) return '';
     const option = (value,label,selected) => '<option value="' + esc(value) + '"' +
       (String(value) === String(selected) ? ' selected' : '') + '>' + esc(label) + '</option>';
     const teams = draft.uids.map((uid,index) => {
@@ -952,13 +948,12 @@
     });
     const themes = arr(PCC.data.under?.themes).map(theme => option(theme.key,theme.name,draft.theme)).join('');
     const starts = PCC.underground.quota(s,PCC.now()).starts.map(start => option(start,'F'+start,draft.start)).join('');
-    return '<div class="up-reserved-team up-reserve-editor"><b>队伍 ' + (app.reservedUnderTeams().length+1) + '</b>' +
+    return '<div class="up-reserved-team up-reserve-editor">' +
+      '<button type="button" class="btn small main" data-act="under-reserve-save" aria-label="新增保留配队" title="保存所选队伍"' +
+      (draft.loading || draft.pool.length<3 || app.underApplying || app.predSearch?.running ? ' disabled' : '') + '>＋</button>' +
       '<span class="up-reserve-picks">' + teams.join('') + '</span>' +
       '<label>第 <input data-reservation-field="runN" type="number" min="0" step="1" value="' + esc(draft.runN) + '"> 趟</label>' +
       '<select aria-label="起始层" data-reservation-field="start">' + starts + '</select>' +
-      '<button type="button" class="btn small" data-act="under-reserve-add">取消</button>' +
-      '<button type="button" class="btn small main" data-act="under-reserve-save"' +
-      (draft.loading || draft.pool.length<3 ? ' disabled' : '') + '>保存预留</button>' +
       '<select aria-label="选择主题" data-reservation-field="theme">' + themes + '</select>' +
       (draft.loading ? '<p class="meta">正在读取可派遣精灵…</p>' : draft.error ? '<p class="meta badc" role="status">'+esc(draft.error)+'</p>' :
       draft.pool.length<3 ? '<p class="meta">当前可派遣精灵不足 3 只。</p>' : '') + '</div>';

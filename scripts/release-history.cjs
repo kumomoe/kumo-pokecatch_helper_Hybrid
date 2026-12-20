@@ -7,10 +7,16 @@ function collect(repo, entries = []) {
     cwd: repo, windowsHide:true, stdio:['pipe','pipe','ignore'], ...options
   });
   let tags, objects;
+  const dates = new Map();
   const files = ['update.json', '蛛-pokecatch助手缝合版/panel.html', 'PokeCatch-Mega石助手/panel.html'];
   try {
-    tags = git(['tag','--list'], {encoding:'utf8'}).trim().split(/\r?\n/)
-      .filter(tag => /^v\d+(?:\.\d+){1,3}(?:-beta)?$/.test(tag) && !byTag.has(tag));
+    const refs = git(['for-each-ref','--format=%(refname:short)%09%(creatordate:iso-strict)','refs/tags'],
+      {encoding:'utf8'}).trim().split(/\r?\n/);
+    for (const line of refs) {
+      const [tag,date] = line.split('\t');
+      if (/^v\d+(?:\.\d+){1,3}(?:-beta)?$/.test(tag)) dates.set(tag,date);
+    }
+    tags = [...dates.keys()].filter(tag => !byTag.get(tag)?.releasedAt);
     if (!tags.length) return [...byTag.values()];
     const input = tags.flatMap(tag => files.map(file => tag + ':' + file)).join('\n') + '\n';
     objects = git(['cat-file','--batch'], {input, maxBuffer:80 * 1024 * 1024});
@@ -20,7 +26,8 @@ function collect(repo, entries = []) {
   let offset = 0;
   for (const tag of tags) {
     const version = tag.slice(1).replace(/-beta$/, '');
-    let notes;
+    let notes = byTag.get(tag)?.notes;
+    let releasedAt;
     for (const file of files) {
       const end = objects.indexOf(10,offset);
       const header = objects.toString('utf8',offset,end);
@@ -29,16 +36,16 @@ function collect(repo, entries = []) {
       if (!Number.isFinite(size)) continue;
       const text = objects.toString('utf8',offset,offset + size);
       offset += size + 1;
-      if (notes) continue;
       if (file === 'update.json') {
         try {
           const manifest = JSON.parse(text);
-          if (String(manifest.version) === version && Array.isArray(manifest.changelog)) {
+          if (String(manifest.version) === version && Number.isFinite(Date.parse(manifest.releasedAt))) releasedAt = manifest.releasedAt;
+          if (!notes && String(manifest.version) === version && Array.isArray(manifest.changelog)) {
             const items = manifest.changelog.filter(note => typeof note === 'string' && note.trim());
             if (items.length) notes = items;
           }
         } catch { /* Older tags may lack update metadata. */ }
-      } else {
+      } else if (!notes) {
         const dialog = text.match(/<dialog\b[^>]*\bid=["']release-notes["'][\s\S]*?<\/dialog>/)?.[0];
         const heading = dialog?.match(/<h[1-6][^>]*>([^<]+)<\/h[1-6]>/)?.[1];
         if (!heading?.match(/\d+(?:\.\d+)+/g)?.includes(version)) continue;
@@ -47,7 +54,7 @@ function collect(repo, entries = []) {
         if (items.length) notes = items;
       }
     }
-    if (notes) byTag.set(tag, {tag, notes});
+    if (notes) byTag.set(tag, {tag, releasedAt:releasedAt || dates.get(tag), notes});
   }
   return [...byTag.values()];
 }

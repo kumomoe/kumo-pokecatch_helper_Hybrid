@@ -88,6 +88,7 @@ async function checkBetaUpdates(force) {
         zipPath: manifest.zipPath,
         zipName: manifest.zipName,
         sha256: manifest.sha256,
+        releasedAt: String(manifest.releasedAt || ''),
         changelog: Array.isArray(manifest.changelog) ? manifest.changelog : [],
         mirrorLabel: hit.mirror.label,
         downloadUrl: self.SpiderUpdateMirrors.buildUrl(hit.mirror, hit.ref, manifest.zipPath, ''),

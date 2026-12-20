@@ -185,19 +185,22 @@
     return report.availableMons.filter(mon => mon.uid && !excluded.has(mon.uid));
   }
 
-  async function toggleReservationEditor() {
-    if (app.underReservationDraft) {
-      app.underReservationDraft = null;
-      redraw();
-      return;
-    }
-    if (!app.save || app.underApplying || app.predSearch?.running) return;
-    const starts = PCC.underground.quota(app.save,PCC.now()).starts;
-    const draft = {uids:['','',''],runN:PCC.underground.nextRunIndex(app.save),
-      theme:arr(PCC.data.under?.themes)[0]?.key || '',start:starts[0],pool:[],loading:true};
-    app.underReservationDraft = draft;
-    redraw();
-    try { draft.pool = await loadReservationPool(); }
+  function ensureReservationEditor() {
+    const save = app.save;
+    if (!save) return;
+    const account=JSON.stringify([save.trainer?.id,save.trainer?.since]);
+    if (app.underReservationDraft?.account === account) return;
+    const starts = PCC.underground.quota(save,PCC.now()).starts;
+    app.underReservationDraft = {account,uids:['','',''],runN:PCC.underground.nextRunIndex(save),
+      theme:arr(PCC.data.under?.themes)[0]?.key || '',start:starts[0],pool:[]};
+    void refreshReservationEditor();
+  }
+
+  async function refreshReservationEditor() {
+    const draft=app.underReservationDraft;
+    if (!draft || draft.loading) return;
+    draft.loading=true;
+    try { draft.pool = await loadReservationPool(); draft.error=''; }
     catch (error) { draft.error = error.message; }
     finally { draft.loading = false; if (app.underReservationDraft === draft) redraw(); }
   }
@@ -213,7 +216,7 @@
 
   async function saveManualReservation(_,button) {
     const draft = app.underReservationDraft;
-    if (!draft || draft.loading || app.underApplying) return;
+    if (!draft || draft.loading || app.underApplying || app.predSearch?.running) return;
     const form = button.closest('.up-reserve-editor');
     const value = field => form.querySelector('[data-reservation-field="'+field+'"]').value;
     const uids = ['0','1','2'].map(value);
@@ -236,7 +239,10 @@
       if (uids.some(uid => !byUid.has(uid))) throw Error('所选精灵的派遣状态已变化，请重新选择。');
       const entry = {id:crypto.randomUUID(),uids,names:uids.map(uid => byUid.get(uid).name),runN,start,theme};
       store.set(reservedTeamKey,[...app.reservedUnderTeams(),entry]);
-      app.underReservationDraft = null;
+      draft.uids=['','',''];
+      draft.runN=runN+1;
+      draft.pool=pool.filter(mon=>!uids.includes(mon.uid));
+      draft.error='';
       invalidatePredSearch();
     } catch (error) { draft.error = error.message; }
     finally { draft.loading = false; redraw(); }
@@ -354,7 +360,6 @@
   }
 
   Object.assign(ui.actions, {
-    'under-reserve-add': toggleReservationEditor,
     'under-reserve-save': saveManualReservation,
     'under-reserve-pick': ({slot,uid}) => {
       const draft = app.underReservationDraft, index = Number(slot);
@@ -676,7 +681,8 @@
       .up-reserve-controls{display:inline-flex;align-items:center;gap:6px}
       .up-reserve-target{white-space:nowrap;font-size:11px;color:#495863}
       .up-reserve-result button,.up-reserved-team button{white-space:nowrap}
-      .up-reserve-add{margin-top:6px}
+      .up-reserved-section{margin-top:8px}
+      .up-reserved-section h3{margin:0 0 6px}
       .up-reserve-editor input[type=number]{width:48px;height:24px;box-sizing:border-box}
       .up-reserve-editor input,.up-reserve-editor .up-reserve-picks select{padding:2px 5px;min-height:24px;font-size:11px}
       .up-reserve-picks{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
@@ -985,6 +991,7 @@
       const changedTeams=changes[reservedTeamKey];
       const uids=value=>JSON.stringify(asReservedTeams(value).flatMap(team=>team.uids).sort());
       if(changes[exclusionKey] || (changedTeams && uids(changedTeams.oldValue)!==uids(changedTeams.newValue))){
+        void refreshReservationEditor();
         invalidatePredSearch();
         redraw();
       }
@@ -1097,9 +1104,11 @@
       lastSaveStr = msg.saveJson;
       try { localStorage.setItem('gachamon-save-v1', msg.saveJson); } catch {}
       app.save = PCC.save.read();
+      ensureReservationEditor();
       updateHistory(app.save, PCC.now());
       checkBundle();
       if (previousScope !== searchScope(app.save)) {
+        void refreshReservationEditor();
         invalidatePredSearch();
         customTargets.clear();
       }
@@ -1107,6 +1116,7 @@
     } else if (mounted && !app.save && msg.saveJson) {
       try { localStorage.setItem('gachamon-save-v1', msg.saveJson); } catch {}
       app.save = PCC.save.read();
+      ensureReservationEditor();
       checkBundle();
       ui.invalidate();
       ui.render(true);

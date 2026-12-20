@@ -1324,6 +1324,7 @@ body.embedded .raid-strip{padding-right:134px}
 .update-history-version { border-top: 1px solid var(--glass-rim); }
 .update-history-version > summary { color: #a64b09; padding-block: 5px; }
 .update-history-version[data-channel="beta"] > summary { color: #205f9b; }
+.update-history-time { margin-inline-start: 10px; color: #4b5553; font-size: .85em; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .update-history-version > ol { margin-block: 0 7px; padding-inline-start: 25px; }
 #update-history-status { margin: 6px 0 0; }
 .road-custom-toolbar { justify-content: flex-start; flex-wrap: wrap; }

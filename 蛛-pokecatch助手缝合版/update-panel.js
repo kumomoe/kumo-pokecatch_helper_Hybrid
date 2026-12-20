@@ -46,6 +46,9 @@
     const rows = new Map();
     const recent = new Map();
     const versions = new Intl.Collator(undefined, {numeric:true});
+    const times = new Intl.DateTimeFormat('zh-CN',{
+      year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+    });
     let archive;
     let loading = false;
 
@@ -54,13 +57,15 @@
       const entries = new Map();
       for (const entry of archive || []) {
         if (/^v\d+(?:\.\d+){1,3}(?:-beta)?$/.test(entry?.tag) && Array.isArray(entry.notes)) {
-          entries.set(entry.tag, entry.notes);
+          entries.set(entry.tag, entry);
         }
       }
-      for (const [tag,notes] of recent) entries.set(tag,notes);
+      for (const [tag,entry] of recent) {
+        entries.set(tag,{notes:entry.notes,releasedAt:entry.releasedAt||entries.get(tag)?.releasedAt});
+      }
       const sorted = [...entries].sort(([a],[b]) => versions.compare(b,a));
       let position = list.firstElementChild;
-      for (const [tag,notes] of sorted) {
+      for (const [tag,{notes,releasedAt}] of sorted) {
         let row = rows.get(tag);
         if (!row) {
           row = document.createElement('details');
@@ -70,8 +75,18 @@
           row.dataset.version = tag;
           const title = document.createElement('summary');
           title.textContent = tag.replace(/-beta$/, '') + (beta ? ' 测试版' : ' 正式版');
+          const time = document.createElement('time');
+          time.className = 'update-history-time';
+          title.append(time);
           row.append(title, document.createElement('ol'));
           rows.set(tag,row);
+        }
+        const time = row.firstElementChild.lastElementChild;
+        const stamp = Date.parse(releasedAt);
+        time.hidden = !Number.isFinite(stamp);
+        if (!time.hidden && time.dateTime !== releasedAt) {
+          time.dateTime = releasedAt;
+          time.textContent = times.format(stamp);
         }
         const items = row.lastElementChild;
         if (items.childElementCount !== notes.length ||
@@ -118,7 +133,7 @@
         ? state.changelog.filter(note => typeof note === 'string' && note.trim()) : [];
       if (!/^\d+(?:\.\d+){1,3}$/.test(version) || !notes.length) return;
       const tag = 'v' + version + (channel === 'beta' ? '-beta' : '');
-      recent.set(tag,notes);
+      recent.set(tag,{notes,releasedAt:state.releasedAt});
       render();
     };
     return {update, load:()=>{ if (!archive) void loadHistory(); }};

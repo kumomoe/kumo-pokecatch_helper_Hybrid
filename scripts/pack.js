@@ -45,7 +45,7 @@ function walkFiles(rootDir, prefix) {
   return out;
 }
 
-function packZip(srcDir, topFolderName, destZip, tag, manifestOverride) {
+function packZip(srcDir, topFolderName, destZip, tag, releasedAt, manifestOverride) {
   fs.mkdirSync(path.dirname(destZip), { recursive: true });
   const files = walkFiles(srcDir, topFolderName);
   const localParts = [];
@@ -61,7 +61,7 @@ function packZip(srcDir, topFolderName, destZip, tag, manifestOverride) {
       const entries = collectReleaseHistory(repoRoot, JSON.parse(raw));
       const notes = extractReleaseNotes(srcDir);
       const history = new Map(entries.map(entry => [entry.tag, entry]));
-      if (notes.length) history.set(tag, {tag, notes});
+      if (notes.length) history.set(tag, {tag, releasedAt, notes});
       raw = Buffer.from(JSON.stringify([...history.values()], null, 2) + '\n', 'utf8');
     }
     const stat = fs.statSync(f.full);
@@ -147,6 +147,7 @@ function extractReleaseNotes(srcDir) {
 }
 
 const repoRoot = path.resolve(__dirname, '..');
+const releasedAt = new Date().toISOString();
 if (process.argv[2] === '--beta') {
   const args = process.argv.slice(3);
   const version = args[0];
@@ -169,13 +170,13 @@ if (process.argv[2] === '--beta') {
   const tag = 'v' + version + '-beta';
   const zipPath = 'releases/kumo-pokecatch-' + tag + '.zip';
   const zipName = '蛛-v' + version + '-缝合版-测试版.zip';
-  const zip = packZip(srcDir, topName, path.join(repoRoot, 'outputs', 'Mega石发布', zipName), tag, manifest);
+  const zip = packZip(srcDir, topName, path.join(repoRoot, 'outputs', 'Mega石发布', zipName), tag, releasedAt, manifest);
   fs.mkdirSync(path.join(repoRoot, 'releases'), { recursive: true });
   fs.writeFileSync(path.join(repoRoot, zipPath), zip);
   const update = {
     channel: 'beta', version, tag, zipPath, zipName,
     sha256: crypto.createHash('sha256').update(zip).digest('hex'),
-    releasedAt: new Date().toISOString(),
+    releasedAt,
     changelog: extractReleaseNotes(srcDir)
   };
   fs.writeFileSync(path.join(repoRoot, 'update.json'), JSON.stringify(update, null, 2) + '\n', 'utf8');
@@ -190,7 +191,7 @@ const topName = process.argv[3] || '蛛-pokecatch助手缝合版';
 const zipName = `蛛-v${version}-缝合版.zip`;
 const destZip = process.argv[4] || path.join(repoRoot, 'outputs', 'Mega石发布', zipName);
 
-const zipBuf = packZip(srcDir, topName, destZip, 'v' + version);
+const zipBuf = packZip(srcDir, topName, destZip, 'v' + version, releasedAt);
 
 if (!process.argv[4]) {
   const relDir = path.join(repoRoot, 'releases');
@@ -212,7 +213,7 @@ if (!process.argv[4]) {
     zipPath: `releases/${relZipName}`,
     zipName,
     sha256,
-    releasedAt: new Date().toISOString(),
+    releasedAt,
     changelog: extractReleaseNotes(srcDir),
   };
   const updateJsonPath = path.join(repoRoot, 'update.json');
