@@ -589,7 +589,7 @@
         '"><span>显示归来时间</span><span class="up-auto-track" aria-hidden="true"><i class="up-auto-knob"></i></span></button>'
       : '';
     return '<div class="meta up-top-meta"><span class="under-dispatch-status">今天已派 <b>' + q.sent +
-      '</b> / ' + q.perDay + ' 趟' + (q.left ? '' : '（已用完）') +
+      '</b> / ' + q.perDay + ' 趟' +
       (q.resetAt ? ' · ' + eta(q.resetAt) + '后重置' : '') +
       '</span><div class="under-dispatch-tools">' + toggle + '<span class="up-rcnt"><span>透视</span>' +
       [3, 5, 10].map(n => '<button type="button" class="up-rcnt-btn' + (n === selectedCount ? ' on' : '') +

@@ -243,3 +243,9 @@
 .mine-integrated-schedule .mine-schedule-action button.mine-apply-btn:disabled{background:#8fb8a6}
 .mine-integrated-schedule > h3{margin-bottom:6px}
 .mine-integrated-schedule select.mine-core-select{appearance:auto;background:#f4f4f4;border-color:var(--glass-rim);color:var(--ink);box-shadow:none}
+
+.mine-integrated-schedule [hidden]{display:none!important}
+.mine-manual-schedule #under-fold-team{padding:3px 0 0}
+.root .up-reserved-section{background:var(--mine-well);border:1px solid var(--mine-rim);border-radius:11px;padding:7px 8px}
+.root .up-reserved-section .up-reserve-editor{border-radius:8px}
+.mine-reserve-exclusions{margin-top:7px;padding-top:7px;border-top:1px solid var(--glass-line)}

@@ -551,7 +551,9 @@
         background: #ffffffa6 !important;
         color: #334155 !important;
       }
-      .under-dispatch-status { font-size: 11.5px; }
+      .up-top-meta:has(.under-dispatch-tools) { flex-wrap: nowrap !important; }
+      .under-dispatch-status { min-width: 0; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .under-dispatch-tools { flex-shrink: 0; }
       .under-dispatch-tools {
         display: inline-flex;
         align-items: center;
@@ -975,8 +977,10 @@
     title.textContent='栏位排班计划';
     const calc=doc.getElementById('mine-integrated-calculation-template').content.firstElementChild.cloneNode(true);
     const auto=doc.createElement('div');
+    auto.className='mine-manual-schedule';
     const exclusions=doc.createElement('div');
-    schedule.append(title,calc,auto,exclusions);
+    exclusions.className='mine-manual-shared';
+    schedule.append(title,calc,auto);
 
     const reportMount=doc.createElement('div');
     const fossilMount=doc.createElement('div');
@@ -988,19 +992,25 @@
         return;
       }
       const dispatch=body.querySelector('#under-fold-dispatch')?.parentElement;
-      const team=body.querySelector(':scope > .under-fold > #under-fold-team')?.parentElement;
-      if(team)auto.replaceChildren(team);
+      const team=body.querySelector(':scope > .under-fold > #under-fold-team');
+      if(team){
+        team.parentElement.remove();
+        team.hidden=false;
+        auto.replaceChildren(team);
+      }
       else if(!dispatch)auto.replaceChildren();
       if(schedule.parentNode!==body){
         if(dispatch)dispatch.after(schedule);
         else body.append(schedule);
       }
+      const reserved=body.querySelector('.up-reserved-section');
+      if(reserved&&exclusions.parentNode!==reserved)reserved.append(exclusions);
       if(reportMount.parentNode!==body)body.append(reportMount,fossilMount);
     };
     new MutationObserver(putSections).observe(body,{childList:true});
     putSections();
     calculation=window.SpiderMineCalculation.setup((type,data)=>
-      requestHost('pcc-host:calc-request',{request:{type,...data}}),calc,fossilMount);
+      requestHost('pcc-host:calc-request',{request:{type,...data}}),calc,fossilMount,auto);
     reports=window.SpiderMineCalculation.setupReports((_,options)=>
       requestHost('pcc-host:reports-request',{day:options?.day||''}),reportMount,
       ()=>app.predSearch?.running||app.underApplying,exclusions);
