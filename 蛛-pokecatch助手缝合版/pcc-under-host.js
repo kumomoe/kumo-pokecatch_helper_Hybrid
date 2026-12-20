@@ -690,7 +690,6 @@
       .up-reserve-editor input,.up-reserve-editor .up-reserve-picks select{padding:2px 5px;min-height:24px;font-size:11px}
       .up-reserve-picks{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
       .up-reserve-picker{position:relative}
-      .up-reserve-picker > summary{cursor:pointer;white-space:nowrap}
       .up-reserve-menu{position:fixed;z-index:1000;inset:auto;margin:0;box-sizing:border-box;width:min(210px,calc(100vw - 12px));padding:6px;border:1px solid #cbd5cf;border-radius:8px;background:#fff;box-shadow:0 4px 13px #0002;color:#22332d}
       .up-reserve-menu input{width:100%;box-sizing:border-box}
       .up-reserve-options{display:grid;gap:3px;max-height:var(--reserve-options-height,130px);overflow:auto;margin-top:4px}

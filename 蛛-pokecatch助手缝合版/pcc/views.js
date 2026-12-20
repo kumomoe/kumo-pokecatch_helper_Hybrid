@@ -684,7 +684,7 @@
         return '<button type="button" class="up-pre' + (f === to ? ' on' : '') + '" data-act="under-pred-to" data-to="' + f + '">' + esc(txt) + '</button>';
       }).join('') + '</span></div>';
 
-    const reservedSection = folded ? '<section class="card up-reserved-section"><h3>保留配队</h3>' +
+    const reservedSection = folded ? '<section class="up-reserved-section"><h3>保留配队</h3>' +
       underReservedTeamHtml(s) + '</section>' : '';
     if (!mx.byStart || !mx.byStart.length) {
       const message = h + '<div class="meta">目标层低于已解锁出发层。</div></div>';
@@ -940,8 +940,8 @@
         '<button type="button" class="btn small" data-act="under-reserve-pick" data-slot="' + index +
         '" data-uid="' + esc(mon.uid) + '" data-reservation-search="' + esc((mon.name+' #'+mon.id).toLowerCase()) +
         '" aria-pressed="' + (mon.uid===uid) + '">' + esc(label(mon)) + '</button>').join('');
-      return '<details class="up-reserve-picker"><summary class="btn small" aria-label="选择精灵 ' + (index+1) + '">' +
-        esc(picked?label(picked):'精灵 '+(index+1)) + '</summary><div class="up-reserve-menu" popover="manual">' +
+      return '<details class="up-reserve-picker"><summary class="up-reserve-trigger" aria-label="选择精灵 ' + (index+1) + '">' +
+        '<span>' + esc(picked?label(picked):'精灵 '+(index+1)) + '</span></summary><div class="up-reserve-menu" popover="manual">' +
         '<input type="search" data-reservation-query aria-label="搜索精灵 ' + (index+1) + '" placeholder="名称或编号">' +
         '<div class="up-reserve-options">' + entries + '</div><p class="meta" data-reservation-empty hidden>没有可选精灵</p></div>' +
         '<input type="hidden" data-reservation-field="' + index + '" value="' + esc(uid) + '"></details>';

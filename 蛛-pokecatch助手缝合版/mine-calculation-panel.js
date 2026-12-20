@@ -342,10 +342,8 @@
       label.append(select);
       plans.append(label);
       const rewardNames=['至尊','传说','罕见','少见','常见','神奇糖果','化石','活动碎片','其他道具',' ₽'];
-      const rewards=rewardNames.flatMap((name,index)=>scenario.rewards[index]?[count(scenario.rewards[index])+name]:[]);
+      const rewards=rewardNames.flatMap((name,index)=>[6,7,9].includes(index)||!scenario.rewards[index]?[]:[count(scenario.rewards[index])+name]);
       if(rewards.length)plans.append(chips(rewards));
-      plans.append(create('p','预计 '+scenario.sent+' 趟 · '+info.scenarios.length+' 个方案'+
-        (info.trimmed?' · 已筛选分支':'')+'。跨主题估计取各已模拟主题中的较低收益。按正常归来时间估算，同一时刻按列表顺序操作。','mine-plan-summary'));
       const timeline=create('div',null,'mine-schedule-timeline');
       const planTeams=new Map(data.plans.map(plan=>[plan.runN,plan.team]));
       const available=new Set((data.availableMons||[]).map(mon=>mon.uid));
@@ -466,7 +464,6 @@
         void perform('filter');
       };
       controls.append(deepModeSelect);
-      if(ten)controls.append(create('span','测试版或存在损失风险，谨慎使用','mine-plans-warn'));
       const lockLabel=create('label',null,'mine-order-lock');
       lockLabel.title='开启后必须先完成上方栏位出发，下方栏位按钮才允许点击应用';
       const lockInput=document.createElement('input');
