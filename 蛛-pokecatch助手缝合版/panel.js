@@ -176,7 +176,6 @@
   const filterPanel=window.SpiderFilterPanel.setup();
   const banPanel=window.SpiderBanPanel.setup(send);
   const eggPanel=window.SpiderEggPanel.setup(send);
-  const roadPanel=window.SpiderRoadPanel.setup(send,()=>panelExposed&&!eggModule.hidden);
   const spikyOutput=byId('spiky-result');
   let spikyBusy=false, spikyStamp='';
   async function refreshSpiky(){
@@ -291,7 +290,7 @@
     if(name==='candy')void candy.refresh();
     if(name==='filter')void filterPanel.refresh();
     if(name==='ban')void banPanel.refresh();
-    if(name==='egg'){void eggPanel.refresh();roadPanel.refresh();}
+    if(name==='egg')void eggPanel.refresh();
     if(name==='update'){updatePanel.refresh();updatePanel.onView();}
     coyote.setVisible(name==='coyote'&&panelExposed);
   }
@@ -318,7 +317,7 @@
     const request={type,...data};
     if(floating)return new Promise(resolve=>{
       const id=++messageId;
-      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type.startsWith('mega-road-')?20000:type==='mega-verify'?5000:type==='mega-elite-apply'?8000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:1800);
+      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type==='mega-verify'?5000:type==='mega-elite-apply'?8000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:1800);
       replies.set(id,state=>{clearTimeout(deadline);replies.delete(id);resolve(state);});
       window.parent.postMessage({type:'mega-frame-request',id,request},hostOrigin);
     });
