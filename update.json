@@ -1,12 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.50.0.30",
-  "tag": "v12.50.0.30-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.30-beta.zip",
-  "zipName": "蛛-v12.50.0.30-缝合版-测试版.zip",
-  "sha256": "ded27d462a9830d626d418e0206e284be214286239fb652b5c9dfcecc3384735",
-  "releasedAt": "2026-12-20T23:16:11.268Z",
+  "version": "12.50.0.31",
+  "tag": "v12.50.0.31-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.31-beta.zip",
+  "zipName": "蛛-v12.50.0.31-缝合版-测试版.zip",
+  "sha256": "9b70286b46e30dcaf212e09d92ce41c14ae47e6df9918eea4e806d2c45ca7408",
+  "releasedAt": "2026-12-20T23:40:05.100Z",
   "changelog": [
-    "修复地下通道模拟初始化。空闲排班与十次排班分别显示自己的计算进度和停止按钮。"
+    "十次排班新增「复制排班诊断」，重新计算后可查看各趟候选队、矿位、时间与排班停止条件。"
   ]
 }
