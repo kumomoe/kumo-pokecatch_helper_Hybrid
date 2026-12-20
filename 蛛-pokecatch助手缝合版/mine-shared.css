@@ -287,3 +287,4 @@
 .mine-day-openings{display:grid;gap:4px;margin-top:5px}
 .mine-day-opening{padding:6px;border:1px solid var(--glass-line);border-radius:8px}
 .mine-day-opening button{margin-top:4px}
+.mine-diagnostic-dialog textarea{display:block;width:min(470px,70vw);height:min(360px,55vh);margin-bottom:8px;resize:vertical;font:12px monospace}

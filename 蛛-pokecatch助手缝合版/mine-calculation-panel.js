@@ -360,6 +360,35 @@
       clear.onclick=()=>confirmClearSchedule(ten);
       return clear;
     }
+    function showScheduleDiagnostics(data){
+      const {diagnostics,scenarios}=data.schedules;
+      const scenario=scenarios[scheduleIndex]||scenarios[0];
+      const log=JSON.stringify({remaining:data.left,scheduled:scenario?.sent||0,...diagnostics,
+        timeline:(scenario?.actions||[]).map(({kind,bay,tripNum,runN,th,at,end,result})=>({
+          kind,bay:bay+1,trip:tripNum,runN,theme:th,at,end,start:result?.start,depth:result?.depth
+        }))},null,2);
+      const dialog=create('dialog',null,'mine-clear-dialog mine-diagnostic-dialog');
+      dialog.setAttribute('aria-label','十次排班诊断');
+      const text=create('textarea');
+      text.readOnly=true;
+      text.value=log;
+      text.setAttribute('aria-label','排班诊断日志');
+      const copy=create('button','复制');
+      copy.type='button';
+      copy.onclick=async()=>{
+        try{await navigator.clipboard.writeText(log);copy.textContent='已复制';}
+        catch{text.focus();text.select();copy.textContent='已选中，请手动复制';}
+      };
+      const close=create('button','关闭');
+      close.type='button';
+      close.onclick=()=>dialog.close();
+      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+      const actions=create('div',null,'mine-schedule-choices');
+      actions.append(copy,close);
+      dialog.append(text,actions);
+      calcView.append(dialog);
+      dialog.showModal();
+    }
     function renderTenSchedules(data,plans,running){
       const info=data.schedules;
       if(!info?.scenarios?.length)return;
@@ -520,6 +549,12 @@
       if(!ten)controls.append(lockLabel);
       content.append(controls);
       if(ten){
+        if(data.schedules?.diagnostics){
+          const diagnostic=create('button','复制排班诊断');
+          diagnostic.type='button';
+          diagnostic.onclick=()=>showScheduleDiagnostics(data);
+          controls.append(diagnostic);
+        }
         if(running&&data.schedules?.scenarios?.length){
           content.append(create('p','正在重算。下方是上一次的方案，新结果算完后会替换。','mine-reserve-note mine-saved-note'));
         }

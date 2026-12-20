@@ -1980,6 +1980,7 @@
     };
     let paths=[initial], explored=0, trimmed=false;
     const finished=new Map();
+    const trimmedPerRound=[];
     for(let turn=0;paths.length&&turn<steps.length*2+bays.length+1;turn++){
       if(job.stop)throw new Error('stopped');
       const next=[];
@@ -1995,6 +1996,7 @@
           }
         }
         let dispatched=false;
+        const checkedBays=[];
         if(current&&at<deadline){
           for(const bay of bays.filter(b=>b.end==null)){
             const siblings=bays.filter(b=>b!==bay);
@@ -2002,8 +2004,11 @@
             const upcoming=siblings.map(b=>b.next).filter(Boolean);
             const conflict=siblings.some(b=>(b.theme||b.next)===bay.next&&(b.end!=null||b.bay<bay.bay));
             const choices=bay.next&&!conflict?[bay.next]:scheduleThemePool(themes,[shown,upcoming]);
+            const checkedThemes=[];
             for(const th of choices){
-              for(const option of options.get(current.runN)?.get(th)||[]){
+              const candidates=options.get(current.runN)?.get(th)||[];
+              checkedThemes.push({theme:th,simulatedOptions:candidates.length,unusedOptions:candidates.filter(option=>!(option.mask&used)).length});
+              for(const option of candidates){
                 if(option.mask&used)continue;
                 const {mask,teamKey,coverage:teamCoverage,power:teamPower,result}=option;
                 dispatched=true;
@@ -2021,22 +2026,31 @@
                 }
               }
             }
+            checkedBays.push({bay:bay.bay+1,expectedTheme:bay.next,checkedThemes});
           }
         }
         if(nextEnd==null&&!dispatched){
           const key=JSON.stringify(actions.map(a=>[a.kind,a.bay,a.runN,a.th,a.teamKey,a.result?.start]));
-          if(!finished.has(key))finished.set(key,state);
+          if(!finished.has(key))finished.set(key,{...state,blocked:current&&{
+            trip:current.tripNum,runN:current.runN,at,afterReset:at>=deadline,
+            bays:checkedBays,expectedThemes:bays.map(bay=>({bay:bay.bay+1,theme:bay.next}))
+          }});
         }
       }
       explored+=next.length;
       next.sort(prioritize);
       if(next.length>branchLimit)trimmed=true;
+      trimmedPerRound.push(Math.max(0,next.length-branchLimit));
       paths=next.slice(0,branchLimit);
       bounds.clear();
       await ugBreathe();
     }
     const ranked=[...finished.values()].sort(compare);
-    return {explored,trimmed,scenarios:ranked.map(({sent,at,actions,rewards,power,coverage})=>({sent,at,actions,rewards,power,coverage}))};
+    const maxSent=ranked[0]?.sent||0;
+    const diagnostics={plannedTries:steps.length,explored,branchLimit,trimmedPerRound,
+      startedAt:now,resetAt:Number.isFinite(deadline)?deadline:null,
+      terminalExamples:ranked.filter(state=>state.sent===maxSent&&state.blocked).slice(0,8).map(state=>state.blocked)};
+    return {explored,trimmed,diagnostics,scenarios:ranked.map(({sent,at,actions,rewards,power,coverage})=>({sent,at,actions,rewards,power,coverage}))};
   }
 
   async function ugSchedulePlan(st,result,job){
@@ -2099,6 +2113,9 @@
     for(const scenario of agenda.scenarios)for(const action of scenario.actions){
       if(action.kind==='send'&&!teamLabels[action.teamKey])teamLabels[action.teamKey]=safeTeam(candidateTeams.get(action.teamKey));
     }
+    Object.assign(agenda.diagnostics,{deepMode:job.scope.deepMode,availablePokemon:result.pool,allowedThemes:allowed,
+      perTrip:steps.map(step=>({trip:step.tripNum,runN:step.runN,candidateTeams:result.candidates?.get(step.runN)?.length||0,
+        viableOptionsByTheme:Object.fromEntries([...options.get(step.runN)].map(([theme,list])=>[theme,list.length]))}))});
     result.plan.schedules={...agenda,teams:teamLabels};
     const sends=agenda.scenarios[0]?.actions.filter(action=>action.kind==='send')||[];
     for(const step of steps){
