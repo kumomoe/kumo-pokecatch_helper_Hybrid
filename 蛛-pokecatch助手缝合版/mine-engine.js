@@ -1854,12 +1854,12 @@
   let owner='',notice='';
   const UG_SAVED_PLAN_KEY='spiderUgSavedPlanV1';
   const UG_SAVED_TEN_KEY='spiderUgSavedTenV1';
-  function clearSavedTen(){
-    const stored=JSON.parse(localStorage.getItem(UG_SAVED_TEN_KEY)||'null');
-    if(stored?.who===owner)localStorage.removeItem(UG_SAVED_TEN_KEY);
-    ugResults.ten=null;
-    if(ugCompleted?.scope?.ten)ugCompleted=null;
-    notice='已清空十次排班的保存方案。';
+  function clearSavedSchedule(ten){
+    const key=ten?UG_SAVED_TEN_KEY:UG_SAVED_PLAN_KEY;
+    const stored=JSON.parse(localStorage.getItem(key)||'null');
+    if(stored?.who===owner)localStorage.removeItem(key);
+    ugResults[ten?'ten':'plan']=null;
+    if(ugCompleted && !!ugCompleted.scope?.ten===ten)ugCompleted=null;
   }
   function ugSavePlan(who,res){
     if(!who||!res?.plan?.steps?.length)return;
@@ -3512,7 +3512,7 @@
   }
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
-  const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten']);
+  const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots']);
   const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
@@ -3586,10 +3586,9 @@
         const scope={deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:true,corePct,scanDepth,excludedUids,ten:event.data.ten===true||op==="plan-ten"||op==="verify-ten"};
         if((op==='plan'||op==='plan-ten'||op==='recommend')&&ugOpen())void startSearch(op==='plan-ten'?'plan':op,scope,op==='plan-ten');
         if(op==='verify-ten'&&ugOpen())void verifyTenTrip(scope);
-        if(op==='clear-ten'){
-          if(ugJob?.ten)notice='请先停止十次排班计算，再清空保存方案。';
-          else clearSavedTen();
-        }
+        const clearing=op==='clear-ten'||op==='clear-slots';
+        const clearBlocked=clearing&&ugJob&&!!ugJob.ten===(op==='clear-ten');
+        if(clearing&&!clearBlocked)clearSavedSchedule(op==='clear-ten');
         if(op==='apply'||op==='apply-preset'||op==='apply-ten'){
           const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;
           const start=Number(event.data.start);
@@ -3601,6 +3600,7 @@
             :'无法应用，请刷新计划并检查栏位与精灵状态。';
         }
         data=snapshot(typeof day==='string'?day:'',scope);
+        if(clearing)data.notice=clearBlocked?'请先停止当前排班计算，再清空保存方案。':'';
       }
       else if(op==='apply-preset'){
         const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;

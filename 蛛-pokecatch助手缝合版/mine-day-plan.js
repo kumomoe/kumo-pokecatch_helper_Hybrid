@@ -81,16 +81,14 @@
   function mount(panel, {fetchSources, apply}) {
     panel.classList.add('mine-day-panel');
     const header = element('div', null, 'mine-day-header');
-    const label = element('strong','本地全天策略树');
     const status = element('div','等待读取本地存档','mine-day-status');
     status.setAttribute('role','status');
     const parameters = element('div',null,'mine-day-parameters');
-    parameters.hidden = true;
     const result = element('div',null,'mine-day-result');
     const progress = element('progress');
     progress.hidden = true;
     let game = {}, snapshot, saveJson, rpc, running = false, paused = false, applying = false;
-    let options = {goal:'supreme', precision:'standard', verifyLevel:'auto', keepDrafts:false, avoidFailedStarts:true, autoTomorrow:false, allowPension:false};
+    const options = {goal:'supreme', precision:'standard', verifyLevel:'auto', keepDrafts:false, avoidFailedStarts:true, autoTomorrow:false, allowPension:false};
     let plans, planKey, checkpoint, saved, pollTimer, generation = 0;
     let planStateChanged=false, tripFilter='all';
     const parisDay = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -98,7 +96,8 @@
     const scope = () => JSON.stringify([game.appUrl,accountKey(),parisDay()]);
     const stateKey = () => JSON.stringify([scope(),snapshot?.under,snapshot?.mons,snapshot?.pension,snapshot?.teams]);
     const preferences = chrome.storage.local.get([SETTINGS,CHECKPOINT,SAVED_PLAN]).then(data => {
-      Object.assign(options,data[SETTINGS]);
+      if(data[SETTINGS]?.goal)options.goal=data[SETTINGS].goal;
+      if(data[SETTINGS]?.precision)options.precision=data[SETTINGS].precision;
       checkpoint=data[CHECKPOINT];
       saved=data[SAVED_PLAN];
       restorePlan();
@@ -106,7 +105,7 @@
     }).catch(() => {});
     function setOption(key,value) {
       options[key]=value;
-      void chrome.storage.local.set({[SETTINGS]:options}).catch(() => {});
+      void chrome.storage.local.set({[SETTINGS]:{goal:options.goal,precision:options.precision}}).catch(() => {});
       paintParameters();
     }
     function choices(title,key,items) {
@@ -116,45 +115,19 @@
       group.setAttribute('aria-label',title);
       for (const [value,caption] of items) {
         const control=button(caption,()=>setOption(key,value));
+        control.disabled=running;
         control.setAttribute('aria-selected',String(options[key]===value));
         group.append(control);
       }
-      section.append(element('div',title),group);
+      section.append(group);
       return section;
     }
     function paintParameters() {
-      const level=element('select');
-      for(const [value,label] of [['auto','自动（L2 原生回放优先）'],['L2','严格 L2 原生回放'],['L1','快速 L1 核验']]) level.append(new Option(label,value));
-      level.value=options.verifyLevel;
-      level.onchange=()=>setOption('verifyLevel',level.value);
-      const verify=element('label',null,'mine-day-inline');
-      verify.append(element('span','验收回放级别'),level);
-      const flags=element('div',null,'mine-day-inline');
-      for(const [key,name] of [['keepDrafts','锁定已有草稿'],['avoidFailedStarts','规避低效起步'],['autoTomorrow','附带明日预排'],['allowPension','参考培育屋宠']]){
-        const flag=element('label',null,'mine-day-inline');
-        const input=element('input');
-        input.type='checkbox';
-        input.checked=options[key];
-        input.onchange=()=>setOption(key,input.checked);
-        flag.append(input,document.createTextNode(name));
-        flags.append(flag);
-      }
-      const clear=button('清空今日断点',()=>{
-        checkpoint=null;
-        void chrome.storage.local.remove(CHECKPOINT).catch(()=>{});
-        status.textContent='已清空全天规划断点。';
-      });
       parameters.replaceChildren(
         choices('优化目标','goal',[['supreme','至尊优先'],['legend','传说＋至尊'],['rare','稀有及以上'],['value','综合价值']]),
-        choices('搜索精度','precision',[['quick','快速'],['standard','标准'],['deep','深度']]),
-        verify,flags,clear,button('完成并收起',()=>{parameters.hidden=true; configurator.setAttribute('aria-expanded','false');})
+        choices('搜索精度','precision',[['quick','快速'],['standard','标准'],['deep','深度']])
       );
     }
-    const configurator=button('参数',()=>{
-      parameters.hidden=!parameters.hidden;
-      configurator.setAttribute('aria-expanded',String(!parameters.hidden));
-    });
-    configurator.setAttribute('aria-expanded','false');
     const start=button('全天规划',()=>void run());
     const pause=button('暂停',async()=>{
       if(!rpc || !running)return;
@@ -178,17 +151,13 @@
     function setRunning(value) {
       running=value;
       start.disabled=value || !snapshot || !game.appUrl;
-      configurator.disabled=value;
-      if(value) {
-        parameters.hidden=true;
-        configurator.setAttribute('aria-expanded','false');
-      }
+      for(const control of parameters.querySelectorAll('button'))control.disabled=value;
       pause.hidden=stop.hidden=progress.hidden=!value;
       pause.disabled=true;
       paused=false;
       pause.textContent='暂停';
     }
-    header.append(label,configurator,start,pause,stop);
+    header.append(start,pause,stop);
     panel.append(header,parameters,progress,status,result);
     paintParameters();
     setRunning(false);

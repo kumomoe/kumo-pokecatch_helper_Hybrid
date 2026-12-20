@@ -329,10 +329,10 @@
     }).catch(()=>{}).finally(()=>{
       settingsReady=true;
     });
-    function confirmClearTen(){
+    function confirmClearSchedule(ten){
       if(calcView.querySelector('.mine-clear-dialog[open]'))return;
       const dialog=create('dialog',null,'mine-clear-dialog');
-      const message=create('p','确定清空十次排班的保存方案？');
+      const message=create('p','确定清空'+(ten?'十次排班':'空闲排班')+'的保存方案？');
       const actions=create('div',null,'mine-schedule-choices');
       const cancel=create('button','取消');
       const confirm=create('button','确认清空');
@@ -341,9 +341,11 @@
       cancel.onclick=()=>dialog.close();
       confirm.onclick=()=>{
         dialog.close();
-        scheduleIndex=0;
-        expandedSchedule.clear();
-        void perform('clear-ten');
+        if(ten){
+          scheduleIndex=0;
+          expandedSchedule.clear();
+        }
+        void perform(ten?'clear-ten':'clear-slots');
       };
       dialog.addEventListener('close',()=>dialog.remove(),{once:true});
       actions.append(cancel,confirm);
@@ -369,7 +371,7 @@
       const clear=create('button','清空');
       clear.type='button';
       clear.disabled=running;
-      clear.onclick=confirmClearTen;
+      clear.onclick=()=>confirmClearSchedule(true);
       const choices=create('div',null,'mine-schedule-choices');
       choices.append(label,clear);
       plans.append(choices);
@@ -510,7 +512,13 @@
         if(lastData)render(lastData);
       };
       lockLabel.append(create('span','顺序锁'),lockInput);
-      if(!ten)controls.append(lockLabel);
+      if(!ten){
+        const clear=create('button','清空');
+        clear.type='button';
+        clear.disabled=running;
+        clear.onclick=()=>confirmClearSchedule(false);
+        controls.append(clear,lockLabel);
+      }
       content.append(controls);
       if(ten){
         if(running&&data.schedules?.scenarios?.length){
@@ -527,12 +535,6 @@
       }
       if(data.planTen){
         content.append(create('p','后续矿道主题为预估。领取归来的队伍后，可点「核验本趟」按实际主题重排剩余趟次。','mine-plan-summary'));
-      }
-      if(data.savedPlanAt&&!running){
-        const d=new Date(data.savedPlanAt);
-        const pad2=n=>String(n).padStart(2,'0');
-        const ts=pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+' '+pad2(d.getHours())+':'+pad2(d.getMinutes());
-        content.append(create('div','💾 当前为 '+ts+' 自动保存的配队结果，如队伍或矿道状态有变化，建议重新计算。','mine-reserve-note mine-saved-note'));
       }
       if(Array.isArray(data.autoSkippedDeep)&&data.autoSkippedDeep.length){
         const skipBox=create('div',null,'mine-reserve-note mine-skip-note');
