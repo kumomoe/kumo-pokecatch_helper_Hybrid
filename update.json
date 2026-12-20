@@ -1,12 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.26",
-  "tag": "v12.50.0.26-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.26-beta.zip",
-  "zipName": "蛛-v12.50.0.26-缝合版-测试版.zip",
-  "sha256": "5afa2c47de866376f46f82be1795d797039c219a3a36a03453119b00992ead59",
-  "releasedAt": "2026-12-20T18:37:31.347Z",
+  "version": "12.50.0.27",
+  "tag": "v12.50.0.27-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.27-beta.zip",
+  "zipName": "蛛-v12.50.0.27-缝合版-测试版.zip",
+  "sha256": "4bf8587c050e465a742890264cc81d6368af7e1c0eff462451a2a163b5a43218",
+  "releasedAt": "2026-12-20T19:05:20.798Z",
   "changelog": [
-    "修复十次排班在没有显示方案时丢失「清空」按钮的问题。"
+    "一键扫荡的异色团体战在更新投球数时保留当前队伍的模拟胜率。",
+    "测试版更新按钮仅在发现更高的同通道版本时高亮，插件面板与更新网页采用相同的提示规则。"
   ]
 }
