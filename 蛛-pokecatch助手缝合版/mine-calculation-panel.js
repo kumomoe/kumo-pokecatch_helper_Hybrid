@@ -80,7 +80,19 @@
       older.type=newer.type='button';older.disabled=index>=days.length-1;newer.disabled=index===0;
       older.onclick=()=>selectDay(days[index+1]);
       newer.onclick=()=>selectDay(days[index-1]);
-      page.append(older,create('span',log.day),newer);history.append(page);
+      let supreme=0,legend=0;
+      for(const run of log.runs){
+        supreme+=Number(run.geodes?.[4])||0;
+        legend+=Number(run.geodes?.[3])||0;
+      }
+      const date=create('div',null,'mine-history-date');
+      date.append(create('time',log.day));
+      date.firstElementChild.dateTime=log.day;
+      const totals=create('span',null,'mine-history-totals');
+      totals.append(create('span','总计'),create('span',count(supreme)+'至尊','mine-tier-supreme'),
+        create('span',count(legend)+'传说','mine-tier-legend'));
+      date.append(totals);
+      page.append(older,date,newer);history.append(page);
       for(const run of log.runs){
         const time=run.at?new Date(run.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'';
         const card=row(run.theme+' · '+run.depth+' 层',[run.from+' 层起步',time,nameTeam(run.team)].filter(Boolean).join(' · '));
