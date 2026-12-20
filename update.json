@@ -1,13 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.50.0.27",
-  "tag": "v12.50.0.27-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.27-beta.zip",
-  "zipName": "蛛-v12.50.0.27-缝合版-测试版.zip",
-  "sha256": "4bf8587c050e465a742890264cc81d6368af7e1c0eff462451a2a163b5a43218",
-  "releasedAt": "2026-12-20T19:05:20.798Z",
+  "version": "12.50.0.28",
+  "tag": "v12.50.0.28-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.28-beta.zip",
+  "zipName": "蛛-v12.50.0.28-缝合版-测试版.zip",
+  "sha256": "0df05697b7ab15463cd5b4c4829307780e2996ad96416525a3e8aed65e7d1d2c",
+  "releasedAt": "2026-12-20T19:07:46.350Z",
   "changelog": [
-    "一键扫荡的异色团体战在更新投球数时保留当前队伍的模拟胜率。",
-    "测试版更新按钮仅在发现更高的同通道版本时高亮，插件面板与更新网页采用相同的提示规则。"
+    "群反馈弹窗恢复为反馈方式、功能建议和群规三项。"
   ]
 }
