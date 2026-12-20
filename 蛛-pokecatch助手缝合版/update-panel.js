@@ -148,17 +148,27 @@
     const install = byId('beta-update-install-btn');
     let busy = false;
     let checked = false;
+    let state = {};
 
-    function render(state = {}) {
-      cur.textContent = getManifestVer() ? 'v' + getManifestVer() : '—';
-      latest.textContent = state.latest ? 'v' + state.latest : '待检测';
-      latest.dataset.state = state.latest ? 'latest' : 'idle';
+    function render() {
+      const current = getManifestVer();
+      const installedBeta = current.endsWith(' 测试版');
+      const hasUpdate = window.SpiderUpdateMirrors.hasChannelUpdate(state.latest, current, 'beta');
+      cur.textContent = current ? 'v' + current : '—';
+      const suffix = hasUpdate ? '（可更新）' : installedBeta ? '（已是最新）' : '';
+      latest.textContent = state.latest ? 'v' + state.latest + suffix : '待检测';
+      latest.dataset.state = hasUpdate ? 'new' : state.latest ? 'latest' : 'idle';
       checkButton.disabled = busy;
       checkButton.textContent = busy ? '检测中…' : '检查更新';
       install.disabled = busy || !state.zipPath;
-      install.textContent = state.latest ? '安装测试版 v' + state.latest : '安装测试版';
-      status.textContent = busy ? '正在检查测试版…' : state.latest ? '可手动安装测试版。' :
-        state.status === 'error' ? '暂未获取到测试版，可手动重试。' : '测试更新仅在这里显示。';
+      install.classList.toggle('has-update-btn', hasUpdate);
+      const installLabel = hasUpdate ? '一键安装' : installedBeta ? '重新安装测试版' : '安装测试版';
+      install.textContent = state.latest ? installLabel + ' v' + state.latest : '安装测试版';
+      status.textContent = busy ? '正在检查测试版…'
+        : hasUpdate ? '发现新测试版，可手动安装。'
+        : state.latest ? (installedBeta ? '当前已是最新测试版，无需更新。' : '可手动安装测试版。')
+        : state.status === 'error' ? '暂未获取到测试版，可手动重试。' : '测试更新仅在这里显示。';
+      status.dataset.tone = busy ? 'checking' : hasUpdate ? 'new' : state.latest ? 'latest' : state.status || 'idle';
       meta.textContent = '上次检测：' + formatTime(state.checkedAt) + (state.mirrorLabel ? ' · 当前节点：' + state.mirrorLabel : '');
     }
 
@@ -169,7 +179,8 @@
       const response = await bg({type:'spider-update-check', channel:'beta', force});
       checked = true;
       busy = false;
-      render(response.state || {status:'error'});
+      state = response.state || {status:'error'};
+      render();
       updateHistory(response.state,'beta');
     }
     checkButton.onclick = () => void check(true);

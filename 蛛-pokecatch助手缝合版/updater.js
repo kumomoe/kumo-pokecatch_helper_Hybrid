@@ -219,7 +219,10 @@
     var latest = state && state.latest ? String(state.latest) : '';
     var installedBeta = cur.endsWith(' 测试版');
     var matchesChannel = installedBeta === (channel === 'beta');
-    var hasNew = !!(latest && matchesChannel && window.SpiderUpdateMirrors.cmpVersion(latest, cur.replace(' 测试版', '')) > 0);
+    var hasNew = window.SpiderUpdateMirrors.hasChannelUpdate(latest, cur, channel);
+    document.documentElement.toggleAttribute('data-update-available', hasNew);
+    $('btn-apply').classList.toggle('primary', hasNew);
+    $('btn-download-zip').classList.toggle('primary', hasNew);
     var verEl = $('new-ver');
     if (hasNew) {
       verEl.textContent = '发现新版本 v' + latest;

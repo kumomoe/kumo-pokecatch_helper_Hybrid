@@ -250,7 +250,14 @@
     };
   }
 
+  function hasChannelUpdate(latest, current, channel) {
+    if (!latest || !current) return false;
+    var installedBeta = current.endsWith(' 测试版');
+    return installedBeta === (channel === 'beta') && cmpVersion(latest, current.replace(' 测试版', '')) > 0;
+  }
+
   root.SpiderUpdateMirrors = {
+    hasChannelUpdate: hasChannelUpdate,
     REPO_OWNER: REPO_OWNER,
     REPO_NAME: REPO_NAME,
     DEFAULT_BRANCH: DEFAULT_BRANCH,

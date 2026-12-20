@@ -1153,10 +1153,11 @@
                 setApplyMsg(`${prefix} · 未能进入捕捉战：${launched?.error||'跳过'}`);
                 return;
               }
-              status.textContent=`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 捕捉中…`;
+              const winRateText=`胜率 ${pctFmt.format(prep.winRate)}`;
+              status.textContent=`${prefix} · 捕捉中… · ${winRateText}`;
               setApplyMsg(`${prefix} · 每场胜利后由游戏自动投球，等待结算…`,'ok');
               const done=await waitBattleDone(true,sweepSend,zid,st=>{
-                if(st.chroma===2&&st.throws>0)status.textContent=prefix+' · 累计已投 '+st.throws+' 球';
+                if(st.chroma===2&&st.throws>0)status.textContent=`${prefix} · 累计已投 ${st.throws} 球 · ${winRateText}`;
               });
               if(!done){
                 await sweepSend('mega-elite-leave-catch',{options:{zoneId:Number(zid)}}).catch(()=>{});
