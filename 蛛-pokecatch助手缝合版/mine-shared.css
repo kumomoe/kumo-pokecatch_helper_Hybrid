@@ -221,7 +221,10 @@
 .mine-plan-tabs{display:inline-flex;align-items:center;gap:4px;padding:3px;border:1px solid #ffffff80;border-radius:11px;background:#ffffff44}
 .mine-plan-tabs button{padding:5px 9px;border:1px solid transparent;border-radius:8px;font-weight:700;background:transparent;color:inherit}
 .mine-plan-tabs button[aria-selected=true]{background:#494d50;color:#fff;border-color:#44484b}
-.mine-plans-bar>.mine-plans-warn{margin-left:auto}
+.mine-schedule-choices{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mine-schedule-choices .mine-schedule-picker{margin:0}
+.up-reserved-section>summary{cursor:pointer;font-size:1.15em;font-weight:700}
+.up-reserved-section[open]>summary{margin-bottom:6px}
 .mine-plan-controls{margin:7px 0}
 .mine-schedule-picker{display:flex;align-items:center;gap:7px;margin:8px 0}
 .mine-schedule-timeline{display:grid;gap:3px;margin:6px 0 8px}
@@ -261,3 +264,26 @@
 .up-reserved-section .mine-ex-search{background:#ffffff4d}
 .up-reserved-section .mine-ex-chip:not(.is-checked){background:#ffffff50!important;border-color:#ffffff75!important}
 .mine-reserve-exclusions{margin-top:7px;padding-top:7px;border-top:1px solid var(--glass-line)}
+
+.mine-plan-heading,.mine-day-header,.mine-day-inline{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mine-plan-heading{margin-bottom:6px}
+.mine-plan-heading h3{margin:0}
+.mine-day-header strong{margin-right:auto}
+.mine-day-status,.mine-day-parameters,.mine-day-result:not(:empty){margin-top:6px}
+.mine-day-panel [hidden]{display:none!important}
+.mine-day-panel button,.mine-day-panel select{font:inherit}
+.mine-day-parameters,.mine-day-result:not(:empty){padding:8px;border:1px solid var(--mine-border,rgba(255,255,255,.55));border-radius:10px;background:rgba(255,255,255,.13)}
+.mine-day-parameters>div,.mine-day-parameters>label{margin-bottom:7px}
+.mine-day-parameters>button+button{margin-left:6px}
+.mine-day-panel progress{width:100%;margin-top:6px;accent-color:#176749}
+.mine-day-verification{font-weight:700;margin-bottom:5px}
+.mine-day-fold{margin-top:4px;padding:5px 7px;border-radius:6px;background:rgba(255,255,255,.24)}
+.mine-day-fold>summary{cursor:pointer;font-weight:650}
+.mine-day-fold[open]>div{padding-top:3px}
+.mine-clear-dialog{padding:12px;border:1px solid var(--glass-line);border-radius:12px;background:#eff0f0;color:var(--ink)}
+.mine-clear-dialog::backdrop{background:rgba(21,25,29,.28)}
+.mine-clear-dialog p{margin:0 0 10px}
+.mine-clear-dialog .mine-schedule-choices{justify-content:flex-end}
+.mine-day-openings{display:grid;gap:4px;margin-top:5px}
+.mine-day-opening{padding:6px;border:1px solid var(--glass-line);border-radius:8px}
+.mine-day-opening button{margin-top:4px}

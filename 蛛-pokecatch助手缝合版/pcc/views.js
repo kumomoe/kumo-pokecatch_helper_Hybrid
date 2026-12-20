@@ -684,8 +684,8 @@
         return '<button type="button" class="up-pre' + (f === to ? ' on' : '') + '" data-act="under-pred-to" data-to="' + f + '">' + esc(txt) + '</button>';
       }).join('') + '</span></div>';
 
-    const reservedSection = folded ? '<section class="up-reserved-section"><h3>保留配队</h3>' +
-      underReservedTeamHtml(s) + '</section>' : '';
+    const reservedSection = folded ? '<details class="up-reserved-section" data-keep="mine-reserved-teams" open><summary>保留配队</summary>' +
+      underReservedTeamHtml(s) + '</details>' : '';
     if (!mx.byStart || !mx.byStart.length) {
       const message = h + '<div class="meta">目标层低于已解锁出发层。</div></div>';
       return folded ? dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, message) + reservedSection : message;

@@ -234,7 +234,7 @@
     return {refresh};
   }
 
-  function setup(send, calcView, fossilMount, manualView){
+  function setup(send, calcView, fossilMount, manualView, dayView){
     const byId=id=>calcView.querySelector('#'+id);
     const results=byId('mine-results'),status=byId('mine-status');
     const stopButton=byId('mine-stop'),progress=byId('mine-progress');
@@ -245,31 +245,35 @@
     const tabs=create('div',null,'mine-plan-tabs');
     tabs.setAttribute('role','tablist');
     tabs.setAttribute('aria-label','排班方式');
-    const warning=create('span','【重点】必须按顺序出发，结果才准确','mine-plans-warn');
-    planBar.append(tabs,warning);
+    planBar.append(tabs);
     calcView.before(planBar);
     calcView.setAttribute('role','tabpanel');
     manualView.id='mine-plan-manual';
     manualView.setAttribute('role','tabpanel');
     manualView.setAttribute('aria-labelledby','mine-plan-tab-manual');
+    dayView.id='mine-plan-day';
+    dayView.setAttribute('role','tabpanel');
+    dayView.setAttribute('aria-labelledby','mine-plan-tab-day');
     function syncTabs(){
       const manual=activePlanTab==='manual';
-      calcView.hidden=warning.hidden=manual;
+      const day=activePlanTab==='day';
+      calcView.hidden=manual||day;
+      dayView.hidden=!day;
       manualView.hidden=!manual;
       calcView.setAttribute('aria-labelledby','mine-plan-tab-'+activePlanTab);
       for(const tab of tabs.children)tab.setAttribute('aria-selected',String(tab.id==='mine-plan-tab-'+activePlanTab));
     }
-    for(const [key,label] of [['slots','空闲排班'],['ten','十次排班'],['manual','手动排班']]){
+    for(const [key,label] of [['slots','空闲排班'],['ten','十次排班'],['manual','手动排班'], ['day','全天规划']]){
       const tab=create('button',label);
       tab.id='mine-plan-tab-'+key;
       tab.type='button';
       tab.setAttribute('role','tab');
-      tab.setAttribute('aria-controls',key==='manual'?manualView.id:calcView.id);
+      tab.setAttribute('aria-controls',key==='manual'?manualView.id:key==='day'?dayView.id:calcView.id);
       tab.onclick=()=>{
         if(activePlanTab===key)return;
         activePlanTab=key;
         syncTabs();
-        if(key==='manual')return;
+        if(key==='manual'||key==='day')return;
         results.replaceChildren(create('p','正在读取排班…'));
         stamp='';
         void perform('view');
@@ -325,6 +329,28 @@
     }).catch(()=>{}).finally(()=>{
       settingsReady=true;
     });
+    function confirmClearTen(){
+      if(calcView.querySelector('.mine-clear-dialog[open]'))return;
+      const dialog=create('dialog',null,'mine-clear-dialog');
+      const message=create('p','确定清空十次排班的保存方案？');
+      const actions=create('div',null,'mine-schedule-choices');
+      const cancel=create('button','取消');
+      const confirm=create('button','确认清空');
+      cancel.type=confirm.type='button';
+      cancel.autofocus=true;
+      cancel.onclick=()=>dialog.close();
+      confirm.onclick=()=>{
+        dialog.close();
+        scheduleIndex=0;
+        expandedSchedule.clear();
+        void perform('clear-ten');
+      };
+      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+      actions.append(cancel,confirm);
+      dialog.append(message,actions);
+      calcView.append(dialog);
+      dialog.showModal();
+    }
     function renderTenSchedules(data,plans,running){
       const info=data.schedules;
       if(!info?.scenarios?.length)return;
@@ -340,7 +366,13 @@
       select.value=String(chosen);
       select.onchange=()=>{scheduleIndex=Number(select.value);render(data);};
       label.append(select);
-      plans.append(label);
+      const clear=create('button','清空');
+      clear.type='button';
+      clear.disabled=running;
+      clear.onclick=confirmClearTen;
+      const choices=create('div',null,'mine-schedule-choices');
+      choices.append(label,clear);
+      plans.append(choices);
       const rewardNames=['至尊','传说','罕见','少见','常见','神奇糖果','化石','活动碎片','其他道具',' ₽'];
       const rewards=rewardNames.flatMap((name,index)=>[6,7,9].includes(index)||!scenario.rewards[index]?[]:[count(scenario.rewards[index])+name]);
       if(rewards.length)plans.append(chips(rewards));
@@ -524,9 +556,14 @@
         }
         content.append(box);
       }
-      const planList=(data.planTen||data.savedPlanAt)&&data.plans.length?foldSection('配队结果','','mine-ten-plan-results'):content;
-      if(planList!==content)content.append(planList);
-      for(const [planIdx,plan] of data.plans.entries()){
+      if(ten&&data.plans.some(plan=>plan.verify)){
+        const verify=create('button','核验本趟','mine-apply-btn');
+        verify.type='button';
+        verify.disabled=running;
+        verify.onclick=()=>{scheduleIndex=0;void perform('verify-ten');};
+        content.append(verify);
+      }
+      for(const [planIdx,plan] of (ten?[]:data.plans).entries()){
         const lockedByOrder=data.planTen?!plan.current:orderLock&&planIdx>0;
         const card=create('div',null,'mine-row mine-plan-card');
         const head=create('div',null,'mine-plan-head');
@@ -586,14 +623,7 @@
           button.onclick=()=>void perform('apply',{bay:plan.bay,start:selectedStart,runN:plan.runN});
           if(!plan.spent)card.append(button);
         }else card.append(create('p',data.planTen?'本趟没有可预留的完整队伍。':'可用剩余队伍补位。'));
-        if(data.planTen&&plan.verify){
-          const verify=create('button','核验本趟','mine-apply-btn');
-          verify.type='button';
-          verify.disabled=running;
-          verify.onclick=()=>{scheduleIndex=0;void perform('verify-ten');};
-          card.append(verify);
-        }
-        planList.append(card);
+        content.append(card);
       }
       if(!data.plans.length)content.append(create('p',data.planCalculated
         ?'当前没有可应用的栏位计划。':ten?'点击「计算十趟」生成排班。':'点击「计算当前栏位」生成出发计划。'));
@@ -611,7 +641,7 @@
     }
     async function perform(op,data={}){
       if(!settingsReady)await settings;
-      if(!calcView.isConnected||op==='status'&&(reading||activePlanTab==='manual'))return;
+      if(!calcView.isConnected||op==='status'&&(reading||calcView.hidden))return;
       const starting=['plan','plan-ten','verify-ten'].includes(op);
       if(starting&&(submitting||lastData?.progress!=null))return;
       const selectedTab=activePlanTab;

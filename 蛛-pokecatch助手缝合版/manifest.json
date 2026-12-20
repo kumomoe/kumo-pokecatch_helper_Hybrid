@@ -50,7 +50,8 @@
   "sandbox": {
     "pages": [
       "sandbox/engine.html",
-      "ug-sandbox.html"
+      "ug-sandbox.html",
+      "sandbox/day-plan/index.html"
     ]
   },
   "content_security_policy": {

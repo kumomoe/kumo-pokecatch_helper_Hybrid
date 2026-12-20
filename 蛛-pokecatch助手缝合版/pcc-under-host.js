@@ -968,6 +968,7 @@
     });
   }
 
+  let dayPlanner;
   function mountIntegratedMine(){
     const body=ui.shadow.querySelector('.body');
     if(!body)return;
@@ -980,7 +981,24 @@
     auto.className='mine-manual-schedule';
     const exclusions=doc.createElement('div');
     exclusions.className='mine-manual-shared';
-    schedule.append(title,calc,auto);
+    const heading=doc.createElement('div');
+    heading.className='mine-plan-heading';
+    const warning=doc.createElement('span');
+    warning.className='mine-plans-warn';
+    warning.textContent='【重点】必须按顺序出发，结果才准确';
+    heading.append(title,warning);
+    const day=doc.createElement('div');
+    dayPlanner=window.SpiderMineDayPlan.mount(day,{
+      fetchSources:(appUrl,langUrl)=>engine.fetchDayPlanSources(appUrl,langUrl),
+      apply(node){
+        if(app.underApplying || app.predSearch?.running)return false;
+        app.underApplying='day';
+        const {bay,from:start,uids,runN,theme}=node;
+        window.parent.postMessage({type:'pcc-host:apply',bay,start,uids,runN,theme},'*');
+        return true;
+      }
+    });
+    schedule.append(heading,calc,auto,day);
 
     const reportMount=doc.createElement('div');
     const fossilMount=doc.createElement('div');
@@ -1007,10 +1025,10 @@
       if(reserved&&exclusions.parentNode!==reserved)reserved.append(exclusions);
       if(reportMount.parentNode!==body)body.append(reportMount,fossilMount);
     };
-    new MutationObserver(putSections).observe(body,{childList:true});
+    ui.afterBodyRender=putSections;
     putSections();
     calculation=window.SpiderMineCalculation.setup((type,data)=>
-      requestHost('pcc-host:calc-request',{request:{type,...data}}),calc,fossilMount,auto);
+      requestHost('pcc-host:calc-request',{request:{type,...data}}),calc,fossilMount,auto,day);
     reports=window.SpiderMineCalculation.setupReports((_,options)=>
       requestHost('pcc-host:reports-request',{day:options?.day||''}),reportMount,
       ()=>app.predSearch?.running||app.underApplying,exclusions);
@@ -1123,6 +1141,8 @@
         applyingSearch.applyOk = !!msg.ok;
         applyingSearch.applyMsg = String(msg.message || (msg.ok ? '已应用队伍与起始层。' : '应用失败。'));
         applyingSearch = null;
+      } else if (action === 'day') {
+        dayPlanner?.applied(msg);
       } else if (action === 'reserved') {
         app.searchMessage = String(msg.message || (msg.ok ? '已应用队伍与起始层。' : '应用失败。'));
       }
@@ -1130,6 +1150,7 @@
       return;
     }
     if (msg.type !== 'pcc-host:sync') return;
+    dayPlanner?.sync(msg);
     void reports?.refresh();
     void calculation?.refresh();
     if (msg.origin) gameOrigin = msg.origin;

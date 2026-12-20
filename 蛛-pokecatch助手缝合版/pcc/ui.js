@@ -452,6 +452,7 @@
       // 正在打字的搜索框：重画后把光标放回去
       const typing = act && act.dataset && act.dataset.input ? { name: act.dataset.input, a: act.selectionStart, b: act.selectionEnd } : null;
       body.innerHTML = html;
+      ui.afterBodyRender?.();
       if (samePage) {
         $$('details[data-keep]', body).forEach(d => { if (open.has(d.dataset.keep)) d.open = open.get(d.dataset.keep); });
         $$('[data-keep-scroll]', body).forEach(el => { if (inner.has(el.dataset.keepScroll)) el.scrollTop = inner.get(el.dataset.keepScroll); });
