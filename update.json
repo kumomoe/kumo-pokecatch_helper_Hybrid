@@ -1,13 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.50.0.25",
-  "tag": "v12.50.0.25-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.25-beta.zip",
-  "zipName": "蛛-v12.50.0.25-缝合版-测试版.zip",
-  "sha256": "e987af994192fd76b26c9884a3eb0997c5255964dcd865bede6b39df03c86e42",
-  "releasedAt": "2026-12-20T18:24:30.763Z",
+  "version": "12.50.0.26",
+  "tag": "v12.50.0.26-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.26-beta.zip",
+  "zipName": "蛛-v12.50.0.26-缝合版-测试版.zip",
+  "sha256": "5afa2c47de866376f46f82be1795d797039c219a3a36a03453119b00992ead59",
+  "releasedAt": "2026-12-20T18:37:31.347Z",
   "changelog": [
-    "全天规划的目标和精度选项直接显示，三个精度档均按浏览器可用逻辑处理器数量设置并行上限。",
-    "空闲排班和十次排班可分别清空保存方案，移除了跨标签的清空提示和自动保存提示。"
+    "修复十次排班在没有显示方案时丢失「清空」按钮的问题。"
   ]
 }
