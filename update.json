@@ -1,12 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.50.0.28",
-  "tag": "v12.50.0.28-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.28-beta.zip",
-  "zipName": "蛛-v12.50.0.28-缝合版-测试版.zip",
-  "sha256": "0df05697b7ab15463cd5b4c4829307780e2996ad96416525a3e8aed65e7d1d2c",
-  "releasedAt": "2026-12-20T19:07:46.350Z",
+  "version": "12.50.0.29",
+  "tag": "v12.50.0.29-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.29-beta.zip",
+  "zipName": "蛛-v12.50.0.29-缝合版-测试版.zip",
+  "sha256": "6f4189fac728a9815a2dccaf17fc500f1b941e9cabf7e7fb0188e3bad87284aa",
+  "releasedAt": "2026-12-20T22:07:26.171Z",
   "changelog": [
-    "群反馈弹窗恢复为反馈方式、功能建议和群规三项。"
+    "异色模块移除路闪预测，停用路闪自动任务。"
   ]
 }
