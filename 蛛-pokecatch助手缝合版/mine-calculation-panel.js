@@ -246,6 +246,7 @@
     let preTeams=[], lastData=null;
     const chosenStarts=new Map();
     const expandedXray=new Set();
+    const expandedSchedule=new Set();
     const excludedUids=new Set();
     const calculationExclusions={
       query:'',
@@ -431,35 +432,46 @@
       const planTeams=new Map(data.plans.map(plan=>[plan.runN,plan.team]));
       const available=new Set((data.availableMons||[]).map(mon=>mon.uid));
       for(const [index,action] of scenario.actions.entries()){
-        const card=create('div',null,'mine-schedule-action');
         const send=action.kind==='send';
-        const title=(index+1)+'　'+(send?'派遣':'领取')+' '+(action.bay+1)+' 号栏'+(action.tripNum?' · 第 '+action.tripNum+' 趟':' · 已出发');
-        const head=create('div',null,'mine-schedule-head');
+        const result=action.result;
         const used=send&&action.runN<data.currentRunN;
-        if(used)card.classList.add('mine-schedule-spent');
-        const time=new Date(action.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-        const heading=create('div',null,'mine-schedule-heading');
-        heading.append(create('strong',title+(used?' · 序号已用':'')));
+        const key=[chosen,action.kind,action.runN,action.tripNum,action.bay,index].join(':');
+        const card=create('details',null,'mine-schedule-action mine-xray-item'+(used?' mine-schedule-spent':''));
+        card.open=expandedSchedule.has(key);
+        card.ontoggle=()=>{
+          if(!card.isConnected)return;
+          if(card.open)expandedSchedule.add(key);
+          else expandedSchedule.delete(key);
+        };
+        const head=create('summary',null,'mine-xray-row is-clickable mine-schedule-head'+(result?.rewards[0]>0?' has-supreme':''));
+        const heading=create('span',null,'mine-xray-idx mine-schedule-heading');
+        const trip=action.tripNum?'第 '+action.tripNum+' 趟':'已出发';
+        heading.append(create('strong',trip),create('span',(action.bay+1)+' 号栏'));
         if(send){
           const theme=scheduleThemes[action.th]||data.bays.find(b=>b.themeKey===action.th)?.theme||action.th;
           heading.append(create('span',theme,'mine-schedule-theme'));
-        }
-        const actions=create('div',null,'mine-schedule-actions');
-        actions.append(create('time',time));
-        head.append(heading,actions);
-        card.append(head);
+        }else heading.append(create('span','领取'));
+        const actions=create('span',null,'mine-xray-loot mine-schedule-actions');
         if(send){
-          const result=action.result;
+          if(result.rewards[0]>0)actions.append(create('span',count(result.rewards[0])+'至尊','mine-xray-tag mine-tier-supreme'));
+          actions.append(create('span',count(result.rewards[1])+'传说','mine-xray-tag mine-tier-legend'));
+        }
+        head.append(heading,actions);
+        const detail=create('div',null,'mine-schedule-detail');
+        const time=new Date(action.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        detail.append(create('div',(index+1)+' · '+(send?'派遣':'领取')+' · '+time+(used?' · 序号已用':''),'mine-plan-state'));
+        card.append(head,detail);
+        if(send){
           const floors=result.supremeFloors?.length?'（F'+result.supremeFloors.join('、F')+'）':'';
-          card.append(create('div',nameTeam(info.teams?.[action.teamKey]||planTeams.get(action.runN)||[])),
+          detail.append(create('div',nameTeam(info.teams?.[action.teamKey]||planTeams.get(action.runN)||[])),
             create('div','F'+result.start+' 起 → F'+result.depth+' · 约 '+Math.ceil(result.duration/60000)+' 分钟'),
             chips(rewardNames.flatMap((name,i)=>result.rewards[i]?[count(result.rewards[i])+name+(i===0?floors:'')]:[])));
           if(result.items?.length){
             const items=create('details');
             items.append(create('summary','查看其他道具'),chips(result.items.map(item=>count(item.count)+item.name)));
-            card.append(items);
+            detail.append(items);
           }
-          if(action.draws?.length)card.append(create('p','下次可抽到 '+action.draws.map(th=>scheduleThemes[th]||th).join('、')+
+          if(action.draws?.length)detail.append(create('p','下次可抽到 '+action.draws.map(th=>scheduleThemes[th]||th).join('、')+
             (action.next?' · 本方案按「'+(scheduleThemes[action.next]||action.next)+'」继续':''),'mine-plan-summary'));
           const bay=data.bays.find(item=>item.bay===action.bay);
           const uids=action.teamKey?.split('|')||[];
@@ -475,14 +487,16 @@
           apply.type='button';
           apply.disabled=!!blocked;
           apply.title=blocked||('应用这趟队伍与第 '+result.start+' 层起点');
-          apply.onclick=()=>{
+          apply.onclick=event=>{
+            event.preventDefault();
+            event.stopPropagation();
             apply.disabled=true;
             void perform('apply-ten',{bay:action.bay,options:{
               scenario:chosen,action:index,runN:action.runN,theme:action.th,teamKey:action.teamKey,start:result.start
             }}).finally(()=>{if(apply.isConnected)apply.disabled=false;});
           };
-          actions.prepend(apply);
-        }else if(action.team?.length)card.append(create('div',nameTeam(action.team)));
+          actions.append(apply);
+        }else if(action.team?.length)detail.append(create('div',nameTeam(action.team)));
         timeline.append(card);
       }
       plans.append(timeline);
@@ -621,6 +635,8 @@
         }
         plans.append(box);
       }
+      const planList=(data.planTen||data.savedPlanAt)&&data.plans.length?foldSection('配队结果','','mine-ten-plan-results'):content;
+      if(planList!==content)content.append(planList);
       for(const [planIdx,plan] of data.plans.entries()){
         const lockedByOrder=data.planTen?!plan.current:orderLock&&planIdx>0;
         const card=create('div',null,'mine-row mine-plan-card');
@@ -688,7 +704,7 @@
           verify.onclick=()=>{verify.disabled=true;scheduleIndex=0;void perform('verify-ten');};
           card.append(verify);
         }
-        content.append(card);
+        planList.append(card);
       }
       if(!data.plans.length)content.append(create('p',data.planCalculated
         ?'当前没有可应用的栏位计划。':ten?'点击「计算十趟」生成排班。':'点击「计算当前栏位」生成出发计划。'));

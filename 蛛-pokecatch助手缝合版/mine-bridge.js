@@ -167,7 +167,7 @@
       pending.set(id,settle);
       const details = calculation ? {
         day:request.day,start:request.start,runN:request.runN,ten:request.ten,deepMode:request.deepMode,
-        corePct:request.corePct,scanDepth:request.scanDepth,excludedUids:request.excludedUids
+        legacy:request.legacy===true,corePct:request.corePct,scanDepth:request.scanDepth,excludedUids:request.excludedUids
       } : op==='reports' ? {day:request.day} : {};
       window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,options:request.options,calculation,...details},location.origin);
     });

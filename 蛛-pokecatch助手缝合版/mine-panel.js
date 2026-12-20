@@ -4,35 +4,35 @@
   function setup(send) {
     const module = document.getElementById('mine-module');
     const frame = document.getElementById('mine-frame');
-    const modeToggle = document.getElementById('mine-mode-toggle');
+    const legacyView = document.getElementById('mine-legacy-view');
     const calculationView = document.getElementById('mine-calculation-view');
     const manualView = document.getElementById('mine-manual-view');
     const loadingCard = document.getElementById('mine-manual-loading');
     const loadingText = document.getElementById('mine-manual-message');
     const retryButton = document.getElementById('mine-manual-retry');
     const guideButton = document.getElementById('mine-guide-open');
-    const labels = [...module.querySelectorAll('.mine-ver-lbl')];
+    const modeButtons = [...module.querySelectorAll('.mine-mode-seg button')];
     const modeKey = 'spiderMineMode';
     let mode = 'manual';
     let userSelectedMode = false;
-    let calculation;
+    let calculation, legacy;
 
     function showMode(value) {
-      mode = value === 'calculation' ? 'calculation' : 'manual';
+      mode = modeButtons.some(button => button.dataset.mode === value) ? value : 'manual';
       const manual = mode === 'manual';
-      modeToggle.checked = manual;
-      calculationView.hidden = manual;
+      calculationView.hidden = mode !== 'calculation';
+      legacyView.hidden = mode !== 'legacy';
       manualView.hidden = !manual;
       guideButton.hidden = !manual;
-      for (const label of labels) label.classList.toggle('is-active', label.dataset.mode === mode);
+      for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     }
     const modeReady = chrome.storage.local.get(modeKey).then(saved => {
       if (!userSelectedMode) showMode(saved[modeKey]);
     }).catch(() => {});
 
-    modeToggle.onchange = () => {
+    for (const button of modeButtons) button.onclick = () => {
       userSelectedMode = true;
-      showMode(modeToggle.checked ? 'manual' : 'calculation');
+      showMode(button.dataset.mode);
       void chrome.storage.local.set({[modeKey]: mode}).catch(() => {});
       void refresh();
     };
@@ -67,6 +67,10 @@
       if (mode === 'calculation') {
         calculation ||= window.SpiderMineCalculation.setup(send);
         return calculation.refresh();
+      }
+      if (mode === 'legacy') {
+        legacy ||= window.SpiderMineLegacy.setup(send);
+        return legacy.refresh();
       }
       if (!loaded) loadManual();
       if (!ready) return;
