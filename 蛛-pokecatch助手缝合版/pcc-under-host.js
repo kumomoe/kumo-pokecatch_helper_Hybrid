@@ -677,14 +677,14 @@
       .up-reserve-target{white-space:nowrap;font-size:11px;color:#495863}
       .up-reserve-result button,.up-reserved-team button{white-space:nowrap}
       .up-reserve-add{margin-top:6px}
-      .up-reserve-editor input[type=number]{width:62px}
+      .up-reserve-editor input[type=number]{width:48px;height:24px;box-sizing:border-box}
       .up-reserve-editor input,.up-reserve-editor .up-reserve-picks select{padding:2px 5px;min-height:24px;font-size:11px}
       .up-reserve-picks{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
       .up-reserve-picker{position:relative}
       .up-reserve-picker > summary{cursor:pointer;white-space:nowrap}
-      .up-reserve-menu{position:absolute;z-index:10;top:calc(100% + 3px);left:0;width:min(210px,55vw);padding:6px;border:1px solid #cbd5cf;border-radius:8px;background:#fff;box-shadow:0 4px 13px #0002;color:#22332d}
+      .up-reserve-menu{position:fixed;z-index:1000;inset:auto;margin:0;box-sizing:border-box;width:min(210px,calc(100vw - 12px));padding:6px;border:1px solid #cbd5cf;border-radius:8px;background:#fff;box-shadow:0 4px 13px #0002;color:#22332d}
       .up-reserve-menu input{width:100%;box-sizing:border-box}
-      .up-reserve-options{display:grid;gap:3px;max-height:130px;overflow:auto;margin-top:4px}
+      .up-reserve-options{display:grid;gap:3px;max-height:var(--reserve-options-height,130px);overflow:auto;margin-top:4px}
       .up-reserve-options button{text-align:left}
       .up-reserve-options button[hidden],.up-reserve-menu [hidden]{display:none}
       .up-reserve-editor label{white-space:nowrap;font-size:11px}
@@ -1003,19 +1003,56 @@
       }
       menu.querySelector('[data-reservation-empty]').hidden = matches !== 0;
     });
+    const closeReservationPicker = picker => {
+      picker.open=false;
+      const menu=picker.querySelector('.up-reserve-menu');
+      if (menu?.matches(':popover-open')) menu.hidePopover();
+    };
+    const layoutReservationPicker = picker => {
+      const anchor=picker.querySelector('summary').getBoundingClientRect();
+      const menu=picker.querySelector('.up-reserve-menu');
+      const gap=6, below=innerHeight-anchor.bottom-gap, above=anchor.top-gap;
+      const up=below<180 && above>below;
+      const width=menu.getBoundingClientRect().width;
+      menu.style.left=Math.max(gap,Math.min(anchor.left,innerWidth-width-gap))+'px';
+      menu.style.setProperty('--reserve-options-height',Math.max(24,Math.min(130,(up?above:below)-43))+'px');
+      menu.style.top=Math.max(gap,up?anchor.top-menu.offsetHeight-3:anchor.bottom+3)+'px';
+    };
     ui.shadow.addEventListener('toggle',event => {
       const picker = event.target;
-      if (!picker.matches?.('.up-reserve-picker[open]')) return;
+      if (!picker.matches?.('.up-reserve-picker')) return;
+      if (!picker.open) { closeReservationPicker(picker); return; }
       for (const other of ui.shadow.querySelectorAll('.up-reserve-picker[open]')) {
-        if (other!==picker) other.open=false;
+        if (other!==picker) closeReservationPicker(other);
       }
-      picker.querySelector('[data-reservation-query]')?.focus({preventScroll:true});
+      const menu=picker.querySelector('.up-reserve-menu');
+      if (menu.showPopover && !menu.matches(':popover-open')) menu.showPopover();
+      layoutReservationPicker(picker);
+      menu.querySelector('[data-reservation-query]')?.focus({preventScroll:true});
     },true);
+    const closeOutsideReservationPicker = event => {
+      for (const picker of ui.shadow.querySelectorAll('.up-reserve-picker[open]')) {
+        if (!event.composedPath().includes(picker)) closeReservationPicker(picker);
+      }
+    };
+    ui.shadow.addEventListener('pointerdown',closeOutsideReservationPicker,true);
+    document.addEventListener('pointerdown',event => {
+      if (!event.composedPath().includes(ui.shadow.host)) closeOutsideReservationPicker(event);
+    },true);
+    window.addEventListener('blur',() => {
+      for (const picker of ui.shadow.querySelectorAll('.up-reserve-picker[open]')) closeReservationPicker(picker);
+    });
+    const syncReservationPicker = () => {
+      const picker=ui.shadow.querySelector('.up-reserve-picker[open]');
+      if (picker) layoutReservationPicker(picker);
+    };
+    ui.shadow.addEventListener('scroll',syncReservationPicker,true);
+    window.addEventListener('resize',syncReservationPicker);
     ui.shadow.addEventListener('keydown',event => {
       const picker = event.target.closest?.('.up-reserve-picker[open]');
       if (!picker || event.key!=='Escape') return;
       event.stopPropagation();
-      picker.open=false;
+      closeReservationPicker(picker);
       picker.querySelector('summary')?.focus({preventScroll:true});
     });
     applyEmbeddedChrome();

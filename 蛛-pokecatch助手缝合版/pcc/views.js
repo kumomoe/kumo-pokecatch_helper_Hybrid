@@ -945,7 +945,7 @@
         '" data-uid="' + esc(mon.uid) + '" data-reservation-search="' + esc((mon.name+' #'+mon.id).toLowerCase()) +
         '" aria-pressed="' + (mon.uid===uid) + '">' + esc(label(mon)) + '</button>').join('');
       return '<details class="up-reserve-picker"><summary class="btn small" aria-label="选择精灵 ' + (index+1) + '">' +
-        esc(picked?label(picked):'精灵 '+(index+1)) + '</summary><div class="up-reserve-menu">' +
+        esc(picked?label(picked):'精灵 '+(index+1)) + '</summary><div class="up-reserve-menu" popover="manual">' +
         '<input type="search" data-reservation-query aria-label="搜索精灵 ' + (index+1) + '" placeholder="名称或编号">' +
         '<div class="up-reserve-options">' + entries + '</div><p class="meta" data-reservation-empty hidden>没有可选精灵</p></div>' +
         '<input type="hidden" data-reservation-field="' + index + '" value="' + esc(uid) + '"></details>';

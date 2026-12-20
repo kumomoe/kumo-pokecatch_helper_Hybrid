@@ -98,7 +98,7 @@
       for (const row of rows.values()) row.open = row === target;
     }
 
-    box.addEventListener('toggle', async () => {
+    async function loadHistory() {
       if (!box.open || loading) return;
       if (archive) { render(); openInstalledVersion(); return; }
       loading = true;
@@ -110,9 +110,9 @@
         if (Array.isArray(entries)) archive = entries;
       } catch { /* Update checks can still supply recent notes. */ }
       finally { loading = false; render(); openInstalledVersion(); }
-    });
-
-    return (state, channel) => {
+    }
+    box.addEventListener('toggle',loadHistory);
+    const update = (state, channel) => {
       const version = String(state?.latest || '');
       const notes = Array.isArray(state?.changelog)
         ? state.changelog.filter(note => typeof note === 'string' && note.trim()) : [];
@@ -121,6 +121,7 @@
       recent.set(tag,notes);
       render();
     };
+    return {update, load:()=>{ if (!archive) void loadHistory(); }};
   }
 
   function setupBeta(updateHistory) {
@@ -163,7 +164,7 @@
   }
 
   function setup() {
-    const updateHistory = setupHistory();
+    const {update:updateHistory,load:loadHistory} = setupHistory();
     const checkBeta = setupBeta(updateHistory);
     const toggleBtn = byId('toggle-update');
     const curEl = byId('update-cur-ver');
@@ -288,7 +289,7 @@
         && currentState.status === 'new'
         && currentState.latest && currentState.latest !== currentState.current ? currentState : null,
       onOpen: () => { void check(false); },
-      onView: () => { void checkBeta(false); },
+      onView: () => { loadHistory(); void checkBeta(false); },
       refresh: () => { void loadCached(); }
     };
   }
