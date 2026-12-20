@@ -1,13 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.15",
-  "tag": "v12.50.0.15-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.15-beta.zip",
-  "zipName": "蛛-v12.50.0.15-缝合版-测试版.zip",
-  "sha256": "f5ef8eb20888bd46c40ebff0cbd3ece5980a89653e1d5e98b9efb0df49d0fec7",
-  "releasedAt": "2026-12-20T07:49:29.174Z",
+  "version": "12.50.0.16",
+  "tag": "v12.50.0.16-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.16-beta.zip",
+  "zipName": "蛛-v12.50.0.16-缝合版-测试版.zip",
+  "sha256": "808bc2196f81ed563e150ee7baa48d5cf2c5629b37fb1d2dc587d4fe030db05c",
+  "releasedAt": "2026-12-20T11:54:50.088Z",
   "changelog": [
-    "地下通道手动版新增独立「保留配队」区块。模拟保留的队伍汇总在这里，手填选项直接显示，选好后点「＋」保存。",
-    "更新历史在每个版本号后显示发布时间。"
+    "地下通道十次排班改为紧凑折叠行，保留一键应用。自动保存提示显示在配队结果折叠栏上方。",
+    "地下通道新增「旧版」入口，恢复工具箱单次配队面板。"
   ]
 }
