@@ -339,7 +339,7 @@
           }else{
             badge=!entry.isOpen
               ?'暂不可打'
-              :(best<5?`精英${best+1}→${maxTier}`:(stg>=2?'可捉异色':(entry.item.chroma?'精英6':'已通关')));
+              :(best<5?`精英${best+1}→${maxTier}`:(stg===2?'异色团体战':stg===1?'闪光挑战':'已通关'));
           }
           label.append(cb,node('span',shortName),node('small',badge));
           chips.append(label);
@@ -838,9 +838,6 @@
       sweepCatchShiny.onchange=()=>{
         updateSweepHint();
         void chrome.storage.local.set({[sweepCatchShinyKey]:sweepCatchShiny.checked}).catch(()=>{});
-        if(!sweepCatchShiny.checked&&autoGoRunning){
-          void send('mega-elite-leave-catch').catch(()=>{});
-        }
       };
     }
     if(autoBanToggle){
@@ -882,13 +879,15 @@
       };
     }
 
-    async function waitBattleDone(stopWhenCatchOff=false,sendBattle=send){
+    async function waitBattleDone(stopWhenCatchOff=false,sendBattle=send,zoneId,onProgress){
       while(!autoGoStop){
         if(stopWhenCatchOff&&!sweepCatchShiny?.checked)return false;
         await new Promise(r=>setTimeout(r,2000));
         if(stopWhenCatchOff&&!sweepCatchShiny?.checked)return false;
         const st=await sendBattle('mega-elite-battle-state');
-        if(st&&!st.error&&!st.inBattle)return true;
+        if(!st||st.error)continue;
+        if(zoneId!=null?Number(st.zoneId)!==Number(zoneId):!st.inBattle)return true;
+        onProgress?.(st);
       }
       return false;
     }
@@ -1048,7 +1047,7 @@
             }
             status.textContent=`${prefix}${trySuffix} · 战斗捕捉中…`;
             setApplyMsg(`${prefix}${trySuffix} · 正在挑战捕捉普通传说，等待结算…`,'ok');
-            await waitBattleDone(false,sweepSend);
+            await waitBattleDone(false,sweepSend,zid);
             clearedCount++;
             await new Promise(r=>setTimeout(r,800));
             await readBox();
@@ -1091,7 +1090,7 @@
                 }
                 status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
                 setApplyMsg(`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战，等待结算…`,'ok');
-                await waitBattleDone(false,sweepSend);
+                await waitBattleDone(false,sweepSend,zid);
                 clearedCount++;
                 await new Promise(r=>setTimeout(r,800));
                 await readBox();
@@ -1101,7 +1100,7 @@
             }
           }
 
-          // Phase 2: 6th-tier Shiny Challenge (stage === 1, retry indefinitely until cleared)
+          // Older game builds can report a separate stage 1 challenge.
           if(autoGoStop)return;
           await readBox();
           let stg=Number(cleared.chromaStage?.[zid])||0;
@@ -1116,6 +1115,8 @@
               tries++;
               const trySuffix=tries>1?`（第 ${tries} 次）`:'';
               const launched=await sweepSend('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,foeId,tier:6,allowCatch:false}});
+              if(launched?.caught){await readBox();return;}
+              if(launched?.raidReady){stg=2;break;}
               if(!launched?.started){
                 skippedCount++;
                 setApplyMsg(`${prefix}${trySuffix} · 未能进入闪光挑战：${launched?.error||'跳过'}`);
@@ -1123,7 +1124,7 @@
               }
               status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
               setApplyMsg(`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战第 6 阶闪光，等待结算…`,'ok');
-              await waitBattleDone(false,sweepSend);
+              await waitBattleDone(false,sweepSend,zid);
               clearedCount++;
               await new Promise(r=>setTimeout(r,800));
               await readBox();
@@ -1133,37 +1134,43 @@
             }
           }
 
-          // Phase 3: Repeatable Shiny Catch (stage === 2) ONLY if 捕捉异色 is ON
+          // The game handles repeated wins and throws within the shiny raid.
           if(isCatchShinyOn()&&!autoGoStop&&stg===2&&!bossShinyCaught(activeItem)){
             let attempt=0;
             while(!autoGoStop&&isCatchShinyOn()&&!bossShinyCaught(activeItem)){
               attempt++;
-              const prefix=`${posText} ${shortName} · ✦ 捕捉异色 #${attempt}`;
+              const prefix=`${posText} ${shortName} · ✦ 异色团体战 #${attempt}`;
               let prep=cachedChromaPrep;
               if(!prep){
                 prep=await simulateAndApply({mode:'legend_elite',boss:activeItem.key,tier:6},prefix);
                 if(!prep.ok)return;
                 cachedChromaPrep=prep;
               }
+              if(autoGoStop||!isCatchShinyOn())break;
               const launched=await sweepSend('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,foeId,tier:6,allowCatch:true}});
+              if(launched?.caught){await readBox();return;}
               if(!launched?.started){
                 setApplyMsg(`${prefix} · 未能进入捕捉战：${launched?.error||'跳过'}`);
                 return;
               }
               status.textContent=`${prefix} · 胜率 ${pctFmt.format(prep.winRate)} · 捕捉中…`;
-              setApplyMsg(`${prefix} · 正在重复挑战捕捉异色，等待结算…`,'ok');
-              const done=await waitBattleDone(true,sweepSend);
+              setApplyMsg(`${prefix} · 每场胜利后由游戏自动投球，等待结算…`,'ok');
+              const done=await waitBattleDone(true,sweepSend,zid,st=>{
+                if(st.chroma===2&&st.throws>0)status.textContent=prefix+' · 累计已投 '+st.throws+' 球';
+              });
               if(!done){
-                await sweepSend('mega-elite-leave-catch').catch(()=>{});
+                await sweepSend('mega-elite-leave-catch',{options:{zoneId:Number(zid)}}).catch(()=>{});
                 break;
               }
               clearedCount++;
               await new Promise(r=>setTimeout(r,800));
               await readBox();
-              if(bossShinyCaught(activeItem)){
+              stg=Number(cleared.chromaStage?.[zid])||0;
+              if(bossShinyCaught(activeItem)||(stg===3&&Number(cleared.openElite?.[zid])===Number(activeFoe))){
                 setApplyMsg(`${shortName} 异色已成功捕获！`,'ok');
                 break;
               }
+              if(stg!==2)break;
             }
           }
         }

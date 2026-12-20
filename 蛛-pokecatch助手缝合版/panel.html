@@ -90,20 +90,7 @@
   </div>
 </section>
 <section id="mine-module" class="module-content casino-module" hidden aria-labelledby="mine-title">
-<header class="module-header"><div class="mine-title-group"><h2 id="mine-title">地下通道</h2><div class="mine-mode-seg" role="group" aria-label="地下通道版本"><button type="button" data-mode="calculation" aria-pressed="false">计算版</button><button type="button" data-mode="manual" aria-pressed="true">手动版</button><button type="button" data-mode="legacy" aria-pressed="false">旧版</button></div></div><button id="mine-guide-open" type="button">图文教程</button><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
-  <div id="mine-calculation-view" class="casino-scroll">
-    <div class="mine-tools">
-      <button id="mine-stop" type="button" hidden>停止计算</button>
-      <span id="mine-completed-time" class="mine-timer" hidden>已用时 <time id="mine-finished">00:00</time></span>
-    </div>
-    <div id="mine-progress-row" class="mine-progress-row" hidden>
-      <progress id="mine-progress" max="100" aria-label="配队模拟进度"></progress>
-      <span id="mine-percent" aria-hidden="true"></span>
-      <span class="mine-timer">用时 <time id="mine-elapsed">00:00</time></span>
-    </div>
-    <p id="mine-status" role="status"></p>
-    <div id="mine-results"></div>
-  </div>
+<header class="module-header"><div class="mine-title-group"><h2 id="mine-title">地下通道</h2><div class="mine-mode-seg" role="group" aria-label="地下通道版本"><button type="button" data-mode="integrated" aria-pressed="true">整合版</button><button type="button" data-mode="legacy" aria-pressed="false">旧版</button></div></div><button id="mine-guide-open" type="button">图文教程</button><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div id="mine-legacy-view" class="casino-scroll" hidden>
     <div class="mine-tools">
       <button id="mine-legacy-plan" class="primary" type="button" disabled>计算当前栏位</button>
@@ -134,10 +121,10 @@
     <p id="mine-legacy-status" role="status">正在读取地下通道旧版数据…</p>
     <div id="mine-legacy-results"></div>
   </div>
-  <div id="mine-manual-view" class="mine-content">
-    <div id="mine-manual-loading" class="casino-block" role="status">
-      <span id="mine-manual-message">正在加载地下通道手动版…</span>
-      <button id="mine-manual-retry" type="button" hidden>重试</button>
+  <div id="mine-integrated-view" class="mine-content">
+    <div id="mine-integrated-loading" class="casino-block" role="status">
+      <span id="mine-integrated-message">正在加载地下通道整合版…</span>
+      <button id="mine-integrated-retry" type="button" hidden>重试</button>
     </div>
     <iframe id="mine-frame" class="mine-frame" title="地下通道" hidden></iframe>
   </div>
@@ -1271,14 +1258,15 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.50.0.18 测试版更新公告</h2>
+  <h2 id="release-notes-title">12.50.0.19 测试版更新公告</h2>
   <ol>
-    <li>地下通道「旧版」恢复 v10.66 界面和配队算法，支持当前栏位、各通道推荐、快速／精准模式与多核计算，不含未来十趟透视和十次排班。</li>
+    <li>地下通道合并为「整合版」，同页显示派遣与预测、栏位排班计划、保留配队、探险结果、挖矿记录和化石预测，保留 v10.66 旧版。</li>
+    <li>神兽模拟一键扫荡适配游戏 v0.6.291 的异色团体战，按目标跟踪进场、投球和结算。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-calculation-panel.js"></script><script src="mine-legacy-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="panel.js"></script>
+<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-legacy-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="panel.js"></script>
 </body></html>
 
 

@@ -17,6 +17,21 @@
   </style>
 </head>
 <body>
+  <template id="mine-integrated-calculation-template">
+    <div id="mine-calculation-view" class="mine-integrated-calculation">
+    <div class="mine-tools">
+      <button id="mine-stop" type="button" hidden>停止计算</button>
+      <span id="mine-completed-time" class="mine-timer" hidden>已用时 <time id="mine-finished">00:00</time></span>
+    </div>
+    <div id="mine-progress-row" class="mine-progress-row" hidden>
+      <progress id="mine-progress" max="100" aria-label="配队模拟进度"></progress>
+      <span id="mine-percent" aria-hidden="true"></span>
+      <span class="mine-timer">用时 <time id="mine-elapsed">00:00</time></span>
+    </div>
+    <p id="mine-status" role="status"></p>
+    <div id="mine-results"></div>
+  </div>
+  </template>
   <script src="pcc/data.js"></script>
   <script src="pcc/core.js"></script>
   <script src="pcc/store.js"></script>

@@ -1,17 +1,7 @@
 (() => {
   'use strict';
-  const byId=id=>document.getElementById(id);
-  const module=byId('mine-module'),results=byId('mine-results'),status=byId('mine-status');
-  const stopButton=byId('mine-stop'),progress=byId('mine-progress');
-  const calcView = byId('mine-calculation-view');
-  const progressRow=byId('mine-progress-row'),percent=byId('mine-percent'),elapsed=byId('mine-elapsed');
-  const deepModeKey='mineDeepMode',scanDepthKey='mineScanDepth',xrayExtraKey='mineXrayExtra',orderLockKey='mineOrderLock',preTeamsKey='minePreTeamsV1',foldKey='mineFoldStates',excludedKey='mineExcludedUids';
-  const THEMES=[['flooded','水淹洞窟'],['volcanic','火山洞窟'],['crystal','晶石洞窟'],['dark','幽暗洞窟'],['ancient','古代洞窟'],['galleries','矿坑通道']];
-  const THEME_LABEL=Object.fromEntries(THEMES);
-  const completedTime=byId('mine-completed-time'),finished=byId('mine-finished');
+  const deepModeKey='mineDeepMode',orderLockKey='mineOrderLock',foldKey='mineFoldStates',excludedKey='mineManualExcludedUids';
   const tiers=['常见','少见','罕见','传说','至尊'];
-  const types={normal:'一般',fire:'火',water:'水',grass:'草',electric:'电',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',
-    flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
   const count=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2});
   const nameTeam=team=>team.map(mon=>(mon.shiny?'✦ ':'')+mon.name+
     (mon.level?' Lv.'+mon.level:'')+(mon.rank?' '+mon.rank+' 阶':'')).join('、');
@@ -20,11 +10,6 @@
     if(value!=null)el.textContent=value;
     if(className)el.className=className;
     return el;
-  }
-  function section(title){
-    const card=create('section',null,'casino-block');
-    card.append(create('h3',title));
-    return card;
   }
   const foldStates=new Map();
   function saveFoldStates(){
@@ -69,11 +54,6 @@
     if(loot.shinyFossils)summary.children[labels.indexOf(count(loot.shinyFossils)+'闪光化石')].title='按此队下一支领取预测，领取顺序改变后会重新计算。';
     return labels.length?summary:create('span','没有记录到上述奖励');
   }
-  const preview=group=>[
-    group.start+' 层起步 · 预计到 '+group.depth+' 层',
-    ...(group.samples?.length?['模拟样本 '+group.samples.join('、')]:[]),
-    ...geodes(group.geodes,true)
-  ];
   function expeditionResults(active){
     const away=foldSection('探险结果',active.length?active.length+' 队进行/待领':'无','mine-away-fold',true);
     for(const entry of active){
@@ -170,7 +150,7 @@
     sec.append(tools,listWrap);
     return sec;
   }
-  function setupReports(send,container,isSearching=()=>false){
+  function setupReports(send,container,isSearching=()=>false,exclusionMount=container){
     const manualExcludedKey='mineManualExcludedUids';
     const reservedTeamKey='mineManualReservedTeam';
     const reservedUids=value=>(Array.isArray(value)?value:value?[value]:[]).flatMap(team=>team?.uids||[]);
@@ -210,8 +190,11 @@
       const away=expeditionResults(active);
       const records=miningHistory(log,day=>{selectedDay=day;void refresh(true);});
       const exclusions=buildExcludeSection(data,isSearching(),editor);
-      if(data?.error) container.replaceChildren(exclusions,create('p',data.error,'mine-report-status'),away,records);
-      else container.replaceChildren(exclusions,away,records);
+      if(exclusionMount!==container)exclusionMount.replaceChildren(exclusions);
+      container.replaceChildren(...[
+        exclusionMount===container?exclusions:null,
+        data?.error?create('p',data.error,'mine-report-status'):null,away,records
+      ].filter(Boolean));
     }
 
     async function refresh(force=false){
@@ -239,31 +222,25 @@
     return {refresh};
   }
 
-  function setup(send){
+  function setup(send, calcView, fossilMount){
+    const byId=id=>calcView.querySelector('#'+id);
+    const results=byId('mine-results'),status=byId('mine-status');
+    const stopButton=byId('mine-stop'),progress=byId('mine-progress');
+    const progressRow=byId('mine-progress-row'),percent=byId('mine-percent'),elapsed=byId('mine-elapsed');
+    const completedTime=byId('mine-completed-time'),finished=byId('mine-finished');
     let activePlanTab='slots', scheduleIndex=0;
-    let request=0,reading=false,stamp='',selectedDay='',deepMode='exclude',scanDepth=400,xrayExtra=false,orderLock=true,settingsReady=false;
+    let request=0,reading=false,stamp='',deepMode='exclude',orderLock=true,settingsReady=false;
     const start150=false, fastMode=false, legendPriority=true;
-    let preTeams=[], lastData=null;
+    let lastData=null;
     const chosenStarts=new Map();
-    const expandedXray=new Set();
     const expandedSchedule=new Set();
     const excludedUids=new Set();
-    const calculationExclusions={
-      query:'',
-      uids:excludedUids,
-      changed(){
-        void chrome.storage.local.set({[excludedKey]:[...excludedUids]}).catch(()=>{});
-        stamp='';
-        if(lastData)render(lastData);
-      }
-    };
     chrome.storage.onChanged?.addListener((changes,area)=>{
       if(area!=='local'||!changes[excludedKey])return;
       excludedUids.clear();
       for(const uid of changes[excludedKey].newValue||[])if(typeof uid==='string'&&uid)excludedUids.add(uid);
       stamp='';
     });
-    let draftTheme='flooded', draftStart=150, draftUids=['','',''];
     let startedAt=null,clock=null;
     function showTime(element,milliseconds){
       const seconds=Math.floor(Math.max(0,milliseconds)/1000);
@@ -275,7 +252,7 @@
       element.dateTime='PT'+seconds+'S';
     }
     function showElapsed(){
-      if(!module.hidden&&!calcView.hidden&&startedAt!==null)showTime(elapsed,Date.now()-startedAt);
+      if(calcView.isConnected&&startedAt!==null)showTime(elapsed,Date.now()-startedAt);
     }
     function setClock(at){
       startedAt=Number.isFinite(at)?at:null;
@@ -287,14 +264,10 @@
         showElapsed();
       }
     }
-    const validScanDepth=v=>[200,250,300,350,400].includes(Number(v))?Number(v):400;
     const validDeepMode=v=>['auto','allow','exclude'].includes(v)?v:'exclude';
-    const settings=chrome.storage.local.get([deepModeKey,scanDepthKey,xrayExtraKey,orderLockKey,preTeamsKey,foldKey,excludedKey]).then(data=>{
+    const settings=chrome.storage.local.get([deepModeKey,orderLockKey,foldKey,excludedKey]).then(data=>{
       deepMode=validDeepMode(data[deepModeKey]);
-      scanDepth=validScanDepth(data[scanDepthKey]);
-      xrayExtra=data[xrayExtraKey]===true;
       orderLock=data[orderLockKey]!==false;
-      if(Array.isArray(data[preTeamsKey]))preTeams=data[preTeamsKey].filter(p=>p&&p.id&&p.theme&&Array.isArray(p.uids));
       if(data[foldKey]&&typeof data[foldKey]==='object'){
         for(const [k,v] of Object.entries(data[foldKey]))foldStates.set(k,Boolean(v));
       }
@@ -304,109 +277,6 @@
     }).catch(()=>{}).finally(()=>{
       settingsReady=true;
     });
-    function savePreTeams(){
-      void chrome.storage.local.set({[preTeamsKey]:preTeams}).catch(()=>{});
-    }
-    function buildPreTeamsSection(data,running){
-      const sec=foldSection('预配队（出现对应矿道自动高亮）',preTeams.length?preTeams.length+' 组':'','mine-presets-fold',false);
-      const avail=Array.isArray(data.availableMons)?data.availableMons:[];
-      const usedSet=new Set(Array.isArray(data.usedUids)?data.usedUids:[]);
-      const byUid=new Map(avail.map(m=>[m.uid,m]));
-      const starts=Array.isArray(data.starts)&&data.starts.length?data.starts:[1];
-      if(!starts.includes(draftStart))draftStart=starts[starts.length-1];
-
-      const editor=create('div',null,'mine-preset-editor');
-      const row1=create('div',null,'mine-preset-row');
-      const thSel=document.createElement('select');
-      for(const [k,v] of THEMES)thSel.append(new Option(v,k));
-      thSel.value=draftTheme;
-      thSel.onchange=()=>{draftTheme=thSel.value;};
-      const stSel=document.createElement('select');
-      for(const s of starts)stSel.append(new Option(s+' 层起步',String(s)));
-      stSel.value=String(draftStart);
-      stSel.onchange=()=>{draftStart=Number(stSel.value)||1;};
-      row1.append(thSel,stSel);
-
-      const row2=create('div',null,'mine-preset-mons');
-      const sels=[];
-      const refreshDraftOptions=()=>{
-        for(let i=0;i<3;i++){
-          const sel=sels[i];
-          const cur=draftUids[i]||'';
-          const others=new Set(draftUids.filter((u,idx)=>u&&idx!==i));
-          sel.replaceChildren(new Option('选择第 '+(i+1)+' 只',''));
-          for(const m of avail){
-            if(others.has(m.uid))continue;
-            sel.append(new Option((m.shiny?'✦ ':'')+m.name+' Lv.'+m.level+(m.rank?' '+m.rank+'阶':''),m.uid));
-          }
-          if([...sel.options].some(o=>o.value===cur))sel.value=cur;
-          else draftUids[i]='';
-        }
-      };
-      for(let i=0;i<3;i++){
-        const sel=document.createElement('select');
-        sel.onchange=()=>{draftUids[i]=sel.value;refreshDraftOptions();};
-        sels.push(sel);
-        row2.append(sel);
-      }
-      refreshDraftOptions();
-
-      const addBtn=create('button','保存预配队','mine-preset-add');
-      addBtn.type='button';
-      addBtn.onclick=()=>{
-        const uids=draftUids.filter(Boolean);
-        if(uids.length!==3){status.textContent='请先选满 3 只今日未出战的宝可梦再保存预配队。';return;}
-        const names=uids.map(u=>{const m=byUid.get(u);return m?(m.shiny?'✦ ':'')+m.name:u;});
-        preTeams.push({id:crypto.randomUUID(),theme:draftTheme,start:draftStart,uids,names});
-        draftUids=['','',''];
-        savePreTeams();
-        stamp='';
-        if(lastData)render(lastData);
-      };
-      editor.append(row1,row2,addBtn);
-      sec.append(editor);
-
-      if(!preTeams.length){
-        sec.append(create('p','暂未添加预配队。已自动排除今日已出发的精灵。'));
-        return sec;
-      }
-      const freeBays=(data.bays||[]).filter(b=>b.free);
-      for(const preset of preTeams){
-        const matchedBay=freeBays.find(b=>b.nextKey===preset.theme||b.themeKey===preset.theme);
-        const anyUsed=preset.uids.some(u=>usedSet.has(u)||!byUid.has(u));
-        const canApply=!!matchedBay&&!anyUsed&&!running&&data.left>0;
-        const card=create('div',null,'mine-row mine-preset-card'+(canApply?' is-match':''));
-        const head=create('div',null,'mine-preset-head');
-        head.append(
-          create('strong',(THEME_LABEL[preset.theme]||preset.theme)+' · '+preset.start+'层'),
-          create('span',anyUsed?'含今日已用/不可用精灵':matchedBay?('命中栏位 '+(matchedBay.bay+1)+'！'):'等待对应矿道',canApply?'mine-preset-tag is-match':'mine-preset-tag')
-        );
-        const monLine=preset.uids.map((u,idx)=>{
-          const m=byUid.get(u);
-          const baseName=m?((m.shiny?'✦ ':'')+m.name+' Lv.'+m.level+(m.rank?' '+m.rank+'阶':'')):(preset.names?.[idx]||'未知');
-          return usedSet.has(u)?baseName+'（今日已用）':baseName;
-        }).join('、');
-        const acts=create('div',null,'mine-preset-acts');
-        const applyBtn=create('button',matchedBay?'应用到栏位 '+(matchedBay.bay+1):'等待匹配','mine-apply-btn'+(canApply?' is-highlight':''));
-        applyBtn.type='button';
-        applyBtn.disabled=!canApply;
-        applyBtn.onclick=()=>void perform('apply-preset',{bay:matchedBay.bay,options:{uids:preset.uids,start:preset.start}});
-        const delBtn=create('button','删除','mine-preset-del');
-        delBtn.type='button';
-        delBtn.onclick=()=>{
-          preTeams=preTeams.filter(p=>p.id!==preset.id);
-          savePreTeams();
-          stamp='';
-          if(lastData)render(lastData);
-        };
-        acts.append(applyBtn,delBtn);
-        card.append(head,create('p',monLine),acts);
-        sec.append(card);
-      }
-      return sec;
-    }
-
-    const scheduleThemes={flooded:'水淹',volcanic:'火山',crystal:'水晶',dark:'幽暗',ancient:'远古',galleries:'坑道'};
     function renderTenSchedules(data,plans){
       const info=data.schedules;
       if(!info?.scenarios?.length)return;
@@ -511,6 +381,7 @@
         setClock(null);
         completedTime.hidden=true;
         results.replaceChildren();
+        fossilMount.replaceChildren(foldSection('化石预测','暂无'));
         return;
       }
       const running=data.progress!=null;
@@ -525,20 +396,7 @@
         progress.value=data.progress;
         percent.textContent=data.progress+'%';
       }
-      const overview=create('section',null,'casino-block mine-overview-compact');
-      const ovHead=create('div',null,'mine-ov-head');
-      ovHead.append(create('h3','今日探险 · 剩 '+data.left+'／'+data.perDay+' 次'),create('span','当前最高 '+data.best+' 层','mine-ov-best'));
-      overview.append(ovHead);
-      for(const bay of data.bays){
-        const parts=[bay.status];
-        if(bay.floor!=null)parts.push('第 '+bay.floor+'／'+bay.endFloor+' 层');
-        if(bay.mins!=null)parts.push('剩 '+bay.mins+' 分钟');
-        if(bay.next)parts.push('下一条 '+bay.next);
-        const line=create('div',null,'mine-ov-row');
-        line.append(create('strong','栏位 '+(bay.bay+1)+' · '+bay.theme),create('span',parts.join(' · ')));
-        overview.append(line);
-      }
-      const plans=create('section',null,'casino-block');
+      const plans=create('div');
       const ten=activePlanTab==='ten';
       const planBar=create('div',null,'mine-plans-bar');
       const tabs=create('div',null,'mine-plan-tabs');
@@ -709,21 +567,7 @@
       if(!data.plans.length)content.append(create('p',data.planCalculated
         ?'当前没有可应用的栏位计划。':ten?'点击「计算十趟」生成排班。':'点击「计算当前栏位」生成出发计划。'));
       if(data.plans.length&&data.unplanned)content.append(create('p',deepMode==='exclude'?'今日另有 '+data.unplanned+' 次未纳入计划。':'今日另有 '+data.unplanned+' 次待抽取通道，抽取后可重新计算。'));
-      const teams=section('各通道推荐队伍');
-      for(const channel of data.teams){
-        const card=row(channel.theme,[channel.types.map(t=>types[t]||t).join('／'),
-          channel.assigned.length?'对应栏位 '+channel.assigned.map(n=>n+1).join('、'):''].filter(Boolean).join(' · '));
-        for(const [i,team] of channel.groups.entries()){
-          card.append(create('p',(i===0?'第一队':'第二队')+' · '+nameTeam(team.team)),chips(preview(team)));
-        }
-        if(!channel.groups.length)card.append(create('p','没有可用的三人队伍。'));
-        teams.append(card);
-      }
-      if(!data.teams.length)teams.append(create('p','点击「计算各通道推荐」开始本地模拟。'));
-      const presets=buildPreTeamsSection(data,running);
-      const exclusions=buildExcludeSection(data,running,calculationExclusions);
-      const away=expeditionResults(data.active);
-      const fossils=foldSection('化石异色预测',data.fossils?('已复活 '+data.fossils.n+' 次'):'');
+      const fossils=foldSection('化石预测',data.fossils?('已复活 '+data.fossils.n+' 次'):'');
       if(data.fossils){
         fossils.append(create('p','已复活 '+data.fossils.n+' 次 · 已出发队伍运回的化石 '+data.fossils.out+' 个'));
         for(const group of data.fossils.groups){
@@ -731,135 +575,19 @@
             group.regs.join('、')+' · 单次概率 '+count(group.rate*100)+'%'+(group.k<=data.fossils.out?' · 已出发队伍可能带回':'')));
         }
       }else fossils.append(create('p','当前没有可确认的化石异色结果。'));
-      const history=miningHistory(data.log,day=>{selectedDay=day;void perform('status');});
-      let xraySec=null;
-      if(data.xray?.trips?.length){
-        xraySec=foldSection('晶洞透视（未来 10 趟）','','mine-xray-fold',true);
-        const sumEl=xraySec.querySelector('summary');
-        const ctrlWrap=create('div',null,'mine-xray-controls');
-        ctrlWrap.onclick=e=>e.stopPropagation();
-
-        const extraWrap=create('label',null,'mine-xray-extra-toggle');
-        extraWrap.title='在至尊/传说右侧显示稀有、罕见晶洞与神奇糖果的期望数量';
-        extraWrap.onclick=e=>e.stopPropagation();
-        const extraInput=document.createElement('input');
-        extraInput.type='checkbox';
-        extraInput.className='filter-toggle filter-toggle-sm';
-        extraInput.checked=xrayExtra;
-        extraInput.onclick=e=>e.stopPropagation();
-        extraInput.onchange=()=>{
-          xrayExtra=extraInput.checked;
-          void chrome.storage.local.set({[xrayExtraKey]:xrayExtra}).catch(()=>{});
-          stamp='';
-          if(lastData)render(lastData);
-        };
-        extraWrap.append(create('span','其他物品期望'),extraInput);
-
-        const depthWrap=create('label',null,'mine-xray-depth');
-        depthWrap.onclick=e=>e.stopPropagation();
-        const depthSel=document.createElement('select');
-        depthSel.setAttribute('aria-label','透视模拟层数');
-        for(const d of [200,250,300,350,400]){
-          depthSel.append(new Option(d+' 层',String(d)));
-        }
-        depthSel.value=String(scanDepth);
-        depthSel.onclick=e=>e.stopPropagation();
-        depthSel.onchange=()=>{
-          scanDepth=validScanDepth(depthSel.value);
-          void chrome.storage.local.set({[scanDepthKey]:scanDepth}).catch(()=>{});
-          stamp='';
-          void perform('filter');
-        };
-        depthWrap.append(create('span','模拟层数'),depthSel);
-        ctrlWrap.append(extraWrap,depthWrap);
-        if(sumEl)sumEl.append(ctrlWrap);
-
-        const fillLoot=(container,item)=>{
-          let hasAny=false;
-          if(item.supreme>0){
-            const flText=item.supremeFloors?.length?('（F'+item.supremeFloors.join('/F')+'）'):'';
-            container.append(create('span',item.supreme+'至尊'+flText,'mine-xray-tag mine-tier-supreme'));
-            hasAny=true;
-          }
-          if(item.legend>0){
-            container.append(create('span',item.legend+'传说','mine-xray-tag mine-tier-legend'));
-            hasAny=true;
-          }
-          if(xrayExtra){
-            if(item.rare>0){
-              const el=create('span',item.rare+'稀有','mine-xray-tag mine-tier-rare');
-              el.title='稀有晶洞 ×'+item.rare;
-              container.append(el);
-              hasAny=true;
-            }
-            if(item.uncommon>0){
-              const el=create('span',item.uncommon+'罕见','mine-xray-tag mine-tier-uncommon');
-              el.title='罕见晶洞 ×'+item.uncommon;
-              container.append(el);
-              hasAny=true;
-            }
-            if(item.rareCandy>0){
-              const el=create('span',item.rareCandy+'糖果','mine-xray-tag mine-tier-candy');
-              el.title='神奇糖果 ×'+item.rareCandy;
-              container.append(el);
-              hasAny=true;
-            }
-          }
-          if(!hasAny){
-            container.append(create('span',xrayExtra?'无期望物品':'无传说/至尊','mine-xray-none'));
-          }
-        };
-
-        const list=create('div',null,'mine-xray-list');
-        for(const t of data.xray.trips){
-          const isOpen=expandedXray.has(t.offset);
-          const itemWrap=create('div',null,'mine-xray-item');
-          const rowEl=create('div',null,'mine-xray-row is-clickable'+(t.supreme>0?' has-supreme':'')+(t.isToday?'':' is-nextday')+(isOpen?' is-open':''));
-          rowEl.title='点击展开/收起该趟全部起步层明细';
-          const leftEl=create('span',null,'mine-xray-idx');
-          leftEl.append(
-            create('span',isOpen?'▾':'▸','mine-xray-caret'),
-            create('b','第'+(t.offset+1)+'趟'),
-            create('small',t.isToday?'今日':'次日','mine-xray-day')
-          );
-          const midEl=create('span',t.bestStart+'层起','mine-xray-start');
-          const rightEl=create('span',null,'mine-xray-loot');
-          fillLoot(rightEl,t);
-          rowEl.append(leftEl,midEl,rightEl);
-          rowEl.onclick=()=>{
-            if(expandedXray.has(t.offset))expandedXray.delete(t.offset);
-            else expandedXray.add(t.offset);
-            stamp='';
-            if(lastData)render(lastData);
-          };
-          itemWrap.append(rowEl);
-          if(isOpen&&Array.isArray(t.byStart)&&t.byStart.length){
-            const detail=create('div',null,'mine-xray-detail'+(xrayExtra?' is-extra':''));
-            for(const opt of t.byStart){
-              const cell=create('div',null,'mine-xray-cell'+(opt.start===t.bestStart?' is-best':'')+(opt.supreme>0?' has-supreme':''));
-              cell.append(create('b',opt.start+'层起'));
-              const val=create('span',null,'mine-xray-cell-val');
-              fillLoot(val,opt);
-              cell.append(val);
-              detail.append(cell);
-            }
-            itemWrap.append(detail);
-          }
-          list.append(itemWrap);
-        }
-        xraySec.append(list);
-      }
-      results.replaceChildren(...[overview,xraySec,plans,away,presets,exclusions,fossils,history].filter(Boolean));
+      results.replaceChildren(plans);
+      fossilMount.replaceChildren(fossils);
     }
     async function perform(op,data={}){
       if(!settingsReady)await settings;
-      if(module.hidden||calcView.hidden||op==='status'&&reading)return;
+      if(!calcView.isConnected||op==='status'&&reading)return;
       const ticket=++request;
       reading=true;
       let response;
-      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{day:selectedDay,deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct:100,ten:activePlanTab==='ten',scanDepth,excludedUids:[...excludedUids],...data});}
+      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct:100,ten:activePlanTab==='ten',excludedUids:[...excludedUids],...data});}
+      catch { response={error:'暂未读到栏位排班，请刷新游戏页后重试。'}; }
       finally{if(ticket===request)reading=false;}
-      if(ticket!==request||module.hidden||calcView.hidden)return;
+      if(ticket!==request||!calcView.isConnected)return;
       const value=JSON.stringify(response);
       if(value===stamp&&!['plan','plan-ten','verify-ten'].includes(op))return;
       stamp=value;

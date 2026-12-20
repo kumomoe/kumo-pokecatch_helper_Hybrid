@@ -179,7 +179,7 @@
   }
 
   async function loadReservationPool() {
-    const report = await requestReports(null,{});
+    const report = await requestHost('pcc-host:reports-request',{day:''});
     if (!Array.isArray(report?.availableMons)) throw Error(report?.error || '暂时无法读取可派遣精灵');
     const excluded = readExcluded();
     return report.availableMons.filter(mon => mon.uid && !excluded.has(mon.uid));
@@ -951,34 +951,59 @@
   }
 
   let mounted = false;
-  let reportMount;
-  let reports;
-  let reportSeq=0;
-  const reportRequests=new Map();
-  function requestReports(_,options) {
+  let reports, calculation;
+  let requestSeq=0;
+  const requests=new Map();
+  function requestHost(type, payload) {
     return new Promise(resolve => {
-      const id=++reportSeq;
+      const id=++requestSeq;
       const deadline=setTimeout(()=>{
-        reportRequests.delete(id);
+        requests.delete(id);
         resolve({error:'未能连接地下通道。'});
       },4000);
-      reportRequests.set(id,data=>{clearTimeout(deadline);reportRequests.delete(id);resolve(data);});
-      window.parent.postMessage({type:'pcc-host:reports-request',id,day:options?.day||''},'*');
+      requests.set(id,data=>{clearTimeout(deadline);requests.delete(id);resolve(data);});
+      window.parent.postMessage({type,id,...payload},'*');
     });
   }
-  function mountReports(){
+
+  function mountIntegratedMine(){
     const body=ui.shadow.querySelector('.body');
     if(!body)return;
-    reportMount=doc.createElement('div');
-    reportMount.className='mine-manual-shared';
-    reportMount.setAttribute('aria-label','保留宝可梦、探险结果与挖矿记录');
-    const putReports=()=>{
-      if(ui.tab==='under'&&reportMount.parentNode!==body)body.append(reportMount);
-      if(ui.tab!=='under'&&reportMount.parentNode===body)reportMount.remove();
+    const schedule=doc.createElement('section');
+    schedule.className='casino-block mine-manual-shared mine-integrated-schedule';
+    const title=doc.createElement('h3');
+    title.textContent='栏位排班计划';
+    const calc=doc.getElementById('mine-integrated-calculation-template').content.firstElementChild.cloneNode(true);
+    const auto=doc.createElement('div');
+    const exclusions=doc.createElement('div');
+    schedule.append(title,calc,auto,exclusions);
+
+    const reportMount=doc.createElement('div');
+    const fossilMount=doc.createElement('div');
+    reportMount.className=fossilMount.className='mine-manual-shared';
+    const putSections=()=>{
+      if(ui.tab!=='under'){
+        for(const section of [schedule,reportMount,fossilMount])section.remove();
+        auto.replaceChildren();
+        return;
+      }
+      const dispatch=body.querySelector('#under-fold-dispatch')?.parentElement;
+      const team=body.querySelector(':scope > .under-fold > #under-fold-team')?.parentElement;
+      if(team)auto.replaceChildren(team);
+      else if(!dispatch)auto.replaceChildren();
+      if(schedule.parentNode!==body){
+        if(dispatch)dispatch.after(schedule);
+        else body.append(schedule);
+      }
+      if(reportMount.parentNode!==body)body.append(reportMount,fossilMount);
     };
-    new MutationObserver(putReports).observe(body,{childList:true});
-    putReports();
-    reports=window.SpiderMineCalculation.setupReports(requestReports,reportMount,()=>app.predSearch?.running||app.underApplying);
+    new MutationObserver(putSections).observe(body,{childList:true});
+    putSections();
+    calculation=window.SpiderMineCalculation.setup((type,data)=>
+      requestHost('pcc-host:calc-request',{request:{type,...data}}),calc,fossilMount);
+    reports=window.SpiderMineCalculation.setupReports((_,options)=>
+      requestHost('pcc-host:reports-request',{day:options?.day||''}),reportMount,
+      ()=>app.predSearch?.running||app.underApplying,exclusions);
   }
   async function boot() {
     await store.ready;
@@ -1067,7 +1092,7 @@
     ui.setTab('under', true);
     updateBackBar();
     mounted = true;
-    mountReports();
+    mountIntegratedMine();
     try { window.parent.postMessage({ type: 'pcc-host:ready' }, '*'); } catch {}
   }
 
@@ -1075,8 +1100,8 @@
   window.addEventListener('message', (event) => {
     const msg = event.data;
     if (!msg || event.source !== window.parent) return;
-    if(msg.type==='pcc-host:reports-result'){
-      reportRequests.get(msg.id)?.(msg.data);
+    if(msg.type==='pcc-host:reports-result'||msg.type==='pcc-host:calc-result'){
+      requests.get(msg.id)?.(msg.data);
       return;
     }
     if (msg.type === 'pcc-host:apply-result') {
@@ -1096,6 +1121,7 @@
     }
     if (msg.type !== 'pcc-host:sync') return;
     void reports?.refresh();
+    void calculation?.refresh();
     if (msg.origin) gameOrigin = msg.origin;
     if (msg.appUrl) updateRefScript('pcc-ref-app', msg.appUrl);
     if (msg.langUrl) updateRefScript('pcc-ref-lang', msg.langUrl);

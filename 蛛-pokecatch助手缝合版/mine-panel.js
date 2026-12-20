@@ -5,25 +5,23 @@
     const module = document.getElementById('mine-module');
     const frame = document.getElementById('mine-frame');
     const legacyView = document.getElementById('mine-legacy-view');
-    const calculationView = document.getElementById('mine-calculation-view');
-    const manualView = document.getElementById('mine-manual-view');
-    const loadingCard = document.getElementById('mine-manual-loading');
-    const loadingText = document.getElementById('mine-manual-message');
-    const retryButton = document.getElementById('mine-manual-retry');
+    const integratedView = document.getElementById('mine-integrated-view');
+    const loadingCard = document.getElementById('mine-integrated-loading');
+    const loadingText = document.getElementById('mine-integrated-message');
+    const retryButton = document.getElementById('mine-integrated-retry');
     const guideButton = document.getElementById('mine-guide-open');
     const modeButtons = [...module.querySelectorAll('.mine-mode-seg button[data-mode]')];
     const modeKey = 'spiderMineMode';
-    let mode = 'manual';
+    let mode = 'integrated';
     let userSelectedMode = false;
-    let calculation, legacy;
+    let legacy;
 
     function showMode(value) {
-      mode = modeButtons.some(button => button.dataset.mode === value) ? value : 'manual';
-      const manual = mode === 'manual';
-      calculationView.hidden = mode !== 'calculation';
+      mode = modeButtons.some(button => button.dataset.mode === value) ? value : 'integrated';
+      const integrated = mode === 'integrated';
       legacyView.hidden = mode !== 'legacy';
-      manualView.hidden = !manual;
-      guideButton.hidden = !manual;
+      integratedView.hidden = !integrated;
+      guideButton.hidden = !integrated;
       for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     }
     const modeReady = chrome.storage.local.get(modeKey).then(saved => {
@@ -42,37 +40,33 @@
     let ready = false;
     let loadTimer;
 
-    function loadManual() {
+    function loadIntegrated() {
       loaded = true;
       ready = false;
       frame.hidden = true;
       loadingCard.hidden = false;
-      loadingText.textContent = '正在加载地下通道手动版…';
+      loadingText.textContent = '正在加载地下通道整合版…';
       retryButton.hidden = true;
       frame.src = frameUrl;
       clearTimeout(loadTimer);
       loadTimer = setTimeout(() => {
         if (ready) return;
-        loadingText.textContent = '手动版暂时未能加载。';
+        loadingText.textContent = '整合版暂时未能加载。';
         retryButton.hidden = false;
       }, 8000);
     }
 
-    retryButton.onclick = loadManual;
+    retryButton.onclick = loadIntegrated;
 
     async function refresh() {
       if (module.hidden) return;
       await modeReady;
       if (module.hidden) return;
-      if (mode === 'calculation') {
-        calculation ||= window.SpiderMineCalculation.setup(send);
-        return calculation.refresh();
-      }
       if (mode === 'legacy') {
         legacy ||= window.SpiderMineLegacy.setup(send);
         return legacy.refresh();
       }
-      if (!loaded) loadManual();
+      if (!loaded) loadIntegrated();
       if (!ready) return;
       try {
         const info = await send('mega-mine-pcc-info', {});
@@ -85,7 +79,16 @@
 
     window.addEventListener('message', async event => {
       if (event.source !== frame.contentWindow || event.origin !== frameOrigin) return;
-      if (event.data?.type === 'pcc-host:reports-request' && mode === 'manual') {
+      if (event.data?.type === 'pcc-host:calc-request' && mode === 'integrated') {
+        const {id, request} = event.data;
+        if (typeof id !== 'number' || !request?.type?.startsWith('mega-mine-calc-')) return;
+        const {type, ...params} = request;
+        let data;
+        try { data = await send(type, params); } catch {}
+        frame.contentWindow.postMessage({type:'pcc-host:calc-result',id,data},frameOrigin);
+        return;
+      }
+      if (event.data?.type === 'pcc-host:reports-request' && mode === 'integrated') {
         const {id,day}=event.data;
         let data;
         try { data=await send('mega-mine-reports',{day}); } catch {}
@@ -100,7 +103,7 @@
         await refresh();
         return;
       }
-      if (event.data?.type !== 'pcc-host:apply' || mode !== 'manual') return;
+      if (event.data?.type !== 'pcc-host:apply' || mode !== 'integrated') return;
       const { bay, start, uids, runN, theme } = event.data;
       let result;
       try {

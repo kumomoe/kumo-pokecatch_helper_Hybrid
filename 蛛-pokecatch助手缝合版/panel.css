@@ -1098,7 +1098,7 @@ body.embedded .raid-strip{padding-right:134px}
   padding: 4px 2px;
 }
 
-#mine-calculation-view[hidden],#mine-manual-view[hidden],#mine-legacy-view[hidden]{display:none!important}
+#mine-integrated-view[hidden],#mine-legacy-view[hidden]{display:none!important}
 .mine-title-group{flex-wrap:wrap;min-width:0}
 .mine-content{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0 3px 3px}
 .mine-frame{flex:1 1 auto;width:100%;min-height:460px;height:100%;border:0;background:transparent}

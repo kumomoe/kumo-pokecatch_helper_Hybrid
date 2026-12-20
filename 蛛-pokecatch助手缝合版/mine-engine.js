@@ -3415,8 +3415,9 @@
         if(st==='done')return {caught:true};
         if(st!=='open')return {error:st==='sealed'?'该神兽需先解谜开门':(st==='closed'||st==='wait')?'该神兽当前时段/天气未开放':'该神兽尚未解锁'};
         adv.goZone(zid,0);
-        try{NS.App?.show?.('adventure');}catch{}
-        return {started:true};
+        const zone=NS.Game.S.adv?.zone;
+        if(Number(zone?.id)!==zid||zone.elite||zone.chroma)return {error:'游戏未进入目标普通捕捉区域'};
+        return {started:true,zoneId:zid};
       }
       if(mode==='roam_normal'){
         const zid=Number(options?.zoneId);
@@ -3453,12 +3454,14 @@
         if(tier===6&&NS.LegendZones?.chromaStage){
           const liveStage=Number(NS.LegendZones.chromaStage(zid))||0;
           if(liveStage<1)return {error:'该首领异色挑战尚未开放'};
-          if(options?.allowCatch===false&&liveStage!==1)return {error:'已关闭捕捉异色，跳过异色捕捉阶段'};
-          if(liveStage>=3)return {error:'该首领异色已捕获'};
+          if(liveStage>=3)return {caught:true};
+          if(options?.allowCatch===false&&liveStage===2)return {raidReady:true};
         }
         adv.goZone(zid,tier);
-        try{NS.App?.show?.('adventure');}catch{}
-        return {started:true};
+        const zone=NS.Game.S.adv?.zone;
+        const actualTier=zone?.chroma?6:Number(zone?.elite);
+        if(Number(zone?.id)!==zid||actualTier!==tier)return {error:'游戏未进入目标神兽战斗'};
+        return {started:true,zoneId:zid};
       }
       if(mode==='league_elite'){
         const region=String(options?.region||''), tier=Math.max(1,Math.floor(Number(options?.tier)||1));
@@ -3475,12 +3478,15 @@
   }
   function eliteBattleState(){
     const adv=NS?.Game?.S?.adv;
-    if(!adv)return {inBattle:false};
-    return {inBattle:!!(adv.zone||adv.league||adv.battle||adv.pending),zoneId:adv.zone?.id||0,leagueReg:adv.league?.reg||''};
+    if(!adv)return {error:'游戏冒险界面尚未就绪'};
+    const zone=adv.zone;
+    const chroma=Number(zone?.chroma)||0;
+    const throws=chroma?Number(NS.LegendZones?.cxOf?.(zone.id,zone.foe)?.tries)||0:0;
+    return {inBattle:!!(zone||adv.league||adv.battle||adv.pending),zoneId:zone?.id||0,leagueReg:adv.league?.reg||'',chroma,throws};
   }
-  function eliteLeaveChromaCatch(){
+  function eliteLeaveChromaCatch(options){
     const adv=NS?.Game?.S?.adv;
-    if(!adv?.zone||Number(adv.zone.chroma)!==2)return {left:false};
+    if(!adv?.zone||Number(adv.zone.chroma)!==2||Number(adv.zone.id)!==Number(options?.zoneId))return {left:false};
     try{
       if(typeof NS.Adventure?.leaveZone==='function'){
         NS.Adventure.leaveZone();
@@ -3535,7 +3541,7 @@
       else if(op==='elite-start-battle')data=eliteStartBattle(options);
       else if(op==='elite-battle-state')data=eliteBattleState();
       else if(op==='elite-restore-bans')data=restoreEliteTempBans();
-      else if(op==='elite-leave-catch')data=eliteLeaveChromaCatch();
+      else if(op==='elite-leave-catch')data=eliteLeaveChromaCatch(options);
       else if(op==='zone-enter')data=zoneEnter(options);
       else if(op==='spiky-pichu')data=spikyPichu();
       else if(op==='coyote-status'){
