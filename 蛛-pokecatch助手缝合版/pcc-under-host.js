@@ -990,11 +990,11 @@
     const day=doc.createElement('div');
     dayPlanner=window.SpiderMineDayPlan.mount(day,{
       fetchSources:(appUrl,langUrl)=>engine.fetchDayPlanSources(appUrl,langUrl),
-      apply(node){
+      apply(node,day){
         if(app.underApplying || app.predSearch?.running)return false;
         app.underApplying='day';
         const {bay,from:start,uids,runN,theme}=node;
-        window.parent.postMessage({type:'pcc-host:apply',bay,start,uids,runN,theme},'*');
+        window.parent.postMessage({type:'pcc-host:apply',bay,start,uids,runN,theme,day},'*');
         return true;
       }
     });

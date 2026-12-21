@@ -3353,7 +3353,8 @@
   }
   function ugApplyPreset(bay,uids,start,expected){
     const G=NS.Game, st=ugState();
-    if(!st||!Array.isArray(uids)||uids.length!==3)return false;
+    if(!st||!Array.isArray(uids)||uids.length!==3||new Set(uids).size!==3)return false;
+    if(expected?.day!==undefined&&(st.day!==expected.day||st.left<=0||ugJob))return false;
     const b=ugBays(st).find(y=>y.bay===bay);
     if(!Number.isInteger(expected?.runN)||typeof expected.theme!=='string')return false;
     {
@@ -3363,7 +3364,7 @@
     const candy=ugCandy();
     const mons=uids.map(u=>G.getMon(u));
     const effStart=ugStarts(st).includes(Number(start))?Number(start):1;
-    if(!b||(b.slot&&!b.prog?.done)||mons.some(m=>!m||st.used[m.uid]||candy.has(m.uid)))return false;
+    if(mons.some(m=>!m||st.used[m.uid]||candy.has(m.uid)||G.can(m,'region','sinnoh')))return false;
     if(!ugCanGo(mons.map(mon=>({mon}))))return false;
     for(const y of ugBays(st)){
       const team=y.bay===bay?null:G.S.eventTeams?.[ugTeamKey(y.bay)];

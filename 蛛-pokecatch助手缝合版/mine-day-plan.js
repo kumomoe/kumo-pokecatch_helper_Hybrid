@@ -90,8 +90,8 @@
     let game = {}, snapshot, saveJson, rpc, running = false, paused = false, applying = false;
     const options = {goal:'supreme', precision:'standard', verifyLevel:'auto', keepDrafts:false, avoidFailedStarts:true, autoTomorrow:false, allowPension:false};
     let plans, planKey, checkpoint, saved, pollTimer, generation = 0;
-    let planStateChanged=false, tripFilter='all';
-    const parisDay = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    let resultState, tripFilter='all';
+    const parisDay = () => window.PCC.parisDay(window.PCC.now());
     const accountKey=()=>JSON.stringify([snapshot?.trainer?.id,snapshot?.trainer?.since]);
     const scope = () => JSON.stringify([game.appUrl,accountKey(),parisDay()]);
     const stateKey = () => JSON.stringify([scope(),snapshot?.under,snapshot?.mons,snapshot?.pension,snapshot?.teams]);
@@ -146,6 +146,7 @@
       rpc?.close();
       rpc=null;
       setRunning(false);
+      drawResult();
       status.textContent='已停止全天规划。';
     });
     function setRunning(value) {
@@ -199,6 +200,37 @@
         active.close();
       }
     }
+    function livePlan() {
+      const {underground,now}=window.PCC;
+      const under=snapshot?.under;
+      const runN=underground.nextRunIndex(snapshot);
+      const sameDay=plans.day===parisDay() && saved?.account===scope();
+      const quota=under && underground.quota(snapshot,now());
+      const slots=Array.isArray(under?.slots)?under.slots.filter(Boolean):[];
+      const mons=new Set((snapshot?.mons || []).map(mon=>mon?.uid));
+      const candy=new Set((snapshot?.candy?.run?.mons || []).map(mon=>mon?.src));
+      const roots=new Set((plans.roots || []).filter(root=>root.p>0).map(root=>root.to));
+      const occupied=new Map(slots.map(slot=>[slot.bay,slot.theme]));
+      const opening=(plans.nodes || []).filter(node=>node.runN===runN && (roots.has(node.id) ||
+        (node.bay<quota?.slotsMax && under.next?.[node.bay]===node.theme)));
+      const controls=opening.map(node=>{
+        const themeTaken=slots.some(slot=>slot.theme===node.theme) ||
+          Object.entries(under?.next || {}).some(([bay,theme])=>+bay<node.bay &&
+            theme===node.theme && !occupied.has(+bay));
+        const blocked=!sameDay?'请按当前游戏日重新计算。':
+          !plans.verification?.ok?'规划尚未通过回放核验。':
+          plans.tomorrowPreview?'明日预排暂不可应用。':
+          !quota?.left?'今日已无剩余出发次数。':
+          node.bay>=quota.slotsMax||occupied.has(node.bay)?'请先领取这一栏位的队伍。':
+          under.next?.[node.bay]!==node.theme||themeTaken?'当前矿道主题不同，请重新计算。':
+          !quota.starts.includes(node.from)?'起始层尚未解锁。':
+          new Set(node.uids).size!==3||node.uids.length!==3||
+            node.uids.some(uid=>!mons.has(uid)||quota.used[uid]||candy.has(uid))?'队伍成员当前不可用。':'';
+        return [node.id,blocked];
+      });
+      const stale=stateKey()!==planKey;
+      return {stale,controls,key:JSON.stringify([stale,controls])};
+    }
     function drawResult() {
       if(!plans)return;
       const open = new Set(Array.from(result.querySelectorAll('details[open][data-plan-key]'),node=>node.dataset.planKey));
@@ -209,7 +241,9 @@
         details.append(element('summary',title));
         return details;
       };
-      const stale=planStateChanged=stateKey()!==planKey;
+      const {stale,controls,key}=livePlan();
+      resultState=key;
+      const openingControls=new Map(controls);
       const v=plans.verification;
       const verification=element('div',v?.ok
         ? (v.level==='L2_NATIVE_REPLAY'?'L2 原生回放通过':'L1 模型核验通过')+' · '+v.witnessesChecked+' 个样本'
@@ -238,7 +272,6 @@
         }
         tree.append(filters);
       }
-      const rootNodes=new Set((plans.roots || []).filter(root=>root.p>0).map(root=>root.to));
       const opening=element('div',null,'mine-day-openings');
       for (const node of nodes) {
         const caption='第 '+node.trip+' 趟 · '+(node.bay+1)+' 号栏 · '+(themes[node.theme] || node.theme)+' · F'+node.from+' → F'+node.validFloors;
@@ -248,16 +281,23 @@
         for(const edge of node.edges || []) {
           detail.append(element('div',(themes[edge.theme] || edge.theme || '后续分支')+' · '+(100*edge.p).toFixed(1)+'%'+(edge.to==null?'':' · 节点 '+edge.to)));
         }
-        if(rootNodes.has(node.id)){
+        if(openingControls.has(node.id)){
+          const blocked=openingControls.get(node.id);
           const preset=button('一键应用',()=>{
-            if(stateKey()!==planKey || !apply(node)){
-              status.textContent='当前存档已变化或正在应用其他队伍，请核对后重试。';
+            const latest=new Map(livePlan().controls);
+            if(latest.get(node.id)!=='' || running || applying){
+              drawResult();
+              return;
+            }
+            if(!apply(node,plans.day)){
+              status.textContent='正在配队，请稍后重试。';
               return;
             }
             applying=true;
             drawResult();
           },'mine-apply-btn');
-          preset.disabled=stale||!v?.ok||applying||running||plans.tomorrowPreview;
+          preset.disabled=!!blocked||applying||running;
+          preset.title=blocked||'应用这趟队伍与起始层';
           const next=element('div',null,'mine-day-opening');
           const verify=button('精确验队',()=>void verifyTeam(node,verify));
           verify.disabled=stale||running;
@@ -269,7 +309,9 @@
         if(tripFilter==='all'||node.trip===tripFilter)tree.append(detail);
       }
       result.replaceChildren(verification);
-      if(stale)result.append(element('div','存档已变化，请按当前状态重算。','mine-reserve-note'));
+      if(stale)result.append(element('div',controls.some(([,blocked])=>!blocked)
+        ? '存档已变化，当前符合条件的趟次仍可应用。全天收益为原方案预估。'
+        : '存档已变化，当前没有可应用的趟次，请按当前状态重算。','mine-reserve-note'));
       if(plans.tomorrowPreview)result.append(element('div','明日预排','mine-reserve-note'));
       result.append(expected);
       if(opening.childElementCount)result.append(opening);
@@ -280,6 +322,7 @@
       const token=++generation;
       const capturedGame=game,save=snapshot,key=stateKey(),account=scope();
       setRunning(true);
+      drawResult();
       status.textContent='正在加载本地规划引擎…';
       progress.removeAttribute('value');
       let active;
@@ -358,7 +401,7 @@
         }
         start.disabled=running||!snapshot||!game.appUrl;
         if(!plans&&!running&&snapshot&&status.textContent==='等待读取本地存档')status.textContent='点击「全天规划」计算今日排班。';
-        if(plans && planStateChanged!==(planKey!==stateKey()))drawResult();
+        if(plans && resultState!==livePlan().key)drawResult();
         if(!plans)restorePlan();
       },
       applied(message) {
