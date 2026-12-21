@@ -225,7 +225,10 @@
 .mine-schedule-choices .mine-schedule-picker{margin:0}
 .up-reserved-section>summary{cursor:pointer;font-size:1.15em;font-weight:700}
 .up-reserved-section[open]>summary{margin-bottom:6px}
-.mine-plan-controls{margin:7px 0}
+.mine-plan-controls{position:relative;margin:7px 0}
+.mine-ten-help>summary{list-style:none;cursor:pointer;color:#b91c1c;font-size:18px;font-weight:700;line-height:1;padding:4px}
+.mine-ten-help>summary::-webkit-details-marker{display:none}
+.mine-ten-help>div{position:absolute;z-index:5;top:calc(100% + 4px);left:0;box-sizing:border-box;width:max-content;max-width:min(100%,360px);padding:8px 10px;border:1px solid #efb4b4;border-radius:8px;background:#fff6f6;color:#791e1e;box-shadow:0 3px 10px #0002;line-height:1.45}
 .mine-schedule-picker{display:flex;align-items:center;gap:7px;margin:8px 0}
 .mine-schedule-timeline{display:grid;gap:3px;margin:6px 0 8px}
 .mine-schedule-action{min-width:0;margin:0}

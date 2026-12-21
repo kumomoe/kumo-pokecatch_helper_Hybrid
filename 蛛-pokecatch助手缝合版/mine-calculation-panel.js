@@ -502,6 +502,13 @@
         void perform('filter');
       };
       controls.append(deepModeSelect);
+      if(ten){
+        const help=create('details',null,'mine-ten-help');
+        const icon=create('summary','ⓘ');
+        icon.setAttribute('aria-label','排班次数不足时的处理方法');
+        help.append(icon,create('div','如发现排班次数不满10次，请根据至尊传说情况先手动/其他插件自动出发1-4队后再使用十次排班功能'));
+        controls.append(help);
+      }
       const lockLabel=create('label',null,'mine-order-lock');
       lockLabel.title='开启后必须先完成上方栏位出发，下方栏位按钮才允许点击应用';
       const lockInput=document.createElement('input');
