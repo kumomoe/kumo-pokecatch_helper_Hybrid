@@ -471,11 +471,32 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
   margin-bottom: 6px;
   font-size: 13px;
 }
-.spider-market-title > span {
+.spider-market-title > span,
+.spider-market-dates {
   color: #bdc8df;
   font-size: 11px;
   font-weight: 500;
 }
+.spider-market-dates {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.spider-market-dates button {
+  min-width: 26px;
+  min-height: 25px;
+  padding: 0 5px;
+  border: 1px solid #546382;
+  border-radius: 5px;
+  background: #25324d;
+  color: #eef2fc;
+  cursor: pointer;
+  font: inherit;
+}
+.spider-market-dates button:hover { background: #36486a; }
+.spider-market-dates button[data-shift="-1"],
+.spider-market-dates button[data-shift="1"] { font-size: 16px; line-height: 1; }
 .spider-market-title > .spider-market-swipe-hint { display: none; }
 .spider-market-hours {
   display: grid;

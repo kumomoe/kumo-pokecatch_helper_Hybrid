@@ -590,7 +590,7 @@
     };
   }
 
-  function tradeMarketSchedule() {
+  function tradeMarketSchedule(day) {
     const market = root.__SPIDER_ROAD_NS__?.WorldTrade;
     if (typeof market?.moodLevel !== 'function' || typeof market.speed !== 'function') return null;
     const now = Date.now();
@@ -598,7 +598,12 @@
     const dayMs = 24 * hourMs;
     const offset = 8 * hourMs;
     // Market changes on the hour. Display the calendar day in Beijing time.
-    const localStart = Math.floor((now + offset) / dayMs) * dayMs;
+    const todayStart = Math.floor((now + offset) / dayMs) * dayMs;
+    const today = new Date(todayStart).toISOString().slice(0,10);
+    const selected = day ?? today;
+    const localStart = typeof selected === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(selected)
+      ? Date.parse(selected + 'T00:00:00Z') : NaN;
+    if (!Number.isFinite(localStart) || new Date(localStart).toISOString().slice(0,10) !== selected) return null;
     const start = localStart - offset;
     const hours = Array.from({length:24}, (_, hour) => {
       const at = start + hour * hourMs;
@@ -608,12 +613,12 @@
         ? {level, speed} : null;
     });
     if (hours.every(hour => hour === null)) return null;
-    return {day:new Date(localStart).toISOString().slice(0,10), current:Math.floor((now - start) / hourMs), hours};
+    return {day:selected, today, current:selected === today ? Math.floor((now - start) / hourMs) : null, hours};
   }
 
   function command(req) {
     try {
-      if (req.cmd === 'trade-market-schedule') return {ok:true,data:tradeMarketSchedule()};
+      if (req.cmd === 'trade-market-schedule') return {ok:true,data:tradeMarketSchedule(req.day)};
       if (req.cmd === 'trade-verdicts') return {ok:true,data:tradeVerdicts()};
       if (req.cmd === 'mega-farm-progress') {
         var c = ctx(), a = c.a;

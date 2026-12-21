@@ -51,6 +51,7 @@
   let tradeMarketPanel;
   let tradeMarketData;
   let tradeMarketHour;
+  let tradeMarketDay;
   let pcEnabled = true;
   let penEnabled = true;
   let penXpEtaEnabled = true;
@@ -626,7 +627,7 @@
     }
   }
 
-  function readTradePage(cmd) {
+  function readTradePage(cmd, day) {
     let live;
     const rid = 'trade-' + crypto.randomUUID();
     const receive = event => {
@@ -638,7 +639,7 @@
     document.addEventListener('spider-road-result',receive);
     try {
       document.dispatchEvent(new CustomEvent('spider-road-request',{
-        detail:JSON.stringify({cmd,rid})
+        detail:JSON.stringify({cmd,rid,day})
       }));
     } finally {
       document.removeEventListener('spider-road-result',receive);
@@ -749,7 +750,7 @@
     const tabs = tradeRoot?.querySelector('.ot-tabs');
     if (!tradeEnabled || !tradeMarketEnabled || (!banner && !tabs)) {
       tradeMarketPanel?.remove();
-      tradeMarketPanel = tradeMarketData = tradeMarketHour = undefined;
+      tradeMarketPanel = tradeMarketData = tradeMarketHour = tradeMarketDay = undefined;
       return;
     }
     if (!tradeMarketPanel) {
@@ -762,7 +763,7 @@
 
     const hour = Math.floor(Date.now() / 3600000);
     if (tradeMarketHour === hour) return;
-    const data = readTradePage('trade-market-schedule');
+    const data = readTradePage('trade-market-schedule', tradeMarketDay);
     const valid = Array.isArray(data?.hours) && data.hours.length === 24;
     if (valid) tradeMarketHour = hour;
     if (data === tradeMarketData && tradeMarketPanel.childElementCount) return;
@@ -770,7 +771,7 @@
 
     const title = document.createElement('div');
     title.className = 'spider-market-title';
-    title.textContent = '当日市场热度';
+    title.textContent = !valid || data.day === data.today ? '当日市场热度' : '市场热度';
     if (!valid) {
       const message = document.createElement('span');
       message.textContent = '市场热度暂不可用';
@@ -778,12 +779,36 @@
       return;
     }
 
+    const dates = document.createElement('div');
+    dates.className = 'spider-market-dates';
     const date = document.createElement('span');
     date.textContent = data.day + ' · 北京时间';
+    date.setAttribute('aria-live', 'polite');
+    function dayButton(label, text, shift) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = text;
+      button.setAttribute('aria-label', label);
+      button.dataset.shift = shift;
+      button.onclick = () => {
+        const target = new Date(data.day + 'T00:00:00Z');
+        target.setUTCDate(target.getUTCDate() + shift);
+        const day = target.toISOString().slice(0,10);
+        if (shift && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+        tradeMarketDay = shift && day !== data.today ? day : undefined;
+        tradeMarketHour = undefined;
+        const focused = document.activeElement === button;
+        updateTradeMarket();
+        if (focused) tradeMarketPanel?.querySelector('[data-shift="' + (shift || 1) + '"]')?.focus({preventScroll:true});
+      };
+      return button;
+    }
+    dates.append(dayButton('上一天', '‹', -1), date, dayButton('下一天', '›', 1));
+    if (data.day !== data.today) dates.append(dayButton('返回今天', '今天', 0));
     const swipeHint = document.createElement('span');
     swipeHint.className = 'spider-market-swipe-hint';
     swipeHint.textContent = '左右滑动';
-    title.append(date, swipeHint);
+    title.append(dates, swipeHint);
     const list = document.createElement('ol');
     list.className = 'spider-market-hours';
     for (const [hour, slot] of data.hours.entries()) {
