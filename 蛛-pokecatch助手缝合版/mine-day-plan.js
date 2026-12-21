@@ -27,7 +27,7 @@
     const channel = new MessageChannel();
     const pending = new Map();
     const nonce = crypto.randomUUID();
-    let id = 0, closed = false;
+    let id = 0;
     let rejectReady;
     const init = event => {
       if (event.source !== frame.contentWindow || event.data?.type !== 'pcc-v2-sandbox-loaded') return;
@@ -55,7 +55,6 @@
     return {
       ready,
       call(cmd, payload = {}, progress) {
-        if(closed)return Promise.reject(new Error('规划已停止'));
         return new Promise((resolve, reject) => {
           const requestId = String(++id);
           const timeout = cmd === 'underDayPlanStart' ? null : setTimeout(() => {
@@ -67,7 +66,6 @@
         });
       },
       close() {
-        closed=true;
         window.removeEventListener('message', init);
         rejectReady(new Error('规划已停止'));
         channel.port1.close();
@@ -89,7 +87,7 @@
     const result = element('div',null,'mine-day-result');
     const progress = element('progress');
     progress.hidden = true;
-    let game = {}, snapshot, saveJson, rpc, idleTimer, running = false, verifying = false, paused = false, applying = false;
+    let game = {}, snapshot, saveJson, rpc, running = false, paused = false, applying = false;
     const options = {goal:'supreme', precision:'standard', verifyLevel:'auto', keepDrafts:false, avoidFailedStarts:true, autoTomorrow:false, allowPension:false};
     let plans, planKey, checkpoint, saved, pollTimer, generation = 0;
     let planStateChanged=false, tripFilter='all';
@@ -145,13 +143,14 @@
     const stop=button('停止',()=>{
       ++generation;
       clearInterval(pollTimer);
-      releaseEngine();
+      rpc?.close();
+      rpc=null;
       setRunning(false);
       status.textContent='已停止全天规划。';
     });
     function setRunning(value) {
       running=value;
-      start.disabled=value || verifying || !snapshot || !game.appUrl;
+      start.disabled=value || !snapshot || !game.appUrl;
       for(const control of parameters.querySelectorAll('button'))control.disabled=value;
       pause.hidden=stop.hidden=progress.hidden=!value;
       pause.disabled=true;
@@ -178,56 +177,26 @@
     function showPlanStatus(){
       status.textContent='巴黎游戏日 '+plans.day+' · 已派 '+plans.sent+' / '+plans.limit+' 趟 · 下一序号 #'+plans.nextRunN;
     }
-    function releaseEngine() {
-      clearTimeout(idleTimer);
-      rpc?.close();
-      rpc=null;
-    }
-    function engineFor(gameInfo) {
-      clearTimeout(idleTimer);
-      if(rpc?.appUrl!==gameInfo.appUrl||rpc?.langUrl!==gameInfo.langUrl)releaseEngine();
-      if(!rpc){
-        rpc=connect();
-        rpc.appUrl=gameInfo.appUrl;
-        rpc.langUrl=gameInfo.langUrl;
-      }
-      return rpc;
-    }
-    function keepEngineWarm(active) {
-      if(active&&active===rpc)idleTimer=setTimeout(releaseEngine,120000);
-    }
     async function bootEngine(active, gameInfo, save) {
-      if(!active.booted){
-        const [[appSrc,langSrc]]=await Promise.all([fetchSources(gameInfo.appUrl,gameInfo.langUrl),active.ready]);
-        const file=url=>url?new URL(url).pathname.split('/').pop():'';
-        await active.call('boot',{appSrc,langSrc,bundle:file(gameInfo.appUrl),langFile:file(gameInfo.langUrl),lang:'zh-Hans',clockOffsetMs:0});
-        active.booted=true;
-      }
-      if(active.loadedSave!==save){
-        await active.call('load',{save,accountEpoch:0});
-        active.loadedSave=save;
-      }
+      const [[appSrc,langSrc]]=await Promise.all([fetchSources(gameInfo.appUrl,gameInfo.langUrl),active.ready]);
+      const file=url=>url?new URL(url).pathname.split('/').pop():'';
+      await active.call('boot',{appSrc,langSrc,bundle:file(gameInfo.appUrl),langFile:file(gameInfo.langUrl),lang:'zh-Hans',clockOffsetMs:0});
+      await active.call('load',{save,accountEpoch:0});
     }
     async function verifyTeam(node,control) {
-      if(running||verifying)return;
       control.disabled=true;
-      verifying=true;
-      start.disabled=true;
       const expectedState=stateKey();
-      const active=engineFor(game);
+      const active=connect();
       try {
         status.textContent='正在用游戏引擎模拟该队…';
         await bootEngine(active,game,snapshot);
         const detail=await active.call('simulateExact',{uids:node.uids,theme:node.theme,from:node.from,runN:node.runN,lite:true});
         if(expectedState===stateKey())status.textContent='精确验队 · F'+node.from+' → F'+detail.floors;
       } catch(error) {
-        if(expectedState===stateKey())status.textContent='精确验队失败 · '+error.message;
-        if(active===rpc)releaseEngine();
+        status.textContent='精确验队失败 · '+error.message;
       } finally {
-        verifying=false;
         control.disabled=false;
-        start.disabled=running||verifying||!snapshot||!game.appUrl;
-        keepEngineWarm(active);
+        active.close();
       }
     }
     function drawResult() {
@@ -307,36 +276,26 @@
       result.append(tree);
     }
     async function run() {
-      if(running || verifying || !snapshot || !game.appUrl)return;
+      if(running || !snapshot || !game.appUrl)return;
       const token=++generation;
       const capturedGame=game,save=snapshot,key=stateKey(),account=scope();
       setRunning(true);
       status.textContent='正在加载本地规划引擎…';
       progress.removeAttribute('value');
       let active;
-      const rows=new Map();
-      let newMeasurements=false;
+      let rows = [];
       let receivedCount=0;
       let polling;
-      const persistMeasurements=()=>{
-        if(!newMeasurements)return;
-        checkpoint={account,goal:options.goal,rows:[...rows.values()]};
-        void chrome.storage.local.set({[CHECKPOINT]:checkpoint}).catch(()=>{});
-        newMeasurements=false;
-      };
       const poll = () => {
         if(polling)return polling;
         polling=active.call('underDayPlanPoll',{receivedCount}).then(data=>{
           if(token!==generation)return;
           const additions=data.newRows || [];
           receivedCount+=additions.length;
-          for(const row of additions){
-            const rowKey=JSON.stringify([row.trip,row.theme,row.uids,row.from,row.validFrom,row.validUntil]);
-            rows.set(rowKey,row);
-          }
-          if(additions.length){
-            newMeasurements=true;
-            while(rows.size>15000)rows.delete(rows.keys().next().value);
+          if(additions.length) rows.push(...additions);
+          if(additions.length && rows.length<=20000){
+            checkpoint={account,goal:options.goal,rows};
+            void chrome.storage.local.set({[CHECKPOINT]:checkpoint}).catch(()=>{});
           }
         }).catch(()=>{}).finally(()=>{polling=null;});
         return polling;
@@ -344,13 +303,12 @@
       try{
         await preferences;
         if(token!==generation)return;
-        active=engineFor(capturedGame);
+        active=rpc=connect();
         await bootEngine(active,capturedGame,save);
         if(token!==generation)return;
-        const reusable=checkpoint?.account===account&&Array.isArray(checkpoint.rows)?checkpoint.rows:[];
-        const reuseOptions=checkpoint?.goal===options.goal?{checkpointRows:reusable}:{sharedRows:reusable};
+        rows=checkpoint?.account===account&&checkpoint.goal===options.goal?[...checkpoint.rows]:[];
         status.textContent='正在计算全天规划…';
-        const request=active.call('underDayPlanStart',{...options,...reuseOptions},data=>{
+        const request=active.call('underDayPlanStart',{...options,checkpointRows:rows.slice()},data=>{
           if(token!==generation||paused||!data)return;
           const total=Math.max(1,data.total || 1);
           progress.max=total;
@@ -358,9 +316,8 @@
           status.textContent=(stages[data.stage] || '正在计算全天规划')+' · '+progress.value+' / '+total;
         });
         pause.disabled=false;
-        pollTimer=setInterval(()=>void poll().then(persistMeasurements),10000);
+        pollTimer=setInterval(()=>void poll(),1200);
         const completed=await request;
-        if(polling)await polling;
         await poll();
         if(token!==generation)return;
         tripFilter='all';
@@ -370,16 +327,13 @@
         void chrome.storage.local.set({[SAVED_PLAN]:saved}).catch(()=>{});
         showPlanStatus();
       }catch(error){
-        if(token===generation){
-          status.textContent='全天规划失败 · '+error.message;
-          if(active&&active===rpc)releaseEngine();
-        }
+        if(token===generation)status.textContent='全天规划失败 · '+error.message;
       }finally{
         if(token===generation){
           clearInterval(pollTimer);
           setRunning(false);
-          persistMeasurements();
-          keepEngineWarm(active);
+          active?.close();
+          rpc=null;
           drawResult();
         }
       }
@@ -396,14 +350,13 @@
         }
         if(hadSnapshot&&previousAccount!==accountKey()){
           if(running)stop.click();
-          else releaseEngine();
           plans=null;
           planKey=null;
           applying=false;
           result.replaceChildren();
           status.textContent='等待读取本地存档';
         }
-        start.disabled=running||verifying||!snapshot||!game.appUrl;
+        start.disabled=running||!snapshot||!game.appUrl;
         if(!plans&&!running&&snapshot&&status.textContent==='等待读取本地存档')status.textContent='点击「全天规划」计算今日排班。';
         if(plans && planStateChanged!==(planKey!==stateKey()))drawResult();
         if(!plans)restorePlan();
