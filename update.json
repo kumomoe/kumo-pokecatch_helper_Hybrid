@@ -1,12 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.34",
-  "tag": "v12.50.0.34-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.34-beta.zip",
-  "zipName": "蛛-v12.50.0.34-缝合版-测试版.zip",
-  "sha256": "2946160c7ac24a1ae7b5bd55ede97fdd7a1286399df23a2f78e3039766a9a698",
-  "releasedAt": "2026-12-21T09:38:40.824Z",
+  "version": "12.50.0.35",
+  "tag": "v12.50.0.35-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.35-beta.zip",
+  "zipName": "蛛-v12.50.0.35-缝合版-测试版.zip",
+  "sha256": "b080e86c65c6faa58622c3437458a6ea39d777175267c1278744ddf5001bb874",
+  "releasedAt": "2026-12-21T09:50:54.410Z",
   "changelog": [
-    "Mega 石自动刷优先按实时草丛节点判断重开，越过目标路段后等待结算并返回地图。"
+    "修复全天规划的一键应用。存档变化后，当前趟次符合条件时仍可应用队伍和起始层。",
+    "十次排班新增次数不足时的处理提示。"
   ]
 }
