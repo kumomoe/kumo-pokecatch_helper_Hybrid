@@ -1,12 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.30",
-  "tag": "v12.50.0.30-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.30-beta.zip",
-  "zipName": "蛛-v12.50.0.30-缝合版-测试版.zip",
-  "sha256": "ded27d462a9830d626d418e0206e284be214286239fb652b5c9dfcecc3384735",
-  "releasedAt": "2026-12-20T23:16:11.268Z",
+  "version": "12.50.0.33",
+  "tag": "v12.50.0.33-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.33-beta.zip",
+  "zipName": "蛛-v12.50.0.33-缝合版-测试版.zip",
+  "sha256": "036820a905da288e522d063cd012f8b99d7b52294aa76bb7b3567457c2cafc64",
+  "releasedAt": "2026-12-21T09:37:25.154Z",
   "changelog": [
-    "修复地下通道模拟初始化。空闲排班与十次排班分别显示自己的计算进度和停止按钮。"
+    "Mega 石自动刷优先按实时草丛节点判断重开，越过目标路段后等待结算并返回地图。",
+    "地下通道全天规划在短时间内重算和精确验队时复用引擎，减少重复加载和断点写入。"
   ]
 }
