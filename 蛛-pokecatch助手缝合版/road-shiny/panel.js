@@ -8,6 +8,9 @@
     host.innerHTML = `
       <section class="road-custom-card road-custom-summary">
         <div class="road-custom-head"><strong class="road-custom-next">等待实时预测</strong><span class="road-custom-capture"></span></div>
+        <div class="road-custom-selected" hidden>
+          <span class="road-custom-selection"></span><span class="road-custom-capture"></span>
+        </div>
       </section>
       <section class="road-custom-card road-auto-card">
         <div class="road-custom-sorts" aria-label="全自动捕捉">
@@ -34,6 +37,9 @@
     const $ = selector => host.querySelector(selector);
     const list = $('.road-custom-rows');
     const result = $('.road-custom-result');
+    const selectedSummary = $('.road-custom-selected');
+    const selectedInfo = selectedSummary.firstElementChild;
+    const selectedCapture = selectedSummary.lastElementChild;
     const depart = $('.road-custom-depart');
     const auto = $('[data-road-auto="on"]');
     const preferNew = $('[data-road-auto="uncollected"]');
@@ -77,11 +83,22 @@
       const queued = [active, ...(data.queue?.queue || [])].filter(Boolean);
       const queuedKeys = new Set(queued.map(keyOf));
       const candidates = data.next?.rows || [];
-      if (draft && !candidates.some(row => keyOf(row) === draft)) draft = null;
+      const selected = draft ? candidates.find(row => keyOf(row) === draft) : null;
+      if (!selected) draft = null;
       const first = candidates[0];
       $('.road-custom-next').textContent = first ? '再打 ' + rounds(first.k) + ' 场 · ' + first.name :
         (Number.isFinite(data.next?.distance) ? '再打 ' + data.next.distance + ' 场 · 暂无可定制候选' : '暂无可预测的野外闪位');
-      $('.road-custom-capture').textContent = first ? capture(first) : '';
+      $('.road-custom-head .road-custom-capture').textContent = first ? capture(first) : '';
+      selectedSummary.hidden = !selected;
+      if (selected) {
+        const remaining = rounds(selected.k);
+        const text = ['已选 ' + selected.name];
+        if (remaining !== null) text.push('再打 ' + remaining + ' 场');
+        if (selected.routeName) text.push(selected.routeName);
+        selectedInfo.textContent = text.join(' · ');
+        const rate = selected.capture?.prob;
+        selectedCapture.textContent = capture(selected) + (Number.isFinite(rate) ? ' · 捕获率 ' + capturePercent.format(rate) : '');
+      }
       auto.disabled = preferNew.disabled = preferYoung.disabled = sending;
       if (!sending) {
         auto.checked = data.automatic?.on === true;
