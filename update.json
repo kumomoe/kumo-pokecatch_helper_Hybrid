@@ -1,13 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.50.0.37",
-  "tag": "v12.50.0.37-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.37-beta.zip",
-  "zipName": "蛛-v12.50.0.37-缝合版-测试版.zip",
-  "sha256": "07fe9da7a14dbead053d0ae31e67e8ffcc35bc82499cc6156820ad287ccd685e",
-  "releasedAt": "2026-12-21T10:22:49.257Z",
+  "version": "12.50.0.38",
+  "tag": "v12.50.0.38-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.38-beta.zip",
+  "zipName": "蛛-v12.50.0.38-缝合版-测试版.zip",
+  "sha256": "f5686fb8bae18c2b0636519b4505fbe9ba734981b010c89866b8e8af2ac67673",
+  "releasedAt": "2026-12-21T10:27:45.619Z",
   "changelog": [
-    "交换页默认显示市场热度。日期旁可切换到前一天或后一天，并可一键返回今天。",
-    "「查询是否交换成功」开关集中在悬浮窗的优化模块。"
+    "插件更新的正式版卡片新增「回退 v版本号」按钮，可进入上一正式版的安装页，确认覆盖安装或下载对应 ZIP。"
   ]
 }
