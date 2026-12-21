@@ -1,12 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.50.0.38",
-  "tag": "v12.50.0.38-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.38-beta.zip",
-  "zipName": "蛛-v12.50.0.38-缝合版-测试版.zip",
-  "sha256": "f5686fb8bae18c2b0636519b4505fbe9ba734981b010c89866b8e8af2ac67673",
-  "releasedAt": "2026-12-21T10:27:45.619Z",
+  "version": "12.88.0.1",
+  "tag": "v12.88.0.1-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.88.0.1-beta.zip",
+  "zipName": "蛛-v12.88.0.1-缝合版-测试版.zip",
+  "sha256": "0e31a2a9a64095fb0d6e9881edd5b41a9cad74e8f494ec4278e375b530c1b80f",
+  "releasedAt": "2026-12-21T11:33:52.673Z",
   "changelog": [
-    "插件更新的正式版卡片新增「回退 v版本号」按钮，可进入上一正式版的安装页，确认覆盖安装或下载对应 ZIP。"
+    "异色模块恢复路闪预测。路闪标签以红字标注「完全测试，不保证可以正常运作」。"
   ]
 }
