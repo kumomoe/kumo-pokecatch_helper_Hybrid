@@ -1189,6 +1189,7 @@ body.embedded .raid-strip{padding-right:134px}
 .shiny-section > summary { cursor: pointer; font-weight: 750; padding: 4px 0; }
 .shiny-section[open] > summary { margin-bottom: 10px; }
 #road-predict-host { min-width: 0; }
+.road-test-warning { color: #b91c1c; font-size: .88em; font-weight: 750; margin-inline-start: 5px; }
 
 
 #egg-predict-sub:not([hidden]) {
