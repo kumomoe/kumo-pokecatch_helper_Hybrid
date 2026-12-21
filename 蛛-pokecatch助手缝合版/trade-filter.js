@@ -18,6 +18,7 @@
   const TRADE_VERDICT_EN_KEY = 'spiderTradeVerdictEnabled';
   const TRADE_MARKET_EN_KEY = 'spiderTradeMarketEnabled';
   const MARKET_LEVELS = ['冷清', '平稳', '活跃', '火爆'];
+  const marketSwipeLayout = window.matchMedia('(max-width: 720px), (max-width: 960px) and (hover: none) and (pointer: coarse)');
   const BERRY_EFFECT_KEY = 'spiderBerryEffectEnabled';
   const BATTLE_OPT_KEY = 'spiderBattleOptEnabled';
   const FAMILY_CAUGHT_KEY = 'spiderFamilyCaughtEnabled';
@@ -760,6 +761,14 @@
     }
   }
 
+  function positionMarketHours(list) {
+    if (!list) return;
+    list.tabIndex = marketSwipeLayout.matches ? 0 : -1;
+    const current = list.querySelector('[aria-current="time"]');
+    if (!marketSwipeLayout.matches || !current) return;
+    list.scrollLeft += current.getBoundingClientRect().left - list.getBoundingClientRect().left;
+  }
+
   function updateTradeMarket() {
     const banner = tradeRoot?.querySelector('.mkt-fx');
     const tabs = tradeRoot?.querySelector('.ot-tabs');
@@ -796,7 +805,10 @@
 
     const date = document.createElement('span');
     date.textContent = data.day + ' · 北京时间';
-    title.append(date);
+    const swipeHint = document.createElement('span');
+    swipeHint.className = 'spider-market-swipe-hint';
+    swipeHint.textContent = '左右滑动';
+    title.append(date, swipeHint);
     const list = document.createElement('ol');
     list.className = 'spider-market-hours';
     for (const [hour, slot] of data.hours.entries()) {
@@ -817,6 +829,7 @@
       list.append(cell);
     }
     tradeMarketPanel.replaceChildren(title, list);
+    positionMarketHours(list);
   }
 
   function updateGrid() {
@@ -1067,6 +1080,9 @@
       if (!document.hidden && tradeEnabled && tradeMarketEnabled && tradeRoot?.isConnected &&
           !tradeRoot.closest('[hidden], [aria-hidden="true"]')) updateTradeMarket();
     }, 15000);
+    marketSwipeLayout.addEventListener('change', () => {
+      positionMarketHours(tradeMarketPanel?.querySelector('.spider-market-hours'));
+    });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && tradeMarketEnabled) schedule();
     });
