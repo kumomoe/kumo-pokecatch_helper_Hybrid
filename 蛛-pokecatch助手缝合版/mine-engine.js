@@ -821,7 +821,7 @@
     return { teams, pick, team };
   }
   const ugAllowedTheme = (theme, excludeDeep) => !excludeDeep || (theme !== 'ancient' && theme !== 'dark');
-  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort());
+  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && (result.scope.deepMode || (result.scope.excludeDeep?'exclude':'allow')) === scope.deepMode && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort());
   let ugXrayCache = { key: '', data: null };
   function ugXrayLoot(runN, start, maxFloor, lootPool) {
     const G = NS.Game, U = UGC(), L = U.LOOT;
@@ -1953,7 +1953,12 @@
       const teams=new Map();
       for(const result of entries){
         const best=teams.get(result.mask);
-        if(!best||result.result.rewards[0]>best.supreme)teams.set(result.mask,{mask:result.mask,supreme:result.result.rewards[0],coverage:result.coverage});
+        teams.set(result.mask,{
+          mask:result.mask,
+          supreme:Math.max(best?.supreme||0,result.result.rewards[0]),
+          coverage:Math.max(best?.coverage||0,result.coverage),
+          duration:Math.min(best?.duration??Infinity,result.result.duration)
+        });
       }
       return [step.runN,[...teams.values()]];
     }));
@@ -1961,23 +1966,35 @@
     const remaining=(sent,used)=>{
       const key=sent+':'+used;
       if(bounds.has(key))return bounds.get(key);
-      let count=sent,coverage=0,supreme=0;
+      const candidates=[];
       for(const step of steps.slice(sent)){
         const available=upper.get(step.runN).filter(team=>!(team.mask&used));
         if(!available.length)break;
-        count++;
-        coverage+=Math.max(...available.map(team=>team.coverage));
-        supreme+=Math.max(...available.map(team=>team.supreme));
+        candidates.push({
+          duration:Math.min(...available.map(team=>team.duration)),
+          coverage:Math.max(...available.map(team=>team.coverage)),
+          supreme:Math.max(...available.map(team=>team.supreme))
+        });
       }
-      const bound={count,coverage,supreme};
+      const bound=candidates;
       bounds.set(key,bound);
       return bound;
     };
-    const prioritize=(a,b)=>{
-      const x=remaining(a.sent,a.used),y=remaining(b.sent,b.used);
-      return y.count-x.count||(b.coverage+y.coverage)-(a.coverage+x.coverage)||
-        (b.rewards[0]+y.supreme)-(a.rewards[0]+x.supreme)||compare(a,b);
-    };
+    function estimate(state){
+      // 先按最快候选和最早空栏估算剩余趟次。实际派遣仍需核对主题和队伍。
+      const ready=state.bays.map(bay=>Math.max(state.at,bay.end??state.at));
+      let count=state.sent,coverage=state.coverage,supreme=state.rewards[0],lastDispatch=state.at;
+      for(const candidate of remaining(state.sent,state.used)){
+        const at=Math.min(...ready);
+        if(at>=deadline)break;
+        ready[ready.indexOf(at)]=at+candidate.duration;
+        count++;
+        coverage+=candidate.coverage;
+        supreme+=candidate.supreme;
+        lastDispatch=at;
+      }
+      return {count,coverage,supreme,lastDispatch};
+    }
     let paths=[initial], explored=0, trimmed=false;
     const finished=new Map();
     const trimmedPerRound=[];
@@ -2038,10 +2055,12 @@
         }
       }
       explored+=next.length;
-      next.sort(prioritize);
+      const rankedPaths=next.map(state=>({state,...estimate(state)}));
+      rankedPaths.sort((a,b)=>b.count-a.count||b.coverage-a.coverage||b.supreme-a.supreme||
+        a.lastDispatch-b.lastDispatch||compare(a.state,b.state));
       if(next.length>branchLimit)trimmed=true;
       trimmedPerRound.push(Math.max(0,next.length-branchLimit));
-      paths=next.slice(0,branchLimit);
+      paths=rankedPaths.slice(0,branchLimit).map(entry=>entry.state);
       bounds.clear();
       await ugBreathe();
     }
@@ -2147,6 +2166,7 @@
     return startSearch('plan',scope,true,true);
   }
   async function startSearch(mode,scope,ten=false,recheck=false){
+    scope={...scope,deepMode:'allow',excludeDeep:false};
     const st=ugState();
     if(ugJob||legacyMine?.busy()||!st||(mode==='plan'&&!st.left))return;
     if(scope.start150&&!ugStarts(st).includes(UG_FIXED_START))return;
@@ -3604,7 +3624,7 @@
         }
         const corePct=100;
         const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
-        const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:'exclude';
+        const deepMode='allow';
         const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];
         const scope={deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:true,corePct,scanDepth,excludedUids,ten:event.data.ten===true||op==="plan-ten"||op==="verify-ten"};
         let blocked='';
