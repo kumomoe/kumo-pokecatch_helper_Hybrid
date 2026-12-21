@@ -47,7 +47,7 @@
   let tradeFavEnabled = true;
   let tradeHeatEnabled = true;
   let tradeVerdictEnabled = true;
-  let tradeMarketEnabled = false;
+  let tradeMarketEnabled = true;
   let tradeMarketPanel;
   let tradeMarketData;
   let tradeMarketHour;
@@ -695,31 +695,6 @@
 
   function updateTradeVerdicts() {
     if (!tradeRoot) return;
-    const heading = tradeRoot.querySelector('.map-region.ot .map-head');
-    let toggle = heading?.querySelector('.spider-trade-verdict-toggle');
-    if (heading && tradeEnabled) {
-      if (!toggle) {
-        toggle = document.createElement('button');
-        toggle.type = 'button';
-        toggle.className = 'spider-trade-verdict-toggle';
-        toggle.setAttribute('role', 'switch');
-        const label = document.createElement('span');
-        label.textContent = '查询是否交换成功';
-        const track = document.createElement('i');
-        track.setAttribute('aria-hidden', 'true');
-        toggle.append(label, track);
-        toggle.onclick = () => {
-          tradeVerdictEnabled = !tradeVerdictEnabled;
-          schedule();
-          void chrome.storage.local.set({ [TRADE_VERDICT_EN_KEY]: tradeVerdictEnabled }).catch(() => {});
-        };
-        heading.append(toggle);
-      }
-      toggle.setAttribute('aria-checked', String(tradeVerdictEnabled));
-    } else {
-      toggle?.remove();
-    }
-
     if (!tradeEnabled || !tradeVerdictEnabled) {
       tradeRoot.querySelectorAll('.spider-trade-verdict, .spider-trade-countdown').forEach(badge => badge.remove());
       return;
@@ -973,7 +948,7 @@
       tradeWantedUncollectedEnabled = saved[TRADE_UNCOLLECTED_EN_KEY] !== false;
       tradeWantedFirstStageEnabled = saved[TRADE_FIRST_STAGE_EN_KEY] !== false;
       tradeVerdictEnabled = saved[TRADE_VERDICT_EN_KEY] !== false;
-      tradeMarketEnabled = saved[TRADE_MARKET_EN_KEY] === true;
+      tradeMarketEnabled = saved[TRADE_MARKET_EN_KEY] !== false;
       if (saved[PC_ENABLED_KEY] === false) pcEnabled = false;
       penEnabled = saved[PEN_ENABLED_KEY] != null ? saved[PEN_ENABLED_KEY] !== false : pcEnabled;
       penXpEtaEnabled = saved[PEN_XP_ETA_KEY] !== false;
@@ -1017,7 +992,7 @@
         else if (key === TRADE_REGION_EN_KEY) { tradeRegionEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_FAV_EN_KEY) { tradeFavEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_HEAT_EN_KEY) { tradeHeatEnabled = change.newValue !== false; dirty = true; }
-        else if (key === TRADE_MARKET_EN_KEY) { tradeMarketEnabled = change.newValue === true; dirty = true; }
+        else if (key === TRADE_MARKET_EN_KEY) { tradeMarketEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_VERDICT_EN_KEY) { tradeVerdictEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_UNCOLLECTED_EN_KEY) {
           tradeWantedUncollectedEnabled = change.newValue !== false;

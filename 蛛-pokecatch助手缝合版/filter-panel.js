@@ -84,7 +84,7 @@
       tradeFav.checked = data?.[KEYS.tradeFav] !== false;
       if (tradeHeat) tradeHeat.checked = data?.[KEYS.tradeHeat] !== false;
       tradeVerdict.checked = data?.[KEYS.tradeVerdict] !== false;
-      tradeMarket.checked = data?.[KEYS.tradeMarket] === true;
+      tradeMarket.checked = data?.[KEYS.tradeMarket] !== false;
       for (const [toggle, key] of wantedFilters) toggle.checked = data?.[key] !== false;
 
       const battleOn = data?.[KEYS.battle] !== false;

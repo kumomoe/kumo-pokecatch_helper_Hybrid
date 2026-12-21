@@ -264,44 +264,6 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
   transform-origin: center bottom;
   image-rendering: pixelated;
 }
-.spider-trade-verdict-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-inline-start: auto;
-  padding: 4px 9px;
-  border-radius: 999px;
-  border: 1px solid #c0ccda;
-  background: #f8fafc;
-  color: #152033;
-  cursor: pointer;
-  font: inherit;
-  font-size: .8rem;
-  font-weight: 700;
-  line-height: 1.3;
-  white-space: nowrap;
-}
-.spider-trade-verdict-toggle i {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  width: 30px;
-  height: 17px;
-  padding: 2px;
-  border-radius: 999px;
-  background: #677789;
-}
-.spider-trade-verdict-toggle i::after {
-  content: "";
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: white;
-}
-.spider-trade-verdict-toggle[aria-checked="true"] i {
-  justify-content: flex-end;
-  background: #18824f;
-}
 .ot-mine .ot-link-act:has(.spider-trade-verdict) {
   display: grid;
   grid-template-columns: max-content minmax(0, max-content);
