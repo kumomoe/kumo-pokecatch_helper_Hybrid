@@ -1,12 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.50.0.32",
-  "tag": "v12.50.0.32-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.32-beta.zip",
-  "zipName": "蛛-v12.50.0.32-缝合版-测试版.zip",
-  "sha256": "10afc32124c0faadfc75f599b2b4e04ca2ee42b3ece7c68ab3aaee645d1b598c",
-  "releasedAt": "2026-12-21T00:00:45.548Z",
+  "version": "12.50.0.30",
+  "tag": "v12.50.0.30-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.30-beta.zip",
+  "zipName": "蛛-v12.50.0.30-缝合版-测试版.zip",
+  "sha256": "ded27d462a9830d626d418e0206e284be214286239fb652b5c9dfcecc3384735",
+  "releasedAt": "2026-12-20T23:16:11.268Z",
   "changelog": [
-    "十次排班优先保留重置前能派出更多队伍的方案，趟数相同时仍优先比较收益。远古和幽暗统一参与排班。"
+    "修复地下通道模拟初始化。空闲排班与十次排班分别显示自己的计算进度和停止按钮。"
   ]
 }

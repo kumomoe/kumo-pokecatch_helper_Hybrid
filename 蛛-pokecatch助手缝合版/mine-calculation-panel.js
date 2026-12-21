@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const orderLockKey='mineOrderLock',foldKey='mineFoldStates',excludedKey='mineManualExcludedUids';
+  const deepModeKey='mineDeepMode',orderLockKey='mineOrderLock',foldKey='mineFoldStates',excludedKey='mineManualExcludedUids';
   const scheduleThemes={flooded:'水淹',volcanic:'火山',crystal:'水晶',dark:'幽暗',ancient:'远古',galleries:'坑道'};
   const tiers=['常见','少见','罕见','传说','至尊'];
   const count=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2});
@@ -281,7 +281,7 @@
       tabs.append(tab);
     }
     syncTabs();
-    let request=0,reading=false,stamp='',orderLock=true,settingsReady=false;
+    let request=0,reading=false,stamp='',deepMode='exclude',orderLock=true,settingsReady=false;
     const start150=false, fastMode=false, legendPriority=true;
     let lastData=null, submitting=null;
     const chosenStarts=new Map();
@@ -316,7 +316,9 @@
         showElapsed();
       }
     }
-    const settings=chrome.storage.local.get([orderLockKey,foldKey,excludedKey]).then(data=>{
+    const validDeepMode=v=>['auto','allow','exclude'].includes(v)?v:'exclude';
+    const settings=chrome.storage.local.get([deepModeKey,orderLockKey,foldKey,excludedKey]).then(data=>{
+      deepMode=validDeepMode(data[deepModeKey]);
       orderLock=data[orderLockKey]!==false;
       if(data[foldKey]&&typeof data[foldKey]==='object'){
         for(const [k,v] of Object.entries(data[foldKey]))foldStates.set(k,Boolean(v));
@@ -357,35 +359,6 @@
       clear.disabled=running;
       clear.onclick=()=>confirmClearSchedule(ten);
       return clear;
-    }
-    function showScheduleDiagnostics(data){
-      const {diagnostics,scenarios}=data.schedules;
-      const scenario=scenarios[scheduleIndex]||scenarios[0];
-      const log=JSON.stringify({remaining:data.left,scheduled:scenario?.sent||0,...diagnostics,
-        timeline:(scenario?.actions||[]).map(({kind,bay,tripNum,runN,th,at,end,result})=>({
-          kind,bay:bay+1,trip:tripNum,runN,theme:th,at,end,start:result?.start,depth:result?.depth
-        }))},null,2);
-      const dialog=create('dialog',null,'mine-clear-dialog mine-diagnostic-dialog');
-      dialog.setAttribute('aria-label','十次排班诊断');
-      const text=create('textarea');
-      text.readOnly=true;
-      text.value=log;
-      text.setAttribute('aria-label','排班诊断日志');
-      const copy=create('button','复制');
-      copy.type='button';
-      copy.onclick=async()=>{
-        try{await navigator.clipboard.writeText(log);copy.textContent='已复制';}
-        catch{text.focus();text.select();copy.textContent='已选中，请手动复制';}
-      };
-      const close=create('button','关闭');
-      close.type='button';
-      close.onclick=()=>dialog.close();
-      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-      const actions=create('div',null,'mine-schedule-choices');
-      actions.append(copy,close);
-      dialog.append(text,actions);
-      calcView.append(dialog);
-      dialog.showModal();
     }
     function renderTenSchedules(data,plans,running){
       const info=data.schedules;
@@ -515,6 +488,20 @@
       calculate.disabled=running||data.otherPlanRunning||!data.left;
       calculate.onclick=()=>{scheduleIndex=0;void perform(ten?'plan-ten':'plan');};
       controls.append(calculate);
+      const deepModeSelect=create('select',null,'mine-core-select');
+      deepModeSelect.setAttribute('aria-label','远古幽暗处理方式');
+      for(const [key,text] of [['auto','自动判断'],['allow','照常参选'],['exclude','始终排除']]){
+        deepModeSelect.append(new Option('远古幽暗：'+text,key));
+      }
+      deepModeSelect.value=deepMode;
+      deepModeSelect.disabled=running;
+      deepModeSelect.onchange=()=>{
+        deepMode=validDeepMode(deepModeSelect.value);
+        void chrome.storage.local.set({[deepModeKey]:deepMode}).catch(()=>{});
+        stamp='';
+        void perform('filter');
+      };
+      controls.append(deepModeSelect);
       const lockLabel=create('label',null,'mine-order-lock');
       lockLabel.title='开启后必须先完成上方栏位出发，下方栏位按钮才允许点击应用';
       const lockInput=document.createElement('input');
@@ -533,12 +520,6 @@
       if(!ten)controls.append(lockLabel);
       content.append(controls);
       if(ten){
-        if(data.schedules?.diagnostics){
-          const diagnostic=create('button','复制排班诊断');
-          diagnostic.type='button';
-          diagnostic.onclick=()=>showScheduleDiagnostics(data);
-          controls.append(diagnostic);
-        }
         if(running&&data.schedules?.scenarios?.length){
           content.append(create('p','正在重算。下方是上一次的方案，新结果算完后会替换。','mine-reserve-note mine-saved-note'));
         }
@@ -647,7 +628,7 @@
       }
       if(!data.plans.length)content.append(create('p',data.planCalculated
         ?'当前没有可应用的栏位计划。':ten?'点击「计算十趟」生成排班。':'点击「计算当前栏位」生成出发计划。'));
-      if(data.plans.length&&data.unplanned)content.append(create('p','今日另有 '+data.unplanned+' 次待抽取通道，抽取后可重新计算。'));
+      if(data.plans.length&&data.unplanned)content.append(create('p',deepMode==='exclude'?'今日另有 '+data.unplanned+' 次未纳入计划。':'今日另有 '+data.unplanned+' 次待抽取通道，抽取后可重新计算。'));
       const fossils=foldSection('化石预测',data.fossils?('已复活 '+data.fossils.n+' 次'):'');
       if(data.fossils){
         fossils.append(create('p','已复活 '+data.fossils.n+' 次 · 已出发队伍运回的化石 '+data.fossils.out+' 个'));
@@ -672,7 +653,7 @@
         if(lastData&&!lastData.error)render(lastData);
       }
       let response;
-      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode:'allow',excludeDeep:false,start150,fastMode,legendPriority,corePct:100,ten:activePlanTab==='ten',excludedUids:[...excludedUids],...data});}
+      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct:100,ten:activePlanTab==='ten',excludedUids:[...excludedUids],...data});}
       catch { response={error:'暂未读到栏位排班，请刷新游戏页后重试。'}; }
       finally{
         if(starting)submitting=null;

@@ -821,7 +821,7 @@
     return { teams, pick, team };
   }
   const ugAllowedTheme = (theme, excludeDeep) => !excludeDeep || (theme !== 'ancient' && theme !== 'dark');
-  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && (result.scope.deepMode || (result.scope.excludeDeep?'exclude':'allow')) === scope.deepMode && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort());
+  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort());
   let ugXrayCache = { key: '', data: null };
   function ugXrayLoot(runN, start, maxFloor, lootPool) {
     const G = NS.Game, U = UGC(), L = U.LOOT;
@@ -1953,12 +1953,7 @@
       const teams=new Map();
       for(const result of entries){
         const best=teams.get(result.mask);
-        teams.set(result.mask,{
-          mask:result.mask,
-          supreme:Math.max(best?.supreme||0,result.result.rewards[0]),
-          coverage:Math.max(best?.coverage||0,result.coverage),
-          duration:Math.min(best?.duration??Infinity,result.result.duration)
-        });
+        if(!best||result.result.rewards[0]>best.supreme)teams.set(result.mask,{mask:result.mask,supreme:result.result.rewards[0],coverage:result.coverage});
       }
       return [step.runN,[...teams.values()]];
     }));
@@ -1966,38 +1961,25 @@
     const remaining=(sent,used)=>{
       const key=sent+':'+used;
       if(bounds.has(key))return bounds.get(key);
-      const candidates=[];
+      let count=sent,coverage=0,supreme=0;
       for(const step of steps.slice(sent)){
         const available=upper.get(step.runN).filter(team=>!(team.mask&used));
         if(!available.length)break;
-        candidates.push({
-          duration:Math.min(...available.map(team=>team.duration)),
-          coverage:Math.max(...available.map(team=>team.coverage)),
-          supreme:Math.max(...available.map(team=>team.supreme))
-        });
+        count++;
+        coverage+=Math.max(...available.map(team=>team.coverage));
+        supreme+=Math.max(...available.map(team=>team.supreme));
       }
-      const bound=candidates;
+      const bound={count,coverage,supreme};
       bounds.set(key,bound);
       return bound;
     };
-    function estimate(state){
-      // 先按最快候选和最早空栏估算剩余趟次。实际派遣仍需核对主题和队伍。
-      const ready=state.bays.map(bay=>Math.max(state.at,bay.end??state.at));
-      let count=state.sent,coverage=state.coverage,supreme=state.rewards[0],lastDispatch=state.at;
-      for(const candidate of remaining(state.sent,state.used)){
-        const at=Math.min(...ready);
-        if(at>=deadline)break;
-        ready[ready.indexOf(at)]=at+candidate.duration;
-        count++;
-        coverage+=candidate.coverage;
-        supreme+=candidate.supreme;
-        lastDispatch=at;
-      }
-      return {count,coverage,supreme,lastDispatch};
-    }
+    const prioritize=(a,b)=>{
+      const x=remaining(a.sent,a.used),y=remaining(b.sent,b.used);
+      return y.count-x.count||(b.coverage+y.coverage)-(a.coverage+x.coverage)||
+        (b.rewards[0]+y.supreme)-(a.rewards[0]+x.supreme)||compare(a,b);
+    };
     let paths=[initial], explored=0, trimmed=false;
     const finished=new Map();
-    const trimmedPerRound=[];
     for(let turn=0;paths.length&&turn<steps.length*2+bays.length+1;turn++){
       if(job.stop)throw new Error('stopped');
       const next=[];
@@ -2013,7 +1995,6 @@
           }
         }
         let dispatched=false;
-        const checkedBays=[];
         if(current&&at<deadline){
           for(const bay of bays.filter(b=>b.end==null)){
             const siblings=bays.filter(b=>b!==bay);
@@ -2021,11 +2002,8 @@
             const upcoming=siblings.map(b=>b.next).filter(Boolean);
             const conflict=siblings.some(b=>(b.theme||b.next)===bay.next&&(b.end!=null||b.bay<bay.bay));
             const choices=bay.next&&!conflict?[bay.next]:scheduleThemePool(themes,[shown,upcoming]);
-            const checkedThemes=[];
             for(const th of choices){
-              const candidates=options.get(current.runN)?.get(th)||[];
-              checkedThemes.push({theme:th,simulatedOptions:candidates.length,unusedOptions:candidates.filter(option=>!(option.mask&used)).length});
-              for(const option of candidates){
+              for(const option of options.get(current.runN)?.get(th)||[]){
                 if(option.mask&used)continue;
                 const {mask,teamKey,coverage:teamCoverage,power:teamPower,result}=option;
                 dispatched=true;
@@ -2043,33 +2021,22 @@
                 }
               }
             }
-            checkedBays.push({bay:bay.bay+1,expectedTheme:bay.next,checkedThemes});
           }
         }
         if(nextEnd==null&&!dispatched){
           const key=JSON.stringify(actions.map(a=>[a.kind,a.bay,a.runN,a.th,a.teamKey,a.result?.start]));
-          if(!finished.has(key))finished.set(key,{...state,blocked:current&&{
-            trip:current.tripNum,runN:current.runN,at,afterReset:at>=deadline,
-            bays:checkedBays,expectedThemes:bays.map(bay=>({bay:bay.bay+1,theme:bay.next}))
-          }});
+          if(!finished.has(key))finished.set(key,state);
         }
       }
       explored+=next.length;
-      const rankedPaths=next.map(state=>({state,...estimate(state)}));
-      rankedPaths.sort((a,b)=>b.count-a.count||b.coverage-a.coverage||b.supreme-a.supreme||
-        a.lastDispatch-b.lastDispatch||compare(a.state,b.state));
+      next.sort(prioritize);
       if(next.length>branchLimit)trimmed=true;
-      trimmedPerRound.push(Math.max(0,next.length-branchLimit));
-      paths=rankedPaths.slice(0,branchLimit).map(entry=>entry.state);
+      paths=next.slice(0,branchLimit);
       bounds.clear();
       await ugBreathe();
     }
     const ranked=[...finished.values()].sort(compare);
-    const maxSent=ranked[0]?.sent||0;
-    const diagnostics={plannedTries:steps.length,explored,branchLimit,trimmedPerRound,
-      startedAt:now,resetAt:Number.isFinite(deadline)?deadline:null,
-      terminalExamples:ranked.filter(state=>state.sent===maxSent&&state.blocked).slice(0,8).map(state=>state.blocked)};
-    return {explored,trimmed,diagnostics,scenarios:ranked.map(({sent,at,actions,rewards,power,coverage})=>({sent,at,actions,rewards,power,coverage}))};
+    return {explored,trimmed,scenarios:ranked.map(({sent,at,actions,rewards,power,coverage})=>({sent,at,actions,rewards,power,coverage}))};
   }
 
   async function ugSchedulePlan(st,result,job){
@@ -2132,9 +2099,6 @@
     for(const scenario of agenda.scenarios)for(const action of scenario.actions){
       if(action.kind==='send'&&!teamLabels[action.teamKey])teamLabels[action.teamKey]=safeTeam(candidateTeams.get(action.teamKey));
     }
-    Object.assign(agenda.diagnostics,{deepMode:job.scope.deepMode,availablePokemon:result.pool,allowedThemes:allowed,
-      perTrip:steps.map(step=>({trip:step.tripNum,runN:step.runN,candidateTeams:result.candidates?.get(step.runN)?.length||0,
-        viableOptionsByTheme:Object.fromEntries([...options.get(step.runN)].map(([theme,list])=>[theme,list.length]))}))});
     result.plan.schedules={...agenda,teams:teamLabels};
     const sends=agenda.scenarios[0]?.actions.filter(action=>action.kind==='send')||[];
     for(const step of steps){
@@ -2166,7 +2130,6 @@
     return startSearch('plan',scope,true,true);
   }
   async function startSearch(mode,scope,ten=false,recheck=false){
-    scope={...scope,deepMode:'allow',excludeDeep:false};
     const st=ugState();
     if(ugJob||legacyMine?.busy()||!st||(mode==='plan'&&!st.left))return;
     if(scope.start150&&!ugStarts(st).includes(UG_FIXED_START))return;
@@ -3624,7 +3587,7 @@
         }
         const corePct=100;
         const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
-        const deepMode='allow';
+        const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:'exclude';
         const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];
         const scope={deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:true,corePct,scanDepth,excludedUids,ten:event.data.ten===true||op==="plan-ten"||op==="verify-ten"};
         let blocked='';
