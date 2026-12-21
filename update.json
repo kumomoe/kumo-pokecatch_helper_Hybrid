@@ -1,13 +1,13 @@
 {
   "channel": "beta",
-  "version": "12.50.0.36",
-  "tag": "v12.50.0.36-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.36-beta.zip",
-  "zipName": "蛛-v12.50.0.36-缝合版-测试版.zip",
-  "sha256": "85862a4dfc978a01e3cbe9b4cfec8a376b5a00cfcb216d0b85412c17a1b5b5c7",
-  "releasedAt": "2026-12-21T10:11:35.620Z",
+  "version": "12.50.0.37",
+  "tag": "v12.50.0.37-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.37-beta.zip",
+  "zipName": "蛛-v12.50.0.37-缝合版-测试版.zip",
+  "sha256": "07fe9da7a14dbead053d0ae31e67e8ffcc35bc82499cc6156820ad287ccd685e",
+  "releasedAt": "2026-12-21T10:22:49.257Z",
   "changelog": [
-    "优化模块的交换界面新增「显示市场热度」开关。打开后显示北京时间当天 24 小时的市场热度和交换速度，并高亮当前时段。",
-    "手机端每次显示 1–2 个时段，可左右滑动查看，打开时自动定位到当前小时。"
+    "交换页默认显示市场热度。日期旁可切换到前一天或后一天，并可一键返回今天。",
+    "「查询是否交换成功」开关集中在悬浮窗的优化模块。"
   ]
 }
