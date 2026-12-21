@@ -1,13 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.50.0.33",
-  "tag": "v12.50.0.33-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.50.0.33-beta.zip",
-  "zipName": "蛛-v12.50.0.33-缝合版-测试版.zip",
-  "sha256": "036820a905da288e522d063cd012f8b99d7b52294aa76bb7b3567457c2cafc64",
-  "releasedAt": "2026-12-21T09:37:25.154Z",
+  "version": "12.50.0.34",
+  "tag": "v12.50.0.34-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.50.0.34-beta.zip",
+  "zipName": "蛛-v12.50.0.34-缝合版-测试版.zip",
+  "sha256": "2946160c7ac24a1ae7b5bd55ede97fdd7a1286399df23a2f78e3039766a9a698",
+  "releasedAt": "2026-12-21T09:38:40.824Z",
   "changelog": [
-    "Mega 石自动刷优先按实时草丛节点判断重开，越过目标路段后等待结算并返回地图。",
-    "地下通道全天规划在短时间内重算和精确验队时复用引擎，减少重复加载和断点写入。"
+    "Mega 石自动刷优先按实时草丛节点判断重开，越过目标路段后等待结算并返回地图。"
   ]
 }
