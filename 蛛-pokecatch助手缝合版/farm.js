@@ -643,6 +643,21 @@
     stop('本轮未计入地点判定 · 等待重新尝试');
     return true;
   }
+  function liveWildRoute(save){
+    const rid='mega-farm-'+crypto.randomUUID();
+    let state;
+    const receive=event=>{
+      try{
+        const reply=JSON.parse(event.detail);
+        if(reply.rid===rid&&reply.ok&&reply.data.account===accountOf(save))state=reply.data;
+      }catch{}
+    };
+    document.addEventListener('spider-road-result',receive);
+    try{
+      document.dispatchEvent(new CustomEvent('spider-road-request',{detail:JSON.stringify({rid,cmd:'mega-farm-progress'})}));
+    }finally{document.removeEventListener('spider-road-result',receive);}
+    return state||save.adv;
+  }
   function battleJob(save,decision){
     const chapter=D.chapters[job.target.i];
     const raid=job.mode==='raid';
@@ -688,21 +703,30 @@
       wait(reason,12000);
       return;
     }
-    if(!on('adventure')||save.adv.chapter!==chapter.i||save.adv.zone||save.adv.league||save.adv.tower){
+    const adv=job.mode==='wild'?liveWildRoute(save):save.adv;
+    if(!on('adventure')||adv.chapter!==chapter.i||adv.zone||adv.league||adv.tower){
       retryChapter(chapter,false);
       return;
     }
-    const nodes=save.adv.nodes;
+    const nodes=adv.nodes;
     if(!Array.isArray(nodes)||!nodes.length){wait('等待目标路线加载');return;}
-    const index=Number(save.adv.node)||0;
+    const index=Number(adv.node)||0;
     const place=job.target.n;
     const targetIndices=nodes.flatMap((node,i)=>node.name===place&&node.type==='wild'?[i]:[]);
     const gemIndex=nodes.findIndex(node=>node.find?.gem===job.key);
     const guest=isInterleaveGuest(job);
-    const last=!guest&&!job.cycle&&hasOpeningTarget(save.adv)?0:Math.max(-1,...targetIndices,gemIndex);
+    const last=!guest&&!job.cycle&&hasOpeningTarget(adv)?0:Math.max(-1,...targetIndices,gemIndex);
     if(last<0&&job.mode==='wild'){stop('当前章节未识别到对应的野怪节点');return;}
     const pastTarget=index>last||index>=nodes.length;
-    if((pastTarget?blockingBattle(save.adv):save.adv.battle)||save.adv.pending||visible('.dexcard-modal'))return;
+    if((pastTarget?blockingBattle(adv):adv.battle)||adv.pending||visible('.dexcard-modal')){
+      if(job.mode==='wild'&&pastTarget)message='已离开 '+place+' · 等待结算后重开';
+      return;
+    }
+    if(job.mode==='wild'&&pastTarget){
+      job.restart=true;
+      goMap();
+      return;
+    }
     if(job.cycle){
       if(cycleRoute(decision,index,last,gemIndex))return;
       if(job.cycleNode!==index){job.cycleNode=index;lastStage='';}

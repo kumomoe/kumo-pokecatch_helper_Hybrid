@@ -593,6 +593,15 @@
   function command(req) {
     try {
       if (req.cmd === 'trade-verdicts') return {ok:true,data:tradeVerdicts()};
+      if (req.cmd === 'mega-farm-progress') {
+        var c = ctx(), a = c.a;
+        return {ok:true,data:{
+          account:encode([c.s.trainer.id,c.s.trainer.since]),chapter:a.chapter,node:a.node,pending:!!a.pending,
+          zone:!!a.zone,league:!!a.league,tower:!!a.tower,
+          battle:a.battle ? {kind:a.battle.kind,trainer:!!a.battle.trainer} : null,
+          nodes:a.nodes.map(function(node){return {name:node?.name,type:node?.type};})
+        }};
+      }
       if (req.cmd === 'arm') return armWatch(req);
       if (req.cmd === 'disarm') return disarmWatch();
       if (req.cmd === 'prepare-empty-team') return {ok:true,data:prepareEmptyTeam(req)};
