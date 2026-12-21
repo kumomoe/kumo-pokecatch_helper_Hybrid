@@ -100,6 +100,9 @@
     error: '',
     info: null,
     /* 页面正在运行的游戏版本文件名，例如 app.bda39e5105.js；游戏脚本还没插入时返回空串 */
+    fetchDayPlanSources(appUrl,langUrl) {
+      return Promise.all([bundleText(appUrl), langUrl ? text(langUrl).catch(() => '') : '']);
+    },
     bundleName() { const m = BUNDLE_RE.exec(scriptUrl(BUNDLE_RE)); return m ? m[1] : ''; },
 
     /* 启动失败后的有限自动重试：隔 15 秒、1 分钟、3 分钟、10 分钟各再试一次，之后等玩家点「重试引擎」。

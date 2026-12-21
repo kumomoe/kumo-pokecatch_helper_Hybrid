@@ -176,7 +176,6 @@
   const filterPanel=window.SpiderFilterPanel.setup();
   const banPanel=window.SpiderBanPanel.setup(send);
   const eggPanel=window.SpiderEggPanel.setup(send);
-  const roadPanel=window.SpiderRoadPanel.setup(send,()=>panelExposed&&!eggModule.hidden);
   const spikyOutput=byId('spiky-result');
   let spikyBusy=false, spikyStamp='';
   async function refreshSpiky(){
@@ -195,7 +194,39 @@
       spikyOutput.replaceChildren(...rows.filter(Boolean).map(line=>node('p',line)));
     }finally{spikyBusy=false;}
   }
-  const elitePanel=window.SpiderElitePanel.setup(send);
+  const elitePanel=window.SpiderElitePanel.setup(send,{resume:floating});
+  const resumeTasks=byId('total-plan-resume');
+  const stopTasks=byId('total-plan-stop');
+  const planStatus=byId('total-plan-status');
+  const resumeKey='spiderRefreshResume';
+  const stopKey='spiderStopAllTasksAt';
+  function showPlanStatus(text){
+    planStatus.textContent=text;
+  }
+  void chrome.storage.local.get(resumeKey).then(values=>{
+    resumeTasks.checked=values[resumeKey]===true;
+    resumeTasks.disabled=false;
+  }).catch(()=>showPlanStatus('暂时无法读取刷新接续设置'));
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area==='local'&&changes[resumeKey])resumeTasks.checked=changes[resumeKey].newValue===true;
+  });
+  resumeTasks.onchange=async()=>{
+    try{await chrome.storage.local.set({[resumeKey]:resumeTasks.checked});}
+    catch{resumeTasks.checked=!resumeTasks.checked;showPlanStatus('刷新接续设置未保存');}
+  };
+  stopTasks.onclick=async()=>{
+    stopTasks.animate(
+      [{backgroundColor:'#f5c4bf'}, {backgroundColor:getComputedStyle(stopTasks).backgroundColor}],
+      {duration:360,easing:'ease-out'}
+    );
+    stopTasks.disabled=true;
+    showPlanStatus('正在中止自动化任务…');
+    try{
+      await chrome.storage.local.set({[stopKey]:Date.now()});
+      showPlanStatus('已发出全任务中止指令');
+    }catch{showPlanStatus('中止指令未发送，请重试');}
+    finally{stopTasks.disabled=false;}
+  };
   const block=window.MegaPokeblockPanel.setup(send);
   let raidRequestedAt=-Infinity;
   async function refreshRaidShinies(){
@@ -225,6 +256,7 @@
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
     {key:'coyote',el:coyoteModule,button:byId('toggle-coyote')},
     {key:'railEdit',el:railEditModule,button:byId('toggle-rail-edit')},
+    {key:'totalPlan',el:byId('total-plan-module'),button:byId('toggle-total-plan')},
     {key:'update',el:updateModule,button:byId('toggle-update')},
     {key:'help',el:helpModule,button:byId('toggle-help')},
   ];
@@ -258,7 +290,7 @@
     if(name==='candy')void candy.refresh();
     if(name==='filter')void filterPanel.refresh();
     if(name==='ban')void banPanel.refresh();
-    if(name==='egg'){void eggPanel.refresh();roadPanel.refresh();}
+    if(name==='egg')void eggPanel.refresh();
     if(name==='update'){updatePanel.refresh();updatePanel.onView();}
     coyote.setVisible(name==='coyote'&&panelExposed);
   }
@@ -275,6 +307,7 @@
     window.addEventListener('message',event=>{
       if(event.origin!==hostOrigin||event.source!==window.parent)return;
       if(event.data?.type==='mega-frame-response')replies.get(event.data.id)?.(event.data.state);
+      if(event.data?.type==='mega-sweep-resume-ready')elitePanel.resumeSweep();
       if(event.data?.type==='mega-frame-collapsed'){saveView();panelExposed=false;coyote.setVisible(false);}
       if(event.data?.type==='mega-frame-opened'){panelExposed=true;coyote.setVisible(!coyoteModule.hidden);void poll();updatePanel.onOpen();}
     });
@@ -284,7 +317,7 @@
     const request={type,...data};
     if(floating)return new Promise(resolve=>{
       const id=++messageId;
-      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type.startsWith('mega-road-')?20000:type==='mega-verify'?5000:type==='mega-elite-apply'?8000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:1800);
+      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type==='mega-verify'?5000:type==='mega-elite-apply'?8000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:1800);
       replies.set(id,state=>{clearTimeout(deadline);replies.delete(id);resolve(state);});
       window.parent.postMessage({type:'mega-frame-request',id,request},hostOrigin);
     });

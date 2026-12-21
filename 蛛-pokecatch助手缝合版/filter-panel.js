@@ -9,6 +9,7 @@
     tradeUncollected: 'spiderTradeUncollectedEnabled',
     tradeFirstStage: 'spiderTradeFirstStageEnabled',
     tradeVerdict: 'spiderTradeVerdictEnabled',
+    tradeMarket: 'spiderTradeMarketEnabled',
     battle: 'spiderBattleOptEnabled',
     pc: 'spiderPcFilterEnabled',
     pen: 'spiderPenFilterEnabled',
@@ -34,6 +35,7 @@
     const tradeFav = byId('filter-trade-fav');
     const tradeHeat = byId('filter-trade-heat');
     const tradeVerdict = byId('filter-trade-verdict');
+    const tradeMarket = byId('filter-trade-market');
     const wantedFilters = [
       [byId('filter-trade-uncollected'), KEYS.tradeUncollected, '未收集'],
       [byId('filter-trade-first-stage'), KEYS.tradeFirstStage, '初始形态'],
@@ -82,6 +84,7 @@
       tradeFav.checked = data?.[KEYS.tradeFav] !== false;
       if (tradeHeat) tradeHeat.checked = data?.[KEYS.tradeHeat] !== false;
       tradeVerdict.checked = data?.[KEYS.tradeVerdict] !== false;
+      tradeMarket.checked = data?.[KEYS.tradeMarket] !== false;
       for (const [toggle, key] of wantedFilters) toggle.checked = data?.[key] !== false;
 
       const battleOn = data?.[KEYS.battle] !== false;
@@ -157,6 +160,10 @@
         note.textContent = (tradeHeat.checked ? '已开启' : '已关闭') + '交换页按热门程度排序。';
       };
     }
+
+    tradeMarket.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.tradeMarket]: tradeMarket.checked }).catch(() => {});
+    };
 
     tradeVerdict.onchange = async () => {
       await chrome.storage.local.set({ [KEYS.tradeVerdict]: tradeVerdict.checked }).catch(() => {});

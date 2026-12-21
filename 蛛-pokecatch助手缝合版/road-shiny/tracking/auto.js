@@ -9,8 +9,26 @@
   'use strict';
   if (globalThis.PCTAuto) return;
 
-  const PREP_LEAD = 2;          // 正式切换前 2 场才预切换
-  const STORAGE_KEY = 'pctAutoV10';
+  let observedWildN = null;
+  let observedAt = 0;
+  let battleIntervalMs = 1000;
+  let navigationMs = 3500;
+
+  function observeBattleInterval(wildN, now) {
+    if (!Number.isSafeInteger(wildN)) return;
+    if (observedWildN !== null && wildN > observedWildN) {
+      battleIntervalMs = Math.max(75, (now - observedAt) / (wildN - observedWildN));
+    }
+    if (wildN !== observedWildN) {
+      observedWildN = wildN;
+      observedAt = now;
+    }
+  }
+
+  function preparationLead() {
+    return Math.max(4, Math.ceil((navigationMs + 1500) / battleIntervalMs));
+  }
+  const STORAGE_KEY = 'pctCustomRoadV1';
   /* 入口公式版本：2 = entryK=(K+2)-restart。10.4.19 实测 (K+3) 进晚一场，回调；
      存档按 entryFormula 版本迁移：记为 3 的，未进入/未锚定的入口回调 1 场。 */
   const ENTRY_FORMULA = 2;
@@ -33,6 +51,9 @@
     return `闪点K=${shineK} · 基准K=${t.K} · 章=${t.chapter || ('第' + (Number(t.chId) + 1) + '章')} · 街道=${t.routeName || t.areaName || '?'} · 地段=${areas || t.areaName || '?'} · 目标草丛=第${t.restart}丛（整章） · 路线内第${t.slot}丛 · 目标节点=${t.restart} · 闪点=${t.spot || '?'}`;
   }
   let auto = true;
+  let account = null;
+  let restored = false;
+  let preparingTeam = false;
   let track = null;
   let note = '';
   let busy = false;
@@ -41,7 +62,7 @@
   let megaClickCount = 0;
   let queue = [];                       // 接力队列：{...plan, addedAt}
   let relayOn = false;                  // 完成后自动接力
-  let feedCfg = { on: false, items: {}, starfKeep: true, hintFeed: true }; // 自动吃果子
+  let feedCfg = { on: true, items: {}, starfKeep: true, hintFeed: true }; // 自动吃果子
   let feedNote = '未开启';              // 最近一次喂食判断/结果，面板显示
   let chainAt = 0;                      // 接力节流
   let chainNoteText = '';               // 接力状态说明（面板显示）
@@ -206,7 +227,7 @@
       document.querySelector('.mp-row.sel[data-ch]'));
   }
   function clickRoadControl(button) {
-    if (!globalThis.SpiderRoadEnabled?.() || globalThis.SpiderLoopActive?.()) {
+    if (!globalThis.SpiderRoadEnabled?.() || globalThis.SpiderLoopActive?.() || account !== PCTLive.live()?.account) {
       throw new Error('路闪自动操作已暂停');
     }
     button.click();
@@ -908,7 +929,7 @@
       const speciesOk = speciesUnknown || t.id == null ? true : nodeHas(n, t.id);
       const wantKind = t.kind || null, haveKind = kindOf(n);
       /* 现象节点是硬条件：读不到类型不能当作通过，否则会把普通节点误判成目标。 */
-      const kindOk = !wantKind || wantKind === haveKind;
+      const kindOk = wantKind ? wantKind === haveKind : !haveKind && !n?.phenom && !n?.roamer && !n?.event && !n?.way;
       return { areasMatch, speciesOk, kindOk, speciesUnknown, areasUnknown, wantKind, haveKind, ok: areasMatch && speciesOk && kindOk };
     };
     /* 按给定的“野生节点序列”算一次落点。 */
@@ -1082,21 +1103,11 @@
     return otherSameKPlans(d, t, base, own, true);
   }
   function chooseSameKPlan(d, t, base) {
-    const all = sameSpeciesPlans(d, t, base);
+    const all = PCSPPlans.forSpecies(d, Number(t.K), Number(t.id), {everyPatch:true, ordinaryOnly:true}).filter(p => p.entryK >= base);
     const current = all.find(p => samePlanRoute(p, t)) || null;
     if (current) return { plan: current, kind: 'current' };
     const alt = all.find(p => !samePlanRoute(p, t) && Number(p.entryK) > base && captureInfo(d, p).rank > 0) || null;
     if (alt) return { plan: alt, kind: 'species' };
-    const own = ownedPlanIds(d);
-    const other = otherOwnedPlans(d, t, base, own)[0] || null;
-    if (other) return { plan: other, kind: 'other' };
-    /* 规则 2 仍找不到：放开“未拥有”，继续找同 K、还差 ≥2 场的其他精灵。 */
-    const any = otherAnyPlans(d, t, base, own)[0] || null;
-    if (any) return { plan: any, kind: 'any' };
-    /* 最后一级：同 K 只要有任意一个还没过的方案就用它，不再卡“未拥有/隔 2 场”。
-       同 K 全消失往往只是路线表更新导致查不到，不应该因此直接停止。 */
-    const loose = anyPlansAtK(d, t.K).filter(p => Number(p.entryK) > base)[0] || null;
-    if (loose) return { plan: loose, kind: 'loose' };
     return { plan: null, kind: 'none' };
   }
   /* 某个闪点 K 上的全部方案（不限物种、不限是否已拥有），按“能抓到 + 概率”降序。 */
@@ -1207,7 +1218,7 @@
 
   function persist() {
     try {
-      chrome.storage.local.set({ [STORAGE_KEY]: { auto, track, queue, prefs: { relay: relayOn, feed: feedCfg, fast: fastCfg } } }).catch(() => {});
+      chrome.storage.local.set({ [STORAGE_KEY]: { account, auto, track, queue, savedAt:Date.now(), prefs: { relay: relayOn, feed: feedCfg, fast: fastCfg } } }).catch(() => {});
     } catch (e) { /* ignore */ }
   }
   function publicTrack() {
@@ -1222,8 +1233,8 @@
       weather: track.weather, tide: track.tide, kind: track.kind, kindLabel: track.kindLabel,
       p: track.p, routeName: track.routeName, areaName: track.areaName, test: !!track.test,
       testLead: track.testLead, prepStage: track.prepStage, restarted: !!track.restarted,
-      base, need: base == null ? null : track.entryK - base, note,
-      align: track.align || null, done: !!track.done, failed: !!track.failed, prepLead: PREP_LEAD
+      base, need: base == null ? null : track.entryK - base, note, feedNote,
+      align: track.align || null, done: !!track.done, failed: !!track.failed, prepLead: preparationLead()
     };
   }
   function start(plan, meta) {
@@ -1275,6 +1286,7 @@
     return { ok: true, text: note };
   }
   function stop() {
+    void PCTLive.cancelTrial?.().catch(() => {});
     track = null; note = ''; fastRun.active = false; fastRun.note = '未开启'; persist();
     armedFor = null;
     if (PCTLive.disarmWatch) PCTLive.disarmWatch().catch(() => {});
@@ -1403,7 +1415,7 @@
     if (!d || !d.save || !l || !globalThis.PCSPPlans) return;
     if (!envChanged(track)) return;
     const baseNow = Number(l.wildN);
-    const all = PCSPPlans.forSpecies(d, track.K, track.id);
+    const all = PCSPPlans.forSpecies(d, track.K, track.id, {everyPatch:true, ordinaryOnly:true});
     const pin = pinnedPlan(all, track);
     if (pin) {
       applyPinned(pin);
@@ -1440,87 +1452,123 @@
   async function fireAtK(live) {
     if (!globalThis.SpiderRoadEnabled?.() || globalThis.SpiderLoopActive?.()) return;
     if (track.nextAttempt && Date.now() < track.nextAttempt) return;
-    const forced = forcedEntryFor(track.K, track.restart);
-
-    /* K 已到：按当前时段/季节/天气重算同闪位方案，但只刷新概率/环境字段，
-     * 不换节点。之前这里直接取概率最高的方案，导致“选剩 3 场的节点、切
-     * 过去没进去、反而跳到剩 7 场那个”。只有原节点在当前环境下真的出不了
-     * 目标时才改挂，并且把原因写进 note/调试日志。
-     * 实测定标版本跳过整段重算，强制入口直接进。 */
-    if (forced == null) try {
-      const d = PCTLive.data;
-      if (d && d.save && globalThis.PCSPPlans && track.id != null && !track.test) {
-        const baseNow = Number(live.wildN);
-        const all = PCSPPlans.forSpecies(d, track.K, track.id);
-        const pin = pinnedPlan(all, track);
-        if (pin) {
-          /* 锁定原节点：只更新概率与当前环境，restart/entryK/ch 一律不动。 */
-          applyPinned(pin);
-          dlog(`开火: 锁定原节点 第${track.chId + 1}章 · ${track.routeName} · 重开 ${track.restart} · entryK=${track.entryK}（p=${(pin.p * 100).toFixed(2)}%）`);
-          persist();
-        } else {
-          const cands = all.filter(p => Number(p.entryK) >= baseNow);
-          if (!cands.length) {
-            /* 10.4.21：到点就进。重算不出候选时只记日志，不再“不点进入”。 */
-            dlog(`开火: K=${track.K} 重算无候选（原节点在当前环境下出不了目标），按原方案照常进入`);
-          } else {
-            const best = cands[0];
-            const where = `${best.chapter || ('第 ' + (best.ch + 1) + ' 章')} · ${best.routeName || best.map || ''}`;
-            adoptPlan(best);
-            note = `原节点在当前环境下出不了 ${track.name}，改用 ${where}（${(best.p * 100).toFixed(2)}%）`;
-            dlog(`开火: 原节点失效 → 改用 ${where} entryK=${best.entryK}（当前 ${baseNow}）`);
-            persist();
-            if (track.entryK > baseNow) {
-              track.restarted = false;
-              note += `，还需 ${track.entryK - baseNow} 场`;
-              persist();
-              return;
-            }
-          }
-        }
+    if (!live || live.battle || live.special || live.pending) return;
+    const data = PCTLive.data;
+    if (!data?.save || live.account !== account || track.holdUntilPast) return;
+    const plans = PCSPPlans.forSpecies(data, track.K, track.id, {everyPatch:true, ordinaryOnly:true});
+    const roll = PCSP.fixed(data.save, 'wild', track.K);
+    const usable = plans.filter(plan => roll < PCSP.rate(data.save, plan.ch, 'live', live.now));
+    const exact = usable.find(plan => plan.entryK === live.wildN && plan.ch === track.chId && plan.route === track.route &&
+      plan.p >= track.p);
+    if (!exact || live.wildN !== track.entryK) {
+      const next = usable.find(plan => plan.entryK > live.wildN && plan.p >= track.p);
+      if (next) {
+        adoptPlan(next);
+        track.prepStage = 0;
+        armedFor = null;
+        note = '入口已变化，等待下一个已核对的草丛入口';
+      } else {
+        track.holdUntilPast = true;
+        note = '错过合法草丛入口，已停止本轮切图';
       }
-    } catch (e) { /* 重算失败就按原方案继续；落地后只记日志，不拦进入 */ }
-
-    track.restarted = true;
-    track.done = false;
-    track.align = null;
-    note = 'K 已到，正在重新开始…';
-    const noteBefore = note;
-    const ok = track.prepStage === 1 ? await firePrepared(track.chId) : await clickRestart(track.chId);
-    track.prepStage = 2;
-    track.fireAt = Date.now();
-    if (!ok) {
-      const why = note && note !== noteBefore ? note : (track.lastAbort || '切换未完成');
-      track.lastAbort = why;
-      track.restarted = false;
-      track.stale = (track.stale || 0) + 1;
-      track.nextAttempt = Date.now() + Math.min(6000, 700 * track.stale);
-      note = `切换失败：${why}（第 ${track.stale}/5 次，稍后重试）`;
-      dlog(`开火失败: ${why}（第 ${track.stale}/5 次）`);
-      if (track.stale >= 5) { track.done = true; track.failed = true; note = `切换连续失败，已停止：${why}`; }
       persist();
       return;
     }
-    track.lastAbort = '';
-    track.stale = 0;
-    track.nextAttempt = 0;
-    armedFor = null;
-    live = PCTLive.live();
-    track.entryBase = live && Number.isFinite(live.wildN) ? live.wildN : null;
-    /* 进入时站在本章第几个节点：真重开时是 0；从「前往」进来可能是旧进度。
-       核对落点时要把它算进草丛序号，否则会把相对偏移当成绝对序号。 */
-    const svEntry = PCTLive.save && PCTLive.save();
-    track.entryNode = svEntry && svEntry.adv && Number.isFinite(Number(svEntry.adv.node)) ? Number(svEntry.adv.node) : null;
-    if (track.forcedEntry) {
-      entryTestLog(`[定标] 进入完成：实际进入=${track.entryBase == null ? '?' : track.entryBase} · 本来要进入=${track.entryK} · 原计划入口=${track.originalEntryK} · ${targetInfo(track)}`);
+    const expected = data.contexts?.[exact.route];
+    if (!expected?.open || typeof data.live?.proof !== 'string') return;
+    applyPinned(exact);
+    const target = track;
+    const environment = {...expected};
+    if (live.nativeChapter && PCTLive.enterChapter) {
+      let commit;
+      try {
+        commit = await PCTLive.enterChapter({
+          chapter:target.chId, fromChapter:live.chapter, entryK:target.entryK, account,
+          route:exact.route, patch:exact.restart, environment, proof:data.live.proof
+        });
+      } catch {
+        commit = {status:'uncertain'};
+      }
+      if (track !== target) {
+        await PCTLive.cancelTrial().catch(() => {});
+        return;
+      }
+      if (commit.status === 'retry') {
+        target.trialRetry = true;
+        target.entryEnvironment = environment;
+        target.trialNextAt = Date.now() + 1000;
+        armedFor = null;
+        note = commit.reason + '，正在空队重开核对';
+        persist();
+        return;
+      }
+      if (commit.status === 'entered') {
+        armedFor = null;
+        target.restarted = true;
+        target.align = null;
+        target.entryBase = commit.landed.wildN;
+        target.entryNode = 0;
+        target.entryEnvironment = environment;
+        target.checkAt = Date.now() + 500;
+        note = '已直接进章，等待核对目标草丛';
+        persist();
+        return;
+      }
+      if (commit.status !== 'unavailable') {
+        if (commit.status === 'misaligned' || commit.status === 'uncertain' || commit.status === 'team-changed') {
+          target.done = true;
+          target.failed = true;
+          note = commit.status === 'team-changed' ? '五号队伍状态已变化，请重新点「清空五号队伍并出发」' :
+            commit.reason ? commit.reason + '，已停止本轮' : '原生进章后的状态未通过核对，已停止本轮';
+          persist();
+        }
+        if (commit.status === 'conditions-changed') {
+          note = '天气、昼夜、潮汐或加成已变化，重新核对路线';
+          try { await PCTLive.refresh(); } catch {}
+        }
+        return;
+      }
     }
+    if (track.prepStage !== 1) return;
+    const valid = state => track === target && !document.hidden && state?.account === account &&
+      state.wildN === target.entryK && !state.battle && !state.special && !state.pending;
+    const fresh = await PCTLive.readLive();
+    if (!valid(fresh) || document.querySelector('#modal-root.open')) return;
+    const fallbackEnv = await PCTLive.routeContext(exact.route, target.chId).catch(() => null);
+    if (!fallbackEnv?.open || !['phase','season','weather','tide'].every(key => fallbackEnv[key] === environment[key])) return;
+    const ch = target.chId;
+    const screen = document.querySelector('#screen-map.active');
+    if (!screen?.querySelector('.mp-row.sel[data-ch="' + ch + '"]')) return;
+    const button = screen.querySelector('.mp-restart[data-restart="' + ch + '"], .mp-go[data-go="' + ch + '"], .mp-go[data-ch="' + ch + '"]');
+    if (!button || button.disabled || !visible(button)) return;
+    clickRoadControl(button);
+    target.restarted = true;
+    target.align = null;
+    const confirm = document.querySelector('#modal-root.open button.btn.primary');
+    if (confirm && /recommencer|restart|重新开始|relancer/i.test(textOf(confirm.closest('#modal-root')))) {
+      const beforeConfirm = await PCTLive.readLive();
+      if (valid(beforeConfirm)) clickRoadControl(confirm);
+    }
+    const landed = await PCTLive.readLive().catch(() => null);
+    if (landed?.account !== account || landed.chapter !== ch || Number(landed.node) !== 0 ||
+        landed.wildN !== target.entryK || landed.special) {
+      target.done = true;
+      target.failed = true;
+      note = '进入后的章节、草丛起点或野外计数与计划不符，已暂停本轮';
+      persist();
+      return;
+    }
+    armedFor = null;
+    target.entryBase = landed.wildN;
+    target.entryNode = 0;
+    target.entryEnvironment = environment;
     track.checkAt = Date.now() + 1000;
     note = `已切换进第 ${track.chId + 1} 章（锚点 ${track.entryBase == null ? '?' : track.entryBase}）`;
     persist();
   }
 
   /* ---------- 主世界 rAF 快速开火 ----------
-   * need≤PREP_LEAD+1 时武装 MAIN 世界的每帧观察器（road-live.js）：到点
+   * 进入动态备图窗口后武装 MAIN 世界的每帧观察器（road-live.js）：到点
    * （wildN≥entryK 且不在战斗中、章节一致）的那一帧回调 onWatchFire，
    * 这里强刷缓存后走与 tick 相同的 fireAtK。观察器故障/桥未注入时
    * 自动静默退回 300ms tick，功能不变只是慢。 */
@@ -1535,17 +1583,9 @@
     if (busy || !auto || !track || track.done || track.restarted || document.hidden) return;
     busy = true;
     try {
-      let l = PCTLive.live();
-      let need = l && Number.isFinite(Number(l.wildN)) ? Number(track.entryK) - Number(l.wildN) : NaN;
-      if (!(need <= 0)) {
-        /* 隔离世界缓存可能滞后主世界刚看到的数：强刷一次再判；
-         * 仍大于 0 就当误报丢弃（下一拍 tick 会重新武装）。 */
-        try { await PCTLive.refresh(); } catch (e) { /* keep previous */ }
-        l = PCTLive.live();
-        need = l && Number.isFinite(Number(l.wildN)) ? Number(track.entryK) - Number(l.wildN) : NaN;
-        if (!(need <= 0)) { armedFor = null; return; }
-      }
-      await fireAtK(l);
+      const live = await PCTLive.readLive();
+      if (live.nativeChapter) await fireAtK(live);
+      else { await PCTLive.refresh(); await fireAtK(PCTLive.live()); }
     } catch (e) {
       note = '快速开火异常：' + (e && e.message ? e.message : e);
     } finally {
@@ -1555,7 +1595,8 @@
   }
   function armForTrack() {
     if (!globalThis.SpiderRoadEnabled?.() || !PCTLive.armWatch || !track || track.restarted || track.done) return;
-    const entryK = Number(track.entryK), ch = Number(track.chId);
+    const entryK = Number(track.entryK), ch = Number(PCTLive.live()?.chapter);
+    if (!Number.isSafeInteger(ch)) return;
     if (armedFor && armedFor.entryK === entryK && armedFor.ch === ch) return;
     armedFor = { entryK, ch };
     PCTLive.armWatch(entryK, ch, onWatchFire).catch(() => { armedFor = null; });
@@ -2047,8 +2088,8 @@
     const l = PCTLive.live();
     const start = l && Number.isFinite(Number(l.wildN)) ? Number(l.wildN) : NaN;
     if (!s || !Number.isFinite(start) || typeof PCSP === 'undefined' || !PCSP.shinyPositions) return { feed: false, need: null, reason: '野外计数未就绪' };
-    const inSeq = rate => { try { return PCSP.shinyPositions(s, start, rate, 12).indexOf(K) >= 0; } catch (e) { return false; } };
-    const need = inSeq(1 / 512) ? 'double' : (inSeq(1 / 1024) ? 'one' : 'none');
+    const roll = PCSP.fixed(s, 'wild', K);
+    const need = roll < 1 / 2048 ? 'none' : roll < 1 / 1024 ? 'one' : 'double';
     let dexFull = false, regName = '';
     try {
       const ch = Number(head.chId != null ? head.chId : head.ch);
@@ -2058,7 +2099,8 @@
     } catch (e) { /* 图鉴状态读不到时按未达成处理 */ }
     let slot = null;
     if (need !== 'none') { try { slot = PCTLive.nextSlot({ bonus: need, transient: true }); } catch (e) { slot = null; } }
-    return { feed: need !== 'none', need, head, slot, dexFull, regName, reason: '' };
+    const liveRate = PCSP.rate(s, Number(head.chId ?? head.ch), 'live', l.now);
+    return { feed: roll >= liveRate && roll < 2 * liveRate, need, head, slot, dexFull, regName, reason: '' };
   }
   let slotCache = { at: 0, v: null, n: null };
   let lastFeedWildN = null;
@@ -2077,7 +2119,7 @@
     const n = nextSlotDouble();
     if (!d || !n || n.status !== 'ok' || track.id == null || !Number.isFinite(base)) return;
     const plans = (typeof PCSPPlans !== 'undefined')
-      ? PCSPPlans.forSpecies(d, n.k, track.id).filter(p => Number(p.entryK) >= base) : [];
+      ? PCSPPlans.forSpecies(d, track.K, track.id, {everyPatch:true, ordinaryOnly:true}).filter(p => Number(p.entryK) >= base) : [];
     if (plans.length) {
       const same = Number(plans[0].entryK) === Number(track.entryK)
         && Number(plans[0].ch) === Number(track.chId) && Number(plans[0].restart) === Number(track.restart);
@@ -2095,6 +2137,23 @@
       chainNext().catch(() => {});
     }
   }
+  function rareBerryImprovesPatch(data, target, key) {
+    if (!data?.save || !target || !['cheri-berry','bluk-berry','nanab-berry'].includes(key)) return false;
+    const options = {everyPatch:true, ordinaryOnly:true};
+    const samePatch = plan => samePlanRoute(plan, target) && plan.entryK === target.entryK &&
+      plan.phase === target.phase && plan.season === target.season &&
+      (plan.weather || null) === (target.weather || null) && (plan.tide || '') === (target.tide || '');
+    const probability = snapshot => PCSPPlans.forSpecies(snapshot, target.K, target.id, options)
+      .filter(samePatch).reduce((best, plan) => Math.max(best, plan.p), 0);
+    const before = probability(data);
+    if (before <= 0 || before >= 1) return false;
+    const save = data.save;
+    const simulated = {...data, save:{...save, buffs:{...save.buffs, rare:{
+      key, until:Infinity, side:save.link?.side
+    }}}};
+    return probability(simulated) > before + 1e-9;
+  }
+
   function feedTick(now) {
     if (busy || feedTesting) return;
     if (document.querySelector('#modal-root.open')) { feedNote = '弹窗打开中，暂不喂'; return; }
@@ -2135,7 +2194,7 @@
       need = slotCache.n || null;
       slot = slotCache.v;
     }
-    const inWindow = !!(slot && slot.status === 'ok' && Number.isFinite(Number(slot.distance)) && Number(slot.distance) <= 50);
+    const inWindow = Number(track?.entryK) - wildNow <= preparationLead();
     const normalDue = now >= nextNormalFeedAt;
 
     /* 推荐稀有果：只在窗口内追踪目标时计算。每次状态变化都写入 console 和日志。 */
@@ -2145,7 +2204,11 @@
       try {
         const reg = PCSP.D.chapters[track.chId] && PCSP.D.chapters[track.chId].region;
         for (const h of (PCTLive.berryHintsFor ? (PCTLive.berryHintsFor(track.id, reg) || []) : [])) {
-          if (h && h.key && FEED_FAMILY[h.key] && !hintKeys.has(h.key)) { hintKeys.add(h.key); hints.push(h); }
+          if (h?.key && byKey.get(h.key)?.qty > 0 && !hintKeys.has(h.key) &&
+              rareBerryImprovesPatch(PCTLive.data, track, h.key)) {
+            hintKeys.add(h.key);
+            hints.push(h);
+          }
         }
       } catch (e) { /* ignore */ }
     }
@@ -2191,12 +2254,25 @@
      *           ③ 常规勾选果子 */
     const cand = [];
     if (feedCfg.starfKeep && need && need.feed && !(need.need === 'one' && need.dexFull)
-      && inWindow && slot && slot.status === 'ok' && slot.mode === need.need
+      && inWindow
       && advanced && !(track && track.test)) {
       const it = byKey.get('starf-berry');
       if (it && it.qty > 0 && !activeKeys.shiny) cand.push('starf-berry');
     }
     for (const h of hints) if (!cand.includes(h.key)) cand.push(h.key);
+    if (tracking && inWindow && globalThis.PCTCapture && PCTLive.data?.capture) {
+      const region = PCSP.D.chapters[track.chId]?.region;
+      const current = PCTCapture.predict(PCTLive.data, track.id, track.K, region);
+      if (current.status === 'fail') {
+        for (const key of ['razz-berry', 'golden-razz-berry']) {
+          const mult = PCTLive.data.capture.berries?.[key]?.mult;
+          if (mult && byKey.get(key)?.qty && PCTCapture.predict(PCTLive.data, track.id, track.K, region, mult).status === 'success') {
+            cand.push(key);
+            break;
+          }
+        }
+      }
+    }
     for (const it of items) if (feedCfg.items[it.key] && !cand.includes(it.key)) cand.push(it.key);
 
     for (const key of cand) {
@@ -2259,19 +2335,82 @@
     }
   }
 
+  async function retryTrial(target) {
+    if (Date.now() < (target.trialNextAt || 0)) return;
+    target.trialNextAt = Date.now() + 1000;
+    const attempt = async () => {
+      const current = await PCTLive.readLive();
+      if (track !== target || current.chapter !== target.chId || current.wildN !== target.entryK ||
+          current.battle || current.special || current.pending || document.querySelector('#modal-root.open')) return;
+      if (!(await selectChapterOnMap(target.chId))) return;
+      const before = await PCTLive.readLive();
+      const button = document.querySelector('#screen-map.active .mp-restart[data-restart="' + target.chId + '"]');
+      if (!button || button.disabled || !visible(button) || before.account !== account ||
+          before.chapter !== target.chId || before.wildN !== target.entryK ||
+          before.battle || before.pending || before.special || document.querySelector('#modal-root.open')) return;
+      target.trialNextAt = Date.now() + 1000;
+      clickRoadControl(button);
+      const confirm = document.querySelector('#modal-root.open button.btn.primary');
+      if (confirm && /recommencer|restart|重新开始|relancer/i.test(textOf(confirm.closest('#modal-root')))) {
+        const fresh = await PCTLive.readLive();
+        if (fresh.wildN === target.entryK && !fresh.battle && !fresh.pending) clickRoadControl(confirm);
+      }
+    };
+    let check = await PCTLive.inspectTrial();
+    if (check.status === 'retry') {
+      await attempt();
+      check = await PCTLive.inspectTrial();
+    }
+    if (track !== target) return;
+    if (check.status === 'retry') {
+      note = check.reason + '，继续空队重开核对';
+      return;
+    }
+    target.trialRetry = false;
+    if (check.status === 'entered') {
+      target.restarted = true;
+      target.entryBase = check.landed.wildN;
+      target.entryNode = 0;
+      target.checkAt = Date.now() + 500;
+      note = '草丛核对通过，已恢复原队伍';
+    } else {
+      await PCTLive.cancelTrial().catch(() => {});
+      target.done = true;
+      target.failed = true;
+      note = '场次或路线环境已变化，已停止空队试图';
+    }
+    persist();
+  }
+
   async function tick() {
     if (document.hidden) return;
     try { probeTick(); } catch (e) { /* 诊断不影响主流程 */ }
     try { logStateChanges(); } catch (e) { /* 日志永不影响主流程 */ }
-    /* 星桃果跟随「自动吃果子」总开关；推荐/普通果同样受总开关控制。 */
-    if (feedCfg.on) { try { feedTick(Date.now()); } catch (e) { /* 喂食失败不影响追踪 */ } }
-    if (starfRecalcQueued && !busy && !document.hidden) { starfRecalcQueued = false; recalcAfterStarf().catch(() => {}); }
-    if (busy || !auto) return;
-    /* 队列不足 5 个时按闪位自动补齐（只看前 5 个闪位）。 */
-    if (queue.length < QUEUE_MAX && Date.now() >= fillAt) {
-      fillAt = Date.now() + 4000;
-      try { queueFill(); } catch (e) { /* 补齐失败不影响追踪 */ }
+    if (!restored || busy || preparingTeam || !auto) return;
+    const liveNow = PCTLive.live();
+    if (!liveNow?.account) return;
+    if (account !== liveNow.account) {
+      account = liveNow.account;
+      observedWildN = null;
+      battleIntervalMs = 1000;
+      navigationMs = 3500;
+      queue = [];
+      stop();
+      return;
     }
+    if (track?.trialRetry) {
+      busy = true;
+      try { await retryTrial(track); } catch { note = '暂未取得试图结果，等待下次核对'; }
+      finally { busy = false; }
+      return;
+    }
+    observeBattleInterval(liveNow.wildN, Date.now());
+    const lead = preparationLead();
+    const preparing = track && !track.done && !track.restarted && track.entryK - liveNow.wildN <= lead;
+    if (preparing && !track.holdUntilPast && track.prepStage === 0 && !liveNow.battle) {
+      try { feedTick(Date.now()); } catch (e) { /* 等待下次检查 */ }
+    }
+    if (starfRecalcQueued && !busy) { starfRecalcQueued = false; recalcAfterStarf().catch(() => {}); }
     /* 任何来源（手加/补齐/恢复）让队列出现更小 K 时，都改成追最小的。 */
     try { preemptIfCloser('tick'); } catch (e) { /* ignore */ }
     /* 每小时 :01 起做一次队列/追踪重排，不等天气变化。 */
@@ -2285,8 +2424,7 @@
     try {
       let live = PCTLive.live();
       if (!live) return;
-      /* 快速刷优先：距离目标入口还早时只刷草丛，剩余 <50 场立即交回追踪。 */
-      if (await fastGrindTick(live)) return;
+      if (!track.restarted && track.entryK - live.wildN > lead) return;
       const forced = forcedEntryFor(track.K, track.restart);
 
       if (!forced && !track.test && !track.restarted && Number(live.wildN) > Number(track.K)) {
@@ -2303,7 +2441,7 @@
         persist();
         return;
       }
-      if (!track.restarted) clearMegaBoss();
+
 
       if (!track.restarted) {
         /* 天气/时段每小时会变：只在整点前后检查，变了才重算同一闪位。 */
@@ -2318,34 +2456,21 @@
         const need = Number(track.entryK) - Number(live.wildN);
         if (!Number.isFinite(need)) { note = '追踪方案缺少切换点，已停止'; track.done = true; persist(); return; }
         if (need > 0) {
-          if (need <= PREP_LEAD && track.prepStage === 0) {
+          if (!live.nativeChapter && need <= lead && track.prepStage === 0 && !live.pending && !live.special && !document.querySelector('#modal-root.open')) {
+            const started = Date.now();
             track.prepStage = 1;
             note = `预切换：正式切换前 ${need} 场，正在打开地图/章节…`;
             const ok = await selectChapterOnMap(track.chId);
+            if (ok) navigationMs = Math.max(500, Date.now() - started);
             note = ok ? `预切换就绪（还差 ${need} 场）` : '预切换备图失败，继续重试';
             if (!ok) track.prepStage = 0;
             persist();
           }
           /* 武装主世界每帧观察器：到点那一帧直接回调开火，不等 300ms tick / 1s 缓存 */
-          if (need <= PREP_LEAD + 1) armForTrack();
+          if ((live.nativeChapter || track.prepStage === 1) && need <= lead) armForTrack();
           return;
         }
 
-        if (!forced && !track.test && need < -1 && (track.lateSwitches || 0) < 2) {
-          const st = await switchToFeasible();
-          if (st === 'ok') return;
-          if (st === 'busy') {
-            note = '已晚于进入点，但还在战斗：结束后立刻改追为时不晚的路线';
-            persist();
-            return;
-          }
-          track.holdUntilPast = true;
-          track.holdSince = Date.now();
-          note = `原方案已晚（need=${need}），暂时没有可接手的路线，等越过 K=${track.K} 再下一个（当前 ${live.wildN}）`;
-          dlog(`迟到: 无可接手方案 → 保持等待，不停止（need=${need} · 当前 ${live.wildN} · K=${track.K}）`);
-          persist();
-          return;
-        }
         await fireAtK(live);
         return;
       }
@@ -2357,6 +2482,27 @@
       const save = PCTLive.save();
       const res = checkAlignment(save, track);
       track.align = res;
+      if (res.state === 'nosave' || res.state === 'noTimeline') return;
+      const current = PCTLive.live();
+      if (track.entryEnvironment && Number(current?.wildN) <= track.K) {
+        const ctx = await PCTLive.routeContext(track.route, track.chId).catch(() => null);
+        if (ctx && ['phase','season','weather','tide'].some(key => ctx[key] !== track.entryEnvironment[key])) {
+          track.done = true;
+          track.failed = true;
+          note = '等待出闪时天气、昼夜或潮汐已变化，已停止本轮追踪';
+          persist();
+          return;
+        }
+      }
+      if (Number(current?.wildN) <= track.K && (res.state !== 'ok' || res.earlyBy ||
+          res.off !== track.restart - 1)) {
+        track.done = true;
+        track.failed = true;
+        note = '实际草丛落点与计划不符，已暂停本轮';
+        persist();
+        return;
+      }
+      if (current?.battle || current?.pending) return;
       if (!track.alignLogged) { logLanding(save, track, res); track.alignLogged = true; }
       if (forced != null) {
         const node = save && save.adv && Number.isInteger(res.nodeIdx) ? save.adv.nodes[res.nodeIdx] : null;
@@ -2374,7 +2520,7 @@
          不能一进入就把队列推下一个（否则没走到目标格就换目标了）。 */
       const liveNow = PCTLive.live();
       const left = Number(track.K) - Number(liveNow && liveNow.wildN);
-      if (Number.isFinite(left) && left > 0) {
+      if (Number.isFinite(left) && left >= 0) {
         const patch0 = Number.isFinite(Number(res.off)) ? `第 ${Number(res.off) + 1} 片` : '落点未知';
         note = `✅ 已进入第 ${track.chId + 1} 章 · ${patch0} · 等闪点 K=${track.K} 到点（还差 ${left} 场）`;
         track.checkAt = Date.now() + 900;
@@ -2459,9 +2605,17 @@
     return start(plans[0], { test: true, lead: Number(lead) || 15 });
   }
 
+  let stopGeneration = 0;
   try {
-    chrome.storage.local.get(STORAGE_KEY).then(v => {
-      const s = v && v[STORAGE_KEY];
+    chrome.storage.local.get([STORAGE_KEY,'spiderRefreshResume','spiderStopAllTasksAt']).then(v => {
+      if (stopGeneration) return;
+      let s = v?.[STORAGE_KEY];
+      if (s && (v.spiderRefreshResume !== true ||
+          (v.spiderStopAllTasksAt && !(s.savedAt > v.spiderStopAllTasksAt)))) {
+        s = {...s, track:null, queue:[]};
+        chrome.storage.local.set({[STORAGE_KEY]:s}).catch(() => {});
+      }
+      account = s?.account || null;
       if (s && typeof s.auto === 'boolean') auto = s.auto;
       if (s && s.track && Number.isFinite(Number(s.track.K)) && !s.track.done) {
         track = { ...s.track };
@@ -2487,6 +2641,11 @@
           track.entryFormula = ENTRY_FORMULA;
         }
         /* 刷新后地图详情页已经不存在；预切换阶段归零，下一拍按剩余场次重新备图。 */
+        if (track.trialRetry) {
+          track.trialRetry = false;
+          track.done = true;
+          track.failed = true;
+        }
         track.prepStage = 0;
         track.nextAttempt = 0;
         track.stale = track.stale || 0;
@@ -2510,22 +2669,44 @@
           }
           return q;
         }).slice(0, 20);
-      if (s && s.prefs && typeof s.prefs === 'object') {
-        if (typeof s.prefs.relay === 'boolean') relayOn = s.prefs.relay;
-        if (s.prefs.feed && typeof s.prefs.feed === 'object') {
-          feedCfg = { on: !!s.prefs.feed.on, items: pruneFeedItems(s.prefs.feed.items), starfKeep: true, hintFeed: true };
-          if (typeof s.prefs.feed.starfKeep === 'boolean') feedCfg.starfKeep = s.prefs.feed.starfKeep;
-          if (typeof s.prefs.feed.hintFeed === 'boolean') feedCfg.hintFeed = s.prefs.feed.hintFeed;
-        }
-        if (s.prefs.fast && typeof s.prefs.fast === 'object') {
-          fastCfg = { on: !!s.prefs.fast.on, ch: Number.isFinite(Number(s.prefs.fast.ch)) ? Number(s.prefs.fast.ch) : null };
-        }
-      }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => { restored = true; });
   } catch (e) { /* ignore */ }
 
   globalThis.PCTAuto = {
-    PREP_LEAD, start, stop, tick, testStart, testTarget, clearMegaBoss, checkAlignment, specialNodes, rerollSpecialNodes,
+    start, stop, tick,
+    stopAll() {
+      stopGeneration++;
+      queue = [];
+      relayOn = false;
+      feedCfg.on = false;
+      this.suspend();
+      return stop();
+    },
+    hasTargets: () => !!(track && !track.done || queue.length),
+    customRemove(id, k) {
+      if (busy) return {ok:false,text:"正在准备，请稍后再试"};
+      if (track?.id === id && track.K === k && !track.done) return stop();
+      const index = queue.findIndex(plan => Number(plan.id) === id && Number(plan.K) === k);
+      return index < 0 ? {ok:false,text:"定制已失效"} : queueRemove(index);
+    },
+    async customAdd(plan, liveAccount) {
+      if (!restored || !liveAccount || busy || preparingTeam || track?.trialRetry) return {ok:false,text:'游戏状态尚未就绪，请重试'};
+      preparingTeam = true;
+      const generation = stopGeneration;
+      try {
+        const prepared = await PCTLive.prepareEmptyTeam(liveAccount);
+        if (!prepared.ok) return prepared;
+        if (generation !== stopGeneration) return {ok:false,text:'已全任务中止'};
+        if (!globalThis.SpiderRoadEnabled?.() || globalThis.SpiderLoopActive?.()) {
+          return {ok:false,text:'五号队伍已清空，路闪当前已暂停'};
+        }
+        if (account !== liveAccount) { account = liveAccount; queue = []; stop(); }
+        const result = trackOrQueue(plan);
+        return {...result,text:'五号队伍已清空 · ' + result.text};
+      } finally {
+        preparingTeam = false;
+      }
+    }, testStart, testTarget, clearMegaBoss, checkAlignment, specialNodes, rerollSpecialNodes,
     hourlyReplan,
     queueAdd, queueRemove, queueClear, setRelay, setFeed, setFast, fastState, testFeed, queueFill,
     nodeProbe, setProbe, poolProbe, dumpNodes,
@@ -2550,11 +2731,19 @@
     }),
     state: publicTrack,
     suspend() {
+      if (track?.trialRetry) {
+        track.trialRetry = false;
+        track.done = true;
+        track.failed = true;
+        note = '已取消空队试图';
+        persist();
+      }
+      void PCTLive.cancelTrial?.().catch(() => {});
       armedFor = null;
       fireQueued = false;
       void PCTLive.disarmWatch();
     },
-    isActing: () => busy || !!(globalThis.SpiderRoadEnabled?.() && (feedCfg.on || (auto && (track && !track.done || fastCfg.on || relayOn || queue.length)))),
+    isActing: () => busy || !!(globalThis.SpiderRoadEnabled?.() && (auto && (track && !track.done || queue.length))),
     get auto() { return auto; },
     setAuto(v) { auto = !!v; persist(); return { ok: true, text: auto ? '自动追踪已开启' : '自动追踪已暂停' }; },
     get track() { return track; }

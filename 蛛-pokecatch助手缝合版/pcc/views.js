@@ -589,7 +589,7 @@
         '"><span>显示归来时间</span><span class="up-auto-track" aria-hidden="true"><i class="up-auto-knob"></i></span></button>'
       : '';
     return '<div class="meta up-top-meta"><span class="under-dispatch-status">今天已派 <b>' + q.sent +
-      '</b> / ' + q.perDay + ' 趟' + (q.left ? '' : '（已用完）') +
+      '</b> / ' + q.perDay + ' 趟' +
       (q.resetAt ? ' · ' + eta(q.resetAt) + '后重置' : '') +
       '</span><div class="under-dispatch-tools">' + toggle + '<span class="up-rcnt"><span>透视</span>' +
       [3, 5, 10].map(n => '<button type="button" class="up-rcnt-btn' + (n === selectedCount ? ' on' : '') +
@@ -684,10 +684,11 @@
         return '<button type="button" class="up-pre' + (f === to ? ' on' : '') + '" data-act="under-pred-to" data-to="' + f + '">' + esc(txt) + '</button>';
       }).join('') + '</span></div>';
 
-    const reservedRow = folded ? underReservedTeamHtml(s) : '';
+    const reservedSection = folded ? '<details class="up-reserved-section" data-keep="mine-reserved-teams" open><summary>保留配队</summary>' +
+      underReservedTeamHtml(s) + '</details>' : '';
     if (!mx.byStart || !mx.byStart.length) {
-      const message = h + '<div class="meta">目标层低于已解锁出发层。</div>' + reservedRow + '</div>';
-      return folded ? dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, message) : message;
+      const message = h + '<div class="meta">目标层低于已解锁出发层。</div></div>';
+      return folded ? dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, message) + reservedSection : message;
     }
 
     const curStart = mx.byStart.find((r) => r.from === st.underPredFrom) || mx.byStart[0];
@@ -747,7 +748,7 @@
       '<span>自动</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
       (autoBlocked ? '' : themeBtns) + autoEmptyHint + '</div>';
 
-    if (folded && !pickableThemes.length) return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h + reservedRow + '</div>');
+    if (folded && !pickableThemes.length) return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h + '</div>') + reservedSection;
 
     // 5. 当前选中组合的结构化明细区
     const keyDrops = ex.drops.filter((d) => d.k === 'geode' && d.t >= 3);
@@ -873,11 +874,10 @@
             h += '<div class="note warn">本次候选未达到目标 F' + ps.customTargetFloor + '，模拟最远通过 F' +
               ps.out.best.floors + '。</div>';
           }
-          const existingTeam = folded && PCC.app.reservedUnderTeam();
           const reserveBtn = folded && teamMons.length === 3
             ? '<div class="up-reserve-controls"><button type="button" class="btn small" data-act="under-reserve-team"' +
-              route + ' data-from="' + ex.from + '"' + (existingTeam || actionBusy ? ' disabled' : '') + '>' +
-              (existingTeam ? '已有保留队伍' : '保留此队') + '</button>' +
+              route + ' data-from="' + ex.from + '"' + (actionBusy ? ' disabled' : '') + '>' +
+              '保留此队' + '</button>' +
               (ps.customTargetFloor > 0 ? '<span class="up-reserve-target">自选目标' + ps.customTargetFloor + '层</span>' : '') + '</div>' : '';
           h += '<div style="margin-top:8px"><div class="meta" style="margin-bottom:4px"><b>本地序号下的入选队伍</b>（共模拟 ' + (ps.out.tested || ps.out.used || 1) + ' 组）：</div>' +
             (reserveBtn ? '<div class="up-reserve-result">' + monCards(teamMons) + reserveBtn + '</div>' : monCards(teamMons)) +
@@ -893,38 +893,70 @@
       }
     }
 
-    h += reservedRow + '</div></div>';
+    h += '</div></div>';
     if (!folded) return h;
-    if (PCC.app?.searchMessage && !reservedRow) h += '<p class="meta" role="status">' + esc(PCC.app.searchMessage) + '</p>';
-    return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h);
+    return dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, h) + reservedSection;
   }
 
   function underReservedTeamHtml(s) {
     const app = PCC.app;
-    const team = app.reservedUnderTeam();
-    if (!team) return '';
+    const teams = app.reservedUnderTeams();
+    return teams.map((team,index) => {
     const mons = new Map(arr(s.mons).map(mon => [mon.uid, mon]));
-    const names = team.uids.map(uid => {
+    const names = team.uids.map((uid,i) => {
       const mon = mons.get(uid);
-      return mon ? dex.name(mon.id) : '不在仓库';
+      return mon ? dex.name(mon.id) : team.names?.[i] || '不在仓库';
     }).join('、');
     const themes = arr(PCC.data.under?.themes);
-    const selected = app.reservedUnderTheme(team);
+    const selected = team.theme;
+    const key = ' data-id="' + esc(team.id) + '"';
     const trip = Number.isInteger(team.runN) ? '第' + team.runN + '趟' : '趟次未知';
     const applying = !!app.underApplying;
-    return '<div class="up-reserved-team"><b>保留队伍</b><span title="' + esc(names) + '">' + esc(names) + '</span>' +
-      '<small>' + esc(trip) + '</small>' +
-      '<button type="button" class="btn small" data-act="under-reserve-cancel"' + (applying ? ' disabled' : '') + '>取消保留</button>' +
-      '<button type="button" class="btn small main" data-act="under-reserve-apply"' +
+    return '<div class="up-reserved-team"><b>队伍 ' + (index+1) + '</b><span title="' + esc(names) + '">' + esc(names) + '</span>' +
+      '<small>' + esc(trip) + ' · F' + esc(team.start) + (Number.isFinite(team.floors)?' → F'+team.floors:'') + '</small>' +
+      '<button type="button" class="btn small" data-act="under-reserve-cancel"' + key + (applying ? ' disabled' : '') + '>取消保留</button>' +
+      '<button type="button" class="btn small main" data-act="under-reserve-apply"' + key +
       (!selected || applying || app.predSearch?.running ? ' disabled' : '') + '>' +
-      (app.underApplying === 'reserved' ? '应用中…' : '一键应用') + '</button>' +
-      '<select aria-label="选择主题" data-set="underReservedTheme"' +
+      (app.underApplyingTeam === team.id ? '应用中…' : '一键应用') + '</button>' +
+      '<select aria-label="选择主题" data-under-reserved-theme="' + esc(team.id) + '"' +
       (!themes.length || applying ? ' disabled' : '') + '>' +
       (!themes.some(theme => theme.key === selected) ? '<option value="" selected disabled>请选择主题</option>' : '') +
       themes.map(theme => '<option value="' + esc(theme.key) + '"' +
         (theme.key === selected ? ' selected' : '') + '>' + esc(theme.name) + '</option>').join('') +
-      '</select></div>' +
+      '</select></div>';
+    }).join('') + underReservationEditor(s) +
       (app.searchMessage ? '<p class="meta" role="status">' + esc(app.searchMessage) + '</p>' : '');
+  }
+
+  function underReservationEditor(s) {
+    const app = PCC.app, draft = app.underReservationDraft;
+    if (!draft) return '';
+    const option = (value,label,selected) => '<option value="' + esc(value) + '"' +
+      (String(value) === String(selected) ? ' selected' : '') + '>' + esc(label) + '</option>';
+    const teams = draft.uids.map((uid,index) => {
+      const label = mon => (mon.shiny?'✦ ':'')+mon.name+' Lv.'+mon.level;
+      const picked = draft.pool.find(mon=>mon.uid===uid);
+      const entries = draft.pool.filter(mon=>mon.uid===uid||!draft.uids.includes(mon.uid)).map(mon =>
+        '<button type="button" class="btn small" data-act="under-reserve-pick" data-slot="' + index +
+        '" data-uid="' + esc(mon.uid) + '" data-reservation-search="' + esc((mon.name+' #'+mon.id).toLowerCase()) +
+        '" aria-pressed="' + (mon.uid===uid) + '">' + esc(label(mon)) + '</button>').join('');
+      return '<details class="up-reserve-picker"><summary class="up-reserve-trigger" aria-label="选择精灵 ' + (index+1) + '">' +
+        '<span>' + esc(picked?label(picked):'精灵 '+(index+1)) + '</span></summary><div class="up-reserve-menu" popover="manual">' +
+        '<input type="search" data-reservation-query aria-label="搜索精灵 ' + (index+1) + '" placeholder="名称或编号">' +
+        '<div class="up-reserve-options">' + entries + '</div><p class="meta" data-reservation-empty hidden>没有可选精灵</p></div>' +
+        '<input type="hidden" data-reservation-field="' + index + '" value="' + esc(uid) + '"></details>';
+    });
+    const themes = arr(PCC.data.under?.themes).map(theme => option(theme.key,theme.name,draft.theme)).join('');
+    const starts = PCC.underground.quota(s,PCC.now()).starts.map(start => option(start,'F'+start,draft.start)).join('');
+    return '<div class="up-reserved-team up-reserve-editor">' +
+      '<button type="button" class="btn small main" data-act="under-reserve-save" aria-label="新增保留配队" title="保存所选队伍"' +
+      (draft.loading || draft.pool.length<3 || app.underApplying || app.predSearch?.running ? ' disabled' : '') + '>＋</button>' +
+      '<span class="up-reserve-picks">' + teams.join('') + '</span>' +
+      '<label>第 <input data-reservation-field="runN" type="number" min="0" step="1" value="' + esc(draft.runN) + '"> 趟</label>' +
+      '<select aria-label="起始层" data-reservation-field="start">' + starts + '</select>' +
+      '<select aria-label="选择主题" data-reservation-field="theme">' + themes + '</select>' +
+      (draft.loading ? '<p class="meta">正在读取可派遣精灵…</p>' : draft.error ? '<p class="meta badc" role="status">'+esc(draft.error)+'</p>' :
+      draft.pool.length<3 ? '<p class="meta">当前可派遣精灵不足 3 只。</p>' : '') + '</div>';
   }
 
   function geodeHtml(s) {

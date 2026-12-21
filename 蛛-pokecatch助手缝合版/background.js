@@ -88,6 +88,7 @@ async function checkBetaUpdates(force) {
         zipPath: manifest.zipPath,
         zipName: manifest.zipName,
         sha256: manifest.sha256,
+        releasedAt: String(manifest.releasedAt || ''),
         changelog: Array.isArray(manifest.changelog) ? manifest.changelog : [],
         mirrorLabel: hit.mirror.label,
         downloadUrl: self.SpiderUpdateMirrors.buildUrl(hit.mirror, hit.ref, manifest.zipPath, ''),
@@ -211,10 +212,22 @@ function flushReloadFlag() {
   } catch (e) { /* ignore */ }
 }
 
-function openUpdaterTab(channel) {
-  var targetUrl = chrome.runtime.getURL('updater.html') + (channel === 'beta' ? '?channel=beta' : '');
+function openUpdaterTab(channel, rollback) {
+  if (rollback != null && (channel === 'beta' || !/^v\d+(?:\.\d+){1,3}$/.test(rollback))) {
+    return Promise.resolve({ok:false, error:'无效的正式版回退版本'});
+  }
+  var targetUrl = new URL(chrome.runtime.getURL('updater.html'));
+  if (rollback) targetUrl.searchParams.set('rollback', rollback);
+  else if (channel === 'beta') targetUrl.searchParams.set('channel', 'beta');
+  targetUrl = targetUrl.href;
   return new Promise(function (resolve) {
     try {
+      if (rollback) {
+        chrome.tabs.create({ url: targetUrl }, function () {
+          resolve({ ok: !chrome.runtime.lastError });
+        });
+        return;
+      }
       chrome.tabs.query({ url: targetUrl }, function (tabs) {
         void chrome.runtime.lastError;
         if (tabs && tabs.length && typeof tabs[0].id === 'number') {
@@ -251,8 +264,24 @@ chrome.alarms.onAlarm.addListener(function (alarm) {
   }
 });
 
+const sweepStorage = chrome.storage.local;
+const sweepStorageKey = tabId => 'spiderSweepCheckpoint:' + tabId;
+chrome.tabs.onRemoved.addListener(tabId => {
+  void sweepStorage.remove(sweepStorageKey(tabId)).catch(() => {});
+});
+
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (!msg || !msg.type) return;
+
+  if(msg.type==='spider-sweep-checkpoint'){
+    if(!Number.isInteger(sender.tab?.id)||sender.frameId!==0)return;
+    const key=sweepStorageKey(sender.tab.id);
+    const operation=Object.hasOwn(msg,'run')
+      ? (msg.run?sweepStorage.set({[key]:msg.run}):sweepStorage.remove(key)).then(()=>({ok:true}))
+      : sweepStorage.get(key).then(values=>({ok:true,run:values[key]||null}));
+    operation.then(sendResponse,()=>sendResponse({ok:false}));
+    return true;
+  }
 
   if (msg.type === 'spider-update-state') {
     readUpdateState(msg.channel).then(function (st) { sendResponse({ ok: true, state: st }); });
@@ -266,7 +295,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   }
 
   if (msg.type === 'spider-update-open-page') {
-    openUpdaterTab(msg.channel).then(function (r) { sendResponse(r); });
+    openUpdaterTab(msg.channel, msg.rollback).then(function (r) { sendResponse(r); });
     return true;
   }
 

@@ -90,7 +90,7 @@
       for (const group of variant.pools) {
         const raw = group.pool.filter(e => !e.requires || e.requires.every(key => s.adv && s.adv.gifts && s.adv.gifts[key]));
         if (!raw.length) continue;
-        const kinds = [null, ...(r.phenom ? [r.phenom] : [])];
+        const kinds = [null, ...(!opts.ordinaryOnly && r.phenom ? [r.phenom] : [])];
         for (const kind of kinds) {
           if (only) {
             const pot = PCSP.potential(r, raw, kind);
@@ -110,10 +110,9 @@
             for (const tide of tides) {
               if (env.tide && tide !== env.tide) continue;
               const before = PCSP.prefix(r, phase, tide);
-              if (distance <= before) continue;
-              const slot = Math.min(r.wild, distance - before);
-              const restart = before + slot;
-              const burn = distance - restart;
+              const reachable = distance + (opts.everyPatch ? 1 : 0) - before;
+              if (reachable <= 0) continue;
+              const lastSlot = Math.min(r.wild, reachable);
               let outs;
               try { outs = PCSP.outcomes(s, r, raw, K, kind, cond[2], now, tiers); }
               catch (e) { continue; }
@@ -126,6 +125,9 @@
                 if (!veilOk(s, r, o.id)) continue;
                 const p = o.p * pn;
                 if (!(p > 0)) continue;
+                const slot = lastSlot;
+                const restart = before + slot;
+                const burn = distance - restart;
                 const key = `${i}|${phase}|${tide}|${kind || ''}|${o.id}`;
                 const prev = out.get(key);
                 if (prev && prev.p >= p) continue;
@@ -173,7 +175,20 @@
         }
       }
     }
-    return [...out.values()].sort((a, b) =>
+    const candidates = [...out.values()];
+    if (opts.everyPatch) {
+      return candidates.flatMap(plan => {
+        const sites = [];
+        for (let slot = 1; slot <= plan.slot; slot++) {
+          const restart = plan.before + slot;
+          const entryK = K + 2 - restart;
+          if (entryK < start || entryK > K) continue;
+          sites.push({...plan, slot, restart, entryK, entryShift:1, burn:distance - restart});
+        }
+        return sites;
+      }).sort((a,b) => b.p-a.p || a.entryK-b.entryK || a.ch-b.ch);
+    }
+    return candidates.sort((a, b) =>
       (b.p - a.p) || (a.restart - b.restart) || (a.conditionCost - b.conditionCost) || (a.ch - b.ch) || (a.id - b.id)
     );
   }

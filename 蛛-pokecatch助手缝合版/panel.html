@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.50-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.50.0.16-缝合版（测试版）</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
 <div class="module-workspace">
   <nav class="module-rail" aria-label="插件模块">
     <button id="toggle-update" class="module-shortcut update-shortcut" type="button" aria-expanded="false" aria-controls="update-module" aria-label="检查更新" title="检查更新"><svg class="update-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.36-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.36 6.36L21 16"/><path d="M21 21v-5h-5"/></svg></button>
+    <button id="toggle-total-plan" class="module-shortcut" type="button" aria-expanded="false" aria-controls="total-plan-module" aria-label="总计划" title="总计划"><span aria-hidden="true">总</span></button>
     <button id="toggle-mega" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mega-module" aria-label="Mega 石自动刷" title="Mega 石自动刷"><img src="icons/spider-128.png" alt=""></button>
     <button id="toggle-casino" class="module-shortcut" type="button" aria-expanded="false" aria-controls="casino-module" aria-label="游戏城预测" title="游戏城预测"><span aria-hidden="true">7</span></button>
     <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道" title="地下通道"><span aria-hidden="true">⛏</span></button>
@@ -89,24 +90,41 @@
   </div>
 </section>
 <section id="mine-module" class="module-content casino-module" hidden aria-labelledby="mine-title">
-<header class="module-header"><div class="mine-title-group"><h2 id="mine-title">地下通道</h2><label class="mine-ver-switch"><span class="mine-ver-lbl" data-mode="calculation">计算版</span><input id="mine-mode-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked aria-label="切换到手动版"><span class="mine-ver-lbl is-active" data-mode="manual">手动版</span></label></div><button id="mine-guide-open" type="button">图文教程</button><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
-  <div id="mine-calculation-view" class="casino-scroll">
+<header class="module-header"><div class="mine-title-group"><h2 id="mine-title">地下通道</h2><div class="mine-mode-seg" role="group" aria-label="地下通道版本"><button type="button" data-mode="integrated" aria-pressed="true">整合版</button><button type="button" data-mode="legacy" aria-pressed="false">旧版</button></div></div><button id="mine-guide-open" type="button">图文教程</button><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div id="mine-legacy-view" class="casino-scroll" hidden>
     <div class="mine-tools">
-      <button id="mine-stop" type="button" hidden>停止计算</button>
-      <span id="mine-completed-time" class="mine-timer" hidden>已用时 <time id="mine-finished">00:00</time></span>
+      <button id="mine-legacy-plan" class="primary" type="button" disabled>计算当前栏位</button>
+      <button id="mine-legacy-recommend" class="primary" type="button" disabled>计算各通道推荐</button>
+      <select id="mine-legacy-core-pct" class="mine-core-select" aria-label="计算核心占用比例" disabled>
+        <option value="100" selected>计算核心：全部</option>
+        <option value="75">计算核心：75%</option>
+        <option value="50">计算核心：50%</option>
+        <option value="25">计算核心：25%</option>
+      </select>
+      <button id="mine-legacy-stop" type="button" hidden>停止计算</button>
+      <span id="mine-legacy-completed-time" class="mine-timer" hidden>已用时 <time id="mine-legacy-finished">00:00</time></span>
     </div>
-    <div id="mine-progress-row" class="mine-progress-row" hidden>
-      <progress id="mine-progress" max="100" aria-label="配队模拟进度"></progress>
-      <span id="mine-percent" aria-hidden="true"></span>
-      <span class="mine-timer">用时 <time id="mine-elapsed">00:00</time></span>
+    <div class="mine-options">
+      <button id="mine-legacy-exclude" type="button" aria-pressed="false" disabled>排除远古幽暗</button>
+      <button id="mine-legacy-start-150" type="button" aria-pressed="true" disabled>150层开始</button>
+      <div class="mine-mode-seg" role="group" aria-label="计算模式">
+        <button id="mine-legacy-mode-fast" type="button" aria-pressed="true" disabled title="精简搜索轮次，速度更快">快速</button>
+        <button id="mine-legacy-mode-precise" type="button" aria-pressed="false" disabled title="完整原版参数，精度无损">精准</button>
+      </div>
+      <button id="mine-legacy-legend-priority" class="btn-has-tip" type="button" aria-pressed="true" disabled><span>传说至尊优先</span><span class="info-tip tip-right" data-tip="开启（默认）：优先追求传说与至尊晶洞的期望产出；关闭：综合考虑所有品质晶洞的总期望价值与推进层数（更适合弱队稳定吃收益）。" aria-hidden="true">ⓘ</span></button>
     </div>
-    <p id="mine-status" role="status"></p>
-    <div id="mine-results"></div>
+    <div id="mine-legacy-progress-row" class="mine-progress-row" hidden>
+      <progress id="mine-legacy-progress" max="100" aria-label="配队模拟进度"></progress>
+      <span id="mine-legacy-percent" aria-hidden="true"></span>
+      <span class="mine-timer">用时 <time id="mine-legacy-elapsed">00:00</time></span>
+    </div>
+    <p id="mine-legacy-status" role="status">正在读取地下通道旧版数据…</p>
+    <div id="mine-legacy-results"></div>
   </div>
-  <div id="mine-manual-view" class="mine-content">
-    <div id="mine-manual-loading" class="casino-block" role="status">
-      <span id="mine-manual-message">正在加载地下通道手动版…</span>
-      <button id="mine-manual-retry" type="button" hidden>重试</button>
+  <div id="mine-integrated-view" class="mine-content">
+    <div id="mine-integrated-loading" class="casino-block" role="status">
+      <span id="mine-integrated-message">正在加载地下通道整合版…</span>
+      <button id="mine-integrated-retry" type="button" hidden>重试</button>
     </div>
     <iframe id="mine-frame" class="mine-frame" title="地下通道" hidden></iframe>
   </div>
@@ -775,6 +793,7 @@
         <label class="filter-sub-item"><span>未收集精灵</span><input id="filter-trade-uncollected" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>初始形态</span><input id="filter-trade-first-stage" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>查询是否交换成功</span><input id="filter-trade-verdict" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item"><span>显示市场热度</span><input id="filter-trade-market" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
       </div>
     </details>
 
@@ -904,57 +923,47 @@
 <section id="egg-module" class="module-content casino-module" hidden aria-labelledby="egg-title">
   <header class="module-header"><h2 id="egg-title">异色</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll filter-scroll">
-    <details id="egg-predict-details" class="elite-card shiny-section" open>
-      <summary>蛋闪预测</summary>
-      <label class="filter-switch-row">
-        <strong>开启蛋闪预测</strong>
-        <input id="egg-predict-toggle" type="checkbox" class="filter-toggle">
-      </label>
-      <label class="egg-dock-option">
-        <span>收回到悬浮窗</span>
-        <input id="egg-predict-dock-toggle" type="checkbox" class="filter-toggle filter-toggle-sm">
-      </label>
-      <div id="egg-dock-status" class="loop-status" role="status" hidden></div>
-      <div id="egg-predict-sub" class="filter-sub-grid" hidden>
-        <div class="egg-option segg-col">
-          <label class="egg-option-header">
-            <span class="segg-pill segg-pill-normal">普通亲代</span>
-            <input id="egg-col-1" data-egg-col="c1" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
-          </label>
-          <div class="egg-option-preview" hidden></div>
+    <div class="shiny-section-wrap">
+      <details id="egg-predict-details" class="elite-card shiny-section" open>
+        <summary>蛋闪预测</summary>
+        <label class="egg-dock-option">
+          <span>收回到悬浮窗</span>
+          <input id="egg-predict-dock-toggle" type="checkbox" class="filter-toggle filter-toggle-sm">
+        </label>
+        <div id="egg-dock-status" class="loop-status" role="status" hidden></div>
+        <div id="egg-predict-sub" class="filter-sub-grid" hidden>
+          <div class="egg-option segg-col">
+            <label class="egg-option-header">
+              <span class="segg-pill segg-pill-normal">普通亲代</span>
+              <input id="egg-col-1" data-egg-col="c1" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
+            </label>
+            <div class="egg-option-preview" hidden></div>
+          </div>
+          <div class="egg-option segg-col">
+            <label class="egg-option-header">
+              <span class="segg-pill segg-pill-shiny">闪光亲代</span>
+              <input id="egg-col-2" data-egg-col="c2" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
+            </label>
+            <div class="egg-option-preview" hidden></div>
+          </div>
+          <div class="egg-option segg-col">
+            <label class="egg-option-header">
+              <span class="segg-pill segg-pill-list">未来观测</span>
+              <input id="egg-col-3" data-egg-col="c3" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
+            </label>
+            <div class="egg-option-preview" hidden></div>
+          </div>
+          <div class="egg-option segg-col">
+            <label class="egg-option-header">
+              <span class="segg-pill segg-pill-summary">总结提醒</span>
+              <input id="egg-col-4" data-egg-col="c4" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
+            </label>
+            <div class="egg-option-preview" hidden></div>
+          </div>
         </div>
-        <div class="egg-option segg-col">
-          <label class="egg-option-header">
-            <span class="segg-pill segg-pill-shiny">闪光亲代</span>
-            <input id="egg-col-2" data-egg-col="c2" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
-          </label>
-          <div class="egg-option-preview" hidden></div>
-        </div>
-        <div class="egg-option segg-col">
-          <label class="egg-option-header">
-            <span class="segg-pill segg-pill-list">未来观测</span>
-            <input id="egg-col-3" data-egg-col="c3" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
-          </label>
-          <div class="egg-option-preview" hidden></div>
-        </div>
-        <div class="egg-option segg-col">
-          <label class="egg-option-header">
-            <span class="segg-pill segg-pill-summary">总结提醒</span>
-            <input id="egg-col-4" data-egg-col="c4" type="checkbox" class="filter-toggle filter-toggle-sm" role="switch" checked>
-          </label>
-          <div class="egg-option-preview" hidden></div>
-        </div>
-      </div>
-    </details>
-    <details id="road-predict-details" class="elite-card shiny-section">
-      <summary>路闪预测</summary>
-      <p class="road-test-warning">测试中，不保证准确可靠</p>
-      <label class="filter-switch-row road-master">
-        <strong>开启路闪预测</strong>
-        <input id="road-predict-toggle" type="checkbox" class="filter-toggle" disabled>
-      </label>
-      <div id="road-predict-host" hidden></div>
-    </details>
+      </details>
+      <input id="egg-predict-toggle" type="checkbox" class="filter-toggle shiny-master-switch" role="switch" aria-label="蛋闪预测">
+    </div>
   </div>
 </section>
 <section id="rail-edit-module" class="module-content casino-module" hidden aria-labelledby="rail-edit-title">
@@ -975,6 +984,21 @@
     <p id="rail-edit-status" class="loop-status" role="status"></p>
   </div>
 </section>
+<section id="total-plan-module" class="module-content" hidden aria-labelledby="total-plan-title">
+  <header class="module-header"><h2 id="total-plan-title">总计划</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div class="casino-scroll">
+    <section class="casino-block">
+      <div class="road-custom-sorts">
+        <label class="total-plan-resume">
+          <span>刷新接续</span>
+          <input id="total-plan-resume" class="filter-toggle filter-toggle-sm" type="checkbox" role="switch" disabled>
+        </label>
+        <button id="total-plan-stop" class="total-plan-stop" type="button">全任务中止</button>
+      </div>
+      <span id="total-plan-status" class="total-plan-status" role="status"></span>
+    </section>
+  </div>
+</section>
 <section id="update-module" class="module-content" hidden aria-labelledby="update-title">
   <header class="module-header"><h2 id="update-title">插件更新</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
@@ -990,6 +1014,7 @@
       <div class="update-actions">
         <button id="update-check-btn" type="button">检查更新</button>
         <button id="update-install-btn" class="primary" type="button">一键安装</button>
+        <button id="update-rollback-btn" type="button" disabled>回退上一版本</button>
       </div>
     </section>
     <section class="casino-block update-card update-card-beta">
@@ -1006,10 +1031,11 @@
         <button id="beta-update-install-btn" class="primary" type="button">安装测试版</button>
       </div>
     </section>
-    <section id="update-changelog" class="casino-block" hidden>
-      <h3>新版更新内容</h3>
-      <ol id="update-changelog-list"></ol>
-    </section>
+    <details id="update-changelog" class="casino-block update-history" open>
+      <summary>更新内容</summary>
+      <div id="update-changelog-list"></div>
+      <p id="update-history-status" role="status" hidden></p>
+    </details>
     <section class="casino-block update-tips">
       <h3>更新说明</h3>
       <ul>
@@ -1196,7 +1222,6 @@
     <li><strong>反馈 Bug 或询问用法</strong>。请先将插件更新到最新版，再向群友咨询。问题仍然存在或疑问还没解决，再在群里 @我。</li>
     <li><strong>建议新功能</strong>。请先将插件更新到最新版，再向群友确认是否已有该功能。确认目前没有后，请私聊我提出建议。</li>
     <li><strong>群规</strong>。@群主要求添加已有功能的，禁言 8 小时。使用外挂后反馈插件冲突的，直接移出群聊。</li>
-    <li><strong>路闪自动操作</strong>。自动追踪、快刷和喂果会操作游戏界面，喂果会消耗道具。开始自动追踪前请结束定点循环。</li>
   </ol>
   <label class="risk-warning-acknowledge">
     <input id="risk-warning-acknowledge" type="checkbox">
@@ -1227,15 +1252,18 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.50 更新公告</h2>
+  <h2 id="release-notes-title">12.88 正式版更新公告</h2>
   <ol>
-    <li>插件更新新增「正式版」和「测试版」两个通道。测试版使用浅蓝主题，仅手动查看和安装。</li>
-    <li>一键安装页面支持切换通道。测试版更新不会点亮侧栏或弹出提醒。</li>
+    <li>地下通道新增整合版，集中展示派遣预测、空闲排班、十次排班、手动排班和全天规划。支持保留多支队伍、自定义预留、应用队伍和起始层，以及查看每日挖矿收益。</li>
+    <li>交换页显示市场热度和交换速度，支持按日期查看。手机可横滑查看全天时段。NPC 挂单显示判定结果和倒计时。</li>
+    <li>总计划加入「刷新接续」和「全任务中止」，刷新接续默认关闭。</li>
+    <li>修复 Mega 石自动刷越过目标草丛的问题，适配新版神兽扫荡，并显示异色团体战当前队伍的模拟胜率。</li>
+    <li>更新模块展示带时间的版本记录。正式版卡片可查看并回退至上一正式版。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-calculation-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="rail-custom.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="panel.js"></script>
+<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-legacy-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="panel.js"></script>
 </body></html>
 
 

@@ -1,13 +1,11 @@
 (() => {
   const ENABLED_KEY = 'spiderRoadPredictEnabled';
-  const PREFS_KEY = 'spiderRoadPanelPrefs';
   function setup(send, exposed) {
     const details = document.getElementById('road-predict-details');
     const toggle = document.getElementById('road-predict-toggle');
     const host = document.getElementById('road-predict-host');
     let enabled = false;
     let panel;
-    let loading;
     const visible = () => enabled && exposed() && details.open && !document.hidden;
     async function call(type, payload) {
       const reply = await send(type, payload);
@@ -17,17 +15,11 @@
     async function refresh() {
       if (!visible()) return;
       if (panel) return panel.refresh();
-      if (loading) return loading;
-      loading = chrome.storage.local.get(PREFS_KEY).catch(() => ({})).then(saved => {
-        if (!visible()) return;
-        panel = PCPanel.create(host, {
-          prefs: saved[PREFS_KEY],
-          read: force => call('mega-road-read', {force}),
-          action: action => call('mega-road-action', {action}),
-          onPrefs: prefs => void chrome.storage.local.set({[PREFS_KEY]:prefs})
-        });
-      }).finally(() => { loading = null; });
-      return loading;
+      panel = PCPanel.create(host, {
+        read: force => call('mega-road-read', {force}),
+        action: action => call('mega-road-action', {action})
+      });
+      return panel.refresh();
     }
     function applySetting(value) {
       enabled = value === true;

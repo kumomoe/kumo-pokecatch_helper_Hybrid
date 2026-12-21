@@ -152,7 +152,7 @@
     const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-elite-restore-bans','mega-elite-leave-catch','mega-elite-start-battle','mega-elite-battle-state','mega-spiky-pichu','mega-coyote-status','mega-candy-state','mega-candy-feed','mega-candy-stop','mega-ban-list','mega-ban-open','mega-ban-clear-all','mega-ban-stun-spore','mega-craft-rank-check','mega-eat-berry','mega-zone-enter'].includes(request.type);
     const calculation = request.type.startsWith('mega-mine-calc-');
     const op = request.type.slice(calculation ? 'mega-mine-calc-'.length : localRead ? 'mega-'.length : 'mega-mine-'.length);
-    const allowed = calculation ? ['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset'].includes(op) : ops.has(op);
+    const allowed = calculation ? ['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots'].includes(op) : ops.has(op);
     if(calculation&&location.origin!=='https://pokecatch-online.app'){
       return {error:'计算版仅支持 pokecatch-online.app，请在该官网打开地下通道。'};
     }
@@ -167,7 +167,8 @@
       pending.set(id,settle);
       const details = calculation ? {
         day:request.day,start:request.start,runN:request.runN,ten:request.ten,deepMode:request.deepMode,
-        corePct:request.corePct,scanDepth:request.scanDepth,excludedUids:request.excludedUids
+        legacy:request.legacy===true,corePct:request.corePct,scanDepth:request.scanDepth,excludedUids:request.excludedUids,
+        excludeDeep:request.excludeDeep,start150:request.start150,fastMode:request.fastMode,legendPriority:request.legendPriority
       } : op==='reports' ? {day:request.day} : {};
       window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,options:request.options,calculation,...details},location.origin);
     });

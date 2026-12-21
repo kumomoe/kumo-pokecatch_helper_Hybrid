@@ -16,6 +16,9 @@
   const TRADE_UNCOLLECTED_EN_KEY = 'spiderTradeUncollectedEnabled';
   const TRADE_FIRST_STAGE_EN_KEY = 'spiderTradeFirstStageEnabled';
   const TRADE_VERDICT_EN_KEY = 'spiderTradeVerdictEnabled';
+  const TRADE_MARKET_EN_KEY = 'spiderTradeMarketEnabled';
+  const MARKET_LEVELS = ['冷清', '平稳', '活跃', '火爆'];
+  const marketSwipeLayout = window.matchMedia('(max-width: 720px), (max-width: 960px) and (hover: none) and (pointer: coarse)');
   const BERRY_EFFECT_KEY = 'spiderBerryEffectEnabled';
   const BATTLE_OPT_KEY = 'spiderBattleOptEnabled';
   const FAMILY_CAUGHT_KEY = 'spiderFamilyCaughtEnabled';
@@ -44,6 +47,11 @@
   let tradeFavEnabled = true;
   let tradeHeatEnabled = true;
   let tradeVerdictEnabled = true;
+  let tradeMarketEnabled = true;
+  let tradeMarketPanel;
+  let tradeMarketData;
+  let tradeMarketHour;
+  let tradeMarketDay;
   let pcEnabled = true;
   let penEnabled = true;
   let penXpEtaEnabled = true;
@@ -280,6 +288,8 @@
     const id = Number(rawId);
     return id < 70000 && !evolvedSpecies.has(baseDexId(id));
   }
+
+  globalThis.SpiderIsFirstStage = isFirstStage;
 
   function collectedShinyIds() {
     let save = null;
@@ -617,54 +627,103 @@
     }
   }
 
-  function updateTradeVerdicts() {
-    if (!tradeRoot) return;
-    const heading = tradeRoot.querySelector('.map-region.ot .map-head');
-    let toggle = heading?.querySelector('.spider-trade-verdict-toggle');
-    if (heading && tradeEnabled) {
-      if (!toggle) {
-        toggle = document.createElement('button');
-        toggle.type = 'button';
-        toggle.className = 'spider-trade-verdict-toggle';
-        toggle.setAttribute('role', 'switch');
-        const label = document.createElement('span');
-        label.textContent = '查询是否交换成功';
-        const track = document.createElement('i');
-        track.setAttribute('aria-hidden', 'true');
-        toggle.append(label, track);
-        toggle.onclick = () => {
-          tradeVerdictEnabled = !tradeVerdictEnabled;
-          schedule();
-          void chrome.storage.local.set({ [TRADE_VERDICT_EN_KEY]: tradeVerdictEnabled }).catch(() => {});
-        };
-        heading.append(toggle);
-      }
-      toggle.setAttribute('aria-checked', String(tradeVerdictEnabled));
-    } else {
-      toggle?.remove();
+  function readTradePage(cmd, day) {
+    let live;
+    const rid = 'trade-' + crypto.randomUUID();
+    const receive = event => {
+      try {
+        const reply = JSON.parse(event.detail);
+        if (reply.rid === rid && reply.ok) live = reply.data;
+      } catch {}
+    };
+    document.addEventListener('spider-road-result',receive);
+    try {
+      document.dispatchEvent(new CustomEvent('spider-road-request',{
+        detail:JSON.stringify({cmd,rid,day})
+      }));
+    } finally {
+      document.removeEventListener('spider-road-result',receive);
     }
+    return live;
+  }
 
-    if (!tradeEnabled || !tradeVerdictEnabled) {
-      tradeRoot.querySelectorAll('.spider-trade-verdict').forEach(badge => badge.remove());
+  function readTradeVerdicts() {
+    const live = readTradePage('trade-verdicts');
+    try {
+      let save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null');
+      if (typeof save === 'string') save = JSON.parse(save);
+      const stored = save?.data || save;
+      return { live, stored };
+    } catch { return { live }; }
+  }
+
+  function tradeVerdict(order) {
+    if (!order) return 'unknown';
+    if (order.sending) return 'sending';
+    if (order.world !== true) return 'player';
+    if (order.no === true) return 'failed';
+    if (order.ask != null && order.no == null) return 'pending';
+    if (Number.isFinite(order.ready) && order.ready > 0 &&
+        Number.isFinite(order.expires) && order.ready <= order.expires) return 'passed';
+    return 'pending';
+  }
+
+  const tradeOrderButtons = '.ot-mine .ot-link-act button[data-wd], .ot-link-act #ot-withdraw';
+  const tradeTimeFormat = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+
+  function updateTradeCountdown(button, order, state) {
+    let countdown = button.closest('.ot-link')?.querySelector('.spider-trade-countdown');
+    const time = state === 'passed' ? order?.ready : order?.expires;
+    if (!Number.isFinite(time) || time <= 0) {
+      countdown?.remove();
       return;
     }
-    const rows = tradeRoot.querySelectorAll('.ot-mine .ot-link-act button[data-wd], .ot-mine .ot-link-act #ot-withdraw');
+    const seconds = Math.max(0, Math.ceil((time - Date.now()) / 1000));
+    const label = state === 'passed' ? '距预计成交' : state === 'failed' ? '距到期退回' : '距挂单到期';
+    const remaining = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map(value => String(value).padStart(2, '0')).join(':');
+    if (!countdown) {
+      countdown = document.createElement('div');
+      countdown.className = 'spider-trade-countdown';
+      countdown.append(document.createElement('span'), document.createElement('strong'));
+      button.closest('.ot-link')?.append(countdown);
+    }
+    countdown.firstElementChild.textContent = seconds ? label + ' · ' + tradeTimeFormat.format(time) + '（北京时间）' : '等待游戏结算';
+    countdown.lastElementChild.textContent = remaining;
+  }
+
+  function updateTradeVerdicts() {
+    if (!tradeRoot) return;
+    if (!tradeEnabled || !tradeVerdictEnabled) {
+      tradeRoot.querySelectorAll('.spider-trade-verdict, .spider-trade-countdown').forEach(badge => badge.remove());
+      return;
+    }
+    const rows = tradeRoot.querySelectorAll(tradeOrderButtons);
     if (!rows.length) return;
-    let save;
-    try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
-    const orders = Array.isArray(save?.worldOuts) ? save.worldOuts : [];
-    const byId = new Map(orders.filter(order => typeof order?.id === 'string').map(order => [order.id, order]));
-    for (const button of rows) {
-      const order = button.hasAttribute('data-wd') ? byId.get(button.dataset.wd) : save?.tradeOut;
-      let state = 'unknown';
-      if (order?.world === true && typeof order?.id === 'string' && /^world-\d+$/.test(order.id)) {
-        if (order.no === true) state = 'failed';
-        else if (typeof order.ready === 'number' && order.ready > 0 && order.ready < order.expires) state = 'passed';
+    const { live, stored } = readTradeVerdicts();
+    const ordersById = new Map();
+    for (const save of [stored, live]) {
+      const orders = Array.isArray(save?.worldOuts) ? save.worldOuts : [];
+      for (const order of orders) {
+        if (order?.id != null) ordersById.set(String(order.id), { ...order, world: true });
       }
+      if (save?.tradeOut?.id != null) ordersById.set(String(save.tradeOut.id), save.tradeOut);
+    }
+    for (const button of rows) {
+      const order = button.hasAttribute('data-wd')
+        ? ordersById.get(button.dataset.wd)
+        : live ? live.tradeOut : stored?.tradeOut;
+      const state = tradeVerdict(order);
+      updateTradeCountdown(button, order, state);
       const presentation = {
-        passed: ['判定通过 · 待结算', '已通过接受判定，是否成交以游戏实际结算为准。'],
-        failed: ['判定未通过', '游戏已记录这笔挂单未通过接受判定。'],
-        unknown: ['暂无判定', '目前未读到可确认的接受判定。'],
+        passed: ['预计成交', '已通过接受判定，是否成交以游戏实际结算为准。'],
+        failed: ['预计到期退回', '当前挂单参数下没有可成交的时点，以游戏结算为准。'],
+        pending: ['等待判定', '挂单已读到，游戏还没有记录接受结果。'],
+        sending: ['正在挂单', '游戏还在提交这笔挂单。'],
+        player: ['玩家交换', '等待对方接受，由游戏确认是否成交。'],
+        unknown: ['暂无判定', '目前没有读到与此卡片对应的挂单。'],
       }[state];
       let badge = button.nextElementSibling;
       if (!badge?.classList.contains('spider-trade-verdict')) {
@@ -678,12 +737,108 @@
     }
   }
 
+  function positionMarketHours(list) {
+    if (!list) return;
+    list.tabIndex = marketSwipeLayout.matches ? 0 : -1;
+    const current = list.querySelector('[aria-current="time"]');
+    if (!marketSwipeLayout.matches || !current) return;
+    list.scrollLeft += current.getBoundingClientRect().left - list.getBoundingClientRect().left;
+  }
+
+  function updateTradeMarket() {
+    const banner = tradeRoot?.querySelector('.mkt-fx');
+    const tabs = tradeRoot?.querySelector('.ot-tabs');
+    if (!tradeEnabled || !tradeMarketEnabled || (!banner && !tabs)) {
+      tradeMarketPanel?.remove();
+      tradeMarketPanel = tradeMarketData = tradeMarketHour = tradeMarketDay = undefined;
+      return;
+    }
+    if (!tradeMarketPanel) {
+      tradeMarketPanel = document.createElement('section');
+      tradeMarketPanel.className = 'spider-market-schedule';
+      tradeMarketPanel.setAttribute('aria-label', '当日市场热度');
+    }
+    if (banner && tradeMarketPanel.parentElement !== banner) banner.append(tradeMarketPanel);
+    else if (!banner && tabs.previousElementSibling !== tradeMarketPanel) tabs.before(tradeMarketPanel);
+
+    const hour = Math.floor(Date.now() / 3600000);
+    if (tradeMarketHour === hour) return;
+    const data = readTradePage('trade-market-schedule', tradeMarketDay);
+    const valid = Array.isArray(data?.hours) && data.hours.length === 24;
+    if (valid) tradeMarketHour = hour;
+    if (data === tradeMarketData && tradeMarketPanel.childElementCount) return;
+    tradeMarketData = data;
+
+    const title = document.createElement('div');
+    title.className = 'spider-market-title';
+    title.textContent = !valid || data.day === data.today ? '当日市场热度' : '市场热度';
+    if (!valid) {
+      const message = document.createElement('span');
+      message.textContent = '市场热度暂不可用';
+      tradeMarketPanel.replaceChildren(title, message);
+      return;
+    }
+
+    const dates = document.createElement('div');
+    dates.className = 'spider-market-dates';
+    const date = document.createElement('span');
+    date.textContent = data.day + ' · 北京时间';
+    date.setAttribute('aria-live', 'polite');
+    function dayButton(label, text, shift) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = text;
+      button.setAttribute('aria-label', label);
+      button.dataset.shift = shift;
+      button.onclick = () => {
+        const target = new Date(data.day + 'T00:00:00Z');
+        target.setUTCDate(target.getUTCDate() + shift);
+        const day = target.toISOString().slice(0,10);
+        if (shift && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+        tradeMarketDay = shift && day !== data.today ? day : undefined;
+        tradeMarketHour = undefined;
+        const focused = document.activeElement === button;
+        updateTradeMarket();
+        if (focused) tradeMarketPanel?.querySelector('[data-shift="' + (shift || 1) + '"]')?.focus({preventScroll:true});
+      };
+      return button;
+    }
+    dates.append(dayButton('上一天', '‹', -1), date, dayButton('下一天', '›', 1));
+    if (data.day !== data.today) dates.append(dayButton('返回今天', '今天', 0));
+    const swipeHint = document.createElement('span');
+    swipeHint.className = 'spider-market-swipe-hint';
+    swipeHint.textContent = '左右滑动';
+    title.append(dates, swipeHint);
+    const list = document.createElement('ol');
+    list.className = 'spider-market-hours';
+    for (const [hour, slot] of data.hours.entries()) {
+      const cell = document.createElement('li');
+      const time = document.createElement('time');
+      time.textContent = String(hour).padStart(2, '0') + ':00';
+      time.dateTime = time.textContent;
+      const mood = document.createElement('strong');
+      mood.textContent = MARKET_LEVELS[slot?.level] || '未知';
+      if (slot && MARKET_LEVELS[slot.level] && Number.isFinite(slot.speed)) {
+        cell.className = 'heat-' + slot.level;
+        const speed = document.createElement('small');
+        speed.textContent = '×' + slot.speed;
+        mood.append(speed);
+      }
+      if (hour === data.current) cell.setAttribute('aria-current', 'time');
+      cell.append(time, mood);
+      list.append(cell);
+    }
+    tradeMarketPanel.replaceChildren(title, list);
+    positionMarketHours(list);
+  }
+
   function updateGrid() {
     ensurePcFilterBar();
     tagMegaSprites();
     updateFamilyCaughtBadges();
     updateTradeWantedShiny();
     updateTradeVerdicts();
+    updateTradeMarket();
     if (!tradeRoot) return;
     if (!tradeEnabled || !tradeRoot.querySelector('.ot-tabs button[data-ot-tab="1"].on')) {
       cleanupTrade();
@@ -818,6 +973,7 @@
       tradeWantedUncollectedEnabled = saved[TRADE_UNCOLLECTED_EN_KEY] !== false;
       tradeWantedFirstStageEnabled = saved[TRADE_FIRST_STAGE_EN_KEY] !== false;
       tradeVerdictEnabled = saved[TRADE_VERDICT_EN_KEY] !== false;
+      tradeMarketEnabled = saved[TRADE_MARKET_EN_KEY] !== false;
       if (saved[PC_ENABLED_KEY] === false) pcEnabled = false;
       penEnabled = saved[PEN_ENABLED_KEY] != null ? saved[PEN_ENABLED_KEY] !== false : pcEnabled;
       penXpEtaEnabled = saved[PEN_XP_ETA_KEY] !== false;
@@ -861,6 +1017,7 @@
         else if (key === TRADE_REGION_EN_KEY) { tradeRegionEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_FAV_EN_KEY) { tradeFavEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_HEAT_EN_KEY) { tradeHeatEnabled = change.newValue !== false; dirty = true; }
+        else if (key === TRADE_MARKET_EN_KEY) { tradeMarketEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_VERDICT_EN_KEY) { tradeVerdictEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_UNCOLLECTED_EN_KEY) {
           tradeWantedUncollectedEnabled = change.newValue !== false;
@@ -915,6 +1072,20 @@
       if (dirty) schedule();
     });
 
+    setInterval(() => {
+      if (!document.hidden && tradeEnabled && tradeVerdictEnabled &&
+          tradeRoot?.querySelector(tradeOrderButtons)) schedule();
+    }, 1000);
+    setInterval(() => {
+      if (!document.hidden && tradeEnabled && tradeMarketEnabled && tradeRoot?.isConnected &&
+          !tradeRoot.closest('[hidden], [aria-hidden="true"]')) updateTradeMarket();
+    }, 15000);
+    marketSwipeLayout.addEventListener('change', () => {
+      positionMarketHours(tradeMarketPanel?.querySelector('.spider-market-hours'));
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && tradeMarketEnabled) schedule();
+    });
     window.addEventListener('storage', event => {
       if (event.key === 'gachamon-save-v1' && tradeRoot?.querySelector('.ot-mine')) schedule();
     });

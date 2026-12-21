@@ -39,7 +39,110 @@
     }
   }
 
-  function setupBeta() {
+  function setupHistory(onArchive) {
+    const box = byId('update-changelog');
+    const list = byId('update-changelog-list');
+    const status = byId('update-history-status');
+    const rows = new Map();
+    const recent = new Map();
+    const versions = new Intl.Collator(undefined, {numeric:true});
+    const times = new Intl.DateTimeFormat('zh-CN',{
+      year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+    });
+    let archive;
+    let loading = false;
+
+    function render() {
+      if (!box.open) return;
+      const entries = new Map();
+      for (const entry of archive || []) {
+        if (/^v\d+(?:\.\d+){1,3}(?:-beta)?$/.test(entry?.tag) && Array.isArray(entry.notes)) {
+          entries.set(entry.tag, entry);
+        }
+      }
+      for (const [tag,entry] of recent) {
+        entries.set(tag,{notes:entry.notes,releasedAt:entry.releasedAt||entries.get(tag)?.releasedAt});
+      }
+      const sorted = [...entries].sort(([a],[b]) => versions.compare(b,a));
+      let position = list.firstElementChild;
+      for (const [tag,{notes,releasedAt}] of sorted) {
+        let row = rows.get(tag);
+        if (!row) {
+          row = document.createElement('details');
+          row.className = 'update-history-version';
+          const beta = tag.endsWith('-beta');
+          row.dataset.channel = beta ? 'beta' : 'stable';
+          row.dataset.version = tag;
+          const title = document.createElement('summary');
+          title.textContent = tag.replace(/-beta$/, '') + (beta ? ' 测试版' : ' 正式版');
+          const time = document.createElement('time');
+          time.className = 'update-history-time';
+          title.append(time);
+          row.append(title, document.createElement('ol'));
+          rows.set(tag,row);
+        }
+        const time = row.firstElementChild.lastElementChild;
+        const stamp = Date.parse(releasedAt);
+        time.hidden = !Number.isFinite(stamp);
+        if (!time.hidden && time.dateTime !== releasedAt) {
+          time.dateTime = releasedAt;
+          time.textContent = times.format(stamp);
+        }
+        const items = row.lastElementChild;
+        if (items.childElementCount !== notes.length ||
+            notes.some((text,index) => items.children[index]?.textContent !== text)) {
+          items.replaceChildren(...notes.map(text => {
+            const item = document.createElement('li');
+            item.textContent = text;
+            return item;
+          }));
+        }
+        if (row !== position) list.insertBefore(row,position);
+        position = row.nextElementSibling;
+      }
+      status.hidden = !!sorted.length;
+      status.textContent = loading ? '正在读取更新记录…' : '暂未读取到更新记录';
+    }
+
+    function openInstalledVersion() {
+      if (!box.open) return;
+      const installed = getManifestVer();
+      const number = installed.match(/^\d+(?:\.\d+){1,3}/)?.[0];
+      const tag = 'v' + number + (installed.endsWith(' 测试版') ? '-beta' : '');
+      const target = rows.get(tag) || list.firstElementChild;
+      for (const row of rows.values()) row.open = row === target;
+    }
+
+    async function loadHistory() {
+      if (loading) return;
+      if (archive) { render(); openInstalledVersion(); return; }
+      loading = true;
+      render();
+      try {
+        const response = await fetch(chrome.runtime.getURL('release-history.json'));
+        if (!response.ok) throw Error('History unavailable');
+        const entries = await response.json();
+        if (Array.isArray(entries)) {
+          archive = entries;
+          onArchive(archive);
+        }
+      } catch { /* Update checks can still supply recent notes. */ }
+      finally { loading = false; render(); openInstalledVersion(); }
+    }
+    box.addEventListener('toggle',loadHistory);
+    const update = (state, channel) => {
+      const version = String(state?.latest || '');
+      const notes = Array.isArray(state?.changelog)
+        ? state.changelog.filter(note => typeof note === 'string' && note.trim()) : [];
+      if (!/^\d+(?:\.\d+){1,3}$/.test(version) || !notes.length) return;
+      const tag = 'v' + version + (channel === 'beta' ? '-beta' : '');
+      recent.set(tag,{notes,releasedAt:state.releasedAt});
+      render();
+    };
+    return {update, load:()=>{ if (!archive) void loadHistory(); }};
+  }
+
+  function setupBeta(updateHistory) {
     const cur = byId('beta-update-cur-ver');
     const latest = byId('beta-update-latest-ver');
     const status = byId('beta-update-status-text');
@@ -48,17 +151,27 @@
     const install = byId('beta-update-install-btn');
     let busy = false;
     let checked = false;
+    let state = {};
 
-    function render(state = {}) {
-      cur.textContent = getManifestVer() ? 'v' + getManifestVer() : '—';
-      latest.textContent = state.latest ? 'v' + state.latest : '待检测';
-      latest.dataset.state = state.latest ? 'latest' : 'idle';
+    function render() {
+      const current = getManifestVer();
+      const installedBeta = current.endsWith(' 测试版');
+      const hasUpdate = window.SpiderUpdateMirrors.hasChannelUpdate(state.latest, current, 'beta');
+      cur.textContent = current ? 'v' + current : '—';
+      const suffix = hasUpdate ? '（可更新）' : installedBeta ? '（已是最新）' : '';
+      latest.textContent = state.latest ? 'v' + state.latest + suffix : '待检测';
+      latest.dataset.state = hasUpdate ? 'new' : state.latest ? 'latest' : 'idle';
       checkButton.disabled = busy;
       checkButton.textContent = busy ? '检测中…' : '检查更新';
       install.disabled = busy || !state.zipPath;
-      install.textContent = state.latest ? '安装测试版 v' + state.latest : '安装测试版';
-      status.textContent = busy ? '正在检查测试版…' : state.latest ? '可手动安装测试版。' :
-        state.status === 'error' ? '暂未获取到测试版，可手动重试。' : '测试更新仅在这里显示。';
+      install.classList.toggle('has-update-btn', hasUpdate);
+      const installLabel = hasUpdate ? '一键安装' : installedBeta ? '重新安装测试版' : '安装测试版';
+      install.textContent = state.latest ? installLabel + ' v' + state.latest : '安装测试版';
+      status.textContent = busy ? '正在检查测试版…'
+        : hasUpdate ? '发现新测试版，可手动安装。'
+        : state.latest ? (installedBeta ? '当前已是最新测试版，无需更新。' : '可手动安装测试版。')
+        : state.status === 'error' ? '暂未获取到测试版，可手动重试。' : '测试更新仅在这里显示。';
+      status.dataset.tone = busy ? 'checking' : hasUpdate ? 'new' : state.latest ? 'latest' : state.status || 'idle';
       meta.textContent = '上次检测：' + formatTime(state.checkedAt) + (state.mirrorLabel ? ' · 当前节点：' + state.mirrorLabel : '');
     }
 
@@ -69,7 +182,9 @@
       const response = await bg({type:'spider-update-check', channel:'beta', force});
       checked = true;
       busy = false;
-      render(response.state || {status:'error'});
+      state = response.state || {status:'error'};
+      render();
+      updateHistory(response.state,'beta');
     }
     checkButton.onclick = () => void check(true);
     install.onclick = () => void bg({type:'spider-update-open-page', channel:'beta'});
@@ -78,7 +193,11 @@
   }
 
   function setup() {
-    const checkBeta = setupBeta();
+    const {update:updateHistory,load:loadHistory} = setupHistory(entries => {
+      stableTags = entries.map(entry => entry?.tag).filter(tag => /^v\d+(?:\.\d+){1,3}$/.test(tag));
+      renderRollback();
+    });
+    const checkBeta = setupBeta(updateHistory);
     const toggleBtn = byId('toggle-update');
     const curEl = byId('update-cur-ver');
     const latestEl = byId('update-latest-ver');
@@ -86,11 +205,22 @@
     const metaEl = byId('update-meta-text');
     const checkBtn = byId('update-check-btn');
     const installBtn = byId('update-install-btn');
-    const notesBox = byId('update-changelog');
-    const notesList = byId('update-changelog-list');
 
+    const rollbackBtn = byId('update-rollback-btn');
     let currentState = { current: getManifestVer() };
     let checking = false;
+    let stableTags = [];
+    let rollbackTag;
+
+    function renderRollback() {
+      if (!rollbackBtn) return;
+      const installed = getManifestVer();
+      const base = installed.endsWith(' 测试版') ? currentState.latest : installed;
+      const compare = window.SpiderUpdateMirrors.cmpVersion;
+      rollbackTag = base && stableTags.filter(tag => compare(tag, base) < 0).sort((a,b) => compare(b,a))[0];
+      rollbackBtn.disabled = !rollbackTag;
+      rollbackBtn.textContent = rollbackTag ? '回退 ' + rollbackTag : '回退上一版本';
+    }
 
     function render(st) {
       currentState = st || { current: getManifestVer() };
@@ -154,20 +284,8 @@
         installBtn.textContent = installedBeta ? '切回正式版' : hasUpdate ? `一键安装 v${latest}` : '一键安装';
       }
 
-      if (notesBox && notesList) {
-        const items = Array.isArray(currentState.changelog) ? currentState.changelog.filter(Boolean) : [];
-        if (items.length) {
-          notesBox.hidden = false;
-          notesList.replaceChildren(...items.map(text => {
-            const li = document.createElement('li');
-            li.textContent = text;
-            return li;
-          }));
-        } else {
-          notesBox.hidden = true;
-          notesList.replaceChildren();
-        }
-      }
+      renderRollback();
+      updateHistory(currentState,'stable');
     }
 
     async function loadCached() {
@@ -189,17 +307,22 @@
       }
     }
 
-    async function openInstaller() {
-      const resp = await bg({ type: 'spider-update-open-page' });
+    async function openInstaller(rollback) {
+      const resp = await bg({ type: 'spider-update-open-page', rollback });
       if (!resp || !resp.ok) {
         try {
-          window.open(chrome.runtime.getURL('updater.html'), '_blank', 'noopener');
+          const url = new URL(chrome.runtime.getURL('updater.html'));
+          if (rollback) url.searchParams.set('rollback', rollback);
+          window.open(url.href, '_blank', 'noopener');
         } catch { /* ignore */ }
       }
     }
 
     if (checkBtn) checkBtn.addEventListener('click', () => { void check(true); });
     if (installBtn) installBtn.addEventListener('click', () => { void openInstaller(); });
+    rollbackBtn?.addEventListener('click', () => {
+      if (rollbackTag) void openInstaller(rollbackTag);
+    });
 
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local' || !changes[STATE_KEY]) return;
@@ -217,7 +340,7 @@
         && currentState.status === 'new'
         && currentState.latest && currentState.latest !== currentState.current ? currentState : null,
       onOpen: () => { void check(false); },
-      onView: () => { void checkBeta(false); },
+      onView: () => { loadHistory(); void checkBeta(false); },
       refresh: () => { void loadCached(); }
     };
   }

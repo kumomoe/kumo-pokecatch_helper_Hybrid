@@ -1,11 +1,4 @@
-/* Read-only bridge to the game's namespace.
- *
- * Exposes one command: read. It deep-copies the parts of the native save the
- * predictors need and returns them as a plain JSON snapshot.
- *
- * This file never writes the save, never sets adventure.paused, never clicks a
- * button and never calls a mutating game function. It only reads.
- */
+/* Read game snapshots and request the native chapter action at an exact encounter count. */
 (function (root) {
   'use strict';
   if (root.PCTravMain) return;
@@ -58,6 +51,181 @@
       ['rare', 'dex', 'shiny'].map(function (k) { return c.g.buffMult(k); })]);
   }
 
+  function chapterAction(c, ch) {
+    const screen = c.ns.Screens?.adventure;
+    const method = c.a.chapter === ch ? 'restartChapter' : 'goChapter';
+    return typeof screen?.[method] === 'function' ? () => screen[method](ch) : null;
+  }
+
+  function routeContext(c, index, chapter) {
+    if (!Number.isSafeInteger(index) || index < 0 || !Number.isSafeInteger(chapter) || chapter < 0) return null;
+    const story = c.ns.STORY;
+    const steps = story.CHAPTERS[chapter]?.steps?.filter(node => node.kind === 'route');
+    if (!steps) return null;
+    let offset = 0;
+    for (let ch = 0; ch < chapter; ch++) {
+      offset += story.CHAPTERS[ch].steps.filter(node => node.kind === 'route').length;
+    }
+    const i = index - offset, route = steps[i];
+    if (!route) return null;
+    const node = {...route, ch:chapter, lv:route.lv || story.routeBand(chapter, i, steps.length)};
+    return {
+      name: String(route.name ?? ''),
+      phase: phase(c, chapter),
+      season: c.ns.DAYTIME.season().key,
+      tide: story.lowTide() ? 'low' : 'high',
+      weather: c.ns.WEATHER.current(node) || null,
+      open: !!story.regionOf(chapter)?.open
+    };
+  }
+
+  function sameEnvironment(current, expected) {
+    return !!(current?.open && expected &&
+      ['phase','season','weather','tide'].every(key => current[key] === expected[key]));
+  }
+
+  function checkGeneratedPath(c, req, context) {
+    const nodes = c.a.nodes.filter(node => node?.type === 'wild').slice(0, req.patch);
+    if (nodes.length !== req.patch) return '特殊节点改变了普通草丛数量';
+    if (nodes.some(node => node.phenom || node.roamer || node.event || node.way)) {
+      return '目标草丛前出现特殊遇怪';
+    }
+    const target = nodes[nodes.length - 1];
+    if (target.name !== context.name) return '实际草丛不在计划路线';
+    if ((c.ns.WEATHER.current(target) || null) !== context.weather) return '实际草丛的天气已变化';
+    return '';
+  }
+
+  const TRIAL_KEY = 'spiderRoadTrialTeamV1';
+  let trial = null;
+
+  function writeTrialBackup(saved) {
+    root.sessionStorage.setItem(TRIAL_KEY, encode(saved));
+  }
+
+  function readTrialBackup() {
+    try { return decode(root.sessionStorage.getItem(TRIAL_KEY) || 'null'); }
+    catch { return null; }
+  }
+
+  function restoreTrial(c) {
+    const saved = trial || readTrialBackup();
+    if (!saved) return false;
+    const sets = c.s.teamSets;
+    const sameSave = c.account === saved.account && (c.s.link?.side || null) === saved.side;
+    if (!sameSave || (sets && (sets.on !== 4 || c.s.team?.length || c.s.road?.length))) {
+      trial = null;
+      root.sessionStorage.removeItem(TRIAL_KEY);
+      return false;
+    }
+    if (!sets) return false;
+    const previous = saved.original;
+    const preset = Number.isInteger(previous) && previous >= 0 && previous < 4 ? sets.list[previous] : null;
+    const isOriginalTeam = members => Array.isArray(members) && members.length === saved.team.length &&
+      members.every((uid, index) => uid === saved.team[index]);
+    if (isOriginalTeam(preset)) {
+      const button = root.document.querySelector('#team-sets button[data-set="' + previous + '"]');
+      if (button && !button.disabled) {
+        try { button.click(); } catch {}
+      }
+    }
+    // An unsaved lineup or a missing button still needs the exact pre-trial lineup restored.
+    if (!isOriginalTeam(c.s.team)) c.s.team = saved.team.slice();
+    c.s.road = saved.road == null ? null : saved.road.slice();
+    sets.on = previous;
+    if (previous === 4) sets.list[4] = saved.team.slice();
+    c.g.save();
+    trial = null;
+    root.sessionStorage.removeItem(TRIAL_KEY);
+    return true;
+  }
+
+  function prepareEmptyTeam(req) {
+    const c = ctx();
+    if (trial || readTrialBackup() || c.account !== req.account || !Array.isArray(c.s.team) ||
+        typeof c.g.save !== 'function') return {ok:false,text:'当前队伍状态无法确认'};
+    const sets = c.s.teamSets ??= {list:[c.s.team.slice()],on:0};
+    if (!Array.isArray(sets.list)) return {ok:false,text:'五号队伍预设不可用'};
+    while (sets.list.length < 5) sets.list.push(null);
+    // Detach the active lineup before clearing its preset; leave active Pokémon in battle.
+    if (sets.on === 4) sets.on = null;
+    sets.list[4] = [];
+    c.g.save();
+    return {ok:true};
+  }
+
+  function beginTrial(c, req) {
+    if (trial || !Array.isArray(c.s.team) || !c.s.team.length || typeof c.g.save !== 'function') return false;
+    const sets = c.s.teamSets ??= {list:[c.s.team.slice()],on:0};
+    if (!Array.isArray(sets.list?.[4]) || sets.list[4].length) return false;
+    const saved = {
+      account:c.account, side:c.s.link?.side || null, chapter:req.chapter, route:req.route, patch:req.patch,
+      entryK:req.entryK, environment:req.environment, proof:req.proof,
+      original:sets.on ?? null, team:c.s.team.slice(), road:Array.isArray(c.s.road) ? c.s.road.slice() : null
+    };
+    writeTrialBackup(saved);
+    trial = saved;
+    sets.on = 4;
+    c.s.team = [];
+    c.s.road = [];
+    c.g.save();
+    return true;
+  }
+
+  function inspectTrial() {
+    const c = ctx();
+    if (!trial || c.account !== trial.account || (c.s.link?.side || null) !== trial.side) return {status:'stale'};
+    const entry = trial;
+    const env = routeContext(c, entry.route, entry.chapter);
+    if (c.s.teamSets?.on !== 4 || c.s.team?.length || c.s.road?.length || c.n !== entry.entryK ||
+        c.a.chapter !== entry.chapter || Number(c.a.node) !== 0 || c.a.battle || c.a.pending ||
+        c.a.event || c.a.zone || c.a.tower || c.a.league || !sameEnvironment(env, entry.environment) ||
+        proof(c) !== entry.proof) {
+      restoreTrial(c);
+      return {status:'conditions-changed'};
+    }
+    const reason = checkGeneratedPath(c, entry, env);
+    if (reason) return {status:'retry', reason};
+    const landed = live(c);
+    if (!restoreTrial(c)) return {status:'uncertain'};
+    return {status:'entered', landed};
+  }
+
+  function enterChapter(req) {
+    const c = ctx();
+    const chapter = req.chapter;
+    if (!Number.isSafeInteger(chapter) || chapter < 0 || !Number.isSafeInteger(c.a.unlocked) || chapter > c.a.unlocked ||
+        !c.ns.STORY?.CHAPTERS?.[chapter] || c.ns.STORY.CHAPTERS[chapter].league) {
+      return {status:'blocked'};
+    }
+    if (root.document.hidden || root.document.querySelector('#modal-root.open') ||
+        c.account !== req.account || c.a.chapter !== req.fromChapter || c.n !== req.entryK ||
+        c.a.battle || c.a.pending || c.a.event || c.a.zone || c.a.tower || c.a.league) {
+      return {status:'stale'};
+    }
+    const env = routeContext(c, req.route, chapter);
+    if (!Number.isSafeInteger(req.patch) || req.patch < 1 ||
+        !sameEnvironment(env, req.environment) || proof(c) !== req.proof) {
+      return {status:'conditions-changed'};
+    }
+    const enter = chapterAction(c, chapter);
+    if (!enter) return {status:'unavailable'};
+    try {
+      if (!beginTrial(c, req)) return {status:'team-changed'};
+      enter();
+      const context = ctx();
+      const landed = live(context);
+      const exact = landed.account === c.account && landed.chapter === chapter &&
+        Number(landed.node) === 0 && landed.wildN === req.entryK &&
+        !landed.battle && !landed.pending && !landed.special;
+      if (!exact) { restoreTrial(context); return {status:'misaligned', landed}; }
+      return inspectTrial();
+    } catch (error) {
+      try { restoreTrial(ctx()); } catch {}
+      return {status:'uncertain', message:String(error.message || error)};
+    }
+  }
+
   function live(c) {
     return {
       account: c.account,
@@ -65,6 +233,8 @@
       wildN: c.n,
       fallback: !Number.isFinite(c.s.wildN),
       chapter: c.a.chapter,
+      node: c.a.node,
+      nativeChapter: !!chapterAction(c, c.a.chapter) && typeof c.ns.Screens?.adventure?.goChapter === 'function',
       paused: !!c.a.paused,
       battle: !!c.a.battle,
       pending: c.a.pending ? c.a.pending.type || true : false,
@@ -158,7 +328,7 @@
   function nodeLite(n) {
     if (!n || typeof n !== 'object') return n;
     var o = {};
-    ['type', 'kind', 'name', 'bg', 'areas', 'area', 'species', 'pool', 'spawns', 'mons', 'lv', 'level']
+    ['type', 'kind', 'name', 'bg', 'areas', 'area', 'species', 'pool', 'spawns', 'mons', 'lv', 'level', 'phenom', 'roamer', 'event', 'way']
       .forEach(function (k) { if (n[k] !== undefined) o[k] = copy(n[k]); });
     return o;
   }
@@ -372,15 +542,107 @@
     return snap;
   }
 
+  // Replay the NPC scheduler from the saved order without changing game state.
+  function predictTrade(order, market) {
+    const { id, ready, expires, at, tx, tp, tf, tr, tt, ta, t0, sure, ask, roll } = order;
+    if (order.no === true) return { no: true };
+    if (ask != null && order.no == null && ready > 0) {
+      if (!market?.mood || !Number.isFinite(roll)) return {};
+      return { no: roll >= Math.min(.95, ask * market.mood(ready)), ready };
+    }
+    if (ready > 0 || order.no != null) return { no: order.no, ready };
+    if (!tx) return ready === 0 && expires > 0 ? { no: true } : {};
+    if (!market?.speed || !id || ![at, tx, tp, expires].every(Number.isFinite) || at <= 0 || tx <= 0) return {};
+
+    const cutoff = expires - 5 * 60000;
+    const target = tt ? at + tt * 60000 : Infinity;
+    let time = at;
+    for (let tick = 0; tick < 1000; tick++) {
+      time += (tick === 0 && t0 || tx) * 60000 / (market.speed(time) || 1);
+      if (sure && time > Math.min(target, cutoff)) return { no: false, ready: Math.round(Math.min(target, cutoff)) };
+      if (time > cutoff) return { no: true };
+      let draw = 2166136261;
+      for (const char of id + ':' + tick) draw = Math.imul(draw ^ char.charCodeAt(0), 16777619);
+      draw = Math.imul(draw ^ (draw >>> 15), 2246822507);
+      draw ^= draw >>> 13;
+      const chance = Math.max(tp, (tf ?? tp) * (tr ?? 0) ** tick) * (time > target ? ta ?? 1 : 1);
+      if ((draw >>> 0) / 4294967296 < chance) return { no: false, ready: Math.round(time) };
+    }
+    return {};
+  }
+
+  function tradeVerdicts() {
+    const ns = root.__SPIDER_ROAD_NS__;
+    const save = (ns?.Game || root.__SPIDER_ROAD_GAME__?.())?.S;
+    if (!save) return null;
+    function summary(order, npc = false) {
+      if (!order) return null;
+      const world = npc || order.world === true;
+      return {
+        id: order.id == null ? null : String(order.id), world,
+        expires: order.expires, sending: order.sending === true,
+        ...(world ? predictTrade(order, ns?.WorldTrade) : {}),
+      };
+    }
+    return {
+      worldOuts: (Array.isArray(save.worldOuts) ? save.worldOuts : []).map(order => summary(order, true)).filter(Boolean),
+      tradeOut: summary(save.tradeOut),
+    };
+  }
+
+  function tradeMarketSchedule(day) {
+    const market = root.__SPIDER_ROAD_NS__?.WorldTrade;
+    if (typeof market?.moodLevel !== 'function' || typeof market.speed !== 'function') return null;
+    const now = Date.now();
+    const hourMs = 3600000;
+    const dayMs = 24 * hourMs;
+    const offset = 8 * hourMs;
+    // Market changes on the hour. Display the calendar day in Beijing time.
+    const todayStart = Math.floor((now + offset) / dayMs) * dayMs;
+    const today = new Date(todayStart).toISOString().slice(0,10);
+    const selected = day ?? today;
+    const localStart = typeof selected === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(selected)
+      ? Date.parse(selected + 'T00:00:00Z') : NaN;
+    if (!Number.isFinite(localStart) || new Date(localStart).toISOString().slice(0,10) !== selected) return null;
+    const start = localStart - offset;
+    const hours = Array.from({length:24}, (_, hour) => {
+      const at = start + hour * hourMs;
+      const level = market.moodLevel(at);
+      const speed = market.speed(at);
+      return Number.isInteger(level) && level >= 0 && level <= 3 && Number.isFinite(speed) && speed > 0
+        ? {level, speed} : null;
+    });
+    if (hours.every(hour => hour === null)) return null;
+    return {day:selected, today, current:selected === today ? Math.floor((now - start) / hourMs) : null, hours};
+  }
+
   function command(req) {
     try {
+      if (req.cmd === 'trade-market-schedule') return {ok:true,data:tradeMarketSchedule(req.day)};
+      if (req.cmd === 'trade-verdicts') return {ok:true,data:tradeVerdicts()};
+      if (req.cmd === 'mega-farm-progress') {
+        var c = ctx(), a = c.a;
+        return {ok:true,data:{
+          account:encode([c.s.trainer.id,c.s.trainer.since]),chapter:a.chapter,node:a.node,pending:!!a.pending,
+          zone:!!a.zone,league:!!a.league,tower:!!a.tower,
+          battle:a.battle ? {kind:a.battle.kind,trainer:!!a.battle.trainer} : null,
+          nodes:a.nodes.map(function(node){return {name:node?.name,type:node?.type};})
+        }};
+      }
       if (req.cmd === 'arm') return armWatch(req);
       if (req.cmd === 'disarm') return disarmWatch();
+      if (req.cmd === 'prepare-empty-team') return {ok:true,data:prepareEmptyTeam(req)};
+      if (req.cmd === 'inspect-trial') return {ok:true,data:inspectTrial()};
+      if (req.cmd === 'cancel-trial') return {ok:true,data:{restored:restoreTrial(ctx())}};
+      if (req.cmd === 'enter-exact') return {ok:true,data:enterChapter(req)};
+      if (req.cmd === 'route-context') return {ok:true,data:routeContext(ctx(),req.route,req.chapter)};
+      if (req.cmd === 'live') return {ok:true,data:live(ctx())};
       if (req.cmd === 'nodes') { var nc = ctx(); return { ok: true, data: rawNodes(nc) }; }
       if (req.cmd === 'digest') { var dc = ctx(); return { ok: true, data: digest(dc) }; }
       if (req.cmd !== 'read') throw Error('未知读取命令');
       var c = ctx();
-      return { ok: true, data: full(c, req) };
+      if (!trial && readTrialBackup()) restoreTrial(c);
+      return { ok: true, data: full(ctx(), req) };
     } catch (e) {
       return { ok: false, text: e.message };
     }
