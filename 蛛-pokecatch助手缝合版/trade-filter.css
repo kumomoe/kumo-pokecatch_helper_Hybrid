@@ -475,3 +475,94 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
 
 .pc-trade-region-bar[hidden], .pc-trade-region-bar button[hidden] { display: none; }
 .pc-trade-region-bar button[data-filter="first-stage"] { margin-inline-start: 4px; }
+
+.spider-market-schedule {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  container-type: inline-size;
+  border: 1px solid #3b4662;
+  border-radius: 10px;
+  background: #141a2d;
+  color: #eef2fc;
+  font: 600 12px/1.3 system-ui, sans-serif;
+}
+.mkt-fx:has(> .spider-market-schedule) {
+  height: auto;
+  min-height: 160px;
+}
+.mkt-fx > .spider-market-schedule {
+  margin: 0 0 0 128px;
+  padding: 9px 12px 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.spider-market-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.spider-market-title > span {
+  color: #bdc8df;
+  font-size: 11px;
+  font-weight: 500;
+}
+.spider-market-hours {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.spider-market-hours li {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 2px;
+  text-align: center;
+  border: 1px solid var(--heat-border, #43506e);
+  border-radius: 6px;
+  color: var(--heat-color, #ccd5e9);
+  background: var(--heat-bg, #243049);
+}
+.spider-market-hours .heat-0 { --heat-border:#48546e; --heat-color:#d0dbf0; --heat-bg:#292f40; }
+.spider-market-hours .heat-1 { --heat-border:#375d9d; --heat-color:#b9d4ff; --heat-bg:#1d345b; }
+.spider-market-hours .heat-2 { --heat-border:#227365; --heat-color:#aaeadb; --heat-bg:#163d39; }
+.spider-market-hours .heat-3 { --heat-border:#936736; --heat-color:#ffda98; --heat-bg:#4c3424; }
+.spider-market-hours li[aria-current="time"] {
+  outline: 2px solid #f8e6b8;
+  outline-offset: -1px;
+}
+.spider-market-hours time {
+  font-variant-numeric: tabular-nums;
+  color: #f0f3fc;
+}
+.spider-market-hours strong { white-space: nowrap; }
+.spider-market-hours small {
+  margin-inline-start: 3px;
+  font-size: 10px;
+  font-weight: 500;
+}
+@container (max-width: 815px) {
+  .spider-market-hours { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+@container (max-width: 535px) {
+  .spider-market-hours { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@container (max-width: 365px) {
+  .spider-market-hours { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .mkt-fx > .spider-market-schedule {
+    margin-inline-start: 0;
+    padding-top: 43px;
+  }
+}
