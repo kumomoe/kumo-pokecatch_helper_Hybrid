@@ -1,7 +1,9 @@
 (function () {
   'use strict';
 
-  var channel = new URLSearchParams(location.search).get('channel') === 'beta' ? 'beta' : 'stable';
+  var params = new URLSearchParams(location.search);
+  var rollback = params.get('rollback');
+  var channel = rollback === null && params.get('channel') === 'beta' ? 'beta' : 'stable';
   document.documentElement.dataset.channel = channel;
   document.getElementById('installer-channel').textContent = channel === 'beta' ? '测试版' : '正式版';
   document.getElementById('channel-' + channel).setAttribute('aria-current', 'page');
@@ -219,12 +221,15 @@
     var latest = state && state.latest ? String(state.latest) : '';
     var installedBeta = cur.endsWith(' 测试版');
     var matchesChannel = installedBeta === (channel === 'beta');
-    var hasNew = window.SpiderUpdateMirrors.hasChannelUpdate(latest, cur, channel);
+    var hasNew = rollback === null && window.SpiderUpdateMirrors.hasChannelUpdate(latest, cur, channel);
     document.documentElement.toggleAttribute('data-update-available', hasNew);
     $('btn-apply').classList.toggle('primary', hasNew);
     $('btn-download-zip').classList.toggle('primary', hasNew);
     var verEl = $('new-ver');
-    if (hasNew) {
+    if (rollback !== null) {
+      verEl.textContent = latest ? '回退目标 v' + latest : (busy ? '正在读取回退版本…' : '暂未获取到回退版本');
+      verEl.className = 'ver-to';
+    } else if (hasNew) {
       verEl.textContent = '发现新版本 v' + latest;
       verEl.className = 'ver-to is-new';
     } else if (latest) {
@@ -263,6 +268,11 @@
     $('btn-pick').disabled = busy || !fsaOk;
     $('btn-apply').disabled = busy || !fsaOk || !dirHandle || !hasZip;
     $('btn-apply').textContent = latest && !matchesChannel ? (channel === 'beta' ? '覆盖安装测试版 v' : '切回正式版 v') + latest : hasNew ? ('一键覆盖安装 v' + latest) : (latest ? ('重新覆盖安装 v' + latest) : '一键覆盖安装');
+    if (rollback !== null) {
+      $('btn-apply').textContent = latest ? '确认回退 v' + latest : '确认回退';
+      $('btn-download-zip').textContent = latest ? '下载 v' + latest + ' ZIP' : '下载回退 ZIP';
+      $('btn-recheck').textContent = '重新读取回退版本';
+    }
     $('btn-download-zip').disabled = busy || !hasZip;
     $('btn-recheck').disabled = busy;
 
@@ -280,6 +290,27 @@
     busy = true;
     paint();
     try {
+      if (rollback !== null) {
+        var current = getCurVer();
+        if (!/^v\d+(?:\.\d+){1,3}$/.test(rollback) ||
+            (!current.endsWith(' 测试版') && window.SpiderUpdateMirrors.cmpVersion(rollback, current) >= 0)) {
+          state = {error:'请选择低于当前版本的正式版'};
+          return;
+        }
+        try {
+          var hit = await window.SpiderUpdateMirrors.fetchUpdateManifest('stable', rollback);
+          var manifest = hit.manifest;
+          state = {
+            latest:manifest.version, tag:manifest.tag, zipPath:manifest.zipPath,
+            zipName:manifest.zipName, sha256:manifest.sha256, changelog:manifest.changelog,
+            mirrorLabel:hit.mirror.label,
+            downloadUrl:window.SpiderUpdateMirrors.buildUrl(hit.mirror, hit.ref, manifest.zipPath, '')
+          };
+        } catch (error) {
+          state = {error:'无法读取 ' + rollback + ' 的回退清单，请重新检查。'};
+        }
+        return;
+      }
       var r = await bg({ type: force || channel === 'beta' ? 'spider-update-check' : 'spider-update-state', force: !!force, channel: channel });
       state = (r && r.state) || {};
       if (channel === 'stable' && !force && !state.latest) {
@@ -366,7 +397,7 @@
 
       setBar(100, 100, '全部文件写入完成，正在重载插件并刷新游戏页…');
       logLine('写入完成！正在重载插件并自动刷新已打开的游戏页面…', 'ok');
-      setMsg('更新安装完成！即将自动重载插件并刷新游戏页。', 'ok');
+      setMsg((rollback === null ? '更新安装完成！' : '回退安装完成！') + '即将自动重载插件并刷新游戏页。', 'ok');
 
       var gameTabIds = [];
       try {

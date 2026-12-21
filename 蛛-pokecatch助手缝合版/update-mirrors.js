@@ -174,9 +174,12 @@
     return fetchAcrossList(list, runner, opts);
   }
 
-  async function fetchUpdateManifest(channel) {
+  async function fetchUpdateManifest(channel, pinnedTag) {
     var beta = channel === 'beta';
-    var branch = beta ? 'beta' : DEFAULT_BRANCH;
+    if (pinnedTag && (beta || !/^v\d+(?:\.\d+){1,3}$/.test(pinnedTag))) {
+      throw new Error('无效的正式版回退版本');
+    }
+    var branch = pinnedTag || (beta ? 'beta' : DEFAULT_BRANCH);
     var bust = Date.now();
     // For update.json on main, prioritize live non-CDN-cached origins (native GitHub + ghproxy)
     // so new releases appear immediately without waiting for jsDelivr @main CDN cache expiry.
@@ -201,6 +204,10 @@
         }
       } else if (json.channel && json.channel !== 'stable') {
         throw new Error('正式版清单无效');
+      } else if (pinnedTag && (json.tag !== pinnedTag || 'v' + json.version !== pinnedTag ||
+          json.zipPath !== 'releases/kumo-pokecatch-' + pinnedTag + '.zip' ||
+          !/^[a-f0-9]{64}$/i.test(json.sha256 || ''))) {
+        throw new Error('回退版本清单无效');
       }
       return { data: json, url: url, ref: String(json.tag || branch) };
     }, { batchSize: 4, timeoutMs: 6500, saveWinner: !beta });

@@ -212,10 +212,22 @@ function flushReloadFlag() {
   } catch (e) { /* ignore */ }
 }
 
-function openUpdaterTab(channel) {
-  var targetUrl = chrome.runtime.getURL('updater.html') + (channel === 'beta' ? '?channel=beta' : '');
+function openUpdaterTab(channel, rollback) {
+  if (rollback != null && (channel === 'beta' || !/^v\d+(?:\.\d+){1,3}$/.test(rollback))) {
+    return Promise.resolve({ok:false, error:'无效的正式版回退版本'});
+  }
+  var targetUrl = new URL(chrome.runtime.getURL('updater.html'));
+  if (rollback) targetUrl.searchParams.set('rollback', rollback);
+  else if (channel === 'beta') targetUrl.searchParams.set('channel', 'beta');
+  targetUrl = targetUrl.href;
   return new Promise(function (resolve) {
     try {
+      if (rollback) {
+        chrome.tabs.create({ url: targetUrl }, function () {
+          resolve({ ok: !chrome.runtime.lastError });
+        });
+        return;
+      }
       chrome.tabs.query({ url: targetUrl }, function (tabs) {
         void chrome.runtime.lastError;
         if (tabs && tabs.length && typeof tabs[0].id === 'number') {
@@ -283,7 +295,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   }
 
   if (msg.type === 'spider-update-open-page') {
-    openUpdaterTab(msg.channel).then(function (r) { sendResponse(r); });
+    openUpdaterTab(msg.channel, msg.rollback).then(function (r) { sendResponse(r); });
     return true;
   }
 

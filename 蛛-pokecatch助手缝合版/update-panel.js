@@ -39,7 +39,7 @@
     }
   }
 
-  function setupHistory() {
+  function setupHistory(onArchive) {
     const box = byId('update-changelog');
     const list = byId('update-changelog-list');
     const status = byId('update-history-status');
@@ -114,7 +114,7 @@
     }
 
     async function loadHistory() {
-      if (!box.open || loading) return;
+      if (loading) return;
       if (archive) { render(); openInstalledVersion(); return; }
       loading = true;
       render();
@@ -122,7 +122,10 @@
         const response = await fetch(chrome.runtime.getURL('release-history.json'));
         if (!response.ok) throw Error('History unavailable');
         const entries = await response.json();
-        if (Array.isArray(entries)) archive = entries;
+        if (Array.isArray(entries)) {
+          archive = entries;
+          onArchive(archive);
+        }
       } catch { /* Update checks can still supply recent notes. */ }
       finally { loading = false; render(); openInstalledVersion(); }
     }
@@ -190,7 +193,10 @@
   }
 
   function setup() {
-    const {update:updateHistory,load:loadHistory} = setupHistory();
+    const {update:updateHistory,load:loadHistory} = setupHistory(entries => {
+      stableTags = entries.map(entry => entry?.tag).filter(tag => /^v\d+(?:\.\d+){1,3}$/.test(tag));
+      renderRollback();
+    });
     const checkBeta = setupBeta(updateHistory);
     const toggleBtn = byId('toggle-update');
     const curEl = byId('update-cur-ver');
@@ -200,8 +206,21 @@
     const checkBtn = byId('update-check-btn');
     const installBtn = byId('update-install-btn');
 
+    const rollbackBtn = byId('update-rollback-btn');
     let currentState = { current: getManifestVer() };
     let checking = false;
+    let stableTags = [];
+    let rollbackTag;
+
+    function renderRollback() {
+      if (!rollbackBtn) return;
+      const installed = getManifestVer();
+      const base = installed.endsWith(' 测试版') ? currentState.latest : installed;
+      const compare = window.SpiderUpdateMirrors.cmpVersion;
+      rollbackTag = base && stableTags.filter(tag => compare(tag, base) < 0).sort((a,b) => compare(b,a))[0];
+      rollbackBtn.disabled = !rollbackTag;
+      rollbackBtn.textContent = rollbackTag ? '回退 ' + rollbackTag : '回退上一版本';
+    }
 
     function render(st) {
       currentState = st || { current: getManifestVer() };
@@ -265,6 +284,7 @@
         installBtn.textContent = installedBeta ? '切回正式版' : hasUpdate ? `一键安装 v${latest}` : '一键安装';
       }
 
+      renderRollback();
       updateHistory(currentState,'stable');
     }
 
@@ -287,17 +307,22 @@
       }
     }
 
-    async function openInstaller() {
-      const resp = await bg({ type: 'spider-update-open-page' });
+    async function openInstaller(rollback) {
+      const resp = await bg({ type: 'spider-update-open-page', rollback });
       if (!resp || !resp.ok) {
         try {
-          window.open(chrome.runtime.getURL('updater.html'), '_blank', 'noopener');
+          const url = new URL(chrome.runtime.getURL('updater.html'));
+          if (rollback) url.searchParams.set('rollback', rollback);
+          window.open(url.href, '_blank', 'noopener');
         } catch { /* ignore */ }
       }
     }
 
     if (checkBtn) checkBtn.addEventListener('click', () => { void check(true); });
     if (installBtn) installBtn.addEventListener('click', () => { void openInstaller(); });
+    rollbackBtn?.addEventListener('click', () => {
+      if (rollbackTag) void openInstaller(rollbackTag);
+    });
 
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local' || !changes[STATE_KEY]) return;
