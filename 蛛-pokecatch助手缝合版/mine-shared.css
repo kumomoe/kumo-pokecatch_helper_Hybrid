@@ -317,3 +317,4 @@
 .mine-day-openings{display:grid;gap:4px;margin-top:5px}
 .mine-day-opening{padding:6px;border:1px solid var(--glass-line);border-radius:8px}
 .mine-day-opening button{margin-top:4px}
+.mine-day-why{margin-top:4px;color:#b45309;font-size:12px;font-weight:600}
