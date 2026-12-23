@@ -4,7 +4,7 @@
   const byId = id => document.getElementById(id);
   const GUIDE_KEY = 'spiderUndergroundGuideSeenV1';
   const REMINDER_KEY = 'spiderUpdateReminderV1';
-  const REMINDER_MS = 2 * 60 * 60 * 1000;
+  const REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
 
   function setupRules(dialog, confirm) {
     const acknowledge = byId('risk-warning-acknowledge');
