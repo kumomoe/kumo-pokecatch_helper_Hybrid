@@ -387,6 +387,13 @@
     };
   }
   const ugStarts = (st) => [1, ...(st.C.START_FLOORS || []).filter((f) => st.best >= f)];
+  const UG_DEFAULT_SCAN_DEPTH = 400;
+  function ugScanDepthOf(value) {
+    const gameFloors = Math.max(1, Math.floor(Number(UGC()?.FLOORS) || 1000));
+    const depth = Math.floor(Number(value));
+    return Number.isFinite(depth) && depth > 0 ? Math.min(depth, gameFloors) : Math.min(UG_DEFAULT_SCAN_DEPTH, gameFloors);
+  }
+  const ugDepthCapOf = (scope) => scope?.capDepth ? ugScanDepthOf(scope.scanDepth) : 0;
   const UG_FIXED_START = 150;
   const ugTheme = (key) => UGC().THEMES.find((x) => x.key === key) || null;
   // Each bay with its expedition and the tunnel its next one gets when that is known: the game draws again a free bay's
@@ -662,13 +669,14 @@
     const key = `${team.map((m) => `${m.uid}:${m.id}:${m.level}:${m.rank || 0}`).sort().join(',')}|${themeKey}|${start}|${n}`, memo = (job.memo ||= new Map());
     if (memo.has(key)) return memo.get(key);
     const inflight = (job.inflight ||= new Map());
+    const depthCap = ugDepthCapOf(job.scope);
     if (inflight.has(key)) return inflight.get(key);
     const run = (async () => {
       if (job.stop) throw new Error('stopped');
       const at = Date.now();
       let floors = null;
       if (job.useSandbox) {
-        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: n }, 20000);
+        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: n, depthCap }, 20000);
         if (res?.ok && Number.isFinite(res.floors)) {
           floors = Math.max(0, Math.floor(res.floors));
           job.sbErrors = 0;
@@ -683,6 +691,7 @@
         let r = null;
         try { r = await NS.Underground.simulate(team, NS.Underground.themeOf(themeKey), start, n); } catch {}
         floors = Math.max(0, Math.floor(+r?.floors || 0));
+        if (depthCap > 0) floors = Math.min(floors, depthCap);
       }
       job.last = Date.now() - at;
       job.done++;
@@ -821,7 +830,10 @@
     return { teams, pick, team };
   }
   const ugAllowedTheme = (theme, excludeDeep) => !excludeDeep || (theme !== 'ancient' && theme !== 'dark');
-  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort());
+  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false)
+    && ugScanDepthOf(result.scope.scanDepth) === ugScanDepthOf(scope.scanDepth)
+    && !!result.scope.capDepth === !!scope.capDepth
+    && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort());
   let ugXrayCache = { key: '', data: null };
   function ugXrayLoot(runN, start, maxFloor, lootPool) {
     const G = NS.Game, U = UGC(), L = U.LOOT;
@@ -881,9 +893,8 @@
   }
   function ugXray10(st, wantDepth) {
     const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
-    const starts = ugStarts(st);
-    const validDepths = [200, 250, 300, 350, 400];
-    const scanDepth = validDepths.includes(Number(wantDepth)) ? Number(wantDepth) : 400;
+    const scanDepth = ugScanDepthOf(wantDepth);
+    const starts = ugStarts(st).filter((s) => s <= scanDepth);
     const megaOpen = ugMegaOpen() ? 1 : 0;
     const cacheKey = `${trainerKey()}|${baseRunN}|${scanDepth}|${starts.join(',')}|${megaOpen}|${st.left}`;
     if (ugXrayCache.key === cacheKey && ugXrayCache.data) return ugXrayCache.data;
@@ -931,13 +942,14 @@
     const memo = (job.exactMemo ||= new Map());
     if (memo.has(key)) return memo.get(key);
     const inflight = (job.exactInflight ||= new Map());
+    const depthCap = ugDepthCapOf(job.scope);
     if (inflight.has(key)) return inflight.get(key);
     const run = (async () => {
       if (job.stop) throw new Error('stopped');
       const at = Date.now();
       let result = null;
       if (job.useSandbox) {
-        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: runN, withLoot: job.ten ? 'detail' : true }, 20000);
+        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: runN, withLoot: job.ten ? 'detail' : true, depthCap }, 20000);
         if (res?.ok && Number.isFinite(res.floors)) {
           const depth = Math.max(0, Math.floor(res.floors));
           result = { start, depth, passed: depth >= start, supreme: Math.max(0, Math.floor(+res.supreme || 0)), legend: Math.max(0, Math.floor(+res.legend || 0)), duration: res.duration, supremeFloors: res.supremeFloors, rewards: res.rewards, items: res.items };
@@ -953,8 +965,9 @@
         if (job.stop) throw new Error('stopped');
         let sim = null;
         try { sim = await NS.Underground.simulate(team, NS.Underground.themeOf(themeKey), start, runN); } catch {}
-        const depth = Math.max(0, Math.floor(Number(sim?.floors) || 0));
-        const tally = ugTally(Array.isArray(sim?.loot) ? sim.loot : [], depth);
+        let depth = Math.max(0, Math.floor(Number(sim?.floors) || 0));
+        if (depthCap > 0) depth = Math.min(depth, depthCap);
+        const tally = ugTally(Array.isArray(sim?.loot) ? sim.loot.slice(0, depth) : [], depth);
         const G = NS.Game, U = G.S?.under || {};
         const g = [...tally.geodes];
         for (const p of tally.plates) if (U.plates?.[p.type] || (NS.FORMS?.plateForm && G.owns?.(NS.FORMS.plateForm(p.type)))) g[p.t]++;
@@ -973,7 +986,8 @@
     const { scope, ten } = job;
     const excludedSet = new Set(Array.isArray(scope.excludedUids) ? scope.excludedUids.map(String) : []);
     const pool = ugPool(st).filter((p) => !excludedSet.has(String(p.mon.uid)));
-    const starts = ugStarts(st);
+    const scanDepth = ugScanDepthOf(scope.scanDepth);
+    const starts = ugStarts(st).filter((s) => s <= scanDepth);
     const outEnd = (b) => (b.slot && !b.prog?.done ? +b.slot.end || 0 : 0);
     const maxToday = Math.min(st.left, 10);
     const deepMode = ['auto', 'allow', 'exclude'].includes(scope.deepMode) ? scope.deepMode : 'exclude';
@@ -987,7 +1001,7 @@
 
     const allowedThemes = st.C.THEMES.map((x) => x.key).filter((k) => deepMode !== 'exclude' || !isDeepTheme(k));
     const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
-    const xray = ugXray10(st, scope.scanDepth);
+    const xray = ugXray10(st, scanDepth);
 
     // 透视剪枝：仅搜索能拿满至尊（或传说最多）的起步层，定队后再补齐全部 6 个起步层展示
     const searchStartsOf = (stepIdx) => {
@@ -1457,7 +1471,7 @@
     const bays = planning ? ugBays(st).filter(b => b.next && ugAllowedTheme(b.next, scope.excludeDeep)) : [];
     const themes = st.C.THEMES.map(x => x.key).filter(key => ugAllowedTheme(key, scope.excludeDeep)
       && (!planning || bays.some(b => b.next === key)));
-    const pool = ugPool(st), starts = scope.start150 ? [UG_FIXED_START] : ugStarts(st);
+    const pool = ugPool(st), starts = (scope.start150 ? [UG_FIXED_START] : ugStarts(st)).filter(s => s <= ugScanDepthOf(scope.scanDepth));
     const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope };
     if (pool.length < 3) return out;
     const one = ugOne(starts, P), per = 2 * one, seeds = ugSeeds(st.day, P.sure);
@@ -1543,7 +1557,7 @@
     if (sent) for (const x of chosen) Object.assign(x, sent.alt.get(x));
     // Free bays first, then those out in the order they come back
     const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
-    const allUnlockedStarts = ugStarts(st);
+    const allUnlockedStarts = ugStarts(st).filter(s => s <= ugScanDepthOf(job.scope.scanDepth));
     const steps = chosen.map((x) => {
       const b = bays[x.i];
       const mons = x.k == null ? x.rest || null : b.teams[x.k].mons;
@@ -1557,19 +1571,22 @@
         const runN = String(baseRunN + stepIdx);
         for (const s of allUnlockedStarts) tasks.push({ step, start: s, runN });
       }
+      const depthCap = ugDepthCapOf(job.scope);
       const simOneLocal = async ({ step, start: s, runN }) => {
         if (job.useSandbox) {
-          const res = await ugSbCall('pc-ch:m', { uids: step.mons.map((m) => m.uid), themeKey: step.th, start: s, seed: runN, withLoot: true }, 20000);
+          const res = await ugSbCall('pc-ch:m', { uids: step.mons.map((m) => m.uid), themeKey: step.th, start: s, seed: runN, withLoot: true, depthCap }, 20000);
           if (res?.ok && Number.isFinite(res.floors)) {
-            const depth = Math.max(0, Math.floor(res.floors));
+            let depth = Math.max(0, Math.floor(res.floors));
+            if (depthCap > 0) depth = Math.min(depth, depthCap);
             return { start: s, depth, passed: depth >= s, supreme: Math.max(0, Math.floor(+res.supreme || 0)), legend: Math.max(0, Math.floor(+res.legend || 0)) };
           }
         }
         if (typeof NS.Underground?.simulate === 'function') {
           try {
             const sim = await NS.Underground.simulate(step.mons, ugTheme(step.th), s, runN);
-            const depth = Math.max(0, Math.floor(Number(sim?.floors) || 0));
-            const tally = ugTally(sim?.loot || [], depth);
+            let depth = Math.max(0, Math.floor(Number(sim?.floors) || 0));
+            if (depthCap > 0) depth = Math.min(depth, depthCap);
+            const tally = ugTally(Array.isArray(sim?.loot) ? sim.loot.slice(0, depth) : [], depth);
             return { start: s, depth, passed: depth >= s, supreme: Math.max(0, Math.floor(Number(tally.geodes?.[4]) || 0)), legend: Math.max(0, Math.floor(Number(tally.geodes?.[3]) || 0)) };
           } catch {}
         }
@@ -2041,10 +2058,11 @@
 
   async function ugSchedulePlan(st,result,job){
     const {steps}=result.plan;
-    const starts=ugStarts(st);
+    const scanDepth=ugScanDepthOf(job.scope.scanDepth);
+    const starts=ugStarts(st).filter(s=>s<=scanDepth);
     const themes=st.C.THEMES.map(t=>t.key);
     const allowed=themes.filter(th=>ugAllowedTheme(th,job.scope.excludeDeep));
-    const xray=ugXray10(st,job.scope.scanDepth);
+    const xray=ugXray10(st,scanDepth);
     const options=new Map(steps.map(step=>[step.runN,new Map()]));
     const candidateTeams=new Map();
     const uidBits=new Map();
@@ -3586,11 +3604,12 @@
           if(typeof event.data.ten!=='boolean')legacyMine?.stop();
           rememberMine('mine',null);
         }
-        const corePct=100;
-        const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
+        const corePct=[100,75,50,25].includes(Number(event.data.corePct))?Number(event.data.corePct):100;
+        const scanDepth=ugScanDepthOf(event.data.scanDepth);
+        const capDepth=event.data.capDepth===true;
         const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:'exclude';
         const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];
-        const scope={deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:true,corePct,scanDepth,excludedUids,ten:event.data.ten===true||op==="plan-ten"||op==="verify-ten"};
+        const scope={deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:true,corePct,scanDepth,capDepth,excludedUids,ten:event.data.ten===true||op==="plan-ten"||op==="verify-ten"};
         let blocked='';
         if(['plan','plan-ten','recommend','verify-ten'].includes(op)){
           if(ugJob && !!ugJob.ten!==scope.ten)blocked='另一项排班正在计算，请等它结束后再开始。';
@@ -3769,5 +3788,3 @@
   window.addEventListener('spider-pen-eta-toggle',updatePenXpEta);
   setInterval(updatePenXpEta,1000);
 })();
-
-

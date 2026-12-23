@@ -545,14 +545,16 @@
     const ex = PCC.underground && PCC.underground.exactLoot
       ? PCC.underground.exactLoot(s, out.theme, out.from, out.floors, out.runN)
       : null;
-    const lostText = out.cleared
+    const lostText = out.capped
+      ? '队伍本地模拟可通过 <b>F' + out.reached + '</b>'
+      : out.cleared
       ? '<span class="good">走完全部 F' + U.floors + '</span>'
       : out.lost === 'guard'
         ? '倒在 <b>F' + (out.floors + 1) + '</b> 守卫' + (out.lostFoe ? '（' + esc(dex.name(out.lostFoe)) + '）' : '')
         : out.lost === 'wild'
           ? '倒在 <b>F' + (out.floors + 1) + '</b> 野生' + (out.lostFoe ? '（' + esc(dex.name(out.lostFoe)) + '）' : '')
           : '止步 <b>F' + out.floors + '</b>';
-    let h = '<div class="note"><b>本地单次 #' + out.runN + ' </b>（F' + out.from + '出发）' + (out.floors < out.from ? '起始层未通过' : '通过 <b>F' + out.floors + '</b>') + ' · 预计耗时 <b>' + esc(span(out.ms)) + '</b> · ' + lostText;
+    let h = '<div class="note"><b>本地单次 #' + out.runN + ' </b>（F' + out.from + '出发）' + (out.floors < out.from ? '起始层未通过' : (out.capped ? '按上限计算到 <b>F' : '通过 <b>F') + out.floors + '</b>') + ' · 预计耗时 <b>' + esc(span(out.ms)) + '</b> · ' + lostText;
     h += '<div class="meta">队员、起点、洞穴或出发顺序变化后需重新计算。</div>';
     h += '<div class="up-sum">' + geodePillsHtml(out.loot && out.loot.geodes, gShort) +
       ((out.loot && out.loot.candy) ? '<span>🍬 糖果 <b>' + Math.round(out.loot.candy) + '</b></span>' : '') +
@@ -573,25 +575,38 @@
   }
   PCC.html.exactUnderHtml = exactRunHtml;
 
-  function underFold(title, key, open, body) {
-    return '<section class="under-fold"><button type="button" class="under-fold-title" data-act="under-fold" data-key="' +
+  function underFold(title, key, open, body, aside) {
+    return '<section class="under-fold"><div class="under-fold-head"><button type="button" class="under-fold-title" data-act="under-fold" data-key="' +
       key + '" aria-controls="under-fold-' + key + '" aria-expanded="' + open + '">' + title +
-      '<span aria-hidden="true"></span></button><div class="under-fold-content" id="under-fold-' + key + '"' +
+      '<span aria-hidden="true"></span></button>' + (aside || '') +
+      '</div><div class="under-fold-content" id="under-fold-' + key + '"' +
       (open ? '' : ' hidden') + '>' + body + '</div></section>';
   }
 
-  function underDispatchMeta(q, count, showReturnToggle) {
+  function underPredTarget(q) {
+    const maxF = (PCC.data.under && PCC.data.under.floors) || 500;
+    const raw = PCC.store.settings.underPredTo;
+    return { maxF, to: Math.max(1, Math.min(maxF, Math.floor(raw > 0 ? raw : (q.best || 100)))) };
+  }
+
+  function underReturnToggleHtml() {
+    const enabled = PCC.store.get('spiderMineReturnEta', false) === true;
+    return '<button type="button" role="switch" class="up-auto-btn under-return-toggle' + (enabled ? ' on' : '') +
+      '" data-act="under-return-time" aria-checked="' + enabled +
+      '"><span>显示归来时间</span><span class="up-auto-track" aria-hidden="true"><i class="up-auto-knob"></i></span></button>';
+  }
+
+  function underDispatchMeta(q, count, showPredInput) {
     const selectedCount = [3, 5, 10].includes(+count) ? +count : 5;
-    const enabled = showReturnToggle && PCC.store.get('spiderMineReturnEta', false) === true;
-    const toggle = showReturnToggle
-      ? '<button type="button" role="switch" class="up-auto-btn under-return-toggle' + (enabled ? ' on' : '') +
-        '" data-act="under-return-time" aria-checked="' + enabled +
-        '"><span>显示归来时间</span><span class="up-auto-track" aria-hidden="true"><i class="up-auto-knob"></i></span></button>'
-      : '';
+    let predInput = '';
+    if (showPredInput) {
+      const { maxF, to } = underPredTarget(q);
+      predInput = '<label class="up-top-pred">设置观看层数 <input class="up-num" type="number" min="1" max="' + maxF +
+        '" value="' + to + '" data-set="underPredTo" data-num inputmode="numeric"> 层</label>';
+    }
     return '<div class="meta up-top-meta"><span class="under-dispatch-status">今天已派 <b>' + q.sent +
       '</b> / ' + q.perDay + ' 趟' +
-      (q.resetAt ? ' · ' + eta(q.resetAt) + '后重置' : '') +
-      '</span><div class="under-dispatch-tools">' + toggle + '<span class="up-rcnt"><span>透视</span>' +
+      '</span><div class="under-dispatch-tools">' + predInput + '<span class="up-rcnt"><span>透视</span>' +
       [3, 5, 10].map(n => '<button type="button" class="up-rcnt-btn' + (n === selectedCount ? ' on' : '') +
         '" data-act="under-pred-count" data-n="' + n + '" aria-pressed="' + (n === selectedCount) + '">' + n + '</button>').join('') +
       '</span></div></div>';
@@ -605,16 +620,18 @@
     const offset = Math.max(0, Math.min(radarCount - 1, Math.floor(+st.underPredOffset || 0)));
     const baseN = PCC.underground.nextRunIndex(s);
     const runN = baseN + offset;
-    const maxF = U.floors || 500;
-    const to = Math.max(1, Math.min(maxF, Math.floor(st.underPredTo > 0 ? st.underPredTo : (q.best || 100))));
+    const { to } = underPredTarget(q);
+    // 手动排班用自己的上限层数，和顶部只管透视列表的观看层数互不影响
+    const manualCap = PCC.app.underManualCap();
     const pending = PCC.underground.pendingCounters(s, now);
     const radar = PCC.underground.nextRadar ? PCC.underground.nextRadar(s, now, { count: radarCount, to, pending }) : null;
     const autoTheme = !st.underPredAll;
-    const mx = PCC.underground.nextMatrix(s, now, { offset, to, allThemes: !autoTheme, pending });
+    const mx = PCC.underground.nextMatrix(s, now, { offset, to: manualCap.to, allThemes: !autoTheme, pending });
     const folded = PCC.caps?.underFolds === true;
+    const returnToggle = folded ? underReturnToggleHtml() : '';
     if (!mx.ready) {
       const reason = '<div class="note">' + esc(mx.why) + '</div>';
-      return folded ? underFold('派遣与预测', 'dispatch', !!st.underDispatchOpen, topMeta + reason) +
+      return folded ? underFold('派遣与预测', 'dispatch', !!st.underDispatchOpen, topMeta + reason, returnToggle) +
         underFold('自动配队', 'team', !!st.underTeamOpen, reason) : reason;
     }
 
@@ -668,21 +685,18 @@
       }).join('') + '</div>';
     }
 
-    const dispatch = folded ? underFold('派遣与预测', 'dispatch', !!st.underDispatchOpen, topMeta + h + '</div>') : '';
+    const dispatch = folded ? underFold('派遣与预测', 'dispatch', !!st.underDispatchOpen, topMeta + h + '</div>', returnToggle) : '';
     if (folded) h = '<div class="card">';
 
-    // 2. 预测目标层数条 + 「显示低价值」开关
-    const presetSet = new Set();
-    const rawPresets = [q.best, 100, 200, 300, maxF].filter((v) => v >= 1 && v <= maxF);
-    rawPresets.forEach((v) => presetSet.add(v));
-    const presets = Array.from(presetSet).sort((a, b) => a - b);
+    // 2. 手动排班的上限层数 + 「显示低价值」开关
+    const capBusy = !!PCC.app.predSearch?.running;
     h += '<div class="up-bar">' +
-      '<label>预测到第 <input class="up-num" type="number" min="1" max="' + maxF + '" value="' + to + '" data-set="underPredTo" data-num> 层</label>' +
-      '<button type="button" class="up-auto-btn' + (showLow ? ' on' : '') + '" data-act="under-pred-low" aria-pressed="' + (showLow ? 'true' : 'false') + '" title="开启后显示稀有、少见、普通晶洞与神奇糖果数量"><span>显示低价值</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>' +
-      '<span class="up-presets">' + presets.map((f) => {
-        const txt = (f === q.best && q.best > 0) ? '最深' + f : String(f);
-        return '<button type="button" class="up-pre' + (f === to ? ' on' : '') + '" data-act="under-pred-to" data-to="' + f + '">' + esc(txt) + '</button>';
-      }).join('') + '</span></div>';
+      '<span class="up-cap btn-has-tip"><button type="button" class="up-cap-btn' + (manualCap.on ? ' on' : '') +
+      '" data-act="under-manual-cap" aria-pressed="' + manualCap.on + '"' + (capBusy ? ' disabled' : '') + '>上限层数</button>' +
+      '<input class="up-num" type="number" min="1" step="1" inputmode="numeric" aria-label="手动排班上限层数" value="' + manualCap.depth +
+      '" data-under-cap' + (manualCap.on && !capBusy ? '' : ' disabled') + '>' +
+      '<span class="info-tip" aria-hidden="true" data-tip="开启后，手动排班的起始层对比、掉落和模拟搜队只计算到所填层数（含）。关闭时按默认 400 层对比，搜队按队伍实际到达层数结算。与顶部观看层数、空闲排班、十次排班互不影响。">ⓘ</span></span>' +
+      '<button type="button" class="up-auto-btn' + (showLow ? ' on' : '') + '" data-act="under-pred-low" aria-pressed="' + (showLow ? 'true' : 'false') + '" title="开启后显示稀有、少见、普通晶洞与神奇糖果数量"><span>显示低价值</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button></div>';
 
     const reservedSection = folded ? '<details class="up-reserved-section" data-keep="mine-reserved-teams" open><summary>保留配队</summary>' +
       underReservedTeamHtml(s) + '</details>' : '';
@@ -830,14 +844,15 @@
     const activeSearch = PCC.app?.predSearch;
     const maxSupFloor = keyDrops.filter((d) => d.t === 4).reduce((m, d) => Math.max(m, d.floor || 0), 0);
     const targetKey = [ex.runN, ex.theme, ex.from].join(':');
-    const suggestedTarget = maxSupFloor > 0 ? Math.min(maxF, maxSupFloor + 5) : '';
+    const targetMax = manualCap.cap || manualCap.maxF;
+    const suggestedTarget = maxSupFloor > 0 ? Math.min(targetMax, maxSupFloor + 5) : '';
     const customTarget = PCC.app?.underTargetValue?.(targetKey, suggestedTarget) ?? suggestedTarget;
     const ps = folded ? PCC.app.underSearchResult(ex.runN, ex.theme, ex.from, customTarget) : activeSearch;
     const psMatch = ps && ps.theme === ex.theme && ps.from === ex.from && ps.runN === ex.runN;
     if (PCC.engine && PCC.engine.supported) {
       const customTargetHtml = '<label class="up-target-wrap btn-has-tip"><span>自选层数</span>' +
         '<span class="info-tip tip-right" aria-hidden="true" data-tip="默认比本趟最深的至尊高 5 层，可手动修改。留空按通常方式搜队。">ⓘ</span>' +
-        '<input class="up-target-num" type="number" min="1" max="' + maxF + '" step="1" placeholder="层数" value="' +
+        '<input class="up-target-num" type="number" min="1" max="' + targetMax + '" step="1" placeholder="层数" value="' +
         esc(customTarget) + '" data-under-target="' + esc(targetKey) + '"></label>';
       h += '<div class="acts" style="margin-top:8px;align-items:center">' +
         (autoBlocked

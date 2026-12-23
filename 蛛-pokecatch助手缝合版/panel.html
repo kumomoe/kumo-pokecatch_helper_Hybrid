@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.50.0.16-缝合版（测试版）</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.90-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -781,6 +781,17 @@
 <section id="filter-module" class="module-content casino-module" hidden aria-labelledby="filter-title">
   <header class="module-header"><h2 id="filter-title">优化模块</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll filter-scroll">
+    <details class="elite-card filter-group-card filter-fold" data-filter-fold="friend">
+      <summary class="filter-fold-summary">
+        <span class="filter-fold-title">好友页面</span>
+        <input id="filter-friend-toggle" type="checkbox" class="filter-toggle" checked>
+      </summary>
+      <div id="filter-friend-sub" class="filter-sub-grid filter-fold-body">
+        <label class="filter-sub-item"><span>亲友标记</span><input id="filter-friend-pin" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item"><span>显示亲友</span><input id="filter-friend-show" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+      </div>
+    </details>
+
     <details class="elite-card filter-group-card filter-fold" data-filter-fold="trade">
       <summary class="filter-fold-summary">
         <span class="filter-fold-title">交换界面</span>
@@ -837,6 +848,7 @@
       </summary>
       <div class="filter-fold-body">
         <label class="filter-sub-item"><span>精灵页面显示获得</span><input id="filter-family-caught-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item"><span>能力值排序</span><input id="filter-pc-base-sort" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <div class="filter-sub-label">Mega 巨大化（电脑 / 队伍）</div>
         <div class="filter-mega-grid">
           <label class="filter-mega-field">
@@ -964,6 +976,13 @@
       </details>
       <input id="egg-predict-toggle" type="checkbox" class="filter-toggle shiny-master-switch" role="switch" aria-label="蛋闪预测">
     </div>
+    <div class="shiny-section-wrap">
+      <details id="road-predict-details" class="elite-card shiny-section">
+        <summary>路闪预测 <span class="road-test-warning">完全测试，不保证可以正常运作</span></summary>
+        <div id="road-predict-host" hidden></div>
+      </details>
+      <input id="road-predict-toggle" type="checkbox" class="filter-toggle shiny-master-switch" role="switch" aria-label="路闪预测" disabled>
+    </div>
   </div>
 </section>
 <section id="rail-edit-module" class="module-content casino-module" hidden aria-labelledby="rail-edit-title">
@@ -1052,7 +1071,7 @@
     <details class="help-section" name="help-guides">
       <summary>Mega 石自动刷（蛛） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
-        <p>完整适配游戏 v0.6.252 四类 Mega 石保底机制（野外击败 100/75/50 次起 +0.5%、地下至尊晶洞第 10 个起 +2.5%、定点判定第 35 次起 +0.5%、章节团战普通第 30 次起 +0.5% / 闪光第 10 次起 +1%），并预告未来天气窗口。0 表示已获得或待领取，— 表示目前无法确认次数。</p>
+        <p>完整适配游戏 v0.6.311 四类 Mega 石保底机制（野外击败 100/75/50 次起 +0.5%、地下至尊晶洞第 10 个起 +2.5%、定点判定第 35 次起 +0.5%、章节团战普通第 30 次起 +0.5% / 闪光第 10 个起 +1%），并预告未来天气窗口。章节 Mega 战失利现在也会消耗一次判定序号（计入普通/异色抽取，但不推进保底计数），Mega 大比鸟的团战强度已下调。0 表示已获得或待领取，— 表示目前无法确认次数。</p>
         <ul>
           <li><strong>折叠列表与简化显示</strong> 「当前列表」与「当前选项」均可折叠；开启「简化显示」后改为单行紧凑条目（勾选框 + 名字 + 剩余次数 + 刷取），隐藏立绘更省空间。</li>
           <li><strong>刷一颗 / 刷多个</strong> 卡片点「一键刷取」单刷；勾选多项后点「开刷」队列刷，刷完普通或异色石头后自动将另一版本加入队列。「全选当前 / 全部 / 清空」可快速批量勾选，支持「天气优先 / 异色优先 / 次数↑」及拖动排序。</li>
@@ -1077,10 +1096,12 @@
       <div class="help-copy">
         <ul>
           <li><strong>计算版 / 手动版</strong> 地下通道标题旁可以切换。计算版提供今日配队计划、预配队和历史记录。在「十次排班」点「计算十趟」，可查看今天剩余最多十趟的派遣和归来领取顺序。排班会联合选择不同趟次的队伍，优先保住跨主题预计能拿到的至尊，再比较整日奖励，收益相同时选更省战力的排法。矿道抽取变化后可点「核验本趟」重排剩余队伍，按实际出发序号逐趟应用。手动版提供逐趟预测、模拟搜队及宝可梦保留，两版共用探险结果和挖矿记录。插件会记住选择。</li>
-          <li><strong>派遣与预测</strong> 展开后用「透视」查看未来 3、5 或 10 趟。今日剩余额度内的趟次会标出「今日第几次」。点击趟次后，可以在「自动配队」比较起始层与奖励。</li>
+          <li><strong>派遣与预测</strong> 展开后用「透视」查看未来 3、5 或 10 趟。今日剩余额度内的趟次会标出「今日第几次」。点击趟次后，可以在「自动配队」比较起始层与奖励。标题右侧可开关「显示归来时间」；顶部「设置观看层数」只决定这份透视列表看到第几层，不影响下方排班。</li>
           <li><strong>自动配队</strong> 「自选层数」有至尊时默认填本趟最深的至尊层加 5。没有至尊时留空，可自行填写。有目标层时优先选模拟通过层数最接近目标的达标队伍，同层时选更省战力的队伍。计算完成后可应用队伍，出发在游戏内确认。未出发前可以切换起始层，返回时会恢复同一路线和目标层的搜队结果。</li>
           <li><strong>保留宝可梦（不参与配队）</strong> 手动版和计算版都可搜索并点亮宝可梦。两版各自保存保留名单。手动版还可在搜队结果点「保留此队」，三只成员会暂时退出搜队。保留栏会显示原趟次，默认选中模拟时的主题，也可从六个主题中另选。一键应用时会检查所选主题的空闲栏位。取消整队保留后，单独保留的精灵仍会留在名单里。</li>
-          <li><strong>显示归来时间</strong> 在「派遣与预测」的状态栏开启，游戏原生「召回」按钮左侧会显示剩余归来时间。</li>
+          <li><strong>显示归来时间</strong> 在「派遣与预测」的标题右侧开启，游戏原生「召回」按钮左侧会显示剩余归来时间。</li>
+          <li><strong>计算核心</strong> 在「栏位排班计划」标题右侧选择 25%、50%、75% 或 100%，默认 100%。用于限制空闲排班、十次排班、手动排班和全天规划占用的计算核心，并记住选择；正在进行的计算不会被打断，下一轮生效。</li>
+          <li><strong>透视上限层数</strong> 「空闲排班」「十次排班」和「手动排班」都有各自的「上限层数」按钮。点亮后可在右侧数字框填写正整数（如 350、500），该页签的透视与收益只计算到所填层数（含）：例如填 350，则 351 层及以上的至尊、传说等掉落不参与候选起点、优先级和最终收益。0、负数、小数或空值不生效；超过游戏总层数时按总层数计。手动排班开启后，起始层对比、掉落明细和模拟搜队都按上限计算，「自选层数」也不能超过上限。三个页签的开关和层数分别独立保存，互不跨页影响；顶部的「设置观看层数」也不受影响。关闭时恢复默认 400 层透视，实际模拟按队伍真实到达层数结算。</li>
         </ul>
       </div>
     </details>
@@ -1149,10 +1170,13 @@
       <summary>优化模块（优）与禁用技能（技） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
+          <li><strong>亲友标记</strong> 在「优化 → 好友页面」开启「亲友标记」后，好友列表每行会出现绿色像素爱心；点击爱心可将该好友标记为亲友并置于列表顶部（再点取消），可同时标记多位好友，刷新或重新进入好友页仍保留。</li>
+          <li><strong>显示亲友</strong> 开启后，在好友借出/助战选择界面的搜索栏旁会出现「显示亲友」按钮。点击后只显示已用绿色像素爱心标记的亲友助战，再点一次恢复显示全部；关闭此开关会移除按钮并恢复完整列表。</li>
           <li><strong>交换界面筛选</strong> 在交换页的「异色」和「想要的异色」里，「初始形态」只保留进化链的第一阶段和无进化链的精灵，可和「未收集」、地区、稀有度及搜索一起用。到「优化 → 交换界面」可分别显示或隐藏这两个按钮。</li>
           <li><strong>主动交换判定</strong> 「查询是否交换成功」默认开启。在「我的交换」中，每笔挂单的「撤回交换」右侧显示「判定通过 · 待结算」「判定未通过」或「暂无判定」。实际成交以游戏结算为准。</li>
           <li><strong>寄养中满级时间</strong> 在「优化 → 培育屋页面」设置，本次更新后默认开启。每次进入培育屋时计算一次，停留时只更新倒计时。中途新寄养的精灵在下次进入时计算。</li>
           <li><strong>培育屋与电脑页面筛选</strong> 独立分标签控制「电脑」与「培育屋」快捷筛选按钮（含五阶无性格、闪光 mega、已升阶未满级、已有性格、可升阶、已升阶无性格、忽略满级、只看未收藏、异色重复家族）。</li>
+          <li><strong>能力值排序</strong> 在「优化 → 电脑队伍页面」开启后，PC 原生排序菜单会新增「基础能力」「攻击」「特攻」。按基础种族值 × 个体倍率排序，不计算异色图鉴与等阶加成；仍然保留地区分组，详情弹窗的上一个/下一个会跟随当前网格显示顺序。</li>
           <li><strong>界面增强</strong> 支持树果效果角标、精灵详情页家族已捉过标记，以及「mega 巨大」4 项独立倍率缩放（box 队伍图标 / box 下方图标 / 对战队友模型 / 对战敌人模型）。</li>
           <li><strong>禁用技能管理（技）</strong> 小方块网格展示全部已禁技能的精灵，点击展开详情并直达精灵页；支持一键解除全部禁招，以及一键禁用所有无伤害麻痹 / 中毒 / 混乱变化技能（完整含进化前继承招式）。</li>
         </ul>
@@ -1233,7 +1257,7 @@
 <dialog id="update-reminder" class="panel-notice" aria-labelledby="update-reminder-title">
   <h2 id="update-reminder-title">插件有新版本</h2>
   <p id="update-reminder-version"></p>
-  <p>新版可用期间，每隔 2 小时提醒一次。</p>
+  <p>新版可用期间，每周提醒一次。</p>
   <div class="panel-notice-actions">
     <button id="update-reminder-later" type="button" autofocus>稍后提醒</button>
     <button id="update-reminder-open" class="primary" type="button">查看更新</button>
@@ -1252,18 +1276,18 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.88 正式版更新公告</h2>
+  <h2 id="release-notes-title">12.90 正式版更新公告</h2>
   <ol>
-    <li>地下通道新增整合版，集中展示派遣预测、空闲排班、十次排班、手动排班和全天规划。支持保留多支队伍、自定义预留、应用队伍和起始层，以及查看每日挖矿收益。</li>
-    <li>交换页显示市场热度和交换速度，支持按日期查看。手机可横滑查看全天时段。NPC 挂单显示判定结果和倒计时。</li>
-    <li>总计划加入「刷新接续」和「全任务中止」，刷新接续默认关闭。</li>
-    <li>修复 Mega 石自动刷越过目标草丛的问题，适配新版神兽扫荡，并显示异色团体战当前队伍的模拟胜率。</li>
-    <li>更新模块展示带时间的版本记录。正式版卡片可查看并回退至上一正式版。</li>
+    <li>地下通道：空闲排班、十次排班、手动排班各自新增「上限层数」。开启后只计算到所填层数（含），三处的开关和层数分别保存。</li>
+    <li>地下通道：排班新增「计算核心」档位（25% / 50% / 75% / 100%）。顶部改为「设置观看层数」，只决定「派遣与预测」列表看到第几层。</li>
+    <li>好友：优化模块新增「亲友标记」，可用绿色像素爱心将好友置顶。好友借出列表与团体战助战选择新增「显示亲友」筛选。</li>
+    <li>电脑队伍页面：新增「能力值排序」，可按基础能力、攻击或特攻排序，默认开启。</li>
+    <li>异色模块：恢复路闪预测，预测卡显示已选精灵的剩余场次、路线、捕获判定和捕获率。该功能仍在测试，不保证可以正常运作。</li>
+    <li>适配游戏 v0.6.311：更新章节 Mega 团战大比鸟的强度，并修正团战失利后的 Mega 石剩余次数预测。</li>
+    <li>新版本提醒改为每周最多一次，首次发现新版本时仍会立即提示。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
-<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-legacy-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="panel.js"></script>
+<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-legacy-panel.js"></script><script src="mine-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="rail-custom.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="panel.js"></script>
 </body></html>
-
-

@@ -1,6 +1,20 @@
 (() => {
   'use strict';
   const deepModeKey='mineDeepMode',orderLockKey='mineOrderLock',foldKey='mineFoldStates',excludedKey='mineManualExcludedUids';
+  const computeCoreKey='spiderMineComputeCorePct';
+  const validComputeCorePct=value=>[100,75,50,25].includes(Number(value))?Number(value):100;
+  const xrayCapModes={
+    slots:{enabledKey:'mineXrayCapSlotsEnabled',depthKey:'mineXrayCapSlots'},
+    ten:{enabledKey:'mineXrayCapTenEnabled',depthKey:'mineXrayCapTen'},
+  };
+  const xrayCapStorageKeys=Object.values(xrayCapModes).flatMap(keys=>[keys.enabledKey,keys.depthKey]);
+  const defaultXrayCap=400;
+  const parseXrayCap=value=>{
+    const text=String(value??'').trim();
+    if(!/^\d+$/.test(text))return null;
+    const depth=Number(text);
+    return Number.isSafeInteger(depth)&&depth>0?depth:null;
+  };
   const scheduleThemes={flooded:'水淹',volcanic:'火山',crystal:'水晶',dark:'幽暗',ancient:'远古',galleries:'坑道'};
   const tiers=['常见','少见','罕见','传说','至尊'];
   const count=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2});
@@ -281,14 +295,32 @@
       tabs.append(tab);
     }
     syncTabs();
-    let request=0,reading=false,stamp='',deepMode='exclude',orderLock=true,settingsReady=false;
+    let request=0,reading=false,stamp='',deepMode='exclude',orderLock=true,computeCorePct=100,settingsReady=false;
+    const xrayCaps={slots:{enabled:false,depth:defaultXrayCap},ten:{enabled:false,depth:defaultXrayCap}};
     const start150=false, fastMode=false, legendPriority=true;
     let lastData=null, submitting=null;
     const chosenStarts=new Map();
     const expandedSchedule=new Set();
     const excludedUids=new Set();
     chrome.storage.onChanged?.addListener((changes,area)=>{
-      if(area!=='local'||!changes[excludedKey])return;
+      if(area!=='local')return;
+      if(changes[computeCoreKey])computeCorePct=validComputeCorePct(changes[computeCoreKey].newValue);
+      let xrayChanged=false;
+      for(const [mode,keys] of Object.entries(xrayCapModes)){
+        if(changes[keys.enabledKey]){
+          xrayCaps[mode].enabled=changes[keys.enabledKey].newValue===true;
+          xrayChanged=true;
+        }
+        if(changes[keys.depthKey]){
+          const next=parseXrayCap(changes[keys.depthKey].newValue);
+          if(next!=null){
+            xrayCaps[mode].depth=next;
+            xrayChanged=true;
+          }
+        }
+      }
+      if(xrayChanged)stamp='';
+      if(!changes[excludedKey])return;
       excludedUids.clear();
       for(const uid of changes[excludedKey].newValue||[])if(typeof uid==='string'&&uid)excludedUids.add(uid);
       stamp='';
@@ -317,9 +349,15 @@
       }
     }
     const validDeepMode=v=>['auto','allow','exclude'].includes(v)?v:'exclude';
-    const settings=chrome.storage.local.get([deepModeKey,orderLockKey,foldKey,excludedKey]).then(data=>{
+    const settings=chrome.storage.local.get([deepModeKey,orderLockKey,foldKey,excludedKey,computeCoreKey,...xrayCapStorageKeys]).then(data=>{
       deepMode=validDeepMode(data[deepModeKey]);
       orderLock=data[orderLockKey]!==false;
+      computeCorePct=validComputeCorePct(data[computeCoreKey]);
+      for(const [mode,keys] of Object.entries(xrayCapModes)){
+        const savedCap=parseXrayCap(data[keys.depthKey]);
+        if(savedCap!=null)xrayCaps[mode].depth=savedCap;
+        xrayCaps[mode].enabled=data[keys.enabledKey]===true;
+      }
       if(data[foldKey]&&typeof data[foldKey]==='object'){
         for(const [k,v] of Object.entries(data[foldKey]))foldStates.set(k,Boolean(v));
       }
@@ -456,6 +494,80 @@
       if(chosen)plans.append(create('p','下方栏位列表仍显示推荐方案。','mine-plan-summary'));
     }
 
+    function buildXrayCapControl(running,mode){
+      const cap=xrayCaps[mode],keys=xrayCapModes[mode];
+      const wrap=create('div',null,'mine-xray-cap');
+      const toggle=create('button','上限层数','mine-xray-cap-toggle');
+      toggle.type='button';
+      const input=document.createElement('input');
+      input.type='number';
+      input.min='1';
+      input.step='1';
+      input.inputMode='numeric';
+      input.className='mine-xray-cap-input';
+      input.setAttribute('aria-label','透视上限层数');
+      input.value=String(cap.depth);
+      const reflect=()=>{
+        toggle.setAttribute('aria-pressed',String(cap.enabled));
+        toggle.disabled=!!running;
+        input.disabled=!!running||!cap.enabled;
+      };
+      reflect();
+      input.oninput=()=>{
+        input.setCustomValidity('');
+        const next=parseXrayCap(input.value);
+        if(next!=null&&next!==cap.depth){
+          cap.depth=next;
+          stamp='';
+          void chrome.storage.local.set({[keys.depthKey]:next}).catch(()=>{});
+        }
+      };
+      input.onchange=()=>{
+        const next=parseXrayCap(input.value);
+        if(next==null){
+          input.setCustomValidity('请输入大于 0 的整数层数');
+          input.reportValidity?.();
+          input.value=String(cap.depth);
+          return;
+        }
+        input.setCustomValidity('');
+        cap.depth=next;
+        input.value=String(next);
+        void chrome.storage.local.set({[keys.depthKey]:next}).catch(()=>{});
+        stamp='';
+        if(cap.enabled)void perform('filter');
+      };
+      input.onkeydown=event=>{
+        if(event.key==='Enter'){event.preventDefault();input.blur();}
+      };
+      toggle.onclick=()=>{
+        const next=!cap.enabled;
+        if(next){
+          const value=parseXrayCap(input.value);
+          if(value==null){
+            input.setCustomValidity('请输入大于 0 的整数层数');
+            input.reportValidity?.();
+            input.value=String(cap.depth);
+            return;
+          }
+          cap.depth=value;
+        }
+        input.setCustomValidity('');
+        cap.enabled=next;
+        reflect();
+        void chrome.storage.local.set({[keys.enabledKey]:cap.enabled,[keys.depthKey]:cap.depth}).catch(()=>{});
+        stamp='';
+        if(next)requestAnimationFrame(()=>{try{input.focus();input.select();}catch{}});
+        void perform('filter');
+      };
+      const help=create('details',null,'mine-xray-cap-help');
+      const icon=create('summary','ⓘ');
+      icon.setAttribute('aria-label','上限层数说明');
+      help.append(icon,create('div','开启后，当前排班页签（空闲排班 / 十次排班）使用的透视和收益只计算到所填层数（含）：例如填 350，则 351 层及以上的至尊、传说等掉落不计入候选起点、优先级和排班收益。请填正整数（1、350、500 等）；0、负数、小数或留空不生效；超过游戏总层数时按总层数计。空闲排班与十次排班各自独立保存本页开关和层数，互不跨页影响；顶部手动预测的「设置观看层数」也不受影响。关闭时沿用默认 400 层透视，实际模拟按队伍真实到达层数结算。'));
+      wrap.append(toggle,input,help);
+      return wrap;
+    }
+
     function render(data){
       lastData=data;
       if(data?.error||!data){
@@ -509,6 +621,8 @@
         help.append(icon,create('div','如发现排班次数不满10次，请根据至尊传说情况先手动/其他插件自动出发1-4队后再使用十次排班功能'));
         controls.append(help);
       }
+      const capMode=ten?'ten':activePlanTab==='slots'?'slots':null;
+      if(capMode)controls.append(buildXrayCapControl(running,capMode));
       const lockLabel=create('label',null,'mine-order-lock');
       lockLabel.title='开启后必须先完成上方栏位出发，下方栏位按钮才允许点击应用';
       const lockInput=document.createElement('input');
@@ -660,7 +774,9 @@
         if(lastData&&!lastData.error)render(lastData);
       }
       let response;
-      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct:100,ten:activePlanTab==='ten',excludedUids:[...excludedUids],...data});}
+      const capMode=selectedTab==='ten'?'ten':selectedTab==='slots'?'slots':null;
+      const cap=capMode?xrayCaps[capMode]:null;
+      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct:computeCorePct,scanDepth:cap?.enabled?cap.depth:defaultXrayCap,capDepth:!!cap?.enabled,ten:selectedTab==='ten',excludedUids:[...excludedUids],...data});}
       catch { response={error:'暂未读到栏位排班，请刷新游戏页后重试。'}; }
       finally{
         if(starting)submitting=null;

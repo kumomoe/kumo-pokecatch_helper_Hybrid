@@ -1189,6 +1189,7 @@ body.embedded .raid-strip{padding-right:134px}
 .shiny-section > summary { cursor: pointer; font-weight: 750; padding: 4px 0; }
 .shiny-section[open] > summary { margin-bottom: 10px; }
 #road-predict-host { min-width: 0; }
+.road-test-warning { color: #b91c1c; font-size: .88em; font-weight: 750; margin-inline-start: 5px; }
 
 
 #egg-predict-sub:not([hidden]) {
@@ -1270,6 +1271,20 @@ body.embedded .raid-strip{padding-right:134px}
 .road-custom-message { color: #41584b; font-size: 12px; }
 
 .road-custom-summary { padding-block: 8px; }
+.road-custom-selected:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 3px 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #55716336;
+  color: #294137;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
 .road-custom-head h3 { margin: 0; }
 .road-custom-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .road-custom-tile { min-width: 0; display: grid; gap: 3px; text-align: left; padding: 6px 8px; border-radius: 8px; }

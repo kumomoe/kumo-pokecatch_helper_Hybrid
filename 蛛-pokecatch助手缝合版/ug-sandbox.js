@@ -164,7 +164,7 @@
       return { ok: true };
     }
 
-    async function runSim(uids, themeKey, start, seed, withLoot = false) {
+    async function runSim(uids, themeKey, start, seed, withLoot = false, depthCap = 0) {
       if (!booted || !loaded) throw new Error('沙盒未就绪');
       const { ns, env } = booted;
       const G = ns.Game, UG = ns.Underground;
@@ -173,7 +173,9 @@
       env.state.timers = true;
       try {
         const r = await UG.simulate(mons, UG.themeOf(themeKey), start, seed);
-        const floors = Math.max(0, Math.floor(+r?.floors || 0));
+        const rawFloors = Math.max(0, Math.floor(+r?.floors || 0));
+        const cap = Math.max(0, Math.floor(Number(depthCap) || 0));
+        const floors = cap > 0 ? Math.min(rawFloors, cap) : rawFloors;
         if (!withLoot) return floors;
         let legend = 0, supreme = 0;
         const detail = withLoot === 'detail';
@@ -251,7 +253,7 @@
           const data = runtime.loadSave(msg.saveJson);
           self.postMessage({ id, ok: true, data });
         } else if (type === 'sim') {
-          const res = await runtime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot);
+          const res = await runtime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot, msg.depthCap);
           const data = typeof res === 'object' && res !== null ? res : { floors: res };
           self.postMessage({ id, ok: true, data });
         } else {
@@ -445,7 +447,7 @@
     }
     if (type === 'sim') {
       if (usePool && workers.length) {
-        dispatchSim({ type: 'sim', uids: msg.uids, themeKey: msg.themeKey, start: msg.start, seed: msg.seed, withLoot: msg.withLoot })
+        dispatchSim({ type: 'sim', uids: msg.uids, themeKey: msg.themeKey, start: msg.start, seed: msg.seed, withLoot: msg.withLoot, depthCap: msg.depthCap })
           .then((data) => reply(true, data))
           .catch((e) => reply(false, null, String(e?.message || e)));
         return;
@@ -453,7 +455,7 @@
       localQueue = localQueue.then(async () => {
         try {
           await breathe();
-          const res = await localRuntime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot);
+          const res = await localRuntime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot, msg.depthCap);
           reply(true, typeof res === 'object' && res !== null ? res : { floors: res });
         } catch (e) {
           reply(false, null, String(e?.message || e));

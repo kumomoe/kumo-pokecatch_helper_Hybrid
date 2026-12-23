@@ -1,0 +1,39 @@
+/* 显示亲友：在好友借出/助战选择界面只保留已标记亲友的条目。 */
+.spider-friend-only-hidden {
+  display: none !important;
+}
+
+.spider-friend-only-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.pc-filters .spider-friend-only-btn.on,
+.dc-head .spider-friend-only-btn.on {
+  border-color: var(--yellow) !important;
+  color: var(--yellow) !important;
+  background: color-mix(in srgb, var(--yellow) 12%, var(--panel-2)) !important;
+  font-weight: 700 !important;
+}
+
+.spider-friend-only-empty {
+  display: block;
+  grid-column: 1 / -1;
+  margin: 12px auto 6px;
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.dc-head .spider-friend-only-btn {
+  flex: none;
+  height: 32px;
+  margin-left: auto;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.dc-head .spider-friend-only-btn + .dc-sum {
+  margin-left: 0;
+}

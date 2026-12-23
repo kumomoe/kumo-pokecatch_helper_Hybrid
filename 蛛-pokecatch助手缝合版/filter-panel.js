@@ -2,6 +2,9 @@
   'use strict';
 
   const KEYS = {
+    friend: 'spiderFriendPageEnabled',
+    friendPin: 'spiderFriendPinEnabled',
+    friendShow: 'spiderFriendShowEnabled',
     trade: 'spiderTradeFilterEnabled',
     tradeRegion: 'spiderTradeRegionEnabled',
     tradeFav: 'spiderTradeFavEnabled',
@@ -12,6 +15,7 @@
     tradeMarket: 'spiderTradeMarketEnabled',
     battle: 'spiderBattleOptEnabled',
     pc: 'spiderPcFilterEnabled',
+    pcBaseSort: 'spiderPcBaseSortEnabled',
     pen: 'spiderPenFilterEnabled',
     penXpEta: 'spiderPenXpEtaPerVisitEnabled',
     pcItems: 'spiderPcFilterItems',
@@ -29,6 +33,10 @@
 
   function setup() {
     const byId = id => document.getElementById(id);
+    const friendToggle = byId('filter-friend-toggle');
+    const friendSub = byId('filter-friend-sub');
+    const friendPinToggle = byId('filter-friend-pin');
+    const friendShowToggle = byId('filter-friend-show');
     const tradeToggle = byId('filter-trade-toggle');
     const tradeSub = byId('filter-trade-sub');
     const tradeRegion = byId('filter-trade-region');
@@ -44,6 +52,7 @@
     const battleSub = byId('filter-battle-sub');
     const pcToggle = byId('filter-pc-toggle');
     const pcSubCard = byId('filter-pc-subcard');
+    const pcBaseSortToggle = byId('filter-pc-base-sort');
     const penToggle = byId('filter-pen-toggle');
     const penSubCard = byId('filter-pen-subcard');
     const penXpEtaToggle = byId('filter-pen-xp-eta');
@@ -59,7 +68,7 @@
     const note = byId('filter-status');
 
     // Prevent clicking switches inside <summary> from toggling fold
-    for (const sw of [tradeToggle, battleToggle, pcToggle, penToggle]) {
+    for (const sw of [friendToggle, tradeToggle, battleToggle, pcToggle, penToggle]) {
       if (sw) sw.onclick = e => e.stopPropagation();
     }
 
@@ -77,6 +86,12 @@
     }
 
     function sync(data) {
+      const friendOn = data?.[KEYS.friend] !== false;
+      if (friendToggle) friendToggle.checked = friendOn;
+      if (friendSub) friendSub.hidden = !friendOn;
+      if (friendPinToggle) friendPinToggle.checked = data?.[KEYS.friendPin] !== false;
+      if (friendShowToggle) friendShowToggle.checked = data?.[KEYS.friendShow] !== false;
+
       const tradeOn = data?.[KEYS.trade] !== false;
       tradeToggle.checked = tradeOn;
       if (tradeSub) tradeSub.hidden = !tradeOn;
@@ -94,6 +109,7 @@
       const pcOn = data?.[KEYS.pc] !== false;
       pcToggle.checked = pcOn;
       if (pcSubCard) pcSubCard.hidden = !pcOn;
+      if (pcBaseSortToggle) pcBaseSortToggle.checked = data?.[KEYS.pcBaseSort] !== false;
 
       const penOn = data?.[KEYS.pen] != null ? data[KEYS.pen] !== false : pcOn;
       if (penToggle) penToggle.checked = penOn;
@@ -135,6 +151,29 @@
         const data = await chrome.storage.local.get(Object.values(KEYS));
         sync(data);
       } catch {}
+    }
+
+    if (friendToggle) {
+      friendToggle.onchange = async () => {
+        const val = friendToggle.checked;
+        if (friendSub) friendSub.hidden = !val;
+        await chrome.storage.local.set({ [KEYS.friend]: val }).catch(() => {});
+        note.textContent = val ? '已开启好友页面优化。' : '已关闭好友页面优化。';
+      };
+    }
+
+    if (friendPinToggle) {
+      friendPinToggle.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.friendPin]: friendPinToggle.checked }).catch(() => {});
+        note.textContent = (friendPinToggle.checked ? '已开启' : '已关闭') + '亲友标记。';
+      };
+    }
+
+    if (friendShowToggle) {
+      friendShowToggle.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.friendShow]: friendShowToggle.checked }).catch(() => {});
+        note.textContent = (friendShowToggle.checked ? '已开启' : '已关闭') + '显示亲友。';
+      };
     }
 
     tradeToggle.onchange = async () => {
@@ -192,6 +231,13 @@
       await chrome.storage.local.set({ [KEYS.pc]: val }).catch(() => {});
       note.textContent = val ? '已开启电脑快捷筛选。' : '已关闭电脑快捷筛选。';
     };
+
+    if (pcBaseSortToggle) {
+      pcBaseSortToggle.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.pcBaseSort]: pcBaseSortToggle.checked }).catch(() => {});
+        note.textContent = (pcBaseSortToggle.checked ? '已开启' : '已关闭') + '能力值排序。';
+      };
+    }
 
     if (penToggle) {
       penToggle.onchange = async () => {
