@@ -116,7 +116,21 @@
   let applyingSearch;
   const predSearches = new Map();
   const customTargets = new Map();
-  const searchKey = (runN, theme, from, target) => JSON.stringify([runN, theme, from, Number(target) || 0]);
+  const DEFAULT_MANUAL_DEPTH = 400;
+  const parseManualCap = value => {
+    const text = String(value ?? '').trim();
+    const depth = /^\d+$/.test(text) ? Number(text) : 0;
+    return Number.isSafeInteger(depth) && depth > 0 ? depth : null;
+  };
+  // to = 对比与掉落算到第几层；cap = 传给搜队的上限，0 表示不限
+  app.underManualCap = () => {
+    const maxF = Math.max(1, Math.floor(Number(PCC.data.under?.floors) || 500));
+    const depth = parseManualCap(store.settings.underManualCap) ?? DEFAULT_MANUAL_DEPTH;
+    const on = store.settings.underManualCapOn === true;
+    return { on, depth, maxF, to: Math.min(maxF, on ? depth : DEFAULT_MANUAL_DEPTH), cap: on ? Math.min(maxF, depth) : 0 };
+  };
+  const searchKey = (runN, theme, from, target) =>
+    JSON.stringify([runN, theme, from, Number(target) || 0, app.underManualCap().cap]);
   const searchScope = save => save && JSON.stringify([
     save.trainer?.id, save.trainer?.since, PCC.underground.nextRunIndex(save), app.bundle,
   ]);
@@ -130,6 +144,20 @@
     if (!input.matches?.('[data-under-target]')) return;
     customTargets.set(input.dataset.underTarget, input.value);
     redraw();
+  });
+  ui.onChange(event => {
+    const input = event.target;
+    if (!input.matches?.('[data-under-cap]')) return;
+    const depth = parseManualCap(input.value);
+    if (depth == null) {
+      input.setCustomValidity('请输入大于 0 的整数层数');
+      input.reportValidity();
+      input.value = String(app.underManualCap().depth);
+      return;
+    }
+    input.setCustomValidity('');
+    store.put('underManualCap', depth);
+    ui.render(true);
   });
 
   const exclusionKey = 'mineManualExcludedUids';
@@ -326,6 +354,7 @@
     const targetInput = ui.shadow.querySelector('[data-under-target]');
     if (targetInput && !targetInput.reportValidity()) return;
     const customTargetFloor = Number(targetInput?.value || 0);
+    const depthCap = app.underManualCap().cap;
     const budget = Math.max(12, Math.min(36, store.settings.simRuns || 20));
     const gen = ++predSearchGen;
     const key = searchKey(n, themeKey, f0, customTargetFloor);
@@ -341,7 +370,7 @@
       const pool = PCC.preselect ? PCC.preselect.underPool(themeKey, s) : [];
       const out = await engine.call('underExactSearch', {
         theme: themeKey, from: f0, starts: [f0], runN: n, exclude, pool, budget, goal: g,
-        customTargetFloor,
+        customTargetFloor, depthCap,
         fossilBase: pending.fossilBaseAfter, ownedShinyIds, tag: 'pred-exact',
         reviewCount: 0, poolCount: PCC.floorReview.workers(),
       }, (p) => {
@@ -419,7 +448,16 @@
       store.flush();
       ui.render(true);
     },
-    'under-pred-to': (d) => { store.put('underPredTo', Math.max(1, +d.to || 0)); ui.render(true); },
+    'under-manual-cap': () => {
+      if (app.predSearch?.running) return;
+      const on = !app.underManualCap().on;
+      store.put('underManualCapOn', on);
+      ui.render(true);
+      if (!on) return;
+      const input = ui.shadow.querySelector('[data-under-cap]');
+      input?.focus({ preventScroll: true });
+      input?.select();
+    },
     'under-pred-from': (d) => { store.put('underPredFrom', +d.from || 0); ui.render(true); },
     'under-pred-theme': (d) => { store.put('underPredTheme', d.theme || ''); ui.render(true); },
     'under-pred-all': () => { store.put('underPredAll', !store.settings.underPredAll); ui.render(true); },
@@ -515,7 +553,6 @@
       .body > .seg { display: none !important; }
       /* 精简本地预测冗余提示、快捷层数按钮及卡片底部碎片/最后大奖行 */
       .body > .card > .note:first-child { display: none !important; }
-      .up-bar .up-presets { display: none !important; }
       .up-sc .up-sc-f { display: none !important; }
       .root {
         --mine-rim: #f3f3f3a3; --mine-well: #78787813; --mine-ink: #202020; --mine-muted: #454545;
@@ -841,6 +878,12 @@
       .up-auto-btn.on .up-auto-knob {
         transform: translateX(12px);
       }
+      .up-cap { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+      .up-cap-btn {
+        padding: 4px 10px; border: 1px solid; border-radius: 16px;
+        font-size: 11.5px; font-weight: 700; line-height: 1.3; cursor: pointer;
+      }
+      .up-cap .up-num:disabled { opacity: 0.5; }
       .up-auto-empty {
         font-size: 11px;
         color: #64748b;
@@ -937,12 +980,12 @@
       .root :is(.meta,.up-rcnt,.up-rt .rn,.up-auto-empty,.up-rt b,.up-sc-h b) {
         color: var(--mine-muted) !important;
       }
-      .root :is(.up-rcnt-btn,.up-pre,.up-th,.btn,.up-auto-btn,.up-target-wrap) {
+      .root :is(.up-rcnt-btn,.up-pre,.up-th,.btn,.up-auto-btn,.up-target-wrap,.up-cap-btn) {
         background: linear-gradient(150deg,#ebebeb,#d0d0d0da) !important;
         border-color: var(--mine-rim) !important;
         color: var(--mine-ink) !important;
       }
-      .root :is(.up-rcnt-btn.on,.up-pre.on,.up-th.on) {
+      .root :is(.up-rcnt-btn.on,.up-pre.on,.up-th.on,.up-cap-btn.on) {
         background: #505050 !important; border-color: #454545 !important; color: #fff !important;
       }
       .root .up-sc, .root .up-detail, .root .up-top-meta {
@@ -1123,13 +1166,6 @@
         if (!option.hidden) matches++;
       }
       menu.querySelector('[data-reservation-empty]').hidden = matches !== 0;
-    });
-    ui.shadow.addEventListener('input',event => {
-      const input = event.target.closest?.('[data-set="underPredTo"]');
-      if (!input) return;
-      for (const other of ui.shadow.querySelectorAll('[data-set="underPredTo"]')) {
-        if (other !== input) other.value = input.value;
-      }
     });
     const closeReservationPicker = picker => {
       picker.open=false;

@@ -745,7 +745,7 @@
 
     /* 地下洞窟 本地推演：使用游戏真实探险序号 runN（默认存档 s.under.n）运行 Underground.simulate，
      * 路线、守卫、营地、战斗过程与战利品全部走游戏的 awayDice / fixedRoll，联网随机值可能不同。 */
-    async function exactSimulate(uids, themeKey, from, runN, members) {
+    async function exactSimulate(uids, themeKey, from, runN, members, depthCap) {
       need();
       const fallbackAway = awayMons.size ? awayMons : new Map(awayList().map((x) => [x.m.uid, x.m]));
       const mons = members || uids.map((u) => G.getMon(u) || fallbackAway.get(u)).filter(Boolean);
@@ -757,15 +757,19 @@
       try {
         const r = await runUnderground(mons, UG.themeOf(themeKey), f0, n);
         const steps = Math.max(r.end || 0, r.at.length ? r.at[r.at.length - 1] : r.steps);
-        const sum = UG.lootSum({ res: r }, r.floors, r.loot);
-        const lostFoe = r.lost === 'guard'
+        // 上限只截断层数与收益；路线照常推演，耗时仍是整趟的
+        const cap = Math.max(0, Math.floor(+depthCap || 0));
+        const capped = cap > 0 && r.floors > cap;
+        const floors = capped ? cap : r.floors;
+        const sum = UG.lootSum({ res: r }, floors, r.loot);
+        const lostFoe = capped ? null : r.lost === 'guard'
           ? (r.gfoes && r.gfoes[r.floors + 1]) || null
           : r.lost === 'wild'
             ? (Array.isArray(r.foes) ? r.foes[r.floors] || null : null)
             : null;
         const fossils = [], plates = [], geodeFloors = [];
         let candy = 0;
-        for (let i = 0; i < r.floors && i < (r.loot || []).length; i++) {
+        for (let i = 0; i < floors && i < (r.loot || []).length; i++) {
           for (const e of (r.loot[i] || [])) {
             if (!e || typeof e !== 'object') continue;
             if (e.k === 'fossil') fossils.push({ floor: i + 1, id: e.id, lv: e.lv, reg: e.reg, guard: !!e.guard });
@@ -777,11 +781,11 @@
         const xp = {};
         for (const m of mons) {
           const arrXp = r.xp && r.xp[m.uid];
-          xp[m.uid] = r.floors && Array.isArray(arrXp) ? (arrXp[r.floors - 1] || 0) : 0;
+          xp[m.uid] = floors && Array.isArray(arrXp) ? (arrXp[floors - 1] || 0) : 0;
         }
         return {
-          runN: n, theme: themeKey, from: f0, floors: r.floors, lost: r.lost || null, lostFoe,
-          guards: r.guards, ms: (steps + 1) * U.STEP_MS, cleared: r.floors >= U.FLOORS,
+          runN: n, theme: themeKey, from: f0, floors, reached: r.floors, capped, lost: capped ? null : r.lost || null, lostFoe,
+          guards: r.guards, ms: (steps + 1) * U.STEP_MS, cleared: floors >= U.FLOORS,
           loot: Object.assign({}, sum, { candy }), fossils, plates, geodeFloors, xp,
           gfoes: r.gfoes || {}, camps: Array.isArray(r.camps) ? r.camps : [],
         };
@@ -843,6 +847,7 @@
       const runN = Number.isInteger(a.runN) && a.runN >= 0 ? a.runN : curN;
       const goal = a.goal === 'reward' ? 'reward' : 'floors';
       const customTarget = Math.max(0, Math.floor(+a.customTargetFloor || 0));
+      const depthCap = Math.max(0, Math.floor(+a.depthCap || 0));
       const supremeOnly = !customTarget && !!a.supremeOnly && Math.floor(+a.supremeTargetFloor || 0) > 0;
       const targetMode = customTarget > 0 ? 'custom' : (supremeOnly ? 'supreme' : '');
       const supremeTarget = customTarget > 0 ? customTarget : (supremeOnly ? Math.floor(+a.supremeTargetFloor || 0) : 0);
@@ -861,7 +866,7 @@
       let used = 0;
       const evalOne = async (team, from) => {
         used++;
-        const route = await exactSimulate(team, theme, from, runN);
+        const route = await exactSimulate(team, theme, from, runN, undefined, depthCap);
         const result = Object.assign(route, evalExactReward(route, fossilBase, ownedShinySet));
         const item = Object.assign({ team: team.slice() }, result);
         if (io.progress) io.progress({ used, budget, theme, bestFloors: item.floors });
@@ -913,7 +918,7 @@
       const baseRes = incByStart.get(searchFrom) || best;
       const actualGuards = [];
       if (baseRes && baseRes.gfoes) {
-        const gFloors = Object.keys(baseRes.gfoes).map(Number).filter((f) => f >= searchFrom && (!targetGuardLimit || f <= targetGuardLimit) && isFinite(f)).sort((x, y) => x - y);
+        const gFloors = Object.keys(baseRes.gfoes).map(Number).filter((f) => f >= searchFrom && (!targetGuardLimit || f <= targetGuardLimit) && (!depthCap || f <= depthCap) && isFinite(f)).sort((x, y) => x - y);
         // 聚焦中后程（最近 8 个守卫），按本趟真实出场频次保留，避免为本趟未出现的守卫浪费名额
         const tail = gFloors.slice(Math.max(0, gFloors.length - 8));
         for (const f of tail) {
@@ -1023,7 +1028,7 @@
       let evalIndex = 0;
       if (io.distribute && evalList.length > 1 && !stop()) {
         const baseUsed = used;
-        const specs = evalList.map(candidate => ({ members: candidate.members, theme, from: searchFrom, seq: runN }));
+        const specs = evalList.map(candidate => ({ members: candidate.members, theme, from: searchFrom, seq: runN, depthCap }));
         const compact = await io.distribute(specs, done => {
           used = baseUsed + done;
           if (io.progress) io.progress({ used, budget, theme, bestFloors: best ? best.floors : 0 });
@@ -1041,7 +1046,7 @@
           }
           if (batchBest && cmpCandidate(batchBest, best) > 0) {
             // Worker 任务是紧凑结果；胜出队伍在本线程重跑一次，补齐路线、守卫等界面字段。
-            const full = await exactSimulate(batchBest.team, theme, searchFrom, runN);
+            const full = await exactSimulate(batchBest.team, theme, searchFrom, runN, undefined, depthCap);
             const winner = Object.assign({ team: batchBest.team.slice(), from: batchBest.from || searchFrom }, full, evalExactReward(full, fossilBase, ownedShinySet));
             if (cmpCandidate(winner, best) > 0) best = winner;
           }
@@ -1415,7 +1420,7 @@
       let r;
       try{
         if(extra?.length&&current)current.plates={...previous,...Object.fromEntries(extra.map(k=>[k,1]))};
-        r=await exactSimulate(members.map(m=>m.uid),theme,from,seq,members);
+        r=await exactSimulate(members.map(m=>m.uid),theme,from,seq,members,spec.depthCap);
       }finally{
         if(extra?.length&&current)current.plates=previous;
       }
