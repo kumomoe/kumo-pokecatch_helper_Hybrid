@@ -360,8 +360,8 @@
     const settings=chrome.storage.local.get([deepModeKey,tenDeepModeKey,orderLockKey,foldKey,excludedKey,computeCoreKey,...xrayCapStorageKeys,...Object.values(lendKeys)]).then(data=>{
       for(const [mode,key] of Object.entries(lendKeys))lends[mode]=data[key]===true;
       deepMode=validDeepMode(data[deepModeKey]);
-      // 十次排班单独保存；以前特意选过的沿用原来的选择
-      tenDeepMode=validDeepMode(data[tenDeepModeKey]??data[deepModeKey],tenDeepModes,'fill');
+      // 十次排班单独保存；不沿用旧版选择，未在新选项中选过的一律为「排不满时才派」
+      tenDeepMode=validDeepMode(data[tenDeepModeKey],tenDeepModes,'fill');
       orderLock=data[orderLockKey]!==false;
       computeCorePct=validComputeCorePct(data[computeCoreKey]);
       for(const [mode,keys] of Object.entries(xrayCapModes)){
