@@ -104,11 +104,11 @@
         return;
       }
       if (event.data?.type !== 'pcc-host:apply' || mode !== 'integrated') return;
-      const { bay, start, uids, runN, theme, day } = event.data;
+      const { bay, start, uids, runN, theme, day, lentMon } = event.data;
       let result;
       try {
         result = await send('mega-mine-apply-preset', {
-          bay: Number(bay), options: { uids: Array.isArray(uids) ? uids : [], start, runN, theme, day }
+          bay: Number(bay), options: { uids: Array.isArray(uids) ? uids : [], start, runN, theme, day, ...(lentMon ? { lent: true, lentMon } : {}) }
         });
       } catch { /* Show the regular apply error below. */ }
       frame.contentWindow.postMessage({

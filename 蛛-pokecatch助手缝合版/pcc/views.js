@@ -854,16 +854,23 @@
         '<span class="info-tip tip-right" aria-hidden="true" data-tip="默认比本趟最深的至尊高 5 层，可手动修改。留空按通常方式搜队。">ⓘ</span>' +
         '<input class="up-target-num" type="number" min="1" max="' + targetMax + '" step="1" placeholder="层数" value="' +
         esc(customTarget) + '" data-under-target="' + esc(targetKey) + '"></label>';
-      h += '<div class="acts" style="margin-top:8px;align-items:center">' +
+      const lendOn = st.underLend === true;
+      const lendHtml = !folded ? '' : '<span class="up-lend"><button type="button" class="up-cap-btn btn-has-tip' + (lendOn ? ' on' : '') +
+        '" data-act="under-lend" aria-pressed="' + lendOn + '"' + (activeSearch?.running ? ' disabled' : '') + '>借助战' +
+        '<span class="info-tip tip-right" aria-hidden="true" data-tip="开启后，每次搜队前会刷新好友名单，把当前能借的助战精灵加入候选。每队最多一只，每只每天限借一次，每位好友每天最多三只。点「一键应用」时会再核对，好友已撤下或属性有变化时会说明原因，不会自动换人。与空闲排班、十次排班的开关互不影响。">ⓘ</span></button>' +
+        '<small class="up-lend-beta">测试中</small></span>';
+      h += '<div class="acts up-lend-row" style="margin-top:8px;align-items:center">' +
         (autoBlocked
           ? '<button type="button" class="btn small" disabled title="当前没有可出发的非远古/幽暗空闲槽位，关闭「自动」可自选主题模拟">模拟搜队 #' + ex.runN + '（无可出发槽位）</button>'
           : activeSearch?.running
             ? '<button type="button" class="btn small" data-act="under-pred-search-cancel">取消搜队（' + (activeSearch.used || 0) + ' / ' + (activeSearch.budget || 20) + '）</button>'
             : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
-        customTargetHtml +
+        customTargetHtml + lendHtml +
         '</div>';
       if (psMatch && !autoBlocked) {
-        if (ps.running && ps.review) {
+        if (ps.running && ps.lending) {
+          h += '<div class="meta" style="margin-top:6px">正在读取好友助战名单…</div>';
+        } else if (ps.running && ps.review) {
           h+='<div class="meta">已选定候选队伍，正在独立复核 '+ps.review+' / '+ps.reviewTotal+' 次。</div>';
         } else if (ps.running) {
           h += '<div class="meta" style="margin-top:6px">正在按本趟模拟守卫模拟搜队 #' + ps.runN + '… 已测 ' + (ps.used || 0) + ' / ' + (ps.budget || 20) + ' 组</div>';
@@ -872,7 +879,12 @@
         } else if (ps.out && ps.out.best) {
           const monByUid = new Map(arr(s.mons).map((m) => [m.uid, m]));
           const teamUids = arr(ps.out.team);
-          const teamMons = teamUids.map((uid) => monByUid.get(uid)).filter(Boolean);
+          const lentMon = ps.lentMon || null;
+          const lentName = lentMon ? String(lentMon.lent.name || '好友').split('#')[0] : '';
+          const teamMons = teamUids.map((uid) => uid === lentMon?.uid
+            ? [lentMon, { tags: tag('借自 ' + lentName, 'ok') }] : monByUid.get(uid)).filter(Boolean);
+          const lendNote = ps.lend ? '<div class="meta">' + (ps.lend.count ? '本次搜队加入了 ' + ps.lend.count + ' 只助战精灵' + (lentMon ? '' : '，入选队伍没有用到') + '。'
+            : '本次搜队时没有能借的助战精灵，只用了自己的队伍。') + esc(ps.lend.note || '') + '</div>' : '';
           const matchedBayObj = (mx.bayThemes || []).find((b) => b.theme && b.theme.key === ex.theme);
           const applyBay = matchedBayObj ? matchedBayObj.bay : -1;
           const applyFrom = ps.out.best.from || ex.from;
@@ -896,7 +908,7 @@
               (ps.customTargetFloor > 0 ? '<span class="up-reserve-target">自选目标' + ps.customTargetFloor + '层</span>' : '') + '</div>' : '';
           h += '<div style="margin-top:8px"><div class="meta" style="margin-bottom:4px"><b>本地序号下的入选队伍</b>（共模拟 ' + (ps.out.tested || ps.out.used || 1) + ' 组）：</div>' +
             (reserveBtn ? '<div class="up-reserve-result">' + monCards(teamMons) + reserveBtn + '</div>' : monCards(teamMons)) +
-            '<div class="acts" style="margin:6px 0 4px">' + applyBtnHtml + '</div>' +
+            lendNote + '<div class="acts" style="margin:6px 0 4px">' + applyBtnHtml + '</div>' +
             applyMsgHtml +
             exactRunHtml(ps.out.best, s) + '</div>';
         }

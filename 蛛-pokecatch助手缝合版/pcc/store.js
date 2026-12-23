@@ -19,7 +19,7 @@
     alertFossil: true, alertRun: true, alertEgg: false, alertFull: false, alertWild: false, sound: true, sysNotify: false,
     geodeTier: 0, geodeCount: 48, geodeType: '', eggRows: 30, simRuns: 20, simFrom: 0, advTheme: '', lootFrom: 0, lootTo: 0,
     underDispatchOpen: false, underTeamOpen: false,
-    underTab: 'runs', underPredCount: 5, underPredOffset: 0, underPredTheme: '', underPredFrom: 0, underPredTo: 0, underManualCapOn: false, underManualCap: 400, underPredAll: false, underPredTab: 'drops', underPredOnlyHi: false,
+    underTab: 'runs', underPredCount: 5, underPredOffset: 0, underPredTheme: '', underPredFrom: 0, underPredTo: 0, underManualCapOn: false, underManualCap: 400, underLend: false, underPredAll: false, underPredTab: 'drops', underPredOnlyHi: false,
     fastMin59:0,eliteRuns53: 128, eliteForms53: true, battleRuns: 40, battleCapSec: 120, battleWorkers: 0, battleFast: true, battleLevels: 'now', battleMoves: false, battleTime: false, battleRegion: '', legendRegion: '', legendFilter: 'todo',
     dexRegion: '', dexFilter: 'missing', wxChapter: -1, wxHours: 24, farmRegion: '', farmSort: 'total', farmMinutes: 10,
     // 自动让一只宝可梦当伙伴（runs.js › buddyStep）

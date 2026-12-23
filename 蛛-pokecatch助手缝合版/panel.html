@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.50.0.16-缝合版（测试版）</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>蛛-v12.96-缝合版</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="coyote.css"><link rel="stylesheet" href="egg-overlay.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -1033,7 +1033,11 @@
       <div class="update-actions">
         <button id="update-check-btn" type="button">检查更新</button>
         <button id="update-install-btn" class="primary" type="button">一键安装</button>
-        <button id="update-rollback-btn" type="button" disabled>回退上一版本</button>
+      </div>
+      <div class="update-rollback">
+        <label for="update-rollback-select">回退版本</label>
+        <select id="update-rollback-select" disabled><option value="">暂无可选版本</option></select>
+        <button id="update-rollback-btn" type="button" disabled>回退</button>
       </div>
     </section>
     <section class="casino-block update-card update-card-beta">
@@ -1102,6 +1106,7 @@
           <li><strong>显示归来时间</strong> 在「派遣与预测」的标题右侧开启，游戏原生「召回」按钮左侧会显示剩余归来时间。</li>
           <li><strong>计算核心</strong> 在「栏位排班计划」标题右侧选择 25%、50%、75% 或 100%，默认 100%。用于限制空闲排班、十次排班、手动排班和全天规划占用的计算核心，并记住选择；正在进行的计算不会被打断，下一轮生效。</li>
           <li><strong>透视上限层数</strong> 「空闲排班」「十次排班」和「手动排班」都有各自的「上限层数」按钮。点亮后可在右侧数字框填写正整数（如 350、500），该页签的透视与收益只计算到所填层数（含）：例如填 350，则 351 层及以上的至尊、传说等掉落不参与候选起点、优先级和最终收益。0、负数、小数或空值不生效；超过游戏总层数时按总层数计。手动排班开启后，起始层对比、掉落明细和模拟搜队都按上限计算，「自选层数」也不能超过上限。三个页签的开关和层数分别独立保存，互不跨页影响；顶部的「设置观看层数」也不受影响。关闭时恢复默认 400 层透视，实际模拟按队伍真实到达层数结算。</li>
+          <li><strong>借助战（测试中）</strong> 「空闲排班」「十次排班」和「手动排班」都有各自的「借助战」按钮，默认关闭。点亮后，每次计算前会读取好友名单，把当前能借的助战精灵加入候选。每队最多一只，每只每天限借一次，每位好友每天最多三只。点「一键应用」时会再核对一次，好友撤下或属性有变化时会说明原因。「十次排班」会尽量为借用助战的趟次准备只用自己精灵的备用队，需要时点「改用备用队」切换。</li>
         </ul>
       </div>
     </details>
@@ -1276,10 +1281,15 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.88.0.7 测试版更新公告</h2>
+  <h2 id="release-notes-title">12.96 正式版更新公告</h2>
   <ol>
-    <li>地下通道「手动排班」新增独立的「上限层数」按钮，用法与空闲排班、十次排班一致：开启后，起始层对比、掉落明细和模拟搜队只计算到所填层数（含）；关闭时按默认 400 层对比。开关和层数单独保存。</li>
-    <li>顶部「设置观看层数」不再与手动排班同步，只决定「派遣与预测」列表看到第几层。</li>
+    <li>地下通道：空闲排班、十次排班、手动排班各自新增「上限层数」。开启后只计算到所填层数（含），三处的开关和层数分别保存。</li>
+    <li>地下通道：排班新增「计算核心」档位（25% / 50% / 75% / 100%）。顶部改为「设置观看层数」，只决定「派遣与预测」列表看到第几层。</li>
+    <li>好友：优化模块新增「亲友标记」，可用绿色像素爱心将好友置顶。好友借出列表与团体战助战选择新增「显示亲友」筛选。</li>
+    <li>电脑队伍页面：新增「能力值排序」，可按基础能力、攻击或特攻排序，默认开启。</li>
+    <li>异色模块：恢复路闪预测，预测卡显示已选精灵的剩余场次、路线、捕获判定和捕获率。该功能仍在测试，不保证可以正常运作。</li>
+    <li>适配游戏 v0.6.311：更新章节 Mega 团战大比鸟的强度，并修正团战失利后的 Mega 石剩余次数预测。</li>
+    <li>更新模块：正式版回退改为自选，可从最近五个正式版中选择。新版本提醒改为每周最多一次，首次发现新版本时仍会立即提示。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

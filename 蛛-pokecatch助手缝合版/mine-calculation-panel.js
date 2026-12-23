@@ -1,12 +1,13 @@
 (() => {
   'use strict';
-  const deepModeKey='mineDeepMode',orderLockKey='mineOrderLock',foldKey='mineFoldStates',excludedKey='mineManualExcludedUids';
+  const deepModeKey='mineDeepMode',tenDeepModeKey='mineTenDeepMode',orderLockKey='mineOrderLock',foldKey='mineFoldStates',excludedKey='mineManualExcludedUids';
   const computeCoreKey='spiderMineComputeCorePct';
   const validComputeCorePct=value=>[100,75,50,25].includes(Number(value))?Number(value):100;
   const xrayCapModes={
     slots:{enabledKey:'mineXrayCapSlotsEnabled',depthKey:'mineXrayCapSlots'},
     ten:{enabledKey:'mineXrayCapTenEnabled',depthKey:'mineXrayCapTen'},
   };
+  const lendKeys={slots:'mineLendSlotsEnabled',ten:'mineLendTenEnabled'};
   const xrayCapStorageKeys=Object.values(xrayCapModes).flatMap(keys=>[keys.enabledKey,keys.depthKey]);
   const defaultXrayCap=400;
   const parseXrayCap=value=>{
@@ -19,7 +20,7 @@
   const tiers=['常见','少见','罕见','传说','至尊'];
   const count=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2});
   const nameTeam=team=>team.map(mon=>(mon.shiny?'✦ ':'')+mon.name+
-    (mon.level?' Lv.'+mon.level:'')+(mon.rank?' '+mon.rank+' 阶':'')).join('、');
+    (mon.level?' Lv.'+mon.level:'')+(mon.rank?' '+mon.rank+' 阶':'')+(mon.lent?'（借自 '+mon.lent+'）':'')).join('、');
   function create(tag,value,className){
     const el=document.createElement(tag);
     if(value!=null)el.textContent=value;
@@ -295,8 +296,9 @@
       tabs.append(tab);
     }
     syncTabs();
-    let request=0,reading=false,stamp='',deepMode='exclude',orderLock=true,computeCorePct=100,settingsReady=false;
+    let request=0,reading=false,stamp='',deepMode='exclude',tenDeepMode='fill',orderLock=true,computeCorePct=100,settingsReady=false;
     const xrayCaps={slots:{enabled:false,depth:defaultXrayCap},ten:{enabled:false,depth:defaultXrayCap}};
+    const lends={slots:false,ten:false};
     const start150=false, fastMode=false, legendPriority=true;
     let lastData=null, submitting=null;
     const chosenStarts=new Map();
@@ -318,6 +320,10 @@
             xrayChanged=true;
           }
         }
+      }
+      for(const [mode,key] of Object.entries(lendKeys))if(changes[key]){
+        lends[mode]=changes[key].newValue===true;
+        stamp='';
       }
       if(xrayChanged)stamp='';
       if(!changes[excludedKey])return;
@@ -348,9 +354,14 @@
         showElapsed();
       }
     }
-    const validDeepMode=v=>['auto','allow','exclude'].includes(v)?v:'exclude';
-    const settings=chrome.storage.local.get([deepModeKey,orderLockKey,foldKey,excludedKey,computeCoreKey,...xrayCapStorageKeys]).then(data=>{
+    const deepModes=[['auto','自动判断'],['allow','照常参选'],['exclude','始终排除']];
+    const tenDeepModes=[['fill','排不满时才派'],...deepModes];
+    const validDeepMode=(v,modes=deepModes,fallback='exclude')=>modes.some(([key])=>key===v)?v:fallback;
+    const settings=chrome.storage.local.get([deepModeKey,tenDeepModeKey,orderLockKey,foldKey,excludedKey,computeCoreKey,...xrayCapStorageKeys,...Object.values(lendKeys)]).then(data=>{
+      for(const [mode,key] of Object.entries(lendKeys))lends[mode]=data[key]===true;
       deepMode=validDeepMode(data[deepModeKey]);
+      // 十次排班单独保存；以前特意选过的沿用原来的选择
+      tenDeepMode=validDeepMode(data[tenDeepModeKey]??data[deepModeKey],tenDeepModes,'fill');
       orderLock=data[orderLockKey]!==false;
       computeCorePct=validComputeCorePct(data[computeCoreKey]);
       for(const [mode,keys] of Object.entries(xrayCapModes)){
@@ -426,6 +437,8 @@
         const send=action.kind==='send';
         const result=action.result;
         const used=send&&action.runN<data.currentRunN;
+        const lent=send&&action.lent&&!used?data.lentStates?.[action.lentKey]:null;
+        const lentGone=lent?.state==='gone';
         const key=[chosen,action.kind,action.runN,action.tripNum,action.bay,index].join(':');
         const card=create('details',null,'mine-schedule-action mine-xray-item'+(used?' mine-schedule-spent':''));
         card.open=expandedSchedule.has(key);
@@ -441,6 +454,8 @@
         if(send){
           const theme=scheduleThemes[action.th]||data.bays.find(b=>b.themeKey===action.th)?.theme||action.th;
           heading.append(create('span',theme,'mine-schedule-theme'));
+          if(action.lent)heading.append(create('span',lentGone?'助战失效':'助战','mine-lent-tag'+(lentGone?' is-gone':'')));
+          if(action.switched)heading.append(create('span','备用队','mine-lent-tag'));
         }else heading.append(create('span','领取'));
         const actions=create('span',null,'mine-xray-loot mine-schedule-actions');
         if(send){
@@ -457,6 +472,12 @@
           detail.append(create('div',nameTeam(info.teams?.[action.teamKey]||planTeams.get(action.runN)||[])),
             create('div','F'+result.start+' 起 → F'+result.depth+' · 约 '+Math.ceil(result.duration/60000)+' 分钟'),
             chips(rewardNames.flatMap((name,i)=>result.rewards[i]?[count(result.rewards[i])+name+(i===0?floors:'')]:[])));
+          if(lent){
+            const spare=action.backup;
+            detail.append(lentLine(lent),create('div',spare?'备用队：'+nameTeam(info.teams?.[spare.teamKey]||[])+' · F'+spare.result.start+' 起 → F'+spare.result.depth+
+              ' · '+count(spare.result.rewards[0])+'至尊 '+count(spare.result.rewards[1])+'传说'
+              :'备用队：暂时没有合适的，助战失效时请点「核验本趟」重新安排。','mine-plan-summary'));
+          }
           if(result.items?.length){
             const items=create('details');
             items.append(create('summary','查看其他道具'),chips(result.items.map(item=>count(item.count)+item.name)));
@@ -466,14 +487,31 @@
             (action.next?' · 本方案按「'+(scheduleThemes[action.next]||action.next)+'」继续':''),'mine-plan-summary'));
           const bay=data.bays.find(item=>item.bay===action.bay);
           const uids=action.teamKey?.split('|')||[];
-          const blocked=used?'此趟序号已使用':
+          const waiting=used?'此趟序号已使用':
             action.runN!==data.currentRunN?'轮到此趟后可以应用':
             running?'计算结束后可以应用':
             data.left<=0?'今日已无剩余出发次数':
             !bay?.free||bay.floor!=null?'请先领取这一栏位的队伍':
-            bay.nextKey!==action.th?'当前矿道主题不同，请核验本趟':
-            !data.starts?.includes(result.start)?'起始层尚未解锁':
-            uids.length!==3||uids.some(uid=>!available.has(uid))?'队伍成员当前不可用':'';
+            bay.nextKey!==action.th?'当前矿道主题不同，请核验本趟':'';
+          const blockedFor=(team,start)=>waiting||(!data.starts?.includes(start)?'起始层尚未解锁':
+            team.length!==3||team.some(uid=>uid!==action.lent?.uid&&!available.has(uid))?'队伍成员当前不可用':'');
+          const blocked=blockedFor(uids,result.start);
+          if(lentGone&&action.backup){
+            const team=action.backup.teamKey.split('|'), start=action.backup.result.start, why=blockedFor(team,start);
+            const swap=create('button','改用备用队','mine-apply-btn');
+            swap.type='button';
+            swap.disabled=!!why;
+            swap.title=why||('应用备用队伍与第 '+start+' 层起点');
+            swap.onclick=event=>{
+              event.preventDefault();
+              event.stopPropagation();
+              swap.disabled=true;
+              void perform('apply-ten',{bay:action.bay,options:{
+                scenario:chosen,action:index,runN:action.runN,theme:action.th,teamKey:action.backup.teamKey,start,backup:true
+              }}).finally(()=>{if(swap.isConnected)swap.disabled=false;});
+            };
+            actions.append(swap);
+          }
           const apply=create('button','一键应用','mine-apply-btn');
           apply.type='button';
           apply.disabled=!!blocked;
@@ -482,8 +520,9 @@
             event.preventDefault();
             event.stopPropagation();
             apply.disabled=true;
+            if(action.lent)status.textContent='正在核对好友助战…';
             void perform('apply-ten',{bay:action.bay,options:{
-              scenario:chosen,action:index,runN:action.runN,theme:action.th,teamKey:action.teamKey,start:result.start
+              scenario:chosen,action:index,runN:action.runN,theme:action.th,teamKey:action.teamKey,start:result.start,lent:!!action.lent
             }}).finally(()=>{if(apply.isConnected)apply.disabled=false;});
           };
           actions.append(apply);
@@ -499,6 +538,7 @@
       const wrap=create('div',null,'mine-xray-cap');
       const toggle=create('button','上限层数','mine-xray-cap-toggle');
       toggle.type='button';
+      const button=create('span',null,'mine-tip-button');
       const input=document.createElement('input');
       input.type='number';
       input.min='1';
@@ -560,13 +600,40 @@
         if(next)requestAnimationFrame(()=>{try{input.focus();input.select();}catch{}});
         void perform('filter');
       };
-      const help=create('details',null,'mine-xray-cap-help');
-      const icon=create('summary','ⓘ');
-      icon.setAttribute('aria-label','上限层数说明');
-      help.append(icon,create('div','开启后，当前排班页签（空闲排班 / 十次排班）使用的透视和收益只计算到所填层数（含）：例如填 350，则 351 层及以上的至尊、传说等掉落不计入候选起点、优先级和排班收益。请填正整数（1、350、500 等）；0、负数、小数或留空不生效；超过游戏总层数时按总层数计。空闲排班与十次排班各自独立保存本页开关和层数，互不跨页影响；顶部手动预测的「设置观看层数」也不受影响。关闭时沿用默认 400 层透视，实际模拟按队伍真实到达层数结算。'));
-      wrap.append(toggle,input,help);
+      button.append(toggle,helpTip('上限层数说明','开启后，当前排班页签（空闲排班 / 十次排班）使用的透视和收益只计算到所填层数（含）：例如填 350，则 351 层及以上的至尊、传说等掉落不计入候选起点、优先级和排班收益。请填正整数（1、350、500 等）；0、负数、小数或留空不生效；超过游戏总层数时按总层数计。空闲排班与十次排班各自独立保存本页开关和层数，互不跨页影响；顶部手动预测的「设置观看层数」也不受影响。关闭时沿用默认 400 层透视，实际模拟按队伍真实到达层数结算。'));
+      wrap.append(button,input);
       return wrap;
     }
+    // ⓘ 叠在按钮或选择框的文字后面，点它只开说明，不会触发按钮
+    function helpTip(label,text,className='mine-xray-cap-help'){
+      const help=create('details',null,className);
+      const icon=create('summary','ⓘ');
+      icon.setAttribute('aria-label',label);
+      help.append(icon,create('div',text));
+      return help;
+    }
+    function buildLendControl(running,mode){
+      const wrap=create('span',null,'mine-lend');
+      const button=create('span',null,'mine-tip-button');
+      const toggle=create('button','借助战','mine-xray-cap-toggle');
+      toggle.type='button';
+      toggle.disabled=!!running;
+      toggle.setAttribute('aria-pressed',String(lends[mode]));
+      toggle.onclick=()=>{
+        lends[mode]=!lends[mode];
+        toggle.setAttribute('aria-pressed',String(lends[mode]));
+        void chrome.storage.local.set({[lendKeys[mode]]:lends[mode]}).catch(()=>{});
+        stamp='';
+        void perform('filter');
+      };
+      button.append(toggle,helpTip('借助战说明','开启后，每次计算前会刷新好友名单，把当前能借的助战精灵加入候选。每队最多一只，每只每天限借一次，每位好友每天最多三只。点「一键应用」时会再核对一次：没有变化就直接应用；等级、阶级等有变化就重算这一趟；好友已撤下或已被借用时会说明原因，不会自动换人。'+
+        (mode==='ten'?'十次排班还会为借用助战的趟次准备一支只用自己精灵的备用队。':'')+'空闲排班、十次排班和手动排班的开关各自独立。'));
+      wrap.append(button,create('small','测试中','mine-lend-beta'));
+      return wrap;
+    }
+    const lentText=lent=>'借助战：'+lent.name+'（来自 '+lent.friend+'）'+
+      (lent.state==='gone'?' · 已不能用：'+lent.reason:lent.state==='changed'?' · 有变化：'+lent.reason+'，应用时会重算本趟':'');
+    const lentLine=lent=>create('div',lentText(lent),'mine-lent-line'+(lent.state==='gone'?' is-gone':lent.state==='changed'?' is-changed':''));
 
     function render(data){
       lastData=data;
@@ -581,7 +648,7 @@
       }
       const startingHere=submitting===activePlanTab;
       const running=startingHere||data.progress!=null;
-      const runModeNote=startingHere?'正在启动计算…':running?(data.workers>1?data.workers+' 核并行精准计算中…':'精准计算中…'):'';
+      const runModeNote=startingHere?'正在启动计算…':data.lending?'正在读取好友助战名单…':running?(data.workers>1?data.workers+' 核并行精准计算中…':'精准计算中…'):'';
       status.textContent=[data.start150Locked?'尚未解锁第 150 层起点。关闭「150层开始」可按已解锁的起点计算。':'',
         runModeNote,data.otherPlanRunning?'另一项排班正在计算，结束后可开始本项。':data.notice,data.stale?'探险状态已变，建议重新计算。':'',data.partial?'显示已计算的部分结果。':''].filter(Boolean).join(' ');
       stopButton.hidden=progressRow.hidden=data.progress==null;
@@ -595,34 +662,34 @@
       const ten=activePlanTab==='ten';
       const content=create('div');
       const controls=create('div',null,'mine-tools mine-plan-controls');
+      const mainRow=create('div',null,'mine-plan-row'), limitRow=create('div',null,'mine-plan-row');
+      const capMode=ten?'ten':activePlanTab==='slots'?'slots':null;
       const calculate=create('button',ten?'计算十趟':'计算当前栏位','primary');
       calculate.type='button';
       calculate.disabled=running||data.otherPlanRunning||!data.left;
       calculate.onclick=()=>{scheduleIndex=0;void perform(ten?'plan-ten':'plan');};
-      controls.append(calculate);
+      mainRow.append(calculate);
+      if(capMode)mainRow.append(buildLendControl(running,capMode));
       const deepModeSelect=create('select',null,'mine-core-select');
       deepModeSelect.setAttribute('aria-label','远古幽暗处理方式');
-      for(const [key,text] of [['auto','自动判断'],['allow','照常参选'],['exclude','始终排除']]){
+      for(const [key,text] of ten?tenDeepModes:deepModes){
         deepModeSelect.append(new Option('远古幽暗：'+text,key));
       }
-      deepModeSelect.value=deepMode;
+      deepModeSelect.value=ten?tenDeepMode:deepMode;
       deepModeSelect.disabled=running;
       deepModeSelect.onchange=()=>{
-        deepMode=validDeepMode(deepModeSelect.value);
-        void chrome.storage.local.set({[deepModeKey]:deepMode}).catch(()=>{});
+        if(ten)tenDeepMode=deepModeSelect.value;
+        else deepMode=deepModeSelect.value;
+        void chrome.storage.local.set(ten?{[tenDeepModeKey]:tenDeepMode}:{[deepModeKey]:deepMode}).catch(()=>{});
         stamp='';
         void perform('filter');
       };
-      controls.append(deepModeSelect);
       if(ten){
-        const help=create('details',null,'mine-ten-help');
-        const icon=create('summary','ⓘ');
-        icon.setAttribute('aria-label','排班次数不足时的处理方法');
-        help.append(icon,create('div','如发现排班次数不满10次，请根据至尊传说情况先手动/其他插件自动出发1-4队后再使用十次排班功能'));
-        controls.append(help);
-      }
-      const capMode=ten?'ten':activePlanTab==='slots'?'slots':null;
-      if(capMode)controls.append(buildXrayCapControl(running,capMode));
+        const box=create('span',null,'mine-tip-select');
+        box.append(deepModeSelect,helpTip('排班次数不足时的处理方法','「排不满时才派」平时避开远古、幽暗，只有避开后今天排不满十趟，才会派队伍进去。「始终排除」会让抽到这两个主题的栏位一直空着，容易排不满。如果仍然排不满，通常是可用精灵不足 30 只，或今天剩余的时间不够。','mine-ten-help'));
+        limitRow.append(box);
+      }else limitRow.append(deepModeSelect);
+      if(capMode)limitRow.append(buildXrayCapControl(running,capMode));
       const lockLabel=create('label',null,'mine-order-lock');
       lockLabel.title='开启后必须先完成上方栏位出发，下方栏位按钮才允许点击应用';
       const lockInput=document.createElement('input');
@@ -637,9 +704,14 @@
         if(lastData)render(lastData);
       };
       lockLabel.append(create('span','顺序锁'),lockInput);
-      if(!ten||!data.schedules?.scenarios?.length)controls.append(clearScheduleButton(ten,running));
-      if(!ten)controls.append(lockLabel);
+      if(!ten||!data.schedules?.scenarios?.length)mainRow.append(clearScheduleButton(ten,running));
+      if(!ten)mainRow.append(lockLabel);
+      controls.append(mainRow,limitRow);
       content.append(controls);
+      if(data.lend&&capMode){
+        const {count:lentCount,friends,note}=data.lend;
+        content.append(create('p',[lentCount?'本次计算加入了 '+friends+' 位好友的 '+lentCount+' 只助战精灵。':'本次计算时没有能借的助战精灵，只用了自己的队伍。',note].filter(Boolean).join(' '),'mine-plan-summary'));
+      }
       if(ten){
         if(running&&data.schedules?.scenarios?.length){
           content.append(create('p','正在重算。下方是上一次的方案，新结果算完后会替换。','mine-reserve-note mine-saved-note'));
@@ -698,6 +770,7 @@
         card.append(head);
         if(plan.team.length){
           card.append(create('p',nameTeam(plan.team)));
+          if(plan.lent&&!plan.spent)card.append(lentLine(plan.lent));
           const opts=!plan.spent&&!start150&&Array.isArray(plan.startOptions)&&plan.startOptions.length?plan.startOptions:null;
           let selectedStart=plan.start;
           if(opts){
@@ -742,14 +815,18 @@
           button.type='button';
           button.disabled=lockedByOrder||!plan.ready||isApplied||plan.floorPending||running;
           if(lockedByOrder)button.title='顺序锁已开启：请先应用并出发上方栏位，避免打乱预测序号';
-          button.onclick=()=>void perform('apply',{bay:plan.bay,start:selectedStart,runN:plan.runN});
+          button.onclick=()=>{
+            if(plan.lent){button.disabled=true;status.textContent='正在核对好友助战…';}
+            void perform('apply',{bay:plan.bay,start:selectedStart,runN:plan.runN,...(plan.lent?{options:{lent:true}}:{})})
+              .finally(()=>{if(button.isConnected)button.disabled=false;});
+          };
           if(!plan.spent)card.append(button);
         }else card.append(create('p',data.planTen?'本趟没有可预留的完整队伍。':'可用剩余队伍补位。'));
         content.append(card);
       }
       if(!data.plans.length)content.append(create('p',data.planCalculated
         ?'当前没有可应用的栏位计划。':ten?'点击「计算十趟」生成排班。':'点击「计算当前栏位」生成出发计划。'));
-      if(data.plans.length&&data.unplanned)content.append(create('p',deepMode==='exclude'?'今日另有 '+data.unplanned+' 次未纳入计划。':'今日另有 '+data.unplanned+' 次待抽取通道，抽取后可重新计算。'));
+      if(data.plans.length&&data.unplanned)content.append(create('p',(ten?tenDeepMode:deepMode)==='exclude'?'今日另有 '+data.unplanned+' 次未纳入计划。':'今日另有 '+data.unplanned+' 次待抽取通道，抽取后可重新计算。'));
       const fossils=foldSection('化石预测',data.fossils?('已复活 '+data.fossils.n+' 次'):'');
       if(data.fossils){
         fossils.append(create('p','已复活 '+data.fossils.n+' 次 · 已出发队伍运回的化石 '+data.fossils.out+' 个'));
@@ -776,7 +853,9 @@
       let response;
       const capMode=selectedTab==='ten'?'ten':selectedTab==='slots'?'slots':null;
       const cap=capMode?xrayCaps[capMode]:null;
-      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct:computeCorePct,scanDepth:cap?.enabled?cap.depth:defaultXrayCap,capDepth:!!cap?.enabled,ten:selectedTab==='ten',excludedUids:[...excludedUids],...data});}
+      const lend=!!capMode&&lends[capMode];
+      const mode=capMode==='ten'?tenDeepMode:deepMode;
+      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode:mode,excludeDeep:mode==='exclude',start150,fastMode,legendPriority,corePct:computeCorePct,scanDepth:cap?.enabled?cap.depth:defaultXrayCap,capDepth:!!cap?.enabled,lend,ten:selectedTab==='ten',excludedUids:[...excludedUids],...data});}
       catch { response={error:'暂未读到栏位排班，请刷新游戏页后重试。'}; }
       finally{
         if(starting)submitting=null;
