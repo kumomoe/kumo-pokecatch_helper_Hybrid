@@ -1,12 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.88.0.1",
-  "tag": "v12.88.0.1-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.88.0.1-beta.zip",
-  "zipName": "蛛-v12.88.0.1-缝合版-测试版.zip",
-  "sha256": "0e31a2a9a64095fb0d6e9881edd5b41a9cad74e8f494ec4278e375b530c1b80f",
-  "releasedAt": "2026-12-21T11:33:52.673Z",
+  "version": "12.88.0.2",
+  "tag": "v12.88.0.2-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.88.0.2-beta.zip",
+  "zipName": "蛛-v12.88.0.2-缝合版-测试版.zip",
+  "sha256": "04a05eff5702d60eb8d00cba3de0315e5481fa17a181ac7b826a7e6187730935",
+  "releasedAt": "2026-12-23T04:25:05.139Z",
   "changelog": [
-    "异色模块恢复路闪预测。路闪标签以红字标注「完全测试，不保证可以正常运作」。"
+    "路闪预测卡现在会显示已选精灵的名称、剩余场次、路线，以及捕获判定和捕获率；取消选择或候选失效时自动收起。"
   ]
 }
