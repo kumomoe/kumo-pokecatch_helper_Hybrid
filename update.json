@@ -1,11 +1,11 @@
 {
   "name": "蛛-pokecatch助手缝合版",
-  "version": "12.90",
-  "tag": "v12.90",
-  "zipPath": "releases/kumo-pokecatch-v12.90.zip",
-  "zipName": "蛛-v12.90-缝合版.zip",
-  "sha256": "a88b7b610e38fa967a7bbed876a21b07e20f69a5f3a5e553686719e23983158e",
-  "releasedAt": "2026-12-23T19:01:32.025Z",
+  "version": "12.95",
+  "tag": "v12.95",
+  "zipPath": "releases/kumo-pokecatch-v12.95.zip",
+  "zipName": "蛛-v12.95-缝合版.zip",
+  "sha256": "a087131f28b5a3061b7ebf08208f2387e8c4f3c31fb4a752f215402c45e6d58d",
+  "releasedAt": "2026-12-23T19:03:49.137Z",
   "changelog": [
     "地下通道：空闲排班、十次排班、手动排班各自新增「上限层数」。开启后只计算到所填层数（含），三处的开关和层数分别保存。",
     "地下通道：排班新增「计算核心」档位（25% / 50% / 75% / 100%）。顶部改为「设置观看层数」，只决定「派遣与预测」列表看到第几层。",
