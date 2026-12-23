@@ -194,7 +194,7 @@
       return { ok: true };
     }
 
-    async function runSim(uids, themeKey, start, seed, withLoot = false, depthCap = 0) {
+    async function runSim(uids, themeKey, start, seed, withLoot = false, depthCap = 0, sky = null) {
       if (!booted || !loaded) throw new Error('沙盒未就绪');
       const { ns, env } = booted;
       const G = ns.Game, UG = ns.Underground;
@@ -202,6 +202,8 @@
       if (mons.length !== uids.length) throw new Error('队伍成员未找到');
       for (const m of mons) if (m.lent) { delete m.hp; delete m.status; }
       env.state.timers = true;
+      // 昼夜会影响幽灵、恶系招式的伤害：按预计派出的时段模拟，不受计算时刻影响
+      if (sky) ns.DAYTIME?.force?.(sky);
       try {
         const r = await UG.simulate(mons, UG.themeOf(themeKey), start, seed);
         const rawFloors = Math.max(0, Math.floor(+r?.floors || 0));
@@ -254,6 +256,7 @@
         return { floors, supreme, legend, rewards, items, supremeFloors, duration: steps * ns.CONFIG.UNDERGROUND.STEP_MS };
       } finally {
         env.state.timers = false;
+        if (sky) ns.DAYTIME?.force?.(null);
       }
     }
 
@@ -284,7 +287,7 @@
           const data = runtime.loadSave(msg.saveJson, msg.lent);
           self.postMessage({ id, ok: true, data });
         } else if (type === 'sim') {
-          const res = await runtime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot, msg.depthCap);
+          const res = await runtime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot, msg.depthCap, msg.sky);
           const data = typeof res === 'object' && res !== null ? res : { floors: res };
           self.postMessage({ id, ok: true, data });
         } else {
@@ -478,7 +481,7 @@
     }
     if (type === 'sim') {
       if (usePool && workers.length) {
-        dispatchSim({ type: 'sim', uids: msg.uids, themeKey: msg.themeKey, start: msg.start, seed: msg.seed, withLoot: msg.withLoot, depthCap: msg.depthCap })
+        dispatchSim({ type: 'sim', uids: msg.uids, themeKey: msg.themeKey, start: msg.start, seed: msg.seed, withLoot: msg.withLoot, depthCap: msg.depthCap, sky: msg.sky })
           .then((data) => reply(true, data))
           .catch((e) => reply(false, null, String(e?.message || e)));
         return;
@@ -486,7 +489,7 @@
       localQueue = localQueue.then(async () => {
         try {
           await breathe();
-          const res = await localRuntime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot, msg.depthCap);
+          const res = await localRuntime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot, msg.depthCap, msg.sky);
           reply(true, typeof res === 'object' && res !== null ? res : { floors: res });
         } catch (e) {
           reply(false, null, String(e?.message || e));

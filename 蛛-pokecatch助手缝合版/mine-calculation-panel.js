@@ -496,6 +496,10 @@
           const blockedFor=(team,start)=>waiting||(!data.starts?.includes(start)?'起始层尚未解锁':
             team.length!==3||team.some(uid=>uid!==action.lent?.uid&&!available.has(uid))?'队伍成员当前不可用':'');
           const blocked=blockedFor(uids,result.start);
+          if(action.sky&&data.sky&&action.sky!==data.sky&&action.runN===data.currentRunN){
+            const part=action.sky==='night'?'夜间':'白天';
+            detail.append(create('div','本趟按'+part+'派出计算，现在是'+(part==='夜间'?'白天':'夜间')+'，层数和收益可能不同，建议先点「核验本趟」。','mine-plan-state'));
+          }
           if(lentGone&&action.backup){
             const team=action.backup.teamKey.split('|'), start=action.backup.result.start, why=blockedFor(team,start);
             const swap=create('button','改用备用队','mine-apply-btn');
