@@ -86,18 +86,22 @@
       const selected = draft ? candidates.find(row => keyOf(row) === draft) : null;
       if (!selected) draft = null;
       const first = candidates[0];
+      const queuedInfo = queued[0] ? (candidates.find(row => keyOf(row) === keyOf(queued[0])) || queued[0]) : null;
+      const shown = selected || queuedInfo;
+      const shownPrefix = selected ? '已选 ' : active ? '已出发 ' : '队列中 ';
       $('.road-custom-next').textContent = first ? '再打 ' + rounds(first.k) + ' 场 · ' + first.name :
         (Number.isFinite(data.next?.distance) ? '再打 ' + data.next.distance + ' 场 · 暂无可定制候选' : '暂无可预测的野外闪位');
       $('.road-custom-head .road-custom-capture').textContent = first ? capture(first) : '';
-      selectedSummary.hidden = !selected;
-      if (selected) {
-        const remaining = rounds(selected.k);
-        const text = ['已选 ' + selected.name];
+      selectedSummary.hidden = !shown;
+      if (shown) {
+        const remaining = rounds(shown.k ?? shown.K);
+        const text = [shownPrefix + shown.name];
         if (remaining !== null) text.push('再打 ' + remaining + ' 场');
-        if (selected.routeName) text.push(selected.routeName);
+        if (shown.routeName) text.push(shown.routeName);
         selectedInfo.textContent = text.join(' · ');
-        const rate = selected.capture?.prob;
-        selectedCapture.textContent = capture(selected) + (Number.isFinite(rate) ? ' · 捕获率 ' + capturePercent.format(rate) : '');
+        const rate = shown.capture?.prob;
+        const hasCapture = !!(shown.capture?.status || shown.captureGold);
+        selectedCapture.textContent = hasCapture ? capture(shown) + (Number.isFinite(rate) ? ' · 捕获率 ' + capturePercent.format(rate) : '') : '';
       }
       auto.disabled = preferNew.disabled = preferYoung.disabled = sending;
       if (!sending) {
