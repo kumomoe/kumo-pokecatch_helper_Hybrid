@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const deepModeKey='mineDeepMode',orderLockKey='mineOrderLock',foldKey='mineFoldStates',excludedKey='mineManualExcludedUids';
+  const deepModeKey='mineDeepMode',tenDeepModeKey='mineTenDeepMode',orderLockKey='mineOrderLock',foldKey='mineFoldStates',excludedKey='mineManualExcludedUids';
   const computeCoreKey='spiderMineComputeCorePct';
   const validComputeCorePct=value=>[100,75,50,25].includes(Number(value))?Number(value):100;
   const xrayCapModes={
@@ -296,7 +296,7 @@
       tabs.append(tab);
     }
     syncTabs();
-    let request=0,reading=false,stamp='',deepMode='exclude',orderLock=true,computeCorePct=100,settingsReady=false;
+    let request=0,reading=false,stamp='',deepMode='exclude',tenDeepMode='fill',orderLock=true,computeCorePct=100,settingsReady=false;
     const xrayCaps={slots:{enabled:false,depth:defaultXrayCap},ten:{enabled:false,depth:defaultXrayCap}};
     const lends={slots:false,ten:false};
     const start150=false, fastMode=false, legendPriority=true;
@@ -354,10 +354,14 @@
         showElapsed();
       }
     }
-    const validDeepMode=v=>['auto','allow','exclude'].includes(v)?v:'exclude';
-    const settings=chrome.storage.local.get([deepModeKey,orderLockKey,foldKey,excludedKey,computeCoreKey,...xrayCapStorageKeys,...Object.values(lendKeys)]).then(data=>{
+    const deepModes=[['auto','自动判断'],['allow','照常参选'],['exclude','始终排除']];
+    const tenDeepModes=[['fill','排不满时才派'],...deepModes];
+    const validDeepMode=(v,modes=deepModes,fallback='exclude')=>modes.some(([key])=>key===v)?v:fallback;
+    const settings=chrome.storage.local.get([deepModeKey,tenDeepModeKey,orderLockKey,foldKey,excludedKey,computeCoreKey,...xrayCapStorageKeys,...Object.values(lendKeys)]).then(data=>{
       for(const [mode,key] of Object.entries(lendKeys))lends[mode]=data[key]===true;
       deepMode=validDeepMode(data[deepModeKey]);
+      // 十次排班单独保存；以前特意选过的沿用原来的选择
+      tenDeepMode=validDeepMode(data[tenDeepModeKey]??data[deepModeKey],tenDeepModes,'fill');
       orderLock=data[orderLockKey]!==false;
       computeCorePct=validComputeCorePct(data[computeCoreKey]);
       for(const [mode,keys] of Object.entries(xrayCapModes)){
@@ -668,20 +672,21 @@
       if(capMode)mainRow.append(buildLendControl(running,capMode));
       const deepModeSelect=create('select',null,'mine-core-select');
       deepModeSelect.setAttribute('aria-label','远古幽暗处理方式');
-      for(const [key,text] of [['auto','自动判断'],['allow','照常参选'],['exclude','始终排除']]){
+      for(const [key,text] of ten?tenDeepModes:deepModes){
         deepModeSelect.append(new Option('远古幽暗：'+text,key));
       }
-      deepModeSelect.value=deepMode;
+      deepModeSelect.value=ten?tenDeepMode:deepMode;
       deepModeSelect.disabled=running;
       deepModeSelect.onchange=()=>{
-        deepMode=validDeepMode(deepModeSelect.value);
-        void chrome.storage.local.set({[deepModeKey]:deepMode}).catch(()=>{});
+        if(ten)tenDeepMode=deepModeSelect.value;
+        else deepMode=deepModeSelect.value;
+        void chrome.storage.local.set(ten?{[tenDeepModeKey]:tenDeepMode}:{[deepModeKey]:deepMode}).catch(()=>{});
         stamp='';
         void perform('filter');
       };
       if(ten){
         const box=create('span',null,'mine-tip-select');
-        box.append(deepModeSelect,helpTip('排班次数不足时的处理方法','如发现排班次数不满10次，请根据至尊传说情况先手动/其他插件自动出发1-4队后再使用十次排班功能','mine-ten-help'));
+        box.append(deepModeSelect,helpTip('排班次数不足时的处理方法','「排不满时才派」平时避开远古、幽暗，只有避开后今天排不满十趟，才会派队伍进去。「始终排除」会让抽到这两个主题的栏位一直空着，容易排不满。如果仍然排不满，通常是可用精灵不足 30 只，或今天剩余的时间不够。','mine-ten-help'));
         limitRow.append(box);
       }else limitRow.append(deepModeSelect);
       if(capMode)limitRow.append(buildXrayCapControl(running,capMode));
@@ -821,7 +826,7 @@
       }
       if(!data.plans.length)content.append(create('p',data.planCalculated
         ?'当前没有可应用的栏位计划。':ten?'点击「计算十趟」生成排班。':'点击「计算当前栏位」生成出发计划。'));
-      if(data.plans.length&&data.unplanned)content.append(create('p',deepMode==='exclude'?'今日另有 '+data.unplanned+' 次未纳入计划。':'今日另有 '+data.unplanned+' 次待抽取通道，抽取后可重新计算。'));
+      if(data.plans.length&&data.unplanned)content.append(create('p',(ten?tenDeepMode:deepMode)==='exclude'?'今日另有 '+data.unplanned+' 次未纳入计划。':'今日另有 '+data.unplanned+' 次待抽取通道，抽取后可重新计算。'));
       const fossils=foldSection('化石预测',data.fossils?('已复活 '+data.fossils.n+' 次'):'');
       if(data.fossils){
         fossils.append(create('p','已复活 '+data.fossils.n+' 次 · 已出发队伍运回的化石 '+data.fossils.out+' 个'));
@@ -849,7 +854,8 @@
       const capMode=selectedTab==='ten'?'ten':selectedTab==='slots'?'slots':null;
       const cap=capMode?xrayCaps[capMode]:null;
       const lend=!!capMode&&lends[capMode];
-      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct:computeCorePct,scanDepth:cap?.enabled?cap.depth:defaultXrayCap,capDepth:!!cap?.enabled,lend,ten:selectedTab==='ten',excludedUids:[...excludedUids],...data});}
+      const mode=capMode==='ten'?tenDeepMode:deepMode;
+      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode:mode,excludeDeep:mode==='exclude',start150,fastMode,legendPriority,corePct:computeCorePct,scanDepth:cap?.enabled?cap.depth:defaultXrayCap,capDepth:!!cap?.enabled,lend,ten:selectedTab==='ten',excludedUids:[...excludedUids],...data});}
       catch { response={error:'暂未读到栏位排班，请刷新游戏页后重试。'}; }
       finally{
         if(starting)submitting=null;

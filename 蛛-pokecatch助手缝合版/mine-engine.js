@@ -906,7 +906,7 @@
     return { teams, pick, team };
   }
   const ugAllowedTheme = (theme, excludeDeep) => !excludeDeep || (theme !== 'ancient' && theme !== 'dark');
-  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false)
+  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && (result.scope.deepMode === 'fill') === (scope.deepMode === 'fill') && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false)
     && ugScanDepthOf(result.scope.scanDepth) === ugScanDepthOf(scope.scanDepth)
     && !!result.scope.capDepth === !!scope.capDepth
     && !!result.scope.lend === !!scope.lend
@@ -1078,16 +1078,18 @@
     const starts = ugStarts(st).filter((s) => s <= scanDepth);
     const outEnd = (b) => (b.slot && !b.prog?.done ? +b.slot.end || 0 : 0);
     const maxToday = Math.min(st.left, 10);
-    const deepMode = ['auto', 'allow', 'exclude'].includes(scope.deepMode) ? scope.deepMode : 'exclude';
+    const deepMode = ['auto', 'allow', 'exclude', 'fill'].includes(scope.deepMode) ? scope.deepMode : 'exclude';
     const isDeepTheme = (k) => k === 'ancient' || k === 'dark';
+    // 「排不满时才派」按普通主题找队，远古、幽暗留到排班时再决定用不用
+    const avoidDeep = deepMode === 'exclude' || deepMode === 'fill';
     let visibleBays = ugBays(st)
-      .filter((b) => b.next && (deepMode !== 'exclude' || !isDeepTheme(b.next)))
+      .filter((b) => b.next && (!avoidDeep || !isDeepTheme(b.next)))
       .sort((a, b) => outEnd(a) - outEnd(b) || a.bay - b.bay)
       .slice(0, maxToday);
     const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope };
     if (!ten && (pool.length < 3 || !visibleBays.length)) return out;
 
-    const allowedThemes = st.C.THEMES.map((x) => x.key).filter((k) => deepMode !== 'exclude' || !isDeepTheme(k));
+    const allowedThemes = st.C.THEMES.map((x) => x.key).filter((k) => !avoidDeep || !isDeepTheme(k));
     const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
     const xray = ugXray10(st, scanDepth);
 
@@ -1322,7 +1324,9 @@
     const estLent = (cfg) => lentPool.length ? cfg.lentSeeds + cfg.rounds * 3 * cfg.lentSwaps : 0;
     const estVis = (LVis.seeds + LVis.rounds * 3 * LVis.swaps + estLent(LVis)) * 2 + starts.length;
     const estFut = (LFut.seeds + LFut.rounds * 3 * LFut.swaps + estLent(LFut)) * 2;
-    job.total = job.done + dayTrips.reduce((acc, tr) => acc + (tr.future ? estFut : estVis), 0) + dayTrips.length * 4;
+    // 十次排班还要按主题找队、逐一核对各趟的候选队伍，一并估进进度
+    const estTrips = (trips) => trips.reduce((acc, tr) => acc + (tr.future ? estFut : estVis), 0) + dayTrips.length * (ten ? 90 : 4);
+    job.total = job.done + estTrips(dayTrips) + (ten ? dayTrips.filter((tr) => tr.maxSup > 0).length * 160 : 0);
 
     // 2. 分层优先级排序：
     //    Tier 0: 当前可见的含至尊栏位（马上要出发的至尊洞绝不被未知主题的未来虚拟趟次抢走主力）
@@ -1352,8 +1356,96 @@
       return ownLeft >= 3 * rest - Math.min(rest, lentLeftOver);
     };
 
+    // 归来后抽到哪个主题事先不知道：有至尊的趟次按每个主题各找一遍，记下打得到至尊的队伍
+    const findThemed = async () => {
+      const shown = new Set(ugBays(st).map((b) => b.next));
+      const cases = [];
+      for (const trip of dayTrips) {
+        const options = (xray.trips[trip.stepIdx]?.byStart || []).filter((o) => o.supreme > 0)
+          .map((o) => ({ start: o.start, first: Math.min(...o.supremeFloors), best: Infinity }))
+          .sort((a, b) => a.first - b.first || b.start - a.start).slice(0, 3);
+        // 第一趟只能用现在就摆着的主题
+        const themes = options.length ? allowedThemes.filter((th) => trip.stepIdx || shown.has(th)) : [];
+        for (const th of themes) {
+          const { seedTeams, swapOrder } = buildSeedTeams(pool, th, { cands: 12, seeds: 27, lentSeeds: 6 }, false);
+          cases.push({ trip, th, options, seedTeams, swapOrder, tried: new Set(), hits: 0, short: Infinity, top: null });
+        }
+      }
+      const found = new Map();
+      const run = async (margin, pick) => {
+        const tasks = cases.flatMap((c) => {
+          const near = c.options.filter((o) => margin == null || o.best <= margin);
+          return !near.length ? [] : pick(c).filter((ps) => ugCanGo(ps) && !c.tried.has(keyOf(ps))).flatMap((ps) => {
+            c.tried.add(keyOf(ps));
+            const mons = [...ps].sort((a, b) => b.power - a.power).map((p) => p.mon);
+            return near.map((option) => ({ c, ps, mons, option }));
+          });
+        });
+        if (!tasks.length) return;
+        job.total = Math.max(job.total, job.done + tasks.length);
+        const results = await ugRunPool(tasks, ({ c, mons, option }) => ugSimExact(mons, c.th, option.start, c.trip.runN, job), job);
+        for (const [index, { c, ps, mons, option }] of tasks.entries()) {
+          const result = results[index];
+          if (!result) continue;
+          const short = option.first - result.depth;
+          option.best = Math.min(option.best, short);
+          if (short < c.short) { c.short = short; c.top = ps; }
+          if (!result.passed || !(result.supreme > 0)) continue;
+          c.hits++;
+          const teams = found.get(c.trip) || new Map();
+          const key = keyOf(ps);
+          const hit = teams.get(key) || { key, ps, mons, powerSum: sum((p) => p.power)(ps), themes: new Set(), startOptions: [], bestOpt: null, starts: c.options.map((o) => o.start) };
+          hit.themes.add(c.th);
+          hit.startOptions.push(result);
+          if (!hit.bestOpt || scoreOpt(result) > scoreOpt(hit.bestOpt)) hit.bestOpt = result;
+          teams.set(key, hit);
+          found.set(c.trip, teams);
+        }
+      };
+      // 先用最强的几队试探，离至尊层太远的主题和起步层不再继续找
+      await run(null, (c) => c.seedTeams.slice(0, 3));
+      await run(60, (c) => c.seedTeams.slice(3));
+      await run(40, (c) => c.hits ? [] : [0, 1, 2].flatMap((slot) => c.swapOrder.filter((p) => !c.top.includes(p)).slice(0, 8)
+        .map((p) => c.top.map((q, index) => (index === slot ? p : q)))));
+      // 已经摆着的主题比以后才抽的可靠；同样可靠时用战力低的队
+      const worth = (hit) => [...hit.themes].reduce((n, th) => n + (shown.has(th) ? 3 : 1), 0);
+      return new Map([...found].map(([trip, teams]) => [trip, [...teams.values()].sort((a, b) => worth(b) - worth(a) || b.bestOpt.supreme - a.bestOpt.supreme || a.powerSum - b.powerSum)]));
+    };
+    // 给有至尊的趟次先各留一支互不重人的队伍：先求留住的趟数最多
+    const reserveThemed = (found) => {
+      const trips = [...found.keys()];
+      let best = [], visits = 0;
+      const walk = (index, picked, used) => {
+        if (picked.length > best.length) best = [...picked];
+        if (index === trips.length || picked.length + trips.length - index <= best.length || visits++ > 20000) return;
+        for (const hit of found.get(trips[index])) {
+          if (hit.mons.some((m) => used.has(m.uid))) continue;
+          const lent = ugLentIn(hit.mons);
+          if (lent && picked.filter((p) => ugLentIn(p.hit.mons)?.lent.from === lent.lent.from).length >= lentLeft(lent)) continue;
+          walk(index + 1, [...picked, { trip: trips[index], hit }], new Set([...used, ...hit.mons.map((m) => m.uid)]));
+        }
+        walk(index + 1, picked, used);
+      };
+      walk(0, [], new Set());
+      return new Map(best.map(({ trip, hit }) => [trip, hit]));
+    };
+    const themed = ten ? await findThemed() : new Map();
+    const reserved = reserveThemed(themed);
+    const take = (mons) => {
+      for (const m of mons) {
+        taken.add(m.uid);
+        if (m.lent) lentTaken.set(m.lent.from, (lentTaken.get(m.lent.from) || 0) + 1);
+      }
+    };
+    for (const [trip, hit] of reserved) {
+      take(hit.mons);
+      assigned.set(trip, { ...hit, starts: null, searchStarts: hit.starts });
+    }
+    if (ten) job.total = job.done + estTrips(dayTrips.filter((tr) => !assigned.has(tr)));
+
     for (const [order, trip] of allocOrder.entries()) {
       if (job.stop) throw new Error('stopped');
+      if (assigned.has(trip)) continue;
       const free = pool.filter((p) => !taken.has(p.mon.uid) && lentOk(p.mon));
       if (free.length < 3) continue;
       const cfg = trip.future ? LFut : LVis;
@@ -1427,7 +1519,7 @@
         cur = won;
       }
       // 自己的精灵不够排满后面的趟次时，这一趟改用借了助战的队伍，省下一只
-      if (lentPool.length && cur && !ugLentIn(cur.mons) && !enoughOwn(allocOrder.length - order - 1, free.filter((p) => !p.mon.lent).length - 3)) {
+      if (lentPool.length && cur && !ugLentIn(cur.mons) && !enoughOwn(allocOrder.slice(order + 1).filter((tr) => !assigned.has(tr)).length, free.filter((p) => !p.mon.lent).length - 3)) {
         cur = [...evaluated.values()].filter((entry) => entry.bestOpt?.passed && ugLentIn(entry.mons)).sort(compareEntry)[0] || cur;
       }
 
@@ -1440,10 +1532,7 @@
         jointCandidates.set(trip.runN, [cur, byPower[0], different, ...own, ...byReward.slice(0,3)].filter(Boolean));
       }
       if (cur && cur.bestOpt) {
-        for (const m of cur.mons) {
-          taken.add(m.uid);
-          if (m.lent) lentTaken.set(m.lent.from, (lentTaken.get(m.lent.from) || 0) + 1);
-        }
+        take(cur.mons);
         assigned.set(trip, { ...cur, searchStarts });
       }
     }
@@ -1551,20 +1640,28 @@
       const sharedTeams = [shared[0], shared[1], shared.at(-1), shared.at(-2)].filter(Boolean);
       // 保底路线：一趟一队、互不重复。趟次要按顺序出发，缺队时从最后几趟往前补，免得中间断开
       const baseTeams = new Map();
-      if (lentPool.length) {
-        const inOrder = [...dayTrips].sort((a, b) => a.stepIdx - b.stepIdx);
-        const queue = inOrder.filter(tr => assigned.has(tr));
-        for (const tr of inOrder) {
-          if (!queue.length) break;
-          const from = assigned.has(tr) ? queue.indexOf(tr) : queue.length - 1;
-          if (from >= 0) baseTeams.set(tr.runN, assigned.get(queue.splice(from, 1)[0]));
-        }
+      const inOrder = [...dayTrips].sort((a, b) => a.stepIdx - b.stepIdx);
+      const queue = inOrder.filter(tr => assigned.has(tr));
+      for (const tr of inOrder) {
+        if (!queue.length) break;
+        const from = assigned.has(tr) ? queue.indexOf(tr) : queue.length - 1;
+        if (from >= 0) baseTeams.set(tr.runN, assigned.get(queue.splice(from, 1)[0]));
       }
+      // 每个主题最省的一支，加一支和它不重人的，免得几趟抢同一只精灵
+      const themedPicks = tr => {
+        const hits = themed.get(tr) || [];
+        return allowedThemes.flatMap(th => {
+          const list = hits.filter(hit => hit.themes.has(th)).sort((a, b) => b.bestOpt.supreme - a.bestOpt.supreme || a.powerSum - b.powerSum);
+          return [list[0], list.find(hit => !hit.ps.some(p => list[0].ps.includes(p)))].filter(Boolean);
+        });
+      };
       out.candidates = new Map(dayTrips.map(tr => {
         const base = baseTeams.get(tr.runN);
         const entries = [assigned.get(tr), base, ...(jointCandidates.get(tr.runN)||[]), ...sharedTeams].filter(Boolean);
         const unique = new Map(entries.map(entry => [keyOf(entry.ps), entry]));
-        return [tr.runN,[...unique].slice(0,lentPool.length?10:8).map(([key,entry])=>({key,mons:entry.mons,power:entry.powerSum,base:!!base&&key===keyOf(base.ps)}))];
+        const listed = [...unique].slice(0,lentPool.length?10:8);
+        for (const entry of themedPicks(tr)) if (!listed.some(([key]) => key === entry.key)) listed.push([entry.key, entry]);
+        return [tr.runN,listed.map(([key,entry])=>({key,mons:entry.mons,power:entry.powerSum,base:!!base&&key===keyOf(base.ps),starts:entry.starts}))];
       }));
       out.plan = { ten: true, autoSkippedDeep, steps: dayTrips.map(tr => {
         const cur = assigned.get(tr);
@@ -2110,12 +2207,46 @@
     }
     return themes;
   }
-  async function buildMineSchedules({steps,bays,themes,options,now,deadline,close=used=>used},job){
-    const branchLimit=96;
-    // 至尊、传说一样多时，少借、早借的方案优先（risk 是借用助战的趟次之和）
-    const compare=(a,b)=>b.sent-a.sent||b.coverage-a.coverage||b.rewards[0]-a.rewards[0]||b.rewards[1]-a.rewards[1]||
+  // 一趟一队、互不重复的保底路线：先求趟数最多，再求至尊最多
+  function ugBaseRoute(steps,options,close){
+    const lists=steps.map(step=>{
+      const teams=new Map();
+      for(const list of options.get(step.runN)?.values()||[])for(const o of list){
+        const seen=teams.get(o.teamKey)||{key:o.teamKey,mask:o.mask,lent:o.lent,base:o.base,power:o.power,supreme:0};
+        seen.supreme=Math.max(seen.supreme,o.result.rewards[0]);
+        teams.set(o.teamKey,seen);
+      }
+      return [...teams.values()];
+    });
+    let best={keys:[],supreme:-1};
+    for(const order of [(a,b)=>b.base-a.base||a.power-b.power,(a,b)=>b.supreme-a.supreme||a.power-b.power]){
+      const sorted=lists.map(list=>[...list].sort(order));
+      let visits=0;
+      const walk=(index,used,keys,supreme)=>{
+        if(keys.length>best.keys.length||keys.length===best.keys.length&&supreme>best.supreme)best={keys:[...keys],supreme};
+        if(index===sorted.length||visits++>20000)return;
+        for(const team of sorted[index]){
+          if(team.mask&used)continue;
+          keys.push(team.key);
+          walk(index+1,team.lent?close(used|team.mask):used|team.mask,keys,supreme+team.supreme);
+          keys.pop();
+          if(visits>20000)return;
+        }
+      };
+      walk(0,0n,[],0);
+    }
+    return new Map(best.keys.map((key,index)=>[steps[index].runN,key]));
+  }
+  async function buildMineSchedules({steps,bays,themes,options,now,deadline,close=used=>used,closed=[],avoid=[]},job){
+    const branchLimit=96, laneLimit=32;
+    const baseRoute=ugBaseRoute(steps,options,close);
+    // 至尊相同时权衡传说与时间：整份排班每晚两小时结束，要多换来一个传说才值得，免得拖到当天结束还没派完
+    const legendWait=2*60*60*1000;
+    // 再相同时，少借、早借的方案优先（risk 是借用助战的趟次之和）
+    const compare=(a,b)=>b.sent-a.sent||a.deep-b.deep||b.coverage-a.coverage||b.rewards[0]-a.rewards[0]||
+      (b.rewards[1]-a.rewards[1])-(b.at-a.at)/legendWait||
       a.risk-b.risk||compareScheduleLoot(a.rewards,b.rewards)||a.power-b.power||a.at-b.at;
-    const initial={sent:0,at:now,bays,actions:[],rewards:new Array(10).fill(0),used:0n,power:0,coverage:0,risk:0,base:true};
+    const initial={sent:0,at:now,bays:bays.map(b=>({...b,seen:true})),actions:[],rewards:new Array(10).fill(0),used:0n,power:0,coverage:0,risk:0,deep:0,base:true};
     const upper=new Map(steps.map(step=>{
       const entries=[...(options.get(step.runN)?.values()||[])].flat();
       const teams=new Map();
@@ -2143,9 +2274,12 @@
     };
     const prioritize=(a,b)=>{
       const x=remaining(a.sent,a.used),y=remaining(b.sent,b.used);
-      return y.count-x.count||(b.coverage+y.coverage)-(a.coverage+x.coverage)||
+      return y.count-x.count||a.deep-b.deep||(b.coverage+y.coverage)-(a.coverage+x.coverage)||
         (b.rewards[0]+y.supreme)-(a.rewards[0]+x.supreme)||compare(a,b);
     };
+    // 队伍都回来还要多久、还有几个栏位能继续派：用来保留不拖时间的路线
+    const busyFor=state=>state.at-now+state.bays.reduce((n,b)=>n+Math.max(0,(b.end||0)-state.at),0);
+    const openBays=state=>state.bays.filter(b=>!closed.includes(b.next)).length;
     let paths=[initial], explored=0, trimmed=false;
     const finished=new Map();
     for(let turn=0;paths.length&&turn<steps.length*2+bays.length+1;turn++){
@@ -2181,11 +2315,11 @@
                   const end=at+result.duration;
                   const action={kind:'send',bay:bay.bay,tripNum:current.tripNum,runN:current.runN,th,teamKey,
                     at,end,result,draws,next:branches.length>1?draw:null};
-                  const knownNow=sent===0&&at===now&&bays.some(b=>b===bay&&b.next===th)&&!conflict;
+                  const knownNow=bay.seen&&bay.next===th&&!conflict;
                   const value=knownNow?result.rewards[0]:teamCoverage;
                   next.push({sent:sent+1,at,used:option.lent?close(used|mask):used|mask,power:power+teamPower,coverage:coverage+value,
-                    risk:risk+(option.lent?sent+1:0),base:state.base&&option.base===true,
-                    bays:bays.map(b=>b===bay?{...b,next:draw,theme:th,end,tripNum:current.tripNum,team:null}:b),
+                    risk:risk+(option.lent?sent+1:0),deep:state.deep+(avoid.includes(th)?1:0),base:state.base&&baseRoute.get(current.runN)===teamKey,
+                    bays:bays.map(b=>b===bay?{...b,next:draw,seen:false,theme:th,end,tripNum:current.tripNum,team:null}:b),
                     actions:[...actions,action],rewards:rewards.map((v,i)=>v+(result.rewards[i]||0))});
                 }
               }
@@ -2199,9 +2333,20 @@
       }
       explored+=next.length;
       next.sort(prioritize);
-      if(next.length>branchLimit)trimmed=true;
-      // 保底路线不能被挤掉，否则队伍互相抢人时会少排趟次
-      paths=[...next.slice(0,branchLimit),...next.slice(branchLimit).filter(state=>state.base&&state.sent).slice(0,8)];
+      if(next.length>branchLimit){
+        trimmed=true;
+        // 只按收益留会挤掉能排满的路线：另外固定保留互不抢人的保底路线和最不拖时间的路线
+        const quick=next.map(state=>({state,open:openBays(state),busy:busyFor(state)}))
+          .sort((a,b)=>b.state.sent-a.state.sent||b.open-a.open||a.busy-b.busy).map(item=>item.state);
+        const kept=new Set(next.slice(0,branchLimit));
+        const keep=list=>{
+          for(const lane of avoid.length?[list.filter(state=>!state.deep),list]:[list])for(const state of lane.slice(0,laneLimit))kept.add(state);
+        };
+        keep(next.filter(state=>state.base));
+        keep(quick.filter(state=>state.base));
+        keep(quick);
+        paths=[...kept];
+      }else paths=next;
       bounds.clear();
       await ugBreathe();
     }
@@ -2215,6 +2360,8 @@
     const starts=ugStarts(st).filter(s=>s<=scanDepth);
     const themes=st.C.THEMES.map(t=>t.key);
     const allowed=themes.filter(th=>ugAllowedTheme(th,job.scope.excludeDeep));
+    const fill=job.scope.deepMode==='fill', deepThemes=themes.filter(th=>!ugAllowedTheme(th,true));
+    const common=fill?themes.filter(th=>ugAllowedTheme(th,true)):allowed;
     const xray=ugXray10(st,scanDepth);
     const options=new Map(steps.map(step=>[step.runN,new Map()]));
     const candidateTeams=new Map();
@@ -2236,7 +2383,12 @@
         },0n);
         candidateTeams.set(team.key,team.mons);
         teamMasks.set(team.key,mask);
-        return allowed.flatMap(th=>shortlist.map(start=>({step,th,start,team,mask})));
+        // 按主题找来的队伍只为至尊而来，普通主题、有至尊的起步层就够了
+        // 保底队伍多带第一层，免得换了主题就打不过起步层
+        return (team.starts?common:allowed).flatMap(th=>{
+          const floors=team.starts||(common.includes(th)?team.base?[...shortlist,starts[0]]:shortlist:[starts[0],step.start,preferred[0]?.start]);
+          return [...new Set(floors)].filter(start=>starts.includes(start)).map(start=>({step,th,start,team,mask}));
+        });
       });
     });
     job.total=Math.max(job.total,job.done+tasks.length);
@@ -2246,7 +2398,7 @@
       const outcome=outcomes[i], byTheme=options.get(step.runN);
       if(!outcome?.passed||!(outcome.duration>0)||!Array.isArray(outcome.rewards))continue;
       if(!byTheme.has(th))byTheme.set(th,[]);
-      byTheme.get(th).push({mask,teamKey:team.key,power:team.power,result:ugTripDetail(outcome),lent:!!ugLentIn(team.mons),base:team.base});
+      byTheme.get(th).push({mask,teamKey:team.key,power:team.power,result:ugTripDetail(outcome),lent:!!ugLentIn(team.mons),base:!!team.base});
       if(!coverageByTrip.has(step.runN))coverageByTrip.set(step.runN,new Map());
       const byTeam=coverageByTrip.get(step.runN);
       if(!byTeam.has(team.key))byTeam.set(team.key,new Map());
@@ -2261,7 +2413,7 @@
         if(best&&compareScheduleLoot(best,option.result.rewards)<=0)return false;
         bestByTeam.set(option.teamKey,option.result.rewards);
         const byTeamTheme=coverageByTrip.get(runN).get(option.teamKey);
-        option.coverage=Math.min(...allowed.map(theme=>byTeamTheme.get(theme)||0));
+        option.coverage=Math.min(...common.map(theme=>byTeamTheme.get(theme)||0));
         return true;
       }));
     }
@@ -2271,6 +2423,7 @@
       tripNum:null,team:b.slot?safeTeam(b.slot.mons):null}));
     const agenda=await buildMineSchedules({
       steps,bays,themes,options,now,
+      closed:fill||job.scope.excludeDeep?deepThemes:[],avoid:fill?deepThemes:[],
       deadline:NS.Underground.dayEnds?.(now)||Infinity,
       // 向某位好友借满后，把他其余的助战也标记为已占用
       close:used=>{
@@ -3932,7 +4085,7 @@
   function ugScopeOf(msg){
     const {op}=msg;
     const corePct=[100,75,50,25].includes(Number(msg.corePct))?Number(msg.corePct):100;
-    const deepMode=['auto','allow','exclude'].includes(msg.deepMode)?msg.deepMode:'exclude';
+    const deepMode=['auto','allow','exclude','fill'].includes(msg.deepMode)?msg.deepMode:'exclude';
     const excludedUids=Array.isArray(msg.excludedUids)?msg.excludedUids.map(String):[];
     return {deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:true,corePct,
       scanDepth:ugScanDepthOf(msg.scanDepth),capDepth:msg.capDepth===true,lend:msg.lend===true,excludedUids,
