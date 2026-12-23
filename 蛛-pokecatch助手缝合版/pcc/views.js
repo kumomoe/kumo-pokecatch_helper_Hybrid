@@ -599,7 +599,7 @@
     let predInput = '';
     if (showPredInput) {
       const { maxF, to } = underPredTarget(q);
-      predInput = '<label class="up-top-pred">设置预测层数 <input class="up-num" type="number" min="1" max="' + maxF +
+      predInput = '<label class="up-top-pred">设置观看层数 <input class="up-num" type="number" min="1" max="' + maxF +
         '" value="' + to + '" data-set="underPredTo" data-num inputmode="numeric"> 层</label>';
     }
     return '<div class="meta up-top-meta"><span class="under-dispatch-status">今天已派 <b>' + q.sent +
