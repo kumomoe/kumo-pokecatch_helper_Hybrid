@@ -1,12 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.88.0.2",
-  "tag": "v12.88.0.2-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.88.0.2-beta.zip",
-  "zipName": "蛛-v12.88.0.2-缝合版-测试版.zip",
-  "sha256": "04a05eff5702d60eb8d00cba3de0315e5481fa17a181ac7b826a7e6187730935",
-  "releasedAt": "2026-12-23T04:25:05.139Z",
+  "version": "12.88.0.3",
+  "tag": "v12.88.0.3-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.88.0.3-beta.zip",
+  "zipName": "蛛-v12.88.0.3-缝合版-测试版.zip",
+  "sha256": "0abe71d849ad28487be43ede3a97743ea14f50b6570eac43495560f06ba60536",
+  "releasedAt": "2026-12-23T04:45:01.991Z",
   "changelog": [
-    "路闪预测卡现在会显示已选精灵的名称、剩余场次、路线，以及捕获判定和捕获率；取消选择或候选失效时自动收起。"
+    "修复路闪预测卡点击「出发」后顶部已选摘要消失的问题。现在会继续显示已出发或队列中目标的名称、剩余场次和路线，能计算捕获结果时保留捕获判定和捕获率。"
   ]
 }
