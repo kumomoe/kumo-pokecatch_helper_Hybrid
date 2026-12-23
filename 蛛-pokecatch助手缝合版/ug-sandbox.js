@@ -64,6 +64,21 @@
       };
       const g = {};
       for (const k of BUILTINS) if (real[k] !== undefined) g[k] = real[k];
+      // 沙盒页的计算线程不算安全环境，浏览器不给 crypto.randomUUID，游戏副本会启动到一半中断，后面的模块（如好友助战）都没有
+      if (g.crypto && typeof g.crypto.randomUUID !== 'function') {
+        const native = g.crypto;
+        g.crypto = {
+          subtle: native.subtle,
+          getRandomValues: (list) => native.getRandomValues(list),
+          randomUUID: () => {
+            const b = native.getRandomValues(new Uint8Array(16));
+            b[6] = (b[6] & 15) | 64;
+            b[8] = (b[8] & 63) | 128;
+            const hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+            return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+          },
+        };
+      }
       g.Math = Object.create(real.Math);
       Object.assign(g, {
         console: { log: noop, info: noop, debug: noop, warn: noop, error: noop, table: noop, group: noop, groupEnd: noop, trace: noop },
@@ -153,10 +168,25 @@
     let booted = null;
     let bootedBundle = '';
     let loaded = false;
+    let lentMons = new Map();
+    let lentHooked = null;
 
-    function loadSave(saveJson) {
+    // 好友借来的队员不在存档里。战斗中游戏按 uid 向 FriendLend.mon 找人，找不到会直接少一名队员，
+    // 因此由这里补上。只改沙盒里的游戏副本。
+    function useLent(ns, list) {
+      lentMons = new Map((Array.isArray(list) ? list : []).filter((m) => m?.uid && m.lent).map((m) => [m.uid, m]));
+      if (!lentMons.size || lentHooked === ns.FriendLend) return;
+      const lend = ns.FriendLend;
+      if (typeof lend?.mon !== 'function') throw new Error('游戏副本没有好友助战');
+      const native = lend.mon;
+      lend.mon = (uid) => lentMons.get(uid) || native(uid);
+      lentHooked = lend;
+    }
+
+    function loadSave(saveJson, lent) {
       if (!booted) throw new Error('沙盒未启动');
       const { ns, env } = booted;
+      useLent(ns, lent);
       env.store.clear();
       env.store.set(ns.CONFIG.SAVE_KEY, typeof saveJson === 'string' ? saveJson : JSON.stringify(saveJson));
       ns.Game.load();
@@ -170,6 +200,7 @@
       const G = ns.Game, UG = ns.Underground;
       const mons = uids.map((u) => G.getMon(u)).filter(Boolean);
       if (mons.length !== uids.length) throw new Error('队伍成员未找到');
+      for (const m of mons) if (m.lent) { delete m.hp; delete m.status; }
       env.state.timers = true;
       try {
         const r = await UG.simulate(mons, UG.themeOf(themeKey), start, seed);
@@ -250,7 +281,7 @@
           const data = runtime.boot(msg.src, msg.bundle);
           self.postMessage({ id, ok: true, data });
         } else if (type === 'sync') {
-          const data = runtime.loadSave(msg.saveJson);
+          const data = runtime.loadSave(msg.saveJson, msg.lent);
           self.postMessage({ id, ok: true, data });
         } else if (type === 'sim') {
           const res = await runtime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot, msg.depthCap);
@@ -428,7 +459,7 @@
     if (type === 'sync') {
       if (usePool && workers.length) {
         try {
-          await Promise.all(workers.map((slot) => callWorker(slot, { type: 'sync', saveJson: msg.saveJson }, 15000)));
+          await Promise.all(workers.map((slot) => callWorker(slot, { type: 'sync', saveJson: msg.saveJson, lent: msg.lent }, 15000)));
           reply(true, { ok: true, workers: workers.length });
         } catch (e) {
           reply(false, null, String(e?.message || e));
@@ -437,7 +468,7 @@
       }
       localQueue = localQueue.then(() => {
         try {
-          const res = localRuntime.loadSave(msg.saveJson);
+          const res = localRuntime.loadSave(msg.saveJson, msg.lent);
           reply(true, { ...res, workers: 1 });
         } catch (e) {
           reply(false, null, String(e?.message || e));
@@ -475,6 +506,6 @@
     });
   }
   if (typeof module === 'object' && module.exports) {
-    module.exports = { bootGame: localRuntime.bootGame, loadSave: localRuntime.loadSave, runSim: localRuntime.runSim };
+    module.exports = { bootGame: localRuntime.bootGame, boot: localRuntime.boot, loadSave: localRuntime.loadSave, runSim: localRuntime.runSim };
   }
 })();

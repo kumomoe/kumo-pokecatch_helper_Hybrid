@@ -318,7 +318,7 @@
     const request={type,...data};
     if(floating)return new Promise(resolve=>{
       const id=++messageId;
-      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type.startsWith('mega-road-')?20000:type==='mega-verify'?5000:type==='mega-elite-apply'?8000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:1800);
+      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type.startsWith('mega-road-')?20000:type==='mega-verify'?5000:type==='mega-elite-apply'?8000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type==='mega-mine-calc-lend'||data.options?.lent===true?46000:1800);
       replies.set(id,state=>{clearTimeout(deadline);replies.delete(id);resolve(state);});
       window.parent.postMessage({type:'mega-frame-request',id,request},hostOrigin);
     });

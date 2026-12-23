@@ -130,7 +130,7 @@
     return { on, depth, maxF, to: Math.min(maxF, on ? depth : DEFAULT_MANUAL_DEPTH), cap: on ? Math.min(maxF, depth) : 0 };
   };
   const searchKey = (runN, theme, from, target) =>
-    JSON.stringify([runN, theme, from, Number(target) || 0, app.underManualCap().cap]);
+    JSON.stringify([runN, theme, from, Number(target) || 0, app.underManualCap().cap, store.settings.underLend === true]);
   const searchScope = save => save && JSON.stringify([
     save.trainer?.id, save.trainer?.since, PCC.underground.nextRunIndex(save), app.bundle,
   ]);
@@ -191,6 +191,18 @@
     redraw();
   });
 
+  const lentFriend = mon => String(mon?.lent?.name || '好友').split('#')[0];
+  // 向游戏页要当前能借的助战。已保留配队占用的名额要先扣掉，免得向同一位好友借超
+  async function readLentMons(exclude) {
+    const reply = await requestHost('pcc-host:calc-request', {request: {type: 'mega-mine-calc-lend'}}, 45000);
+    const lend = reply?.lend;
+    if (!lend) return {mons: [], note: reply?.error || '暂时读不到好友助战名单。'};
+    const held = from => exclude.filter(uid => uid.startsWith('f:' + from + ':')).length;
+    const mons = arr(lend.mons).filter(mon => mon?.uid && mon.lent && !exclude.includes(mon.uid) &&
+      held(mon.lent.from) < (Number(lend.room?.[mon.lent.from]) || 0));
+    return {mons, note: String(lend.note || '')};
+  }
+
   function reserveUnderTeam(d) {
     if (app.underApplying || app.predSearch?.running) return;
     const search = app.underSearchResult(+d.runn, d.theme, +d.from, +d.target);
@@ -200,8 +212,10 @@
         new Set(uids).size !== 3 || uids.some(uid => readExcluded().has(uid))) return;
     const teams = app.reservedUnderTeams();
     const roster = new Map(arr(app.save?.mons).map(mon => [mon.uid, mon]));
-    const entry = {id:crypto.randomUUID(),uids,
-      names:uids.map(uid => PCC.dex.name(roster.get(uid)?.id) || uid),
+    const lentMon = search.lentMon || null;
+    const entry = {id:crypto.randomUUID(),uids,...(lentMon ? {lentMon} : {}),
+      names:uids.map(uid => uid === lentMon?.uid
+        ? PCC.dex.name(lentMon.id) + '（借自 ' + lentFriend(lentMon) + '）' : PCC.dex.name(roster.get(uid)?.id) || uid),
       start:out.best.from || search.from, theme:search.theme, runN:search.runN,
       floors:out.best.floors, geodes:out.best.loot?.geodes};
     store.set(reservedTeamKey, [...teams,entry]);
@@ -299,7 +313,7 @@
     ui.render(true);
     root.parent.postMessage({
       type: 'pcc-host:apply', bay, theme: theme.key, start: team.start,
-      uids: team.uids, runN: PCC.underground.nextRunIndex(s),
+      uids: team.uids, runN: PCC.underground.nextRunIndex(s), lentMon: team.lentMon,
     }, '*');
   }
 
@@ -341,7 +355,7 @@
     app.searchMessage = '';
     search.applying = true;
     ui.render(true);
-    window.parent.postMessage({ type: 'pcc-host:apply', bay, start, uids, runN, theme }, '*');
+    window.parent.postMessage({ type: 'pcc-host:apply', bay, start, uids, runN, theme, lentMon: search.lentMon }, '*');
   }
   async function predExactSearch(themeKey, from, runN, goal) {
     const s = app.save;
@@ -356,11 +370,22 @@
     const customTargetFloor = Number(targetInput?.value || 0);
     const depthCap = app.underManualCap().cap;
     const budget = Math.max(12, Math.min(36, store.settings.simRuns || 20));
+    const lendOn = store.settings.underLend === true;
     const gen = ++predSearchGen;
     const key = searchKey(n, themeKey, f0, customTargetFloor);
-    const st = app.predSearch = { key, running: true, theme: themeKey, from: f0, runN: n, goal: g, customTargetFloor, used: 0, budget: budget + 1, out: null, error: '' };
+    const st = app.predSearch = { key, running: true, theme: themeKey, from: f0, runN: n, goal: g, customTargetFloor, used: 0, budget: budget + 1, out: null, error: '', lending: lendOn };
     redraw();
     try {
+      let lent = [];
+      if (lendOn) {
+        const found = await readLentMons(exclude);
+        if (gen !== predSearchGen) return;
+        lent = found.mons;
+        st.lending = false;
+        st.lend = { count: lent.length, note: found.note };
+        if (lent.length) st.budget += Math.ceil(budget / 2);
+        redraw();
+      }
       await Promise.resolve(engine.call('cancel', { tag: 'pred-exact' })).catch(() => {});
       await engine.ensure();
       await engine.sync();
@@ -370,7 +395,7 @@
       const pool = PCC.preselect ? PCC.preselect.underPool(themeKey, s) : [];
       const out = await engine.call('underExactSearch', {
         theme: themeKey, from: f0, starts: [f0], runN: n, exclude, pool, budget, goal: g,
-        customTargetFloor, depthCap,
+        customTargetFloor, depthCap, lent,
         fossilBase: pending.fossilBaseAfter, ownedShinyIds, tag: 'pred-exact',
         reviewCount: 0, poolCount: PCC.floorReview.workers(),
       }, (p) => {
@@ -379,6 +404,7 @@
       });
       if (gen !== predSearchGen) return;
       st.out = out;
+      st.lentMon = lent.find(mon => arr(out.team).includes(mon.uid)) || null;
       st.used = out.used || st.used;
       if (out.cancelled) st.error = '已取消精确搜队';
       else if (out.why && !out.best) st.error = out.why;
@@ -457,6 +483,11 @@
       const input = ui.shadow.querySelector('[data-under-cap]');
       input?.focus({ preventScroll: true });
       input?.select();
+    },
+    'under-lend': () => {
+      if (app.predSearch?.running) return;
+      store.put('underLend', store.settings.underLend !== true);
+      ui.render(true);
     },
     'under-pred-from': (d) => { store.put('underPredFrom', +d.from || 0); ui.render(true); },
     'under-pred-theme': (d) => { store.put('underPredTheme', d.theme || ''); ui.render(true); },
@@ -884,6 +915,21 @@
         font-size: 11.5px; font-weight: 700; line-height: 1.3; cursor: pointer;
       }
       .up-cap .up-num:disabled { opacity: 0.5; }
+      .up-lend { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+      .up-lend .info-tip { margin-left: 4px; }
+      /* 提示以整行为基准展开，窄窗口里按钮换行后也不会被截断 */
+      .up-lend-row { position: relative; }
+      .up-lend .btn-has-tip { position: static !important; }
+      .up-lend .btn-has-tip .info-tip { position: static; }
+      .up-lend .btn-has-tip:hover .info-tip.tip-right::after,
+      .up-lend .btn-has-tip:focus-visible .info-tip.tip-right::after {
+        left: 0;
+        right: auto;
+        box-sizing: border-box;
+        width: min(100%, 330px);
+        max-width: none;
+      }
+      .up-lend-beta { color: #c81e1e; font-size: 11px; font-weight: 700; }
       .up-auto-empty {
         font-size: 11px;
         color: #64748b;
@@ -1031,13 +1077,13 @@
   let reports, calculation;
   let requestSeq=0;
   const requests=new Map();
-  function requestHost(type, payload) {
+  function requestHost(type, payload, wait = 4000) {
     return new Promise(resolve => {
       const id=++requestSeq;
       const deadline=setTimeout(()=>{
         requests.delete(id);
         resolve({error:'未能连接地下通道。'});
-      },4000);
+      },wait);
       requests.set(id,data=>{clearTimeout(deadline);requests.delete(id);resolve(data);});
       window.parent.postMessage({type,id,...payload},'*');
     });
@@ -1132,7 +1178,7 @@
     ui.afterBodyRender=putSections;
     putSections();
     calculation=window.SpiderMineCalculation.setup((type,data)=>
-      requestHost('pcc-host:calc-request',{request:{type,...data}}),calc,fossilMount,auto,day);
+      requestHost('pcc-host:calc-request',{request:{type,...data}},data?.options?.lent===true?45000:4000),calc,fossilMount,auto,day);
     reports=window.SpiderMineCalculation.setupReports((_,options)=>
       requestHost('pcc-host:reports-request',{day:options?.day||''}),reportMount,
       ()=>app.predSearch?.running||app.underApplying,exclusions);
