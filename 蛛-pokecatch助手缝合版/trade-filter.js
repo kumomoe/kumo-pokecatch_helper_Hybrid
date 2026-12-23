@@ -326,14 +326,12 @@
         });
         bar.append(btn);
       }
-      for (const [key, label] of [['first-stage', '初始形态'], ['uncollected', '未收集']]) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.dataset.filter = key;
-        btn.textContent = label;
-        btn.onclick = () => toggleTradeFilter(key);
-        bar.append(btn);
-      }
+      const firstStage = document.createElement('button');
+      firstStage.type = 'button';
+      firstStage.dataset.filter = 'first-stage';
+      firstStage.textContent = '初始形态';
+      firstStage.onclick = () => toggleTradeFilter('first-stage');
+      bar.append(firstStage);
       anchor.before(bar);
       regionBar = bar;
     }
@@ -344,13 +342,10 @@
     const first = regionBar.querySelector('[data-filter="first-stage"]');
     first.hidden = !tradeWantedFirstStageEnabled || !evolvedSpecies.size;
     first.setAttribute('aria-pressed', String(tradeWantedFirstStageOnly));
-    const uncollected = regionBar.querySelector('[data-filter="uncollected"]');
-    uncollected.hidden = !tradeWantedUncollectedEnabled;
-    uncollected.setAttribute('aria-pressed', String(tradeWantedUncollectedOnly));
-    regionBar.hidden = !tradeRegionEnabled && first.hidden && uncollected.hidden;
+    regionBar.hidden = !tradeRegionEnabled && first.hidden;
   }
 
-  function updateMissing(grid, listed, filterFirstStage, collected) {
+  function updateMissing(grid, listed, filterFirstStage) {
     if (!missingPanel?.isConnected || missingPanel.nextElementSibling !== grid) {
       missingPanel?.remove();
       const root = document.createElement('details');
@@ -404,7 +399,7 @@
     const input = missingPanel.querySelector('input');
     if (!editingSearch && input.value !== search) input.value = search;
     if (!missingPanel.open) return;
-    const key = JSON.stringify([search, tradeRegionEnabled, tradeRegion, filterFirstStage, collected && [...collected].sort(), limit, [...listed].sort(), [...starred].sort()]);
+    const key = JSON.stringify([search, tradeRegionEnabled, tradeRegion, filterFirstStage, limit, [...listed].sort(), [...starred].sort()]);
     if (key === missingKey) return;
     missingKey = key;
     const query = search.trim().toLowerCase().replace(/^#/, '').replace(/\s+/g, '-');
@@ -413,7 +408,6 @@
       !listed.has(id) &&
       (!tradeRegionEnabled || inRegion(id, tradeRegion)) &&
       (!filterFirstStage || isFirstStage(id)) &&
-      (!collected || !collected.has(Number(id))) &&
       (!query || id.includes(query) || name.toLowerCase().includes(query) || slug.includes(query))
     ).sort(([a], [b]) => Number(starred.has(b)) - Number(starred.has(a)));
     const cards = missingPanel.querySelector('.pc-shiny-missing-grid');
@@ -856,14 +850,13 @@
       return id ? [wrap(child, id, position)] : [];
     });
     const filterFirstStage = tradeWantedFirstStageEnabled && tradeWantedFirstStageOnly && evolvedSpecies.size > 0;
-    const collected = tradeWantedUncollectedEnabled && tradeWantedUncollectedOnly ? collectedShinyIds() : null;
     for (const row of rows) {
       const id = row.dataset.speciesId;
       const starBtn = row.lastElementChild;
       if (starBtn) starBtn.hidden = !tradeFavEnabled;
       updateStar(starBtn, id);
       row.hidden = (tradeRegionEnabled && !inRegion(id, tradeRegion)) ||
-        (filterFirstStage && !isFirstStage(id)) || !!collected?.has(Number(id));
+        (filterFirstStage && !isFirstStage(id));
     }
     const sorted = [...rows].sort((a, b) =>
       (tradeFavEnabled ? Number(starred.has(b.dataset.speciesId)) - Number(starred.has(a.dataset.speciesId)) : 0) ||
@@ -873,7 +866,7 @@
       if (grid.children[index] !== sorted[index]) grid.insertBefore(sorted[index], grid.children[index] ?? null);
     }
     syncFromGame();
-    updateMissing(grid, new Set(rows.map(row => row.dataset.speciesId)), filterFirstStage, collected);
+    updateMissing(grid, new Set(rows.map(row => row.dataset.speciesId)), filterFirstStage);
   }
 
   const observer = new MutationObserver(schedule);
