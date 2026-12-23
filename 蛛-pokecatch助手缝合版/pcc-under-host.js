@@ -166,6 +166,13 @@
     .filter(team => Array.isArray(team?.uids) && team.uids.length === 3)
     .map(team => team.id ? team : {...team,id:'legacy'});
   app.reservedUnderTeams = () => asReservedTeams(store.get(reservedTeamKey));
+  // 「保留配队」默认折叠，按玩家自己点的开合记忆；新保留队伍时临时展开，不改动记住的选择
+  let reservedOpen = null;
+  const isReservedOpen = () => reservedOpen ?? store.settings.underReservedOpen === true;
+  function addReservedTeam(entry) {
+    store.set(reservedTeamKey, [...app.reservedUnderTeams(), entry]);
+    reservedOpen = true;
+  }
   const readExcluded = () => new Set([
     ...arr(store.get(exclusionKey)),
     ...app.reservedUnderTeams().flatMap(team => team.uids),
@@ -210,7 +217,6 @@
     const uids = arr(out?.team);
     if (!out?.best || search.running || search.error || uids.length !== 3 ||
         new Set(uids).size !== 3 || uids.some(uid => readExcluded().has(uid))) return;
-    const teams = app.reservedUnderTeams();
     const roster = new Map(arr(app.save?.mons).map(mon => [mon.uid, mon]));
     const lentMon = search.lentMon || null;
     const entry = {id:crypto.randomUUID(),uids,...(lentMon ? {lentMon} : {}),
@@ -218,7 +224,7 @@
         ? PCC.dex.name(lentMon.id) + '（借自 ' + lentFriend(lentMon) + '）' : PCC.dex.name(roster.get(uid)?.id) || uid),
       start:out.best.from || search.from, theme:search.theme, runN:search.runN,
       floors:out.best.floors, geodes:out.best.loot?.geodes};
-    store.set(reservedTeamKey, [...teams,entry]);
+    addReservedTeam(entry);
     invalidatePredSearch();
     ui.render(true);
   }
@@ -283,7 +289,7 @@
       const byUid = new Map(pool.map(mon => [mon.uid,mon]));
       if (uids.some(uid => !byUid.has(uid))) throw Error('所选精灵的派遣状态已变化，请重新选择。');
       const entry = {id:crypto.randomUUID(),uids,names:uids.map(uid => byUid.get(uid).name),runN,start,theme};
-      store.set(reservedTeamKey,[...app.reservedUnderTeams(),entry]);
+      addReservedTeam(entry);
       draft.uids=['','',''];
       draft.runN=runN+1;
       draft.pool=pool.filter(mon=>!uids.includes(mon.uid));
@@ -1172,6 +1178,7 @@
         else body.append(schedule);
       }
       const reserved=body.querySelector('.up-reserved-section');
+      if(reserved)reserved.open=isReservedOpen();
       if(reserved&&exclusions.parentNode!==reserved)reserved.append(exclusions);
       if(reportMount.parentNode!==body)body.append(reportMount,fossilMount);
     };
@@ -1201,6 +1208,13 @@
       if(changes.spiderMineReturnEta)redraw();
     });
     ui.mount();
+    ui.shadow.addEventListener('click',event => {
+      const summary = event.target.closest?.('.up-reserved-section > summary');
+      if (!summary) return;
+      reservedOpen = !summary.parentElement.open;
+      store.put('underReservedOpen', reservedOpen);
+      store.flush();
+    });
     ui.shadow.addEventListener('input',event => {
       const input = event.target;
       if (!input.matches?.('[data-reservation-query]')) return;

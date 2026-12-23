@@ -224,6 +224,7 @@
 .mine-plan-tabs button[aria-selected=true]{background:#494d50;color:#fff;border-color:#44484b}
 .mine-schedule-choices{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .mine-schedule-choices .mine-schedule-picker{margin:0}
+.up-apply-message{margin:7px 10px}
 .up-reserved-section>summary{cursor:pointer;font-size:1.15em;font-weight:700}
 .up-reserved-section[open]>summary{margin-bottom:6px}
 .mine-plan-controls{flex-direction:column;align-items:stretch;margin:7px 0}
