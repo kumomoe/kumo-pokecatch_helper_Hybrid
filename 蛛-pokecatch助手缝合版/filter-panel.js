@@ -2,6 +2,8 @@
   'use strict';
 
   const KEYS = {
+    friend: 'spiderFriendPageEnabled',
+    friendPin: 'spiderFriendPinEnabled',
     trade: 'spiderTradeFilterEnabled',
     tradeRegion: 'spiderTradeRegionEnabled',
     tradeFav: 'spiderTradeFavEnabled',
@@ -29,6 +31,9 @@
 
   function setup() {
     const byId = id => document.getElementById(id);
+    const friendToggle = byId('filter-friend-toggle');
+    const friendSub = byId('filter-friend-sub');
+    const friendPinToggle = byId('filter-friend-pin');
     const tradeToggle = byId('filter-trade-toggle');
     const tradeSub = byId('filter-trade-sub');
     const tradeRegion = byId('filter-trade-region');
@@ -59,7 +64,7 @@
     const note = byId('filter-status');
 
     // Prevent clicking switches inside <summary> from toggling fold
-    for (const sw of [tradeToggle, battleToggle, pcToggle, penToggle]) {
+    for (const sw of [friendToggle, tradeToggle, battleToggle, pcToggle, penToggle]) {
       if (sw) sw.onclick = e => e.stopPropagation();
     }
 
@@ -77,6 +82,11 @@
     }
 
     function sync(data) {
+      const friendOn = data?.[KEYS.friend] !== false;
+      if (friendToggle) friendToggle.checked = friendOn;
+      if (friendSub) friendSub.hidden = !friendOn;
+      if (friendPinToggle) friendPinToggle.checked = data?.[KEYS.friendPin] !== false;
+
       const tradeOn = data?.[KEYS.trade] !== false;
       tradeToggle.checked = tradeOn;
       if (tradeSub) tradeSub.hidden = !tradeOn;
@@ -135,6 +145,22 @@
         const data = await chrome.storage.local.get(Object.values(KEYS));
         sync(data);
       } catch {}
+    }
+
+    if (friendToggle) {
+      friendToggle.onchange = async () => {
+        const val = friendToggle.checked;
+        if (friendSub) friendSub.hidden = !val;
+        await chrome.storage.local.set({ [KEYS.friend]: val }).catch(() => {});
+        note.textContent = val ? '已开启好友页面优化。' : '已关闭好友页面优化。';
+      };
+    }
+
+    if (friendPinToggle) {
+      friendPinToggle.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.friendPin]: friendPinToggle.checked }).catch(() => {});
+        note.textContent = (friendPinToggle.checked ? '已开启' : '已关闭') + '好友置顶。';
+      };
     }
 
     tradeToggle.onchange = async () => {

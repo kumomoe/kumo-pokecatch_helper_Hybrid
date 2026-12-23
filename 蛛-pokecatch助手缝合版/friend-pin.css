@@ -1,0 +1,87 @@
+/* 好友置顶：在好友卡片中插入一个可点击的绿色像素爱心。 */
+.fr-list .fr-row.fr-tile.spider-friend-pin-row {
+  grid-template-columns: 40px minmax(0, 1fr) 40px auto 96px;
+  grid-template-areas:
+    "face nm heart team gl"
+    "face fl heart team gl"
+    ". meta meta meta meta";
+}
+
+@container (max-width: 760px) {
+  .fr-list .fr-row.fr-tile.spider-friend-pin-row {
+    grid-template-columns: 40px minmax(0, 1fr) 40px auto;
+    grid-template-areas:
+      "face nm heart gl"
+      "face fl fl fl"
+      "meta meta meta meta"
+      "team team team team";
+  }
+}
+
+.fr-list .fr-row.fr-tile > .spider-friend-pin {
+  grid-area: heart;
+  align-self: center;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: #22c55e;
+  line-height: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s ease, color .15s ease, transform .15s ease, filter .15s ease;
+}
+
+.fr-list .fr-row.fr-tile > .spider-friend-pin:hover {
+  color: #16a34a;
+  background: rgba(34, 197, 94, .14);
+}
+
+.fr-list .fr-row.fr-tile > .spider-friend-pin:active {
+  transform: scale(.93);
+}
+
+.fr-list .fr-row.fr-tile > .spider-friend-pin:focus-visible {
+  outline: 2px solid #22c55e;
+  outline-offset: 1px;
+}
+
+.fr-list .fr-row.fr-tile > .spider-friend-pin[aria-pressed="true"] {
+  color: #17c766;
+  filter: drop-shadow(0 0 3px rgba(34, 197, 94, .7));
+}
+
+.spider-friend-pin-icon {
+  display: block;
+  width: 36px;
+  height: 32px;
+  overflow: visible;
+  pointer-events: none;
+  shape-rendering: crispEdges;
+}
+
+.spider-friend-pin .spider-heart-solid {
+  display: none;
+}
+
+.spider-friend-pin[aria-pressed="true"] .spider-heart-outline {
+  display: none;
+}
+
+.spider-friend-pin[aria-pressed="true"] .spider-heart-solid {
+  display: inline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fr-list .fr-row.fr-tile > .spider-friend-pin {
+    transition: none;
+  }
+}
