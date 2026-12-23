@@ -134,7 +134,7 @@
       (async()=>{
         try{
           if(!sbPort)throw new Error('sandbox not ready');
-          const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed,withLoot:msg.withLoot},20000);
+          const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed,withLoot:msg.withLoot,depthCap:msg.depthCap},20000);
           window.postMessage({type:'pc-ch:mr',id:msg.id,ok:true,floors:res.floors,supreme:res.supreme,legend:res.legend,rewards:res.rewards,items:res.items,supremeFloors:res.supremeFloors,duration:res.duration},location.origin);
         }catch(err){
           window.postMessage({type:'pc-ch:mr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
@@ -167,7 +167,7 @@
       pending.set(id,settle);
       const details = calculation ? {
         day:request.day,start:request.start,runN:request.runN,ten:request.ten,deepMode:request.deepMode,
-        legacy:request.legacy===true,corePct:request.corePct,scanDepth:request.scanDepth,excludedUids:request.excludedUids,
+        legacy:request.legacy===true,corePct:request.corePct,scanDepth:request.scanDepth,capDepth:request.capDepth,excludedUids:request.excludedUids,
         excludeDeep:request.excludeDeep,start150:request.start150,fastMode:request.fastMode,legendPriority:request.legendPriority
       } : op==='reports' ? {day:request.day} : {};
       window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,options:request.options,calculation,...details},location.origin);
