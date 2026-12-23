@@ -3,6 +3,8 @@
 
   const STATE_KEY = 'spiderUpdateStateV1';
   const ROLLBACK_LIMIT = 5;
+  // Withdrawn or misnumbered releases, not offered as rollback targets
+  const ROLLBACK_HIDDEN = new Set(['v12.89', 'v12.90', 'v12.95']);
 
   function byId(id) {
     return document.getElementById(id);
@@ -224,7 +226,7 @@
       const installed = getManifestVer();
       const base = installed.endsWith(' 测试版') ? currentState.latest : installed;
       const compare = window.SpiderUpdateMirrors.cmpVersion;
-      const choices = base ? stableReleases.filter(entry => compare(entry.tag, base) < 0)
+      const choices = base ? stableReleases.filter(entry => compare(entry.tag, base) < 0 && !ROLLBACK_HIDDEN.has(entry.tag))
         .sort((a,b) => compare(b.tag, a.tag)).slice(0, ROLLBACK_LIMIT) : [];
       // This runs on every update check, so an unchanged list is left alone: an open menu stays open, the pick stays picked
       const tags = choices.map(entry => entry.tag);
