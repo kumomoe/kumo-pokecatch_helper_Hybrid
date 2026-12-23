@@ -1,12 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.88.0.4",
-  "tag": "v12.88.0.4-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.88.0.4-beta.zip",
-  "zipName": "蛛-v12.88.0.4-缝合版-测试版.zip",
-  "sha256": "7101bd619a4504c8894783eaa240896bd1f0cd80cd5298044384083242ed61f9",
-  "releasedAt": "2026-12-23T05:42:27.777Z",
+  "version": "12.88.0.5",
+  "tag": "v12.88.0.5-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.88.0.5-beta.zip",
+  "zipName": "蛛-v12.88.0.5-缝合版-测试版.zip",
+  "sha256": "1448cdfda4a0cf38cd0427a4777149ae6145d5d5e940c06bab11c073388d990f",
+  "releasedAt": "2026-12-23T06:43:55.044Z",
   "changelog": [
-    "适配游戏 v0.6.311：章节 Mega 团战大比鸟的强度已下调；团战失利现在也会消耗一次判定序号（影响普通/异色抽取，但不推进保底计数），Mega 石剩余次数预测已同步。"
+    "优化模块新增「好友页面 → 好友置顶」：好友列表每行会出现绿色像素爱心，点击可将该好友置顶（再点取消），支持同时置顶多位好友，并记住选择。"
   ]
 }
