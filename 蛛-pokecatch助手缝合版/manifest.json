@@ -85,6 +85,7 @@
       "js": [
         "pokeblock-model.js",
         "mine-legacy-engine.js",
+        "pc-base-sort.js",
         "mine-engine.js",
         "road-shiny/tracking/road-live.js"
       ],
@@ -98,6 +99,7 @@
       ],
       "js": [
         "road-shiny/tracking/namespace.js",
+        "pc-base-sort.js",
         "road-shiny/tracking/road-live.js"
       ],
       "world": "MAIN",
@@ -150,6 +152,17 @@
         "egg-overlay.css"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.pages.dev/*",
+        "https://pokecatch-online.netlify.app/*"
+      ],
+      "js": [
+        "pc-base-sort-bridge.js"
+      ],
+      "run_at": "document_start"
     }
   ]
 }

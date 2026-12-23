@@ -15,6 +15,7 @@
     tradeMarket: 'spiderTradeMarketEnabled',
     battle: 'spiderBattleOptEnabled',
     pc: 'spiderPcFilterEnabled',
+    pcBaseSort: 'spiderPcBaseSortEnabled',
     pen: 'spiderPenFilterEnabled',
     penXpEta: 'spiderPenXpEtaPerVisitEnabled',
     pcItems: 'spiderPcFilterItems',
@@ -51,6 +52,7 @@
     const battleSub = byId('filter-battle-sub');
     const pcToggle = byId('filter-pc-toggle');
     const pcSubCard = byId('filter-pc-subcard');
+    const pcBaseSortToggle = byId('filter-pc-base-sort');
     const penToggle = byId('filter-pen-toggle');
     const penSubCard = byId('filter-pen-subcard');
     const penXpEtaToggle = byId('filter-pen-xp-eta');
@@ -107,6 +109,7 @@
       const pcOn = data?.[KEYS.pc] !== false;
       pcToggle.checked = pcOn;
       if (pcSubCard) pcSubCard.hidden = !pcOn;
+      if (pcBaseSortToggle) pcBaseSortToggle.checked = data?.[KEYS.pcBaseSort] !== false;
 
       const penOn = data?.[KEYS.pen] != null ? data[KEYS.pen] !== false : pcOn;
       if (penToggle) penToggle.checked = penOn;
@@ -228,6 +231,13 @@
       await chrome.storage.local.set({ [KEYS.pc]: val }).catch(() => {});
       note.textContent = val ? '已开启电脑快捷筛选。' : '已关闭电脑快捷筛选。';
     };
+
+    if (pcBaseSortToggle) {
+      pcBaseSortToggle.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.pcBaseSort]: pcBaseSortToggle.checked }).catch(() => {});
+        note.textContent = (pcBaseSortToggle.checked ? '已开启' : '已关闭') + '能力值排序。';
+      };
+    }
 
     if (penToggle) {
       penToggle.onchange = async () => {
