@@ -24,7 +24,7 @@
   function matchesPrediction(prediction,key,variant){
     return prediction?.pick===key&&Number.isFinite(prediction.left)&&(prediction.shiny?'shiny':'normal')===variant;
   }
-  const build = 'app.4fd8e4e847.js';
+  const build = 'app.6a18c941ea.js';
   const weather = {rain:'下雨',storm:'雷暴',gale:'狂风',snow:'下雪',blizzard:'暴风雪'};
   function chance(key, slot) {
     let n = 2166136261;
@@ -50,5 +50,4 @@
   }
   window.MegaStoneRules = {ids, hour, geodeKeys, weeklyIds, canQueue, orderQueue, matchesPrediction, build, weather, active, next, found};
 })();
-
 
