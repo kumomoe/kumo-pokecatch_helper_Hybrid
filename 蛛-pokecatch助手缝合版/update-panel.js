@@ -2,6 +2,9 @@
   'use strict';
 
   const STATE_KEY = 'spiderUpdateStateV1';
+  const ROLLBACK_LIMIT = 5;
+  // Withdrawn or misnumbered releases, not offered as rollback targets
+  const ROLLBACK_HIDDEN = new Set(['v12.89', 'v12.90', 'v12.95']);
 
   function byId(id) {
     return document.getElementById(id);
@@ -194,7 +197,7 @@
 
   function setup() {
     const {update:updateHistory,load:loadHistory} = setupHistory(entries => {
-      stableTags = entries.map(entry => entry?.tag).filter(tag => /^v\d+(?:\.\d+){1,3}$/.test(tag));
+      stableReleases = entries.filter(entry => /^v\d+(?:\.\d+){1,3}$/.test(entry?.tag));
       renderRollback();
     });
     const checkBeta = setupBeta(updateHistory);
@@ -207,19 +210,37 @@
     const installBtn = byId('update-install-btn');
 
     const rollbackBtn = byId('update-rollback-btn');
+    const rollbackSelect = byId('update-rollback-select');
     let currentState = { current: getManifestVer() };
     let checking = false;
-    let stableTags = [];
-    let rollbackTag;
+    let stableReleases = [];
 
+    function renderRollbackButton() {
+      rollbackBtn.disabled = !rollbackSelect.value;
+      rollbackBtn.textContent = rollbackSelect.value ? '回退 ' + rollbackSelect.value : '回退';
+    }
+
+    // The newest stable versions below the installed one (for a beta: below the latest stable), newest first
     function renderRollback() {
-      if (!rollbackBtn) return;
+      if (!rollbackBtn || !rollbackSelect) return;
       const installed = getManifestVer();
       const base = installed.endsWith(' 测试版') ? currentState.latest : installed;
       const compare = window.SpiderUpdateMirrors.cmpVersion;
-      rollbackTag = base && stableTags.filter(tag => compare(tag, base) < 0).sort((a,b) => compare(b,a))[0];
-      rollbackBtn.disabled = !rollbackTag;
-      rollbackBtn.textContent = rollbackTag ? '回退 ' + rollbackTag : '回退上一版本';
+      const choices = base ? stableReleases.filter(entry => compare(entry.tag, base) < 0 && !ROLLBACK_HIDDEN.has(entry.tag))
+        .sort((a,b) => compare(b.tag, a.tag)).slice(0, ROLLBACK_LIMIT) : [];
+      // This runs on every update check, so an unchanged list is left alone: an open menu stays open, the pick stays picked
+      const tags = choices.map(entry => entry.tag);
+      if (tags.join() !== [...rollbackSelect.options].map(option => option.value).join()) {
+        const picked = rollbackSelect.value;
+        rollbackSelect.replaceChildren(...(choices.length ? choices.map(({tag,releasedAt}) => {
+          const stamp = Date.parse(releasedAt);
+          const day = Number.isFinite(stamp) ? new Date(stamp).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'}) : '';
+          return new Option(day ? tag + '（' + day + '）' : tag, tag);
+        }) : [new Option('暂无可选版本', '')]));
+        if (tags.includes(picked)) rollbackSelect.value = picked;
+      }
+      rollbackSelect.disabled = !choices.length;
+      renderRollbackButton();
     }
 
     function render(st) {
@@ -320,8 +341,9 @@
 
     if (checkBtn) checkBtn.addEventListener('click', () => { void check(true); });
     if (installBtn) installBtn.addEventListener('click', () => { void openInstaller(); });
+    rollbackSelect?.addEventListener('change', renderRollbackButton);
     rollbackBtn?.addEventListener('click', () => {
-      if (rollbackTag) void openInstaller(rollbackTag);
+      if (rollbackSelect?.value) void openInstaller(rollbackSelect.value);
     });
 
     chrome.storage.onChanged.addListener((changes, area) => {
