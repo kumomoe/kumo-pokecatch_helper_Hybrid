@@ -3586,7 +3586,7 @@
           if(typeof event.data.ten!=='boolean')legacyMine?.stop();
           rememberMine('mine',null);
         }
-        const corePct=100;
+        const corePct=[100,75,50,25].includes(Number(event.data.corePct))?Number(event.data.corePct):100;
         const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
         const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:'exclude';
         const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];
@@ -3769,5 +3769,4 @@
   window.addEventListener('spider-pen-eta-toggle',updatePenXpEta);
   setInterval(updatePenXpEta,1000);
 })();
-
 

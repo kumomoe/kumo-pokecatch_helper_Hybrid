@@ -6,6 +6,8 @@
   const SETTINGS = 'spiderMineDaySettings';
   const CHECKPOINT = 'spiderMineDayCheckpoint';
   const SAVED_PLAN = 'spiderMineDaySavedPlan';
+  const CORE_KEY = 'spiderMineComputeCorePct';
+  const validCorePct = value => [100, 75, 50, 25].includes(Number(value)) ? Number(value) : 100;
   const themes = { flooded:'水淹', volcanic:'火山', crystal:'水晶', dark:'幽暗', ancient:'远古', galleries:'坑道' };
   const stages = { extract:'读取存档', shortlist:'筛选队伍', measure:'模拟队伍', search:'搜索排班', verify:'回放核验', done:'计算完成' };
   function element(tag, text, className) {
@@ -181,7 +183,9 @@
     async function bootEngine(active, gameInfo, save) {
       const [[appSrc,langSrc]]=await Promise.all([fetchSources(gameInfo.appUrl,gameInfo.langUrl),active.ready]);
       const file=url=>url?new URL(url).pathname.split('/').pop():'';
-      await active.call('boot',{appSrc,langSrc,bundle:file(gameInfo.appUrl),langFile:file(gameInfo.langUrl),lang:'zh-Hans',clockOffsetMs:0});
+      const saved = await chrome.storage.local.get([CORE_KEY]).catch(() => ({}));
+      const corePct = validCorePct(saved?.[CORE_KEY]);
+      await active.call('boot',{appSrc,langSrc,bundle:file(gameInfo.appUrl),langFile:file(gameInfo.langUrl),lang:'zh-Hans',clockOffsetMs:0,corePct});
       await active.call('load',{save,accountEpoch:0});
     }
     async function verifyTeam(node,control) {

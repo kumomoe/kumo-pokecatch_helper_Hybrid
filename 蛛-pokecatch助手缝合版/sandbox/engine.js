@@ -386,7 +386,7 @@
     async underExactSearch(a, job, progress) {
       const tp = throttleProgress(progress, 150);
       try {
-        const e=need(), result=await e.underExactSearch(a,{cancelled:()=>job.cancelled,progress:tp,pause:breathe});
+        const e=need(), result=await e.underExactSearch(a,undergroundIO(job,a.poolCount,tp));
         if(!result.cancelled&&!job.cancelled&&result.best&&result.team?.length===3&&a.reviewCount){
           result.best.review=await e.floorReview({uids:result.team,theme:a.theme,from:result.best.from,count:a.reviewCount},
             undergroundIO(job,a.poolCount,x=>tp({review:x.used,reviewTotal:x.total})));

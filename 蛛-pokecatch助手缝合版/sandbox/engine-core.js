@@ -991,7 +991,7 @@
             if (bk === bi || bk === bj || G.teamApart(xi.m, xk.m) || G.teamApart(xj.m, xk.m)) continue;
             const uids = [xi.m.uid, xj.m.uid, xk.m.uid];
             if (keyOf(uids) === incKey) continue;
-            trios.push({ team: uids, score: score([xi, xj, xk]), rank: xi.r + xj.r + xk.r,
+            trios.push({ team: uids, members: [xi.m, xj.m, xk.m], score: score([xi, xj, xk]), rank: xi.r + xj.r + xk.r,
               primary: uids.every(uid => primaryUids.has(uid)) });
           }
         }
@@ -1020,9 +1020,37 @@
         }
       }
       let tested = incByStart.size;
-      for (const candidate of evalList) {
+      let evalIndex = 0;
+      if (io.distribute && evalList.length > 1 && !stop()) {
+        const baseUsed = used;
+        const specs = evalList.map(candidate => ({ members: candidate.members, theme, from: searchFrom, seq: runN }));
+        const compact = await io.distribute(specs, done => {
+          used = baseUsed + done;
+          if (io.progress) io.progress({ used, budget, theme, bestFloors: best ? best.floors : 0 });
+        });
+        if (compact) {
+          used = baseUsed + compact.length;
+          tested += compact.length;
+          evalIndex = evalList.length;
+          let batchBest = null;
+          for (let index = 0; index < compact.length; index++) {
+            const raw = compact[index];
+            if (!raw) continue;
+            const item = Object.assign({ team: evalList[index].team.slice(), from: raw.from || searchFrom }, raw, evalExactReward(raw, fossilBase, ownedShinySet));
+            if (!batchBest || cmpCandidate(item, batchBest) > 0) batchBest = item;
+          }
+          if (batchBest && cmpCandidate(batchBest, best) > 0) {
+            // Worker 任务是紧凑结果；胜出队伍在本线程重跑一次，补齐路线、守卫等界面字段。
+            const full = await exactSimulate(batchBest.team, theme, searchFrom, runN);
+            const winner = Object.assign({ team: batchBest.team.slice(), from: batchBest.from || searchFrom }, full, evalExactReward(full, fossilBase, ownedShinySet));
+            if (cmpCandidate(winner, best) > 0) best = winner;
+          }
+          if (io.progress) io.progress({ used, budget, theme, bestFloors: best ? best.floors : 0 });
+        } else used = baseUsed;
+      }
+      for (; evalIndex < evalList.length; evalIndex++) {
         if (stop()) break;
-        const res = await evalOne(candidate.team, searchFrom);
+        const res = await evalOne(evalList[evalIndex].team, searchFrom);
         tested++;
         if (cmpCandidate(res, best) > 0) best = res;
       }

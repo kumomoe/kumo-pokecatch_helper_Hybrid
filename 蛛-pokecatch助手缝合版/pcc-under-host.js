@@ -5,6 +5,9 @@
   const PCC = root.PCC = root.PCC || {};
   const { arr } = PCC.util;
   const engine = PCC.engine, store = PCC.store, ui = PCC.ui;
+  const COMPUTE_CORE_KEY = 'spiderMineComputeCorePct';
+  const COMPUTE_CORE_PCTS = [25, 50, 75, 100];
+  const validComputeCorePct = value => COMPUTE_CORE_PCTS.includes(Number(value)) ? Number(value) : 100;
 
   let gameOrigin = 'https://pokecatch-online.app';
   const spriteBase = () => gameOrigin.replace(/\/+$/, '') + '/assets/pokemon/';
@@ -528,8 +531,13 @@
 
       .under-fold [hidden] { display: none !important; }
       .under-fold .card > .note:first-child { display: none !important; }
+      .under-fold-head {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 6px; flex-wrap: wrap;
+      }
+      .under-fold-head .under-return-toggle { flex: none; white-space: nowrap; }
       .under-fold-title {
-        display: flex; align-items: center; gap: 6px; width: 100%; min-height: 0 !important;
+        display: flex; align-items: center; gap: 6px; flex: 1 1 auto; width: auto; min-width: 0; min-height: 0 !important;
         padding: 0; border: 0 !important; border-radius: 0; background: transparent !important;
         box-shadow: none !important; color: var(--mine-ink);
         font-family: inherit; font-size: 13.5px; font-weight: 700; line-height: 1.5;
@@ -552,15 +560,39 @@
         background: #ffffffa6 !important;
         color: #334155 !important;
       }
-      .up-top-meta:has(.under-dispatch-tools) { flex-wrap: nowrap !important; }
-      .under-dispatch-status { min-width: 0; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .under-dispatch-tools { flex-shrink: 0; }
+      .under-dispatch-status { flex: 0 0 auto; min-width: 0; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .under-dispatch-tools {
         display: inline-flex;
         align-items: center;
+        flex-wrap: wrap;
+        justify-content: flex-end;
         gap: 6px;
+        min-width: 0;
+        flex-shrink: 1;
         margin-inline-start: auto;
+        white-space: normal;
+      }
+      .up-top-pred {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
         white-space: nowrap;
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #334155;
+      }
+      .up-top-pred .up-num {
+        width: 50px;
+        padding: 2px 5px;
+        font-size: 11.5px;
+        background: rgba(255, 255, 255, 0.92) !important;
+        border-color: rgba(0, 0, 0, 0.16) !important;
+        color: #1f2937 !important;
+      }
+      @media (max-width: 420px) {
+        .under-dispatch-tools { gap: 4px; }
+        .up-top-pred { font-size: 11px; gap: 3px; }
+        .up-top-pred .up-num { width: 44px; }
       }
       .up-rcnt {
         display: inline-flex;
@@ -986,7 +1018,36 @@
     const warning=doc.createElement('span');
     warning.className='mine-plans-warn';
     warning.textContent='【重点】必须按顺序出发，结果才准确';
-    heading.append(title,warning);
+    const coreLabel=doc.createElement('label');
+    coreLabel.className='mine-plan-core';
+    const coreText=doc.createElement('span');
+    coreText.textContent='计算核心';
+    const coreSelect=doc.createElement('select');
+    coreSelect.className='mine-core-select';
+    coreSelect.setAttribute('aria-label','计算核心');
+    coreSelect.title='控制空闲排班、十次排班、手动排班和全天规划使用的核心数量';
+    for(const pct of COMPUTE_CORE_PCTS){
+      const option=doc.createElement('option');
+      option.value=String(pct);
+      option.textContent=pct+'%';
+      if(pct===100)option.selected=true;
+      coreSelect.append(option);
+    }
+    chrome.storage.local.get([COMPUTE_CORE_KEY]).then(saved=>{
+      coreSelect.value=String(validComputeCorePct(saved?.[COMPUTE_CORE_KEY]));
+    }).catch(()=>{});
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes[COMPUTE_CORE_KEY]) {
+        coreSelect.value=String(validComputeCorePct(changes[COMPUTE_CORE_KEY].newValue));
+      }
+    });
+    coreSelect.onchange=()=>{
+      const pct=validComputeCorePct(coreSelect.value);
+      coreSelect.value=String(pct);
+      void chrome.storage.local.set({[COMPUTE_CORE_KEY]:pct}).catch(()=>{});
+    };
+    coreLabel.append(coreText,coreSelect);
+    heading.append(title,warning,coreLabel);
     const day=doc.createElement('div');
     dayPlanner=window.SpiderMineDayPlan.mount(day,{
       fetchSources:(appUrl,langUrl)=>engine.fetchDayPlanSources(appUrl,langUrl),
@@ -1062,6 +1123,13 @@
         if (!option.hidden) matches++;
       }
       menu.querySelector('[data-reservation-empty]').hidden = matches !== 0;
+    });
+    ui.shadow.addEventListener('input',event => {
+      const input = event.target.closest?.('[data-set="underPredTo"]');
+      if (!input) return;
+      for (const other of ui.shadow.querySelectorAll('[data-set="underPredTo"]')) {
+        if (other !== input) other.value = input.value;
+      }
     });
     const closeReservationPicker = picker => {
       picker.open=false;

@@ -573,25 +573,38 @@
   }
   PCC.html.exactUnderHtml = exactRunHtml;
 
-  function underFold(title, key, open, body) {
-    return '<section class="under-fold"><button type="button" class="under-fold-title" data-act="under-fold" data-key="' +
+  function underFold(title, key, open, body, aside) {
+    return '<section class="under-fold"><div class="under-fold-head"><button type="button" class="under-fold-title" data-act="under-fold" data-key="' +
       key + '" aria-controls="under-fold-' + key + '" aria-expanded="' + open + '">' + title +
-      '<span aria-hidden="true"></span></button><div class="under-fold-content" id="under-fold-' + key + '"' +
+      '<span aria-hidden="true"></span></button>' + (aside || '') +
+      '</div><div class="under-fold-content" id="under-fold-' + key + '"' +
       (open ? '' : ' hidden') + '>' + body + '</div></section>';
   }
 
-  function underDispatchMeta(q, count, showReturnToggle) {
+  function underPredTarget(q) {
+    const maxF = (PCC.data.under && PCC.data.under.floors) || 500;
+    const raw = PCC.store.settings.underPredTo;
+    return { maxF, to: Math.max(1, Math.min(maxF, Math.floor(raw > 0 ? raw : (q.best || 100)))) };
+  }
+
+  function underReturnToggleHtml() {
+    const enabled = PCC.store.get('spiderMineReturnEta', false) === true;
+    return '<button type="button" role="switch" class="up-auto-btn under-return-toggle' + (enabled ? ' on' : '') +
+      '" data-act="under-return-time" aria-checked="' + enabled +
+      '"><span>显示归来时间</span><span class="up-auto-track" aria-hidden="true"><i class="up-auto-knob"></i></span></button>';
+  }
+
+  function underDispatchMeta(q, count, showPredInput) {
     const selectedCount = [3, 5, 10].includes(+count) ? +count : 5;
-    const enabled = showReturnToggle && PCC.store.get('spiderMineReturnEta', false) === true;
-    const toggle = showReturnToggle
-      ? '<button type="button" role="switch" class="up-auto-btn under-return-toggle' + (enabled ? ' on' : '') +
-        '" data-act="under-return-time" aria-checked="' + enabled +
-        '"><span>显示归来时间</span><span class="up-auto-track" aria-hidden="true"><i class="up-auto-knob"></i></span></button>'
-      : '';
+    let predInput = '';
+    if (showPredInput) {
+      const { maxF, to } = underPredTarget(q);
+      predInput = '<label class="up-top-pred">设置预测层数 <input class="up-num" type="number" min="1" max="' + maxF +
+        '" value="' + to + '" data-set="underPredTo" data-num inputmode="numeric"> 层</label>';
+    }
     return '<div class="meta up-top-meta"><span class="under-dispatch-status">今天已派 <b>' + q.sent +
       '</b> / ' + q.perDay + ' 趟' +
-      (q.resetAt ? ' · ' + eta(q.resetAt) + '后重置' : '') +
-      '</span><div class="under-dispatch-tools">' + toggle + '<span class="up-rcnt"><span>透视</span>' +
+      '</span><div class="under-dispatch-tools">' + predInput + '<span class="up-rcnt"><span>透视</span>' +
       [3, 5, 10].map(n => '<button type="button" class="up-rcnt-btn' + (n === selectedCount ? ' on' : '') +
         '" data-act="under-pred-count" data-n="' + n + '" aria-pressed="' + (n === selectedCount) + '">' + n + '</button>').join('') +
       '</span></div></div>';
@@ -605,16 +618,16 @@
     const offset = Math.max(0, Math.min(radarCount - 1, Math.floor(+st.underPredOffset || 0)));
     const baseN = PCC.underground.nextRunIndex(s);
     const runN = baseN + offset;
-    const maxF = U.floors || 500;
-    const to = Math.max(1, Math.min(maxF, Math.floor(st.underPredTo > 0 ? st.underPredTo : (q.best || 100))));
+    const { maxF, to } = underPredTarget(q);
     const pending = PCC.underground.pendingCounters(s, now);
     const radar = PCC.underground.nextRadar ? PCC.underground.nextRadar(s, now, { count: radarCount, to, pending }) : null;
     const autoTheme = !st.underPredAll;
     const mx = PCC.underground.nextMatrix(s, now, { offset, to, allThemes: !autoTheme, pending });
     const folded = PCC.caps?.underFolds === true;
+    const returnToggle = folded ? underReturnToggleHtml() : '';
     if (!mx.ready) {
       const reason = '<div class="note">' + esc(mx.why) + '</div>';
-      return folded ? underFold('派遣与预测', 'dispatch', !!st.underDispatchOpen, topMeta + reason) +
+      return folded ? underFold('派遣与预测', 'dispatch', !!st.underDispatchOpen, topMeta + reason, returnToggle) +
         underFold('自动配队', 'team', !!st.underTeamOpen, reason) : reason;
     }
 
@@ -668,7 +681,7 @@
       }).join('') + '</div>';
     }
 
-    const dispatch = folded ? underFold('派遣与预测', 'dispatch', !!st.underDispatchOpen, topMeta + h + '</div>') : '';
+    const dispatch = folded ? underFold('派遣与预测', 'dispatch', !!st.underDispatchOpen, topMeta + h + '</div>', returnToggle) : '';
     if (folded) h = '<div class="card">';
 
     // 2. 预测目标层数条 + 「显示低价值」开关

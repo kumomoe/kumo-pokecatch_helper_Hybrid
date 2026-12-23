@@ -25,10 +25,16 @@
         (v.mode==='adjust'?'符合条件时每日规划和自动派遣会用收益最高的省时起点。':'仅给建议，不更改派遣起点。')+'</div>');
   }
   const maxWorkers=()=>Math.max(1,+navigator.hardwareConcurrency||4);
-  function autoWorkers(){
-    return maxWorkers();
+  function coreWorkers(){
+    const raw=Number(store.get('spiderMineComputeCorePct',100));
+    const pct=[100,75,50,25].includes(raw)?raw:100;
+    const max=maxWorkers();
+    return Math.max(1,Math.min(max,Math.round(max*pct/100)));
   }
-  const workers=()=>Math.max(1,Math.min(maxWorkers(),+store.get('underWorkers')||autoWorkers()));
+  function autoWorkers(){
+    return coreWorkers();
+  }
+  const workers=()=>Math.max(1,Math.min(coreWorkers(),+store.get('underWorkers')||autoWorkers()));
   function controls(dis='',plan=false){
     const menu=store.get('floorMode','auto');
     return (plan?'<div class="line"><span>选层依据</span><span><select data-fr="mode"'+dis+'>'+

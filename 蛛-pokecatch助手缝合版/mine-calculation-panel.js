@@ -1,6 +1,8 @@
 (() => {
   'use strict';
   const deepModeKey='mineDeepMode',orderLockKey='mineOrderLock',foldKey='mineFoldStates',excludedKey='mineManualExcludedUids';
+  const computeCoreKey='spiderMineComputeCorePct';
+  const validComputeCorePct=value=>[100,75,50,25].includes(Number(value))?Number(value):100;
   const scheduleThemes={flooded:'水淹',volcanic:'火山',crystal:'水晶',dark:'幽暗',ancient:'远古',galleries:'坑道'};
   const tiers=['常见','少见','罕见','传说','至尊'];
   const count=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2});
@@ -281,14 +283,16 @@
       tabs.append(tab);
     }
     syncTabs();
-    let request=0,reading=false,stamp='',deepMode='exclude',orderLock=true,settingsReady=false;
+    let request=0,reading=false,stamp='',deepMode='exclude',orderLock=true,computeCorePct=100,settingsReady=false;
     const start150=false, fastMode=false, legendPriority=true;
     let lastData=null, submitting=null;
     const chosenStarts=new Map();
     const expandedSchedule=new Set();
     const excludedUids=new Set();
     chrome.storage.onChanged?.addListener((changes,area)=>{
-      if(area!=='local'||!changes[excludedKey])return;
+      if(area!=='local')return;
+      if(changes[computeCoreKey])computeCorePct=validComputeCorePct(changes[computeCoreKey].newValue);
+      if(!changes[excludedKey])return;
       excludedUids.clear();
       for(const uid of changes[excludedKey].newValue||[])if(typeof uid==='string'&&uid)excludedUids.add(uid);
       stamp='';
@@ -317,9 +321,10 @@
       }
     }
     const validDeepMode=v=>['auto','allow','exclude'].includes(v)?v:'exclude';
-    const settings=chrome.storage.local.get([deepModeKey,orderLockKey,foldKey,excludedKey]).then(data=>{
+    const settings=chrome.storage.local.get([deepModeKey,orderLockKey,foldKey,excludedKey,computeCoreKey]).then(data=>{
       deepMode=validDeepMode(data[deepModeKey]);
       orderLock=data[orderLockKey]!==false;
+      computeCorePct=validComputeCorePct(data[computeCoreKey]);
       if(data[foldKey]&&typeof data[foldKey]==='object'){
         for(const [k,v] of Object.entries(data[foldKey]))foldStates.set(k,Boolean(v));
       }
@@ -660,7 +665,7 @@
         if(lastData&&!lastData.error)render(lastData);
       }
       let response;
-      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct:100,ten:activePlanTab==='ten',excludedUids:[...excludedUids],...data});}
+      try{response=await send('mega-mine-calc-'+(['filter','view'].includes(op)?'status':op),{deepMode,excludeDeep:deepMode==='exclude',start150,fastMode,legendPriority,corePct:computeCorePct,ten:activePlanTab==='ten',excludedUids:[...excludedUids],...data});}
       catch { response={error:'暂未读到栏位排班，请刷新游戏页后重试。'}; }
       finally{
         if(starting)submitting=null;
