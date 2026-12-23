@@ -1,4 +1,4 @@
-/* 好友置顶：在好友卡片中插入一个可点击的绿色像素爱心。 */
+/* 亲友标记：在好友卡片中插入一个可点击的绿色像素爱心。 */
 .fr-list .fr-row.fr-tile.spider-friend-pin-row {
   grid-template-columns: 40px minmax(0, 1fr) 40px auto 96px;
   grid-template-areas:

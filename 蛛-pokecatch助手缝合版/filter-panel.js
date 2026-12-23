@@ -4,6 +4,7 @@
   const KEYS = {
     friend: 'spiderFriendPageEnabled',
     friendPin: 'spiderFriendPinEnabled',
+    friendShow: 'spiderFriendShowEnabled',
     trade: 'spiderTradeFilterEnabled',
     tradeRegion: 'spiderTradeRegionEnabled',
     tradeFav: 'spiderTradeFavEnabled',
@@ -34,6 +35,7 @@
     const friendToggle = byId('filter-friend-toggle');
     const friendSub = byId('filter-friend-sub');
     const friendPinToggle = byId('filter-friend-pin');
+    const friendShowToggle = byId('filter-friend-show');
     const tradeToggle = byId('filter-trade-toggle');
     const tradeSub = byId('filter-trade-sub');
     const tradeRegion = byId('filter-trade-region');
@@ -86,6 +88,7 @@
       if (friendToggle) friendToggle.checked = friendOn;
       if (friendSub) friendSub.hidden = !friendOn;
       if (friendPinToggle) friendPinToggle.checked = data?.[KEYS.friendPin] !== false;
+      if (friendShowToggle) friendShowToggle.checked = data?.[KEYS.friendShow] !== false;
 
       const tradeOn = data?.[KEYS.trade] !== false;
       tradeToggle.checked = tradeOn;
@@ -159,7 +162,14 @@
     if (friendPinToggle) {
       friendPinToggle.onchange = async () => {
         await chrome.storage.local.set({ [KEYS.friendPin]: friendPinToggle.checked }).catch(() => {});
-        note.textContent = (friendPinToggle.checked ? '已开启' : '已关闭') + '好友置顶。';
+        note.textContent = (friendPinToggle.checked ? '已开启' : '已关闭') + '亲友标记。';
+      };
+    }
+
+    if (friendShowToggle) {
+      friendShowToggle.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.friendShow]: friendShowToggle.checked }).catch(() => {});
+        note.textContent = (friendShowToggle.checked ? '已开启' : '已关闭') + '显示亲友。';
       };
     }
 

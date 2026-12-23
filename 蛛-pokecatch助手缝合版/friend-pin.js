@@ -62,7 +62,7 @@
   function updateButton(button, row) {
     const uid = row.dataset.frOpen;
     const pressed = pins.includes(uid);
-    const label = (pressed ? '取消置顶 ' : '置顶好友 ') + readName(row);
+    const label = (pressed ? '取消亲友标记 ' : '标记为亲友 ') + readName(row);
     if (button.getAttribute('aria-pressed') !== String(pressed)) button.setAttribute('aria-pressed', String(pressed));
     if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
     if (button.title !== label) button.title = label;

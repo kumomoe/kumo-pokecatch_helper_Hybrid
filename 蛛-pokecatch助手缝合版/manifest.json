@@ -124,6 +124,7 @@
         "pcc/data.js",
         "trade-filter.js",
         "friend-pin.js",
+        "friend-borrow.js",
         "egg-overlay.js",
         "farm.js",
         "road-shiny/tracking/road-catalog.js",
@@ -145,6 +146,7 @@
       "css": [
         "trade-filter.css",
         "friend-pin.css",
+        "friend-borrow.css",
         "egg-overlay.css"
       ],
       "run_at": "document_idle"
