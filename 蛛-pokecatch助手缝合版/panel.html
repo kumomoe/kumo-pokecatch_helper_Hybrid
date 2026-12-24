@@ -247,8 +247,11 @@
                 <input id="elite-ignore-mining" type="checkbox" role="switch">
               </label>
               <label class="elite-mining-toggle elite-hide-cleared-wrap btn-has-tip" id="elite-lend-wrap" data-modes="legend_elite league_elite mega_raid sweep">
-                <span>借助战 <span class="info-tip tip-right" aria-hidden="true" data-tip="开启后，每次模拟前先读取好友放出的助战，把现在能借的一起算进去，一键应用和一键扫荡也会带上。一支队伍最多带一只，借来的不能禁招。打赢这一关后归还，当天不能再借同一只；每位好友每天最多借 3 只，与地下通道共用次数。">ⓘ</span></span>
-                <input id="elite-lend" type="checkbox" role="switch">
+                <span>借助战 <span class="info-tip tip-right" aria-hidden="true" data-tip="先只用自己的宝可梦模拟。胜率低于所选数值时，才读取好友放出的助战再算一次，胜率更高才借；达到所选数值就不借。一键应用和一键扫荡都按这个规则；扫荡时想靠助战达到胜率要求，请选不低于扫荡胜率的数值。一支队伍最多带一只，借来的不能禁招。打赢这一关后归还，当天不能再借同一只；每位好友每天最多借 3 只，与地下通道共用次数。">ⓘ</span></span>
+                <select id="elite-lend-rate" aria-label="胜率低于多少时借助战">
+                  <option value="0">不借</option><option value="30">胜率低于30%</option><option value="50">胜率低于50%</option>
+                  <option value="70">胜率低于70%</option><option value="100">胜率低于100%</option>
+                </select>
               </label>
               <label class="elite-mining-toggle elite-hide-cleared-wrap btn-has-tip" id="elite-auto-ban-wrap" data-modes="legend_elite league_elite sweep">
                 <span>自动禁技能 <span class="info-tip tip-right" aria-hidden="true" data-tip="开启后，一键应用配队或一键扫荡出发时，自动禁用推荐的变化技；BOSS 击败或挑战结束后自动复原之前的技能禁用状态。">ⓘ</span></span>
@@ -1126,7 +1129,7 @@
           <li><strong>本地内置离线秒开</strong> 完整内置 Ranni 原版 C++20/WASM 战斗模拟与配队引擎（原作者：<strong>Shiao Quranni0225</strong>），<strong>无需梯子离线秒开</strong>，算法与原站 100% 一致，实时按玩家 6 大地区真实闪光图鉴收集率加成计算。</li>
           <li><strong>8 大模式</strong> 覆盖 <strong>传说精英、精英联盟、世界首领（阿尔宙斯）、传说团体战、糖果工厂、宝可方块首领、对战塔（单层/全盒接力）、红色「一键扫荡」</strong>。结果表紧凑单行展示，顶部同步原站红色「⚡ 变化技优化提醒」。</li>
           <li><strong>自动禁技能 ⓘ</strong> 在传说精英、精英联盟、一键扫荡中开启后，一键应用或扫荡出发时自动按推荐方案禁用变化技；击败、中途退出、切换其他战斗或刷新页面后自动原样复原初始技能状态。</li>
-          <li><strong>借助战 ⓘ</strong> 在传说精英、精英联盟、传说团体战和一键扫荡中开启后，会先读取好友放出的助战，把现在能借的一起算进去，一键应用和扫荡也会带上。一支队伍最多带一只，借来的不能禁招；打赢后归还，当天不能再借同一只。每位好友每天最多借 3 只，与地下通道共用次数。</li>
+          <li><strong>借助战 ⓘ</strong> 用于传说精英、精英联盟、传说团体战和一键扫荡，默认「不借」。可以选择胜率低于 30%、50%、70% 或 100% 时借：先只用自己的宝可梦模拟，胜率低于所选数值才把好友助战加进来再算一次，胜率更高才借；达到所选数值就不借。扫荡时想靠助战达到胜率要求，请选不低于扫荡胜率的数值。一支队伍最多带一只，借来的不能禁招；打赢后归还，当天不能再借同一只。每位好友每天最多借 3 只，与地下通道共用次数。</li>
           <li><strong>一键扫荡与后台运行</strong> 传说神兽按 6 大地区分类多选（严格按精确形态独立判定，含合众<strong>盖诺赛克特 4 个卡带关卡</strong>），支持 50%/75%/90% 胜率阈值、失败无限自动重打且无时间上限、<strong>「捕捉普通传说」</strong>（先捉未捉的普通神兽，游走队伍写入 5 号位，游走果不足 1 小时自动补吃。扫荡配队会排除正在挖矿和当前无法上阵的宝可梦，配队失败时跳过捕捉）、<strong>「捕捉异色」</strong>与<strong>「跳过宝石选择」</strong>；所有选项自动记忆，收起悬浮窗后后台持续扫荡。</li>
           <li><strong>盖诺赛克特卡带</strong> 在「传说精英」的合众列表选水流、闪电、火焰或冰冻卡带，可单独模拟普通捕捉和异色捕捉。</li>
           <li><strong>筛选与一键应用</strong> 支持「隐藏已有闪光」「隐藏已过难度」「忽略挖矿」「禁用宝可梦」；除对战塔外均支持一键应用队伍。</li>
