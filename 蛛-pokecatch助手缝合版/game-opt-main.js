@@ -4,6 +4,8 @@
   const KEYS = {
     skipFeed: 'spiderPenSkipFeedAnimEnabled',
     oldSprites: 'spiderPcRestoreOldSpritesEnabled',
+    oldSpritesCustom: 'spiderPcOldSpritesCustomEnabled',
+    oldSpritesExclude: 'spiderPcOldSpritesExcludeIds',
   };
   const EVENT_NAME = 'spider-game-opt-change';
   const POKESPRITE_BASE = 'https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/pokemon-gen8/';
@@ -36,10 +38,30 @@
     'flabebe': 'flabebe',
   };
 
+  function readText(key) {
+    try { return localStorage.getItem(key) || ''; } catch { return ''; }
+  }
+
+  function parseExcludeSet(raw) {
+    const set = new Set();
+    for (const part of String(raw || '').split(/[\s,，、;；]+/)) {
+      const n = Number(part.trim());
+      if (Number.isInteger(n) && n > 0) set.add(String(n));
+    }
+    return set;
+  }
+
   const state = {
     skipFeed: readFlag(KEYS.skipFeed),
     oldSprites: readFlag(KEYS.oldSprites),
+    oldSpritesCustom: readFlag(KEYS.oldSpritesCustom),
+    oldSpritesExclude: readText(KEYS.oldSpritesExclude),
   };
+  let excludedSet = parseExcludeSet(state.oldSpritesExclude);
+
+  function isExcludedId(id) {
+    return state.oldSpritesCustom && excludedSet.has(String(id));
+  }
 
   function readFlag(key) {
     try { return localStorage.getItem(key) === '1'; } catch { return false; }
@@ -216,19 +238,42 @@
     return failedUrls.has(url) ? null : url;
   }
 
+  function restoreSingleBound(id) {
+    const ns = getNS();
+    const sb = ns?.SPRITE_BOUNDS || window.SPRITE_BOUNDS;
+    const bbox = ns?.UI?.BBOX;
+    if (sb) {
+      for (const k of [`assets/pokemon/${id}.png`, `assets/pokemon/shiny/${id}.png`]) {
+        if (liveBoundsBackup.has(k)) {
+          try { sb[k] = liveBoundsBackup.get(k); } catch {}
+        }
+      }
+    }
+    if (bbox) {
+      const numId = Number(id);
+      if (liveBboxBackup.has(numId)) {
+        try { bbox[numId] = liveBboxBackup.get(numId); } catch {}
+      }
+    }
+  }
+
   function applyBounds(restoreOld) {
     const ns = getNS();
     const sb = ns?.SPRITE_BOUNDS || window.SPRITE_BOUNDS;
     const bbox = ns?.UI?.BBOX;
     if (!sb || typeof sb !== 'object') return;
     if (restoreOld) {
-      if (boundsPatched) return;
       for (const id of Object.keys(oldBounds)) {
-        const arr = measuredBounds.get(id) || oldBounds[id];
-        applySingleBound(id, arr);
+        if (isExcludedId(id)) {
+          restoreSingleBound(id);
+        } else {
+          const arr = measuredBounds.get(id) || oldBounds[id];
+          applySingleBound(id, arr);
+        }
       }
       for (const [id, arr] of measuredBounds.entries()) {
-        applySingleBound(id, arr);
+        if (isExcludedId(id)) restoreSingleBound(id);
+        else applySingleBound(id, arr);
       }
       boundsPatched = true;
     } else if (boundsPatched) {
@@ -279,13 +324,22 @@
     const src = img.getAttribute('src') || '';
     if (state.oldSprites) {
       if (img.dataset.spiderOrigSrc) {
-        if (img.dataset.spiderMonId) applyImgTransform(img, img.dataset.spiderMonId, true);
+        const existingId = img.dataset.spiderMonId;
+        if (existingId && isExcludedId(existingId)) {
+          img.setAttribute('src', img.dataset.spiderOrigSrc);
+          delete img.dataset.spiderOrigSrc;
+          applyImgTransform(img, existingId, false);
+          delete img.dataset.spiderMonId;
+          return;
+        }
+        if (existingId) applyImgTransform(img, existingId, true);
         return;
       }
       const m = src.match(ICON_RE);
       if (!m) return;
       const shiny = !!m[1];
       const id = m[2];
+      if (isExcludedId(id)) return;
       const oldUrl = oldIconUrlFor(id, shiny);
       if (!oldUrl) return;
       img.dataset.spiderOrigSrc = src;
@@ -293,7 +347,7 @@
       applyImgTransform(img, id, true);
       if (!img.crossOrigin) img.crossOrigin = 'anonymous';
       const onLoad = () => {
-        if (state.oldSprites && img.dataset.spiderMonId === id) {
+        if (state.oldSprites && !isExcludedId(id) && img.dataset.spiderMonId === id) {
           measureLoadedIcon(img, id);
         }
       };
@@ -325,7 +379,7 @@
       return;
     }
     if (typeof root.querySelectorAll !== 'function') return;
-    const list = root.querySelectorAll(state.oldSprites ? 'img[src*="assets/pokemon/"]' : 'img[data-spider-orig-src]');
+    const list = root.querySelectorAll('img[src*="assets/pokemon/"], img[data-spider-orig-src]');
     for (const img of list) patchImg(img);
   }
 
@@ -378,8 +432,17 @@
   document.addEventListener(EVENT_NAME, ev => {
     const d = ev?.detail || {};
     const prevOld = state.oldSprites;
+    const prevCustom = state.oldSpritesCustom;
+    const prevExclude = state.oldSpritesExclude;
     if (typeof d.skipFeed === 'boolean') state.skipFeed = d.skipFeed;
     if (typeof d.oldSprites === 'boolean') state.oldSprites = d.oldSprites;
-    if (state.oldSprites !== prevOld) applyOldSprites();
+    if (typeof d.oldSpritesCustom === 'boolean') state.oldSpritesCustom = d.oldSpritesCustom;
+    if (typeof d.oldSpritesExclude === 'string') {
+      state.oldSpritesExclude = d.oldSpritesExclude;
+      excludedSet = parseExcludeSet(state.oldSpritesExclude);
+    }
+    if (state.oldSprites !== prevOld || state.oldSpritesCustom !== prevCustom || state.oldSpritesExclude !== prevExclude) {
+      applyOldSprites();
+    }
   });
 })();

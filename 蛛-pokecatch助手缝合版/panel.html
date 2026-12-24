@@ -857,7 +857,19 @@
         <label class="filter-sub-item"><span>精灵页面显示获得</span><input id="filter-family-caught-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>能力值排序</span><input id="filter-pc-base-sort" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>显示当前口味数据</span><input id="filter-pc-taste" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
-        <label class="filter-sub-item"><span>还原原版立绘</span><input id="filter-pc-old-sprites" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
+        <details class="filter-sub-fold" id="filter-pc-old-sprites-fold">
+          <summary class="filter-sub-fold-summary">
+            <span class="filter-sub-fold-title">还原原版立绘</span>
+            <input id="filter-pc-old-sprites" type="checkbox" class="filter-toggle filter-toggle-sm">
+          </summary>
+          <div class="filter-sub-fold-body">
+            <label class="filter-sub-item"><span>自定义还原</span><input id="filter-pc-old-sprites-custom" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
+            <div id="filter-pc-old-sprites-custom-box" class="filter-exclude-row" hidden>
+              <label class="filter-exclude-label" for="filter-pc-old-sprites-exclude">保留新图标编号<span>（不替换）</span></label>
+              <input id="filter-pc-old-sprites-exclude" type="text" class="filter-exclude-input" placeholder="如：11, 14, 15, 25, 154" autocomplete="off">
+            </div>
+          </div>
+        </details>
         <div class="filter-sub-label">Mega 巨大化（电脑 / 队伍）</div>
         <div class="filter-mega-grid">
           <label class="filter-mega-field">
@@ -1304,10 +1316,9 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.96.0.13 测试版更新公告</h2>
+  <h2 id="release-notes-title">12.96.0.14 测试版更新公告</h2>
   <ol>
-    <li><strong>还原原版立绘位置完美复刻</strong>：补全全部 2,731 条旧版 <code>SPRITE_BOUNDS</code> 边界数据，按图标真实缩放倍率 <code>data-k</code> 复刻偏移，并新增像素级边界自动实测纠偏，解决部分精灵偏上或偏下的问题。</li>
-    <li><strong>适配游戏 v0.6.32</strong>：更新已适配游戏版本号至 <code>app.a209244c0e.js</code>，消除顶部未适配提醒。</li>
+    <li><strong>还原原版立绘支持自定义排除</strong>：将「优化 → 电脑队伍页面 → 还原原版立绘」升级为可折叠条目，内部新增「自定义还原」开关与「保留新图标编号（不替换）」输入框；开启后填入精灵编号（逗号或空格分隔）即可让指定精灵保留新版图标与位置，实时生效。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

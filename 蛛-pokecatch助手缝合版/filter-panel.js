@@ -19,6 +19,8 @@
     pcTaste: 'spiderPcTasteEnabled',
     pcNoSingle: 'spiderPcNoSingleEnabled',
     pcOldSprites: 'spiderPcRestoreOldSpritesEnabled',
+    pcOldSpritesCustom: 'spiderPcOldSpritesCustomEnabled',
+    pcOldSpritesExclude: 'spiderPcOldSpritesExcludeIds',
     pcMerge: 'spiderPcMergeEnabled',
     pen: 'spiderPenFilterEnabled',
     penXpEta: 'spiderPenXpEtaPerVisitEnabled',
@@ -61,6 +63,9 @@
     const pcTasteToggle = byId('filter-pc-taste');
     const pcNoSingleToggle = byId('filter-pc-no-single');
     const pcOldSpritesToggle = byId('filter-pc-old-sprites');
+    const pcOldSpritesCustomToggle = byId('filter-pc-old-sprites-custom');
+    const pcOldSpritesCustomBox = byId('filter-pc-old-sprites-custom-box');
+    const pcOldSpritesExcludeInput = byId('filter-pc-old-sprites-exclude');
     const pcMergeToggle = byId('filter-pc-merge');
     const penToggle = byId('filter-pen-toggle');
     const penSubCard = byId('filter-pen-subcard');
@@ -78,7 +83,7 @@
     const note = byId('filter-status');
 
     // Prevent clicking switches inside <summary> from toggling fold
-    for (const sw of [friendToggle, tradeToggle, battleToggle, pcToggle, penToggle]) {
+    for (const sw of [friendToggle, tradeToggle, battleToggle, pcToggle, penToggle, pcOldSpritesToggle]) {
       if (sw) sw.onclick = e => e.stopPropagation();
     }
 
@@ -123,6 +128,12 @@
       pcTasteToggle.checked = data?.[KEYS.pcTaste] !== false;
       pcNoSingleToggle.checked = data?.[KEYS.pcNoSingle] === true;
       if (pcOldSpritesToggle) pcOldSpritesToggle.checked = data?.[KEYS.pcOldSprites] === true;
+      const customOn = data?.[KEYS.pcOldSpritesCustom] === true;
+      if (pcOldSpritesCustomToggle) pcOldSpritesCustomToggle.checked = customOn;
+      if (pcOldSpritesCustomBox) pcOldSpritesCustomBox.hidden = !customOn;
+      if (pcOldSpritesExcludeInput && document.activeElement !== pcOldSpritesExcludeInput) {
+        pcOldSpritesExcludeInput.value = typeof data?.[KEYS.pcOldSpritesExclude] === 'string' ? data[KEYS.pcOldSpritesExclude] : '';
+      }
       pcMergeToggle.checked = data?.[KEYS.pcMerge] !== false;
 
       const penOn = data?.[KEYS.pen] != null ? data[KEYS.pen] !== false : pcOn;
@@ -273,6 +284,30 @@
       pcOldSpritesToggle.onchange = async () => {
         await chrome.storage.local.set({ [KEYS.pcOldSprites]: pcOldSpritesToggle.checked }).catch(() => {});
         note.textContent = pcOldSpritesToggle.checked ? '已开启还原原版立绘与图标位置。' : '已恢复游戏新版图标与位置。';
+      };
+    }
+
+    if (pcOldSpritesCustomToggle) {
+      pcOldSpritesCustomToggle.onchange = async () => {
+        const val = pcOldSpritesCustomToggle.checked;
+        if (pcOldSpritesCustomBox) pcOldSpritesCustomBox.hidden = !val;
+        await chrome.storage.local.set({ [KEYS.pcOldSpritesCustom]: val }).catch(() => {});
+        note.textContent = val ? '已开启自定义还原（填入编号将保留新版图标）。' : '已关闭自定义还原（全部使用原版立绘）。';
+      };
+    }
+
+    if (pcOldSpritesExcludeInput) {
+      let saveTimer = null;
+      const saveExclude = () => {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          void chrome.storage.local.set({ [KEYS.pcOldSpritesExclude]: pcOldSpritesExcludeInput.value }).catch(() => {});
+        }, 200);
+      };
+      pcOldSpritesExcludeInput.oninput = saveExclude;
+      pcOldSpritesExcludeInput.onchange = () => {
+        clearTimeout(saveTimer);
+        void chrome.storage.local.set({ [KEYS.pcOldSpritesExclude]: pcOldSpritesExcludeInput.value }).catch(() => {});
       };
     }
 
