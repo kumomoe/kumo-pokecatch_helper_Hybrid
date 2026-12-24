@@ -386,6 +386,18 @@
       bayCount: Math.max(C.SLOTS + extra, slots.length, ...slots.map((s) => (Number.isInteger(s.bay) ? s.bay : -1) + 1)),
     };
   }
+  // 今天的次数用完后，提前按下一个游戏日刚开始时的样子排班：次数和出战名单重新计算，到时已经回来的队伍视为领取完毕。
+  // save 是当时的存档样子（回来的精灵已回到仓库），计算线程和选人都用它；at 是新一天开始的时刻
+  function ugNextDay(st) {
+    if (!st || st.left > 0) return null;
+    let at, day;
+    try { at = NS.Underground.dayEnds(ugNow()) + 1000; day = NS.Underground.dayKey(at); } catch { return null; }
+    if (!Number.isFinite(at) || day === st.day) return null;
+    const slots = st.slots.filter((s) => +s.end > at), S = NS.Game.S;
+    const home = st.slots.filter((s) => !slots.includes(s)).flatMap((s) => s.mons || []).filter((m) => m?.uid && !m.lent);
+    const mons = [...(S.mons || []), ...home.filter((m) => !(S.mons || []).some((x) => x.uid === m.uid))];
+    return { ...st, day, at, slots, sent: 0, left: st.perDay, used: {}, save: { ...S, mons, under: { ...st.U, day, sent: 0, used: {}, slots } } };
+  }
   const ugStarts = (st) => [1, ...(st.C.START_FLOORS || []).filter((f) => st.best >= f)];
   const UG_DEFAULT_SCAN_DEPTH = 400;
   function ugScanDepthOf(value) {
@@ -522,7 +534,7 @@
   }
   function ugPool(st) {
     const G = NS.Game, out = [], candy = ugCandy();
-    for (const mon of G.S.mons || []) {
+    for (const mon of (st.save || G.S).mons || []) {
       if (!mon?.uid || st.used[mon.uid] || candy.has(mon.uid)) continue;
       try { if (G.can(mon, 'region', 'sinnoh')) continue; } catch { continue; }
       out.push(ugEntry(st, mon));
@@ -552,10 +564,13 @@
   function ugLentWhy(st, mon) {
     const F = NS.FriendLend;
     if (F.hereLock?.('sinnoh')) return '需要先赢得神奥联盟，才能在地下通道借用好友的精灵';
-    const used = F.st().used || {};
-    if (st.used[mon.uid] || used[mon.uid]) return '今天已经借用过';
-    if (!ugLentRoom(mon.lent.from)) return '今天向这位好友借用的数量已满';
-    if (F.lock(mon)) return '它所属的地区还没有通关';
+    // 提前排下一天时，今天借过的到时都能再借
+    if (!st.at) {
+      const used = F.st().used || {};
+      if (st.used[mon.uid] || used[mon.uid]) return '今天已经借用过';
+      if (!ugLentRoom(mon.lent.from)) return '今天向这位好友借用的数量已满';
+    }
+    if (st.at ? F.regionOk && !F.regionOk(mon.id) : F.lock(mon)) return '它所属的地区还没有通关';
     try { if (NS.Game.can(mon, 'region', 'sinnoh')) return '目前不能进入神奥地区'; } catch { return '暂时无法确认能否出发'; }
     return '';
   }
@@ -601,7 +616,7 @@
   // 两只能不能同队。好友的精灵随时可能从名单里消失，按 uid 查不到，所以直接比较记录
   function ugClash(q, p) {
     const G = NS.Game;
-    if ((q.lent || p.lent) && G.beingOf && G.teamApart) return G.beingOf(q) === G.beingOf(p) || G.teamApart(q, p);
+    if ((q.lent || p.lent || !G.getMon(q.uid)) && G.beingOf && G.teamApart) return G.beingOf(q) === G.beingOf(p) || G.teamApart(q, p);
     return G.holdsOne([q.uid], p);
   }
   // 助战每队只能有一只，不能用它淘汰自己的同种精灵
@@ -808,8 +823,8 @@
     }
   }
   async function ugPrepareSandbox(job) {
-    job.sky = ugSkyAt(ugNow());
-    job.saveJson = JSON.stringify(NS.Game.S);
+    job.sky = ugSkyAt(job.next?.at ?? ugNow());
+    job.saveJson = JSON.stringify(job.next?.save || NS.Game.S);
     if (job.log) job.log.saveJson = job.saveJson;
     await ugOpenSandbox(job, false);
     if (!job.useSandbox && !job.stop) await ugOpenSandbox(job, true);
@@ -1194,7 +1209,7 @@
     const lentRoom = new Map();
     const lentLeft = (mon) => {
       const { from } = mon.lent;
-      if (!lentRoom.has(from)) lentRoom.set(from, ugLentRoom(from) - [...excludedSet].filter((uid) => uid.startsWith(`f:${from}:`)).length);
+      if (!lentRoom.has(from)) lentRoom.set(from, (st.at ? Number(NS.FriendLend.MAX) || 3 : ugLentRoom(from)) - [...excludedSet].filter((uid) => uid.startsWith(`f:${from}:`)).length);
       return lentRoom.get(from);
     };
     job.lentRoom = lentLeft;
@@ -1219,7 +1234,7 @@
     const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
     const xray = ugXray10(st, scanDepth);
     // 队伍还没归来的栏位，按归来后派出的昼夜计算
-    job.skyByRun = new Map(visibleBays.map((b, i) => [baseRunN + i, ugSkyAt(Math.max(ugNow(), outEnd(b)))]));
+    job.skyByRun = new Map(visibleBays.map((b, i) => [baseRunN + i, ugSkyAt(Math.max(st.at ?? ugNow(), outEnd(b)))]));
 
     // 透视剪枝：仅搜索能拿满至尊（或传说最多）的起步层，定队后再补齐全部 6 个起步层展示
     const searchStartsOf = (stepIdx) => {
@@ -2290,7 +2305,7 @@
       const raw=JSON.parse(localStorage.getItem(ten?UG_SAVED_TEN_KEY:UG_SAVED_PLAN_KEY)||'null');
       if(!raw||raw.who!==who||!Array.isArray(raw.plan?.steps)||!raw.plan.steps.length)return null;
       const st=ugState();
-      if(!st||raw.day!==st.day)return null;
+      if(!st||raw.day!==st.day&&!(ten&&raw.day===ugNextDay(st)?.day))return null;
       const G=NS.Game;
       const steps=raw.plan.steps.map(s=>{
         const mons=(s.uids||[]).map(u=>ugIsLent(u)?(s.lent?.uid===u&&s.lent.lent?s.lent:null):G.getMon(u)).filter(Boolean);
@@ -2607,7 +2622,7 @@
       });
     });
     job.total=Math.max(job.total,job.done+tasks.length);
-    const now=ugNow(), deadline=NS.Underground.dayEnds?.(now)||Infinity;
+    const now=st.at??ugNow(), deadline=NS.Underground.dayEnds?.(now)||Infinity;
     const bays=ugBays(st).map(b=>({bay:b.bay,next:st.U.next?.[b.bay]||b.next,
       theme:b.slot?.theme||null,end:b.slot?(b.prog?.done?now:Math.max(now,b.slot.end||now)):null,
       tripNum:null,team:b.slot?safeTeam(b.slot.mons):null}));
@@ -2757,17 +2772,18 @@
     }
     return startSearch('plan',scope,true,true);
   }
-  async function startSearch(mode,scope,ten=false,recheck=false){
-    let st=ugState();
+  async function startSearch(mode,scope,ten=false,recheck=false,nextDay=false){
+    const read=()=>nextDay?ugNextDay(ugState()):ugState();
+    let st=read();
     if(ugJob||ugChecking||legacyMine?.busy()||!st||(mode==='plan'&&!st.left))return;
     if(scope.start150&&!ugStarts(st).includes(UG_FIXED_START))return;
     let runN=Number.isInteger(st.U.n)?st.U.n:0;
     const previous=ten?ugResults.ten:null;
-    const job={done:0,total:1,stop:false,mode,ten,scope,startedAt:Date.now()};
+    const job={done:0,total:1,stop:false,mode,ten,scope,startedAt:Date.now(),next:nextDay?st:null};
     ugJob=job;if(mode!=='plan')ugResults[mode]=null;ugCompleted=null;notice='';
     ugTraceStart(job,st,recheck);
     let finished=null,failure=null;
-    rememberMine('mine',{mode,scope,ten,recheck});
+    rememberMine('mine',{mode,scope,ten,recheck,nextDay});
     try{
       let lend=null;
       if(mode==='plan'&&scope.lend){
@@ -2775,8 +2791,9 @@
         const note=await ugLentRefresh();
         if(job.stop)throw new Error('stopped');
         if(ugJob!==job)return;
-        st=ugState();
+        st=read();
         if(!st?.left)return;
+        if(nextDay)job.next=st;
         runN=Number.isInteger(st.U.n)?st.U.n:0;
         job.lent=ugLentReady(st);
         job.lending=false;
@@ -2791,7 +2808,7 @@
         if(job.stop||ugJob!==job)return;
         if(lend)result.lend=lend;
         finished=result;
-        const current=ten?ugState():null;
+        const live=ten?ugState():null, current=nextDay&&live?.day!==st.day?ugNextDay(live):live;
         if(ten&&(!current||current.day!==st.day||(current.U.n||0)!==runN)){
           notice='计算期间出发序号已变化，请按当前进度重新排班。';
           return;
@@ -2872,9 +2889,10 @@
     const otherPlanRunning=!!ugJob&&!job;
     const recommendations=!start150Locked&&ugMatches(ugResults.recommend,scope)?ugResults.recommend:null;
     const bays=ugBays(st),live=ugLive(st,best),go=ugGoNow(st,bays,live,true),now=NS.Game.time();
+    const nextDay=ugNextDay(st), preview=!!nextDay&&best?.plan?.ten===true&&best.day===nextDay.day;
     const offers=best?.scope.lend?ugLentOffers():[];
     const lentInfo=mon=>{
-      const {state,reason}=ugLentCheck(st,mon,offers);
+      const {state,reason}=ugLentCheck(preview?nextDay:st,mon,offers);
       return {name:monInfo(mon).name,friend:ugLentFriend(mon),state,reason};
     };
     const summaries=bays.map(({bay,slot,prog,next})=>({
@@ -2883,13 +2901,13 @@
       status:!slot?'空闲':prog?.done?'已归来':'探险中',
       floor:slot?prog?.floor??0:null,endFloor:slot?.res?.floors??null,mins:slot&&!prog?.done?Math.max(0,Math.ceil((slot.end-now)/60000)):null
     }));
-    const planTen=best?.day===st.day&&best?.plan?.ten===true;
+    const planTen=best?.plan?.ten===true&&(best.day===st.day||preview);
     const planSteps=planTen?best.plan.steps:live.steps;
     const plans=planSteps.map(step=>{
       const bay=bays.find(b=>b.bay===step.bay),occupied=!!bay?.slot&&(best?.plan?.ten||!bay.prog?.done);
       const held=!!step.mons&&Number.isInteger(step.bay)&&ugHolds(step);
       const current=Number.isInteger(step.runN)&&step.runN===(st.U.n||0);
-      const verify=current&&planTen&&bays.some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep));
+      const verify=current&&planTen&&!preview&&bays.some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep));
       return {bay:step.bay,theme:labelTheme(step.th),ready:go.includes(step),occupied,start:step.start,depth:step.floors,
         runN:step.runN,tripNum:step.tripNum,verified:step.verified,current,verify,spent:planTen&&step.runN<(st.U.n||0),
         team:safeTeam(step.mons),samples:step.at,geodes:step.mons?expectedGeodes(step):[],
@@ -2912,11 +2930,11 @@
     const xray=ugXray10(st,scope.scanDepth);
     const reserveInfo=best?.plan?.reserveInfo||null;
     const autoSkippedDeep=best?.plan?.autoSkippedDeep||[];
-    return {day:st.day,left:st.left,perDay:st.perDay,best:st.best,bays:summaries,plans,currentRunN:st.U.n||0,sky:ugSkyAt(ugNow()),unplanned:live.more,teams,active,fossils,log,notice,
+    return {day:st.day,left:st.left,perDay:st.perDay,nextDay:nextDay?.day||'',preview,best:st.best,bays:summaries,plans,currentRunN:st.U.n||0,sky:ugSkyAt(ugNow()),unplanned:live.more,teams,active,fossils,log,notice,
       lend:best?.lend||null,lending:!!job?.lending,lentStates,
       xray,reserveInfo,autoSkippedDeep,planTen,schedules:planTen?best.plan.schedules:null,savedPlanAt:best?.restored&&best?.savedAt?best.savedAt:null,
       starts:ugStarts(st),availableMons:availPool,usedUids,
-      partial:!!recommendations?.partial,stale:!!best&&(best.day!==st.day||live.since)||!!recommendations&&recommendations.day!==st.day,
+      partial:!!recommendations?.partial,stale:!!best&&!preview&&(best.day!==st.day||live.since)||!!recommendations&&recommendations.day!==st.day,
       planCalculated:!!best,start150Locked,elapsedMs:!start150Locked&&!!ugCompleted?.scope?.ten===scope.ten&&ugMatches(ugCompleted,scope)?ugCompleted.elapsedMs:null,
       otherPlanRunning,startedAt:job?.startedAt??null,workers:job?.workers??0,runningFast:job?!!job.scope?.fastMode:null,
       progress:job?Math.max(0,Math.min(99,Math.round(100*job.done/Math.max(1,job.total)))):null};
@@ -3026,7 +3044,7 @@
     const definitions=[
       ['blocks',()=>!!colorFeedJob,plan=>feedColorToMax(plan)],
       ['candy',()=>candyFeedBusy,plan=>candyFeed(plan,true)],
-      ['mine',()=>!!ugJob,plan=>startSearch(plan.mode,plan.scope,plan.ten,plan.recheck)]
+      ['mine',()=>!!ugJob,plan=>startSearch(plan.mode,plan.scope,plan.ten,plan.recheck,plan.nextDay)]
     ];
     if(!enabled)return;
     const pending=definitions.filter(([kind])=>readMineResume(kind));
@@ -3235,6 +3253,45 @@
       return !!game.can(mon,'zone',zoneId);
     };
   }
+  // 好友助战能用在传说首领、精英联盟和传说团体战；世界首领、糖果工厂、方块首领、对战塔和游走捕捉不能借
+  function eliteLentTarget(target){
+    const {mode,zoneId,region}=target||{};
+    if(mode==='league_elite'&&typeof region==='string'&&region)return {region,reg:region};
+    if((mode==='legend_elite'||mode==='mega_raid')&&Number.isSafeInteger(zoneId)&&zoneId>0){
+      const zone=NS.LegendZones?.get?.(zoneId);
+      if(zone&&!zone.wb)return {zoneId,reg:zone.region};
+    }
+    return null;
+  }
+  // 这只助战现在不能去打该目标的原因，能去时为空
+  function eliteLentWhy(target,mon){
+    const lend=NS.FriendLend,used=lend.st().used||{};
+    if(lend.hereLock?.(target.reg))return '需要先赢得该地区的联盟，才能在这里借用好友的精灵';
+    if(used[mon.uid])return '今天已经借用过';
+    if(!ugLentRoom(mon.lent.from))return '今天向这位好友借用的数量已满';
+    if(lend.lock(mon))return '它所属的地区还没有通关';
+    try{
+      if(target.zoneId?NS.Game.can(mon,'zone',target.zoneId):NS.Game.can(mon,'region',target.region))return '不符合该目标的上阵条件';
+    }catch{return '暂时无法确认能否上阵';}
+    return '';
+  }
+  const lentFriend=mon=>String(mon.lent?.name||'好友').split('#')[0];
+  // 最近一次应用的队伍里借来的那只：打赢归还或好友撤下后，要重新配队才能继续
+  let eliteLentApplied=null;
+  function eliteLentGone(key){
+    if(eliteLentApplied?.key!==key||NS.Game.S.eventTeams?.[key]?.includes(eliteLentApplied.uid))return false;
+    eliteLentApplied=null;
+    return true;
+  }
+  async function eliteBoxWithLent(options){
+    const note=NS?.FriendLend?await ugLentRefresh():'';
+    const box=eliteBox(options);
+    if(note&&box.lent){
+      if(ugLentLoaded())box.lent.note=note;
+      else box.lent.reason=note.replace(/。$/,'');
+    }
+    return box;
+  }
   function eliteBox(options){
     const game=NS?.Game,save=game?.S;
     if(!Array.isArray(save?.mons)||!game.DEX)return {error:'等待游戏载入仓库。'};
@@ -3266,14 +3323,24 @@
         }
       }
     }
-    const roster=pool.map(({mon,mining})=>({mon,id:mon.id,mining}));
-    const mons=roster.map(({mon,id,mining})=>({
-      id,level:mon.level,rank:Number(game.rankOf?.(mon)??mon.rank)||0,shiny:!!mon.shiny,mining,
+    let lent=null;
+    if(options?.lent===true){
+      const target=eliteLentTarget(options.lendTarget),offers=ugLentOffers();
+      const reasons=target?offers.map(mon=>eliteLentWhy(target,mon)):[];
+      const ready=target?offers.filter((mon,index)=>!reasons[index]):[];
+      for(const mon of ready)pool.push({mon,mining:false,lent:true});
+      lent={count:ready.length,reason:ready.length?'':!ugLentLoaded()?'暂时读不到好友名单':!target?'这个目标不能借用好友的精灵':
+        !offers.length?'好友目前没有放出助战':'没有可借的好友助战：'+reasons[0]};
+    }
+    const roster=pool.map(({mon,mining,lent})=>({mon,id:mon.id,mining,lent:!!lent}));
+    const mons=roster.map(({mon,id,mining,lent})=>({
+      id,level:mon.level,rank:Number(game.rankOf?.(mon)??mon.rank)||0,shiny:!!mon.shiny,mining,...(lent?{lent}:{}),
       taste:mon.taste?{h:mon.taste.h,up:mon.taste.up,n:mon.taste.n}:null
     }));
     const rosterId=crypto.randomUUID();
-    eliteRoster={rosterId,trainer:trainerKey(),sweepTarget,entries:roster.map(({mon,id,mining})=>({uid:mon.uid,from:mon.id,id,mining,name:game.DEX[id]?.name||'#'+id}))};
-    const choices=roster.map(({mon,id,mining})=>({key:mon.uid,name:game.DEX[id].name||'#'+id,mining}));
+    eliteRoster={rosterId,trainer:trainerKey(),sweepTarget,entries:roster.map(({mon,id,mining,lent})=>({uid:mon.uid,from:mon.id,id,mining,name:game.DEX[id]?.name||'#'+id,
+      ...(lent?{lent:ugLentKey(mon),friend:lentFriend(mon)}:{})}))};
+    const choices=roster.map(({mon,id,mining,lent})=>({key:mon.uid,name:game.DEX[id].name||'#'+id,mining,...(lent?{lent:lentFriend(mon)}:{})}));
     let candy=null, bloc=null;
     try{
       const c=NS.CandyRun?.today?.();
@@ -3342,7 +3409,7 @@
         if(NS.LegendZones?.leagueOpen?!!NS.LegendZones.leagueOpen(reg):true)openLeague[reg]=true;
       }
     }catch{}
-    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,shinyFoes,openElite,openChroma,chromaStage,normalState,isRoam,openLeague}};
+    return {mons,bonus,rosterId,choices,lent,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,shinyFoes,openElite,openChroma,chromaStage,normalState,isRoam,openLeague}};
   }
   async function applyEliteTeam(options){
     const game=NS.Game, save=game.S;
@@ -3403,10 +3470,26 @@
       return {error:'推荐阵容包含正在挖矿的宝可梦（'+miningNames.join('、')+'），请先从矿洞领回后再一键应用。'};
     }
     const team=[];
+    const lentTarget=eliteLentTarget({mode,zoneId:checkZone,region});
+    let lentUid='';
+    if(slots.some(slot=>eliteRoster.entries[slot?.index]?.lent)){
+      const roster=eliteRoster;
+      await ugLentRefresh();
+      if(eliteRoster!==roster)return {error:'仓库快照已失效，请重新模拟。'};
+    }
     for(const slot of slots){
       const entry=Number.isInteger(slot?.index)?eliteRoster.entries[slot.index]:null;
       const uid=entry?.uid;
-      const mon=uid&&save.mons.find(item=>item.uid===uid);
+      const mon=uid&&(entry.lent?ugLentOffers():save.mons).find(item=>item.uid===uid);
+      if(entry?.lent){
+        const who='好友「'+entry.friend+'」的'+entry.name;
+        if(lentUid)return {error:'一支队伍只能带一只好友助战，请重新模拟。'};
+        if(!mon)return {error:who+'已经撤下，请重新模拟。'};
+        const why=lentTarget?eliteLentWhy(lentTarget,mon):'这个目标不能借用好友的精灵';
+        if(why)return {error:who+'现在不能借用：'+why+'。请重新模拟。'};
+        if(ugLentKey(mon)!==entry.lent)return {error:who+'已发生变化，请重新模拟。'};
+        lentUid=uid;
+      }
       if(!mon||entry.id!==slot.id||mon.id!==entry.from||!!mon.shiny!==slot.shiny||team.includes(uid)){
         return {error:'推荐的宝可梦已发生变动，请重新模拟。'};
       }
@@ -3428,6 +3511,7 @@
     }
     const previous=[...target];
     target.splice(0,target.length,...team);
+    if(lentTarget)eliteLentApplied=lentUid?{key:lentTarget.zoneId?'zone:'+lentTarget.zoneId:'league:'+lentTarget.region,uid:lentUid}:null;
     if(mode==='roam_team'){
       save.teamSets.on=4;
       save.team=[...team];
@@ -4228,6 +4312,9 @@
     const adv=NS?.Screens?.adventure;
     if(!adv)return {error:'游戏冒险界面尚未就绪'};
     try{
+      if(mode!=='roam_normal'&&eliteLentGone(mode==='league_elite'?'league:'+options?.region:'zone:'+Number(options?.zoneId))){
+        return {lentGone:true,error:'借来的宝可梦已经归还，需要重新配队'};
+      }
       if(mode==='legend_normal'){
         const zid=Number(options?.zoneId);
         const z=NS.LegendZones?.get?.(zid);
@@ -4319,7 +4406,7 @@
   }
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
-  const calculationOperations=new Set(['debug-log','status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots','lend']);
+  const calculationOperations=new Set(['debug-log','status','plan','plan-ten','plan-next','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots','lend']);
   function ugScopeOf(msg){
     const {op}=msg;
     const corePct=[100,75,50,25].includes(Number(msg.corePct))?Number(msg.corePct):100;
@@ -4327,7 +4414,7 @@
     const excludedUids=Array.isArray(msg.excludedUids)?msg.excludedUids.map(String):[];
     return {deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:true,corePct,
       scanDepth:ugScanDepthOf(msg.scanDepth),capDepth:msg.capDepth===true,lend:msg.lend===true,excludedUids,
-      ten:msg.ten===true||op==='plan-ten'||op==='verify-ten'};
+      ten:msg.ten===true||op==='plan-ten'||op==='plan-next'||op==='verify-ten'};
   }
   const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
@@ -4372,6 +4459,11 @@
         }
         window.postMessage({type:'pc-ch:d',id,data},location.origin);
       })();
+      return;
+    }
+    if(op==='elite-box'&&options?.lent===true){
+      void eliteBoxWithLent(options).catch(()=>({error:'好友助战数据暂时不可用，请稍后重试。'}))
+        .then(data=>window.postMessage({type:'pc-ch:d',id,data},location.origin));
       return;
     }
     if(!isLegacy&&(op==='lend'||options?.lent===true&&['apply','apply-ten','apply-preset'].includes(op))){
@@ -4435,12 +4527,16 @@
         }
         const scope=ugScopeOf(event.data);
         let blocked='';
-        if(['plan','plan-ten','recommend','verify-ten'].includes(op)){
+        if(['plan','plan-ten','plan-next','recommend','verify-ten'].includes(op)){
           if(ugJob && !!ugJob.ten!==scope.ten)blocked='另一项排班正在计算，请等它结束后再开始。';
           else if(ugChecking)blocked='正在核对好友助战，请稍候。';
           else if(legacyMine?.busy())blocked='旧版地下通道正在计算，请等它结束。';
           else if(ugOpen()){
             if(op==='verify-ten')void verifyTenTrip(scope);
+            else if(op==='plan-next'){
+              if(ugNextDay(ugState()))void startSearch('plan',scope,true,false,true);
+              else blocked='今天的次数用完后才能提前排班。';
+            }
             else void startSearch(op==='plan-ten'?'plan':op,scope,op==='plan-ten');
           }
         }

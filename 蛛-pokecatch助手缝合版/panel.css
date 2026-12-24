@@ -380,9 +380,6 @@ body.embedded .raid-strip{padding-right:134px}
 .update-tips li+li{margin-top:5px}
 .coyote-logo{display:block;width:30px;height:30px;object-fit:contain;filter:drop-shadow(0 1px 1.5px #0004)}
 .compass-icon{position:relative;box-sizing:border-box;width:23px;height:23px;border:2px solid currentColor;border-radius:50%}
-.spiky-pichu-icon{display:block;width:31px;height:31px;background:currentColor;
-  -webkit-mask:url("icons/spiky-pichu.png") center/contain no-repeat;
-  mask:url("icons/spiky-pichu.png") center/contain no-repeat}
 .compass-icon::before{content:"";position:absolute;inset:2px 5px;transform:rotate(33deg);
   background:currentColor;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
 .compass-icon::after{content:"";position:absolute;inset:2px 5px;transform:rotate(33deg);
@@ -753,7 +750,6 @@ body.embedded .raid-strip{padding-right:134px}
 .rail-hidden-chip small{margin:0;padding:1px 6px;border-radius:999px;background:rgba(29,105,71,.14);color:#14532d;font-size:11px;font-weight:700}
 .rail-chip-icon{display:grid;place-items:center;width:22px;height:22px;font-size:15px;font-weight:750;line-height:1;flex:none}
 .rail-chip-icon img{width:18px;height:18px;display:block;object-fit:contain}
-.rail-chip-icon .spiky-pichu-icon{width:19px;height:19px}
 #rail-edit-status:empty{display:none}
 .module-rail.is-rail-editing .module-shortcut:not(#toggle-rail-edit):not(#toggle-update):not(#toggle-total-plan):not(#toggle-help){cursor:grab;border-style:dashed;border-color:#64748b;touch-action:none;user-select:none}
 .module-rail.is-rail-editing .module-shortcut:not(#toggle-rail-edit):not(#toggle-update):not(#toggle-total-plan):not(#toggle-help):active{cursor:grabbing}

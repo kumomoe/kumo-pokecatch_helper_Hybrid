@@ -488,7 +488,7 @@
             (action.next?' · 本方案按「'+(scheduleThemes[action.next]||action.next)+'」继续':''),'mine-plan-summary'));
           const bay=data.bays.find(item=>item.bay===action.bay);
           const uids=action.teamKey?.split('|')||[];
-          const waiting=used?'此趟序号已使用':
+          const waiting=data.preview?'新的游戏日开始后可以应用':used?'此趟序号已使用':
             action.runN!==data.currentRunN?'轮到此趟后可以应用':
             running?'计算结束后可以应用':
             data.left<=0?'今日已无剩余出发次数':
@@ -636,6 +636,15 @@
       wrap.append(button,create('small','测试中','mine-lend-beta'));
       return wrap;
     }
+    function buildNextDayControl(data,running){
+      const button=create('span',null,'mine-tip-button mine-next-day');
+      const start=create('button','提前排班','mine-xray-cap-toggle');
+      start.type='button';
+      start.disabled=running||data.otherPlanRunning||!data.nextDay;
+      start.onclick=()=>{scheduleIndex=0;void perform('plan-next');};
+      button.append(start,helpTip('提前排班说明','今天的次数用完后可以点击。点击后用现在的仓库提前算好下一个游戏日的十趟，按巴黎时间零点开始出发计算；到时已经回来的队伍会一起参与。结果会保存，新的游戏日开始后可以直接一键应用。如果当天较晚才出发、已经跨过昼夜切换（早上 8 点、晚上 8 点），或仓库、矿道主题有变化，请先点「核验本趟」。'));
+      return button;
+    }
     const lentText=lent=>'借助战：'+lent.name+'（来自 '+lent.friend+'）'+
       (lent.state==='gone'?' · 已不能用：'+lent.reason:lent.state==='changed'?' · 有变化：'+lent.reason+'，应用时会重算本趟':'');
     const lentLine=lent=>create('div',lentText(lent),'mine-lent-line'+(lent.state==='gone'?' is-gone':lent.state==='changed'?' is-changed':''));
@@ -675,6 +684,7 @@
       calculate.onclick=()=>{scheduleIndex=0;void perform(ten?'plan-ten':'plan');};
       mainRow.append(calculate);
       if(capMode)mainRow.append(buildLendControl(running,capMode));
+      if(ten)mainRow.append(buildNextDayControl(data,running));
       const deepModeSelect=create('select',null,'mine-core-select');
       deepModeSelect.setAttribute('aria-label','远古幽暗处理方式');
       for(const [key,text] of ten?tenDeepModes:deepModes){
@@ -716,6 +726,9 @@
       if(data.lend&&capMode){
         const {count:lentCount,friends,note}=data.lend;
         content.append(create('p',[lentCount?'本次计算加入了 '+friends+' 位好友的 '+lentCount+' 只助战精灵。':'本次计算时没有能借的助战精灵，只用了自己的队伍。',note].filter(Boolean).join(' '),'mine-plan-summary'));
+      }
+      if(data.preview){
+        content.append(create('p','这是下一个游戏日（巴黎 '+data.nextDay+'）的提前排班，按当天零点开始出发计算。新的游戏日开始后可以直接一键应用。','mine-reserve-note mine-saved-note'));
       }
       if(ten){
         if(running&&data.schedules?.scenarios?.length){
@@ -846,7 +859,7 @@
     async function perform(op,data={}){
       if(!settingsReady)await settings;
       if(!calcView.isConnected||op==='status'&&(reading||calcView.hidden))return;
-      const starting=['plan','plan-ten','verify-ten'].includes(op);
+      const starting=['plan','plan-ten','plan-next','verify-ten'].includes(op);
       if(starting&&(submitting||lastData?.progress!=null))return;
       const selectedTab=activePlanTab;
       const ticket=++request;

@@ -239,7 +239,7 @@
 .mine-xray-cap-input:disabled{opacity:.5}
 .mine-xray-cap-input:focus{outline:2px solid #8c8c8c66;outline-offset:1px;background:#fff}
 .mine-tip-button,.mine-tip-select{display:inline-flex;align-items:center}
-.mine-tools .mine-tip-button>button{padding-right:29px!important}
+.mine-tools .mine-tip-button>button,.mine-day-header .mine-tip-button>button{padding-right:29px!important}
 .mine-tip-button>details{margin-left:-28px}
 .mine-tip-button>[aria-pressed=true]+details>summary{color:#a9c8ff}
 .mine-tip-button>:disabled+details{opacity:.7}
@@ -298,6 +298,7 @@
 .mine-plan-heading,.mine-day-header,.mine-day-inline{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .mine-plan-heading{margin-bottom:6px}
 .mine-plan-heading h3{margin:0}
+.mine-day-header{position:relative}
 .mine-day-header strong{margin-right:auto}
 .mine-day-status,.mine-day-parameters,.mine-day-result:not(:empty){margin-top:6px}
 .mine-day-panel [hidden]{display:none!important}

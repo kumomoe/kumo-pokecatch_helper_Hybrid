@@ -198,7 +198,7 @@
     const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-elite-restore-bans','mega-elite-leave-catch','mega-elite-start-battle','mega-elite-battle-state','mega-spiky-pichu','mega-coyote-status','mega-candy-state','mega-candy-feed','mega-candy-stop','mega-ban-list','mega-ban-open','mega-ban-clear-all','mega-ban-stun-spore','mega-craft-rank-check','mega-eat-berry','mega-zone-enter'].includes(request.type);
     const calculation = request.type.startsWith('mega-mine-calc-');
     const op = request.type.slice(calculation ? 'mega-mine-calc-'.length : localRead ? 'mega-'.length : 'mega-mine-'.length);
-    const allowed = calculation ? ['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots','lend',...(betaBuild?['debug-log']:[])].includes(op) : ops.has(op);
+    const allowed = calculation ? ['status','plan','plan-ten','plan-next','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots','lend',...(betaBuild?['debug-log']:[])].includes(op) : ops.has(op);
     if(calculation&&location.origin!=='https://pokecatch-online.app'){
       return {error:'计算版仅支持 pokecatch-online.app，请在该官网打开地下通道。'};
     }

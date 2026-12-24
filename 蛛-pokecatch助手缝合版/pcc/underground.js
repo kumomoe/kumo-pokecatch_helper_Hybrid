@@ -803,7 +803,7 @@
   function nextRadar(s, now, opts) {
     if (!PCC.rng.hasTrainer(s)) return { ready: false, why: '存档里还没有训练师标识' };
     const U = cfg(), q = quota(s, now);
-    const count = Math.max(1, Math.min(20, Math.floor(num(opts && opts.count, 12))));
+    const count = Math.max(1, Math.min(30, Math.floor(num(opts && opts.count, 12))));
     const baseN = nextRunIndex(s);
     const maxF = Math.max(1, num(U.floors, 500));
     const to = Math.max(1, Math.min(maxF, Math.floor(num(opts && opts.to, q.best || 100))));

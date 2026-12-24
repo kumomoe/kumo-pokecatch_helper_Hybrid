@@ -596,8 +596,13 @@
       '"><span>显示归来时间</span><span class="up-auto-track" aria-hidden="true"><i class="up-auto-knob"></i></span></button>';
   }
 
-  function underDispatchMeta(q, count, showPredInput) {
-    const selectedCount = [3, 5, 10].includes(+count) ? +count : 5;
+  // 透视看未来几趟：0–30，0 表示不列出后续趟次
+  function underPredTrips() {
+    const n = Math.floor(+PCC.store.settings.underPredTrips);
+    return Number.isFinite(n) ? Math.max(0, Math.min(30, n)) : 10;
+  }
+
+  function underDispatchMeta(q, showPredInput) {
     let predInput = '';
     if (showPredInput) {
       const { maxF, to } = underPredTarget(q);
@@ -606,17 +611,16 @@
     }
     return '<div class="meta up-top-meta"><span class="under-dispatch-status">今天已派 <b>' + q.sent +
       '</b> / ' + q.perDay + ' 趟' +
-      '</span><div class="under-dispatch-tools">' + predInput + '<span class="up-rcnt"><span>透视</span>' +
-      [3, 5, 10].map(n => '<button type="button" class="up-rcnt-btn' + (n === selectedCount ? ' on' : '') +
-        '" data-act="under-pred-count" data-n="' + n + '" aria-pressed="' + (n === selectedCount) + '">' + n + '</button>').join('') +
-      '</span></div></div>';
+      '</span><div class="under-dispatch-tools">' + predInput + '<label class="up-rcnt"><span>透视</span>' +
+      '<input class="up-num" type="number" min="0" max="30" step="1" inputmode="numeric" aria-label="透视未来几趟" value="' + underPredTrips() +
+      '" data-under-trips><span>趟</span></label></div></div>';
   }
 
   function exactPredHtml(u, s, topMeta = '') {
     if (!PCC.underground || !PCC.underground.nextMatrix) return '';
     const D = PCC.data, U = D.under, st = PCC.store.settings, q = u.quota;
     const now = PCC.now();
-    const radarCount = [3, 5, 10].includes(+st.underPredCount) ? +st.underPredCount : 5;
+    const radarCount = underPredTrips();
     const offset = Math.max(0, Math.min(radarCount - 1, Math.floor(+st.underPredOffset || 0)));
     const baseN = PCC.underground.nextRunIndex(s);
     const runN = baseN + offset;
@@ -624,7 +628,7 @@
     // 手动排班用自己的上限层数，和顶部只管透视列表的观看层数互不影响
     const manualCap = PCC.app.underManualCap();
     const pending = PCC.underground.pendingCounters(s, now);
-    const radar = PCC.underground.nextRadar ? PCC.underground.nextRadar(s, now, { count: radarCount, to, pending }) : null;
+    const radar = radarCount && PCC.underground.nextRadar ? PCC.underground.nextRadar(s, now, { count: radarCount, to, pending }) : null;
     const autoTheme = !st.underPredAll;
     const mx = PCC.underground.nextMatrix(s, now, { offset, to: manualCap.to, allThemes: !autoTheme, pending });
     const folded = PCC.caps?.underFolds === true;
@@ -1064,7 +1068,7 @@
     let h = '';
     if (!u.unlocked) h += '<div class="note warn">地下通道还没开放（要神奥地区的森林徽章）。</div>';
     const foldPrediction = curTab === 'pred' && PCC.caps?.underFolds === true;
-    const topMeta = underDispatchMeta(q, st.underPredCount, foldPrediction);
+    const topMeta = underDispatchMeta(q, foldPrediction);
     if (!foldPrediction) h += topMeta;
     h += '<div class="seg" style="margin:6px 0 8px">' + tabs.map((t) =>
       '<button type="button" data-act="under-tab" data-tab="' + t.id + '" class="' + (t.id === curTab ? 'on' : '') + '">' + esc(t.label) + '</button>'
