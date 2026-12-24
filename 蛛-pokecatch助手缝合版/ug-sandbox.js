@@ -507,6 +507,8 @@
   let usePool = false;
   let workerSeq = 0;
   let lastBoot = null, lastSync = null, plainOnly = false;
+  // 供测试版的调试日志读取
+  const stats = { sims: 0, busyMs: 0, maxMs: 0, failed: 0, renewed: [], checks: [] };
   const taskQueue = [];
   let localQueue = Promise.resolve();
 
@@ -628,9 +630,18 @@
       const task = nextTask(slot);
       slot.scene = task.scene;
       slot.busy = true;
+      const startedAt = Date.now();
       callWorker(slot, task.payload, 60000)
-        .then(task.resolve, async (error) => {
+        .then((data) => {
+          const ms = Date.now() - startedAt;
+          stats.sims++;
+          stats.busyMs += ms;
+          stats.maxMs = Math.max(stats.maxMs, ms);
+          task.resolve(data);
+        }, async (error) => {
+          stats.failed++;
           if (!error?.broken || !workers.includes(slot)) return task.reject(error);
+          if (stats.renewed.length < 40) stats.renewed.push({ at: Date.now(), ms: Date.now() - startedAt, error: error.message });
           await renewWorker(slot);
           if (task.retried || !workers.length) return task.reject(error);
           task.retried = true;
@@ -681,6 +692,8 @@
       await Promise.all(workers.map((slot) => callWorker(slot, { type: 'plain' }, 60000)));
     }
     checked = true;
+    stats.checks.push({ at: Date.now(), ok: results.every(Boolean), workers: workers.length });
+    if (stats.checks.length > 20) stats.checks.shift();
   }
 
   async function handleMessage(port, msg) {
@@ -714,6 +727,10 @@
       } catch (e) {
         reply(false, null, String(e?.message || e));
       }
+      return;
+    }
+    if (type === 'stats') {
+      reply(true, { ...stats, cores: globalThis.navigator?.hardwareConcurrency, pool: usePool, workers: workers.length, busy: workers.filter((slot) => slot.busy).length, queued: taskQueue.length, original: plainOnly });
       return;
     }
     if (type === 'sync') {
