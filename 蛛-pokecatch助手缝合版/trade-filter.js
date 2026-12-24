@@ -88,7 +88,7 @@
   let editingSearch = false;
   let pcBar = null;
   // 「整合按钮」：队伍页的快捷筛选收进搜索栏里的「蛛筛」
-  let pcMerge = false;
+  let pcMerge = true;
   let pcMenu = null;
   const receiveSearchSelector = '#ot-q';
 
@@ -1096,7 +1096,7 @@
       if (saved[FAMILY_CAUGHT_KEY] === false) familyCaughtEnabled = false;
       syncPcSwitchToPage(PC_TASTE_KEY, saved[PC_TASTE_KEY], true);
       syncPcSwitchToPage(PC_NO_SINGLE_KEY, saved[PC_NO_SINGLE_KEY], false);
-      pcMerge = saved[PC_MERGE_KEY] === true;
+      pcMerge = saved[PC_MERGE_KEY] !== false;
       const clampS = v => [1, 2, 3, 4, 5].includes(Number(v)) ? Number(v) : 1;
       const legacyBox = clampS(saved[MEGA_BOX_SCALE_KEY]);
       const legacyBattle = clampS(saved[MEGA_BATTLE_SCALE_KEY]);
@@ -1147,7 +1147,7 @@
         else if (key === FAMILY_CAUGHT_KEY) { familyCaughtEnabled = change.newValue !== false; dirty = true; }
         else if (key === PC_TASTE_KEY) syncPcSwitchToPage(key, change.newValue, true);
         else if (key === PC_NO_SINGLE_KEY) syncPcSwitchToPage(key, change.newValue, false);
-        else if (key === PC_MERGE_KEY) { pcMerge = change.newValue === true; dirty = true; }
+        else if (key === PC_MERGE_KEY) { pcMerge = change.newValue !== false; dirty = true; }
         else if (key === PEN_ENABLED_KEY) { penEnabled = change.newValue !== false; dirty = true; }
         else if (key === PEN_XP_ETA_KEY) {
           penXpEtaEnabled = change.newValue !== false;

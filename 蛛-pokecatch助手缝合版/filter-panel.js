@@ -118,7 +118,7 @@
       if (pcBaseSortToggle) pcBaseSortToggle.checked = data?.[KEYS.pcBaseSort] !== false;
       pcTasteToggle.checked = data?.[KEYS.pcTaste] !== false;
       pcNoSingleToggle.checked = data?.[KEYS.pcNoSingle] === true;
-      pcMergeToggle.checked = data?.[KEYS.pcMerge] === true;
+      pcMergeToggle.checked = data?.[KEYS.pcMerge] !== false;
 
       const penOn = data?.[KEYS.pen] != null ? data[KEYS.pen] !== false : pcOn;
       if (penToggle) penToggle.checked = penOn;
