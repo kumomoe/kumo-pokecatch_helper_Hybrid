@@ -86,6 +86,8 @@
         "pokeblock-model.js",
         "mine-legacy-engine.js",
         "pc-base-sort.js",
+        "old-sprite-bounds.js",
+        "game-opt-main.js",
         "mine-engine.js",
         "road-shiny/tracking/road-live.js"
       ],
@@ -100,6 +102,8 @@
       "js": [
         "road-shiny/tracking/namespace.js",
         "pc-base-sort.js",
+        "old-sprite-bounds.js",
+        "game-opt-main.js",
         "road-shiny/tracking/road-live.js"
       ],
       "world": "MAIN",
@@ -160,7 +164,8 @@
         "https://pokecatch-online.netlify.app/*"
       ],
       "js": [
-        "pc-base-sort-bridge.js"
+        "pc-base-sort-bridge.js",
+        "game-opt-bridge.js"
       ],
       "run_at": "document_start"
     }

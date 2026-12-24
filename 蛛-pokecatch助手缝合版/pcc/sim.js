@@ -93,7 +93,7 @@
     // 游戏副本从背包名单按 uid 读取队员。寄养中的个体暂时不在名单内。
     arr(s.mons).forEach((m) => push(m, false));
     if (includeAway) {
-      arr(s.under && s.under.slots).forEach((slot) => arr(slot && slot.mons).forEach((m) => push(m, true)));
+      arr(s.under && s.under.slots).forEach((slot) => arr(slot && slot.mons).forEach((m) => { if (m && !m.lent) push(m, true); }));
     }
     return out;
   }

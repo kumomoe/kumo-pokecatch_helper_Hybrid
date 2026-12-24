@@ -661,6 +661,27 @@
       </div>
       <div class="craft-rank-tools">
         <input id="craft-rank-search" type="search" placeholder="搜索精灵名字或编号" autocomplete="off">
+        <select id="craft-rank-type" class="craft-rank-type" aria-label="按宝石属性筛选">
+          <option value="">全部属性</option>
+          <option value="normal">一般</option>
+          <option value="fire">火</option>
+          <option value="water">水</option>
+          <option value="grass">草</option>
+          <option value="electric">电</option>
+          <option value="ice">冰</option>
+          <option value="fighting">格斗</option>
+          <option value="poison">毒</option>
+          <option value="ground">地面</option>
+          <option value="flying">飞行</option>
+          <option value="psychic">超能力</option>
+          <option value="bug">虫</option>
+          <option value="rock">岩石</option>
+          <option value="ghost">幽灵</option>
+          <option value="dragon">龙</option>
+          <option value="dark">恶</option>
+          <option value="steel">钢</option>
+          <option value="fairy">妖精</option>
+        </select>
         <button id="craft-rank-shiny" type="button" class="craft-filter-pill" aria-pressed="false">仅看闪光</button>
         <button id="craft-rank-legend" type="button" class="craft-filter-pill" aria-pressed="false">仅看神兽</button>
         <button id="craft-rank-fav" type="button" class="craft-filter-pill" aria-pressed="false">仅看收藏</button>
@@ -848,6 +869,7 @@
         <label class="filter-sub-item"><span>能力值排序</span><input id="filter-pc-base-sort" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>显示当前口味数据</span><input id="filter-pc-taste" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>排除单段进化</span><input id="filter-pc-no-single" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
+        <label class="filter-sub-item"><span>还原原版立绘</span><input id="filter-pc-old-sprites" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
         <div class="filter-sub-label">Mega 巨大化（电脑 / 队伍）</div>
         <div class="filter-mega-grid">
           <label class="filter-mega-field">
@@ -894,6 +916,7 @@
       </summary>
       <div class="filter-fold-body">
         <label class="filter-sub-item"><span>寄养中满级时间</span><input id="filter-pen-xp-eta" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item"><span>跳过喂果动画</span><input id="filter-pen-skip-feed" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
         <div id="filter-pen-subcard">
           <div class="filter-sub-label">培育屋快捷筛选</div>
           <div id="filter-scope-pen" class="filter-sub-grid">
@@ -1112,6 +1135,7 @@
           <li><strong>透视上限层数</strong> 「空闲排班」「十次排班」和「手动排班」都有各自的「上限层数」按钮。点亮后可在右侧数字框填写正整数（如 350、500），该页签的透视与收益只计算到所填层数（含）：例如填 350，则 351 层及以上的至尊、传说等掉落不参与候选起点、优先级和最终收益。0、负数、小数或空值不生效；超过游戏总层数时按总层数计。手动排班开启后，起始层对比、掉落明细和模拟搜队都按上限计算，「自选层数」也不能超过上限。三个页签的开关和层数分别独立保存，互不跨页影响；顶部的「设置观看层数」也不受影响。关闭时恢复默认 400 层透视，实际模拟按队伍真实到达层数结算。</li>
           <li><strong>借助战（测试中）</strong> 「空闲排班」「十次排班」和「手动排班」都有各自的「借助战」按钮，默认关闭。点亮后，每次计算前会读取好友名单，把当前能借的助战精灵加入候选。每队最多一只，每只每天限借一次，每位好友每天最多三只。点「一键应用」时会再核对一次，好友撤下或属性有变化时会说明原因。「十次排班」会尽量为借用助战的趟次准备只用自己精灵的备用队，需要时点「改用备用队」切换。</li>
           <li><strong>提前排班</strong> 位于「十次排班」和「全天规划」中。今天的次数用完后可以点击，会用现在的仓库提前计算下一个游戏日的 10 趟，按巴黎时间零点开始出发计算。结果会保存，新的游戏日开始后即可一键应用。</li>
+          <li><strong>导出 / 导入排班方案</strong> 「空闲排班」与「十次排班」的「清空」按钮右侧新增「导出」「导入」：点「导出」一键复制当前算好的排班文本（方便跨设备同步或备份），点「导入」粘贴即可立即恢复并一键应用。</li>
         </ul>
       </div>
     </details>
@@ -1153,7 +1177,7 @@
       <div class="help-copy">
         <ul>
           <li><strong>宝石自动合成</strong> 支持「常见 → 少见」「少见 → 稀有」一键批量合成及自选宝石/次数合成（默认折叠，点开即可用，带确认明细弹窗）。</li>
-          <li><strong>1–5 阶升阶宝石自查</strong> 支持按闪光/神兽/收藏筛选搜索任意精灵，自动计算含可合成宝石在内的真实库存是否足够升至 1–5 阶，并精确列出还差几颗及逐属性合成方案。</li>
+          <li><strong>1–5 阶升阶宝石自查</strong> 自动隐藏已满 5 阶的精灵；支持按 <strong>18 种宝石属性</strong>（如选「水」即筛出所有需用水宝石升阶的精灵）以及闪光/神兽/收藏叠加筛选，自动计算含可合成宝石在内的真实库存是否足够升至 1–5 阶，并精确列出还差几颗及逐属性合成方案。</li>
           <li><strong>道具自动售卖（卖）</strong> 读取背包可售道具，支持多选、自定义数量或点「全部」自动逐项卖出。</li>
         </ul>
       </div>
@@ -1185,11 +1209,12 @@
           <li><strong>显示亲友</strong> 开启后，在好友借出/助战选择界面的搜索栏旁会出现「显示亲友」按钮。点击后只显示已用绿色像素爱心标记的亲友助战，再点一次恢复显示全部；关闭此开关会移除按钮并恢复完整列表。</li>
           <li><strong>交换界面筛选</strong> 在交换页的「异色」和「想要的异色」里，「初始形态」只保留进化链的第一阶段和无进化链的精灵；「未收集」只在「想要的异色」里提供。两者可和地区、稀有度及搜索一起用。到「优化 → 交换界面」可分别显示或隐藏这两个按钮。</li>
           <li><strong>主动交换判定</strong> 「查询是否交换成功」默认开启。在「我的交换」中，每笔挂单的「撤回交换」右侧显示「判定通过 · 待结算」「判定未通过」或「暂无判定」。实际成交以游戏结算为准。</li>
-          <li><strong>寄养中满级时间</strong> 在「优化 → 培育屋页面」设置，本次更新后默认开启。每次进入培育屋时计算一次，停留时只更新倒计时。中途新寄养的精灵在下次进入时计算。</li>
+          <li><strong>寄养中满级时间与跳过喂果动画</strong> 在「优化 → 培育屋页面」设置。满级时间默认开启，每次进入培育屋计算一次、停留时只更新倒计时；新增「跳过喂果动画」开关（默认关闭），开启后在培育屋喂树果直接跳过吃果动画、瞬间结算进度。</li>
           <li><strong>培育屋与电脑页面筛选</strong> 独立分标签控制「电脑」与「培育屋」快捷筛选按钮（含五阶无性格、闪光 mega、已升阶未满级、已有性格、可升阶、已升阶无性格、忽略满级、只看未收藏、异色重复家族）。</li>
           <li><strong>能力值排序</strong> 在「优化 → 电脑队伍页面」开启后，PC 原生排序菜单会新增「基础能力」「攻击」「特攻」。按基础种族值 × 个体倍率排序，不计算异色图鉴与等阶加成；仍然保留地区分组，详情弹窗的上一个/下一个会跟随当前网格显示顺序。</li>
           <li><strong>显示当前口味数据</strong> 在「优化 → 电脑队伍页面」中，默认开启。电脑里每只宝可梦的等级上方会用小标签显示口味带来的能力变化，例如「特攻+20%」「速-20%」：左侧绿色为提升，有多项时向上叠放，右侧红色为降低；手机格子较窄，会省去百分号。还没有口味的宝可梦不显示。</li>
           <li><strong>排除单段进化</strong> 在「优化 → 电脑队伍页面」中，默认关闭。开启后，电脑里没有任何进化前后形态的宝可梦（例如袋兽、拉普拉斯和多数传说宝可梦）会隐藏；使用搜索框时仍可找到它们。</li>
+          <li><strong>还原原版立绘</strong> 在「优化 → 电脑队伍页面」中，默认关闭。开启后一键还原游戏改版前的宝可梦图标与原版图标位置数据（`SPRITE_BOUNDS`），关闭即刻恢复新版。</li>
           <li><strong>整合按钮</strong> 在「电脑快捷筛选」标题右侧，默认开启。开启后，队伍页面的整排快捷筛选会收进「异色」左侧的「蛛筛」按钮，点开后选择；培育屋的快捷筛选不变。</li>
           <li><strong>界面增强</strong> 支持树果效果角标、精灵详情页家族已捉过标记，以及「mega 巨大」4 项独立倍率缩放（box 队伍图标 / box 下方图标 / 对战队友模型 / 对战敌人模型）。</li>
           <li><strong>禁用技能管理（技）</strong> 小方块网格展示全部已禁技能的精灵，点击展开详情并直达精灵页；支持一键解除全部禁招，以及一键禁用所有无伤害麻痹 / 中毒 / 混乱变化技能（完整含进化前继承招式）。</li>
@@ -1290,9 +1315,13 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.96.0.9 测试版更新公告</h2>
+  <h2 id="release-notes-title">12.96.0.10 测试版更新公告</h2>
   <ol>
-    <li>优化模块「电脑快捷筛选」右侧的「整合按钮」改为默认开启：队伍页面的整排快捷筛选会收进「异色」左侧的「蛛筛」，点开即可选择。想恢复整排按钮，把「整合按钮」关掉即可；之前手动关闭过的，会保持关闭。</li>
+    <li><strong>宝石模块</strong>：「精灵升阶宝石自查」新增 18 属性筛选下拉框（例如选「水」可筛出 PC 里所有需用水宝石升阶的精灵），并自动隐藏已满 5 阶的精灵。</li>
+    <li><strong>优化模块 · 培育屋</strong>：新增「跳过喂果动画」开关（默认关闭），开启后喂食树果跳过吃果动画、瞬间结算蛋进度与库存。</li>
+    <li><strong>优化模块 · 电脑队伍页面</strong>：新增「还原原版立绘」开关（默认关闭），开启后一键还原改版前的原版宝可梦图标及原版位置数据。</li>
+    <li><strong>地下通道排班</strong>：「空闲排班」与「十次排班」的「清空」按钮右侧新增「导出」「导入」，支持一键复制当前计算出的排班方案或粘贴文本导入恢复。</li>
+    <li><strong>重要修复</strong>：修复借好友精灵挖矿期间，插件将借来的好友精灵误当成玩家自有宝可梦纳入精英联盟、地下通道、宝可方块、禁用技能及闪光统计的问题。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

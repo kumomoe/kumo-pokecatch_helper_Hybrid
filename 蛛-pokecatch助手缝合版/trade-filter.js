@@ -412,7 +412,7 @@
     const ids = new Set(Object.keys(save?.dex || {}).filter(id => save.dex[id]?.shiny).map(Number));
     for (const m of save?.mons || []) if (m?.shiny) ids.add(Number(m.id));
     for (const p of save?.pension?.mons || []) if (p?.mon?.shiny) ids.add(Number(p.mon.id));
-    for (const s of save?.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny) ids.add(Number(m.id));
+    for (const s of save?.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny && !m.lent) ids.add(Number(m.id));
     return ids;
   }
 
@@ -716,7 +716,7 @@
     const ownedShiny = new Set();
     for (const m of save.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
     for (const p of save.pension?.mons || []) if (p?.mon?.shiny) ownedShiny.add(Number(p.mon.id));
-    for (const s of save.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
+    for (const s of save.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny && !m.lent) ownedShiny.add(Number(m.id));
     for (const card of modal.querySelectorAll('.evo[data-evo]')) {
       const id = Number(card.dataset.evo);
       if (!id) continue;

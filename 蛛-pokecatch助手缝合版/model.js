@@ -257,7 +257,7 @@
   }
   function bestRank(save,key,variant){
     const owned=[...(save.mons||[]),...(save.pension?.mons||[]).map(slot=>slot.mon),
-      ...(save.under?.slots||[]).flatMap(slot=>slot.mons||[])];
+      ...(save.under?.slots||[]).flatMap(slot=>slot.mons||[])].filter(mon=>mon&&!mon.lent);
     const ranks=owned.filter(mon=>baseSpecies(mon?.id)===rankSpecies[key]&&(!variant||!!mon.shiny===(variant==='shiny'))&&!R.found(save,key,!!mon.shiny))
       .map(mon=>Number(mon.rank)||0);
     return ranks.length?Math.max(...ranks):null;

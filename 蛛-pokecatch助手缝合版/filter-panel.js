@@ -18,9 +18,11 @@
     pcBaseSort: 'spiderPcBaseSortEnabled',
     pcTaste: 'spiderPcTasteEnabled',
     pcNoSingle: 'spiderPcNoSingleEnabled',
+    pcOldSprites: 'spiderPcRestoreOldSpritesEnabled',
     pcMerge: 'spiderPcMergeEnabled',
     pen: 'spiderPenFilterEnabled',
     penXpEta: 'spiderPenXpEtaPerVisitEnabled',
+    penSkipFeed: 'spiderPenSkipFeedAnimEnabled',
     pcItems: 'spiderPcFilterItems',
     penItems: 'spiderPenFilterItems',
     berry: 'spiderBerryEffectEnabled',
@@ -58,10 +60,12 @@
     const pcBaseSortToggle = byId('filter-pc-base-sort');
     const pcTasteToggle = byId('filter-pc-taste');
     const pcNoSingleToggle = byId('filter-pc-no-single');
+    const pcOldSpritesToggle = byId('filter-pc-old-sprites');
     const pcMergeToggle = byId('filter-pc-merge');
     const penToggle = byId('filter-pen-toggle');
     const penSubCard = byId('filter-pen-subcard');
     const penXpEtaToggle = byId('filter-pen-xp-eta');
+    const penSkipFeedToggle = byId('filter-pen-skip-feed');
     const foldEls = [...document.querySelectorAll('[data-filter-fold]')];
     const pcItemToggles = [...document.querySelectorAll('[data-pc-item]')];
     const penItemToggles = [...document.querySelectorAll('[data-pen-item]')];
@@ -118,12 +122,14 @@
       if (pcBaseSortToggle) pcBaseSortToggle.checked = data?.[KEYS.pcBaseSort] !== false;
       pcTasteToggle.checked = data?.[KEYS.pcTaste] !== false;
       pcNoSingleToggle.checked = data?.[KEYS.pcNoSingle] === true;
+      if (pcOldSpritesToggle) pcOldSpritesToggle.checked = data?.[KEYS.pcOldSprites] === true;
       pcMergeToggle.checked = data?.[KEYS.pcMerge] !== false;
 
       const penOn = data?.[KEYS.pen] != null ? data[KEYS.pen] !== false : pcOn;
       if (penToggle) penToggle.checked = penOn;
       if (penSubCard) penSubCard.hidden = !penOn;
       if (penXpEtaToggle) penXpEtaToggle.checked = data?.[KEYS.penXpEta] !== false;
+      if (penSkipFeedToggle) penSkipFeedToggle.checked = data?.[KEYS.penSkipFeed] === true;
 
       const pcMap = data?.[KEYS.pcItems] && typeof data[KEYS.pcItems] === 'object' ? data[KEYS.pcItems] : {};
       for (const el of pcItemToggles) el.checked = pcMap[el.dataset.pcItem] !== false;
@@ -263,6 +269,13 @@
       note.textContent = (pcNoSingleToggle.checked ? '已开启' : '已关闭') + '排除单段进化。';
     };
 
+    if (pcOldSpritesToggle) {
+      pcOldSpritesToggle.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.pcOldSprites]: pcOldSpritesToggle.checked }).catch(() => {});
+        note.textContent = pcOldSpritesToggle.checked ? '已开启还原原版立绘与图标位置。' : '已恢复游戏新版图标与位置。';
+      };
+    }
+
     if (penToggle) {
       penToggle.onchange = async () => {
         const val = penToggle.checked;
@@ -276,6 +289,13 @@
       penXpEtaToggle.onchange = async () => {
         await chrome.storage.local.set({ [KEYS.penXpEta]: penXpEtaToggle.checked }).catch(() => {});
         note.textContent = (penXpEtaToggle.checked ? '已开启' : '已关闭') + '寄养中满级时间显示。';
+      };
+    }
+
+    if (penSkipFeedToggle) {
+      penSkipFeedToggle.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.penSkipFeed]: penSkipFeedToggle.checked }).catch(() => {});
+        note.textContent = (penSkipFeedToggle.checked ? '已开启' : '已关闭') + '培育屋跳过喂果动画。';
       };
     }
 
