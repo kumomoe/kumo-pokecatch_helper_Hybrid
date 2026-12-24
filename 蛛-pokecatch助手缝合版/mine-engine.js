@@ -744,7 +744,7 @@
   };
   async function ugRunPool(items, fn, job, limit) {
     if (!items.length) return [];
-    const effLimit = limit || (job?.useSandbox ? Math.max(4, (job.workers || 1) * 2) : UG_CONCURRENCY);
+    const effLimit = limit || (job?.useSandbox ? Math.max(4, (job.workers || 1) * 6) : UG_CONCURRENCY);
     const out = new Array(items.length);
     let nextIdx = 0;
     const workers = Math.min(effLimit, items.length);
@@ -2375,13 +2375,13 @@
     return {explored,trimmed,scenarios:ranked.map(({sent,at,actions,rewards,power,coverage})=>({sent,at,actions,rewards,power,coverage}))};
   }
 
-  // 把一个时段的模拟结果整理成每趟、每个主题可派的队伍。other 是另一时段的结果，两边不同时记下时段，界面据此提醒
+  // 把一个时段的模拟结果整理成每趟、每个主题可派的队伍。other 是另一时段的结果，没算过或两边不同时记下时段，界面据此提醒
   function ugTripOptions(steps,tasks,outcomes,common,other,sky){
     const options=new Map(steps.map(step=>[step.runN,new Map()]));
     const coverageByTrip=new Map();
     for(const [i,{step,th,team,mask}] of tasks.entries()){
       const outcome=outcomes[i], byTheme=options.get(step.runN), twin=other?.[1][i];
-      const varies=other&&(!twin||twin.depth!==outcome?.depth||twin.duration!==outcome.duration||String(twin.rewards)!==String(outcome.rewards));
+      const varies=!other||(!twin||twin.depth!==outcome?.depth||twin.duration!==outcome.duration||String(twin.rewards)!==String(outcome.rewards));
       if(!outcome?.passed||!(outcome.duration>0)||!Array.isArray(outcome.rewards))continue;
       if(!byTheme.has(th))byTheme.set(th,[]);
       byTheme.get(th).push({mask,teamKey:team.key,power:team.power,result:ugTripDetail(outcome),lent:!!ugLentIn(team.mons),base:!!team.base,sky:varies?sky:null});
@@ -2447,35 +2447,52 @@
     const bays=ugBays(st).map(b=>({bay:b.bay,next:st.U.next?.[b.bay]||b.next,
       theme:b.slot?.theme||null,end:b.slot?(b.prog?.done?now:Math.max(now,b.slot.end||now)):null,
       tripNum:null,team:b.slot?safeTeam(b.slot.mons):null}));
-    const measure=sky=>ugRunPool(tasks,({step,th,start,team})=>ugSimExact(team.mons,th,start,step.runN,job,sky),job);
+    // 同一趟、同一主题、同一起步层的排在一起算，沙盒能省去重复计算；结果仍按原顺序放回
+    const grouped=tasks.map((task,index)=>({task,index,scene:[task.step.runN,task.th,task.start].join('|')})).sort((a,b)=>a.scene<b.scene?-1:a.scene>b.scene?1:a.index-b.index);
+    const measure=async sky=>{
+      const outcomes=new Array(tasks.length);
+      await ugRunPool(grouped,async({task:{step,th,start,team},index})=>{outcomes[index]=await ugSimExact(team.mons,th,start,step.runN,job,sky);},job);
+      return outcomes;
+    };
+    // 计算线程刚启动时，浏览器边跑边优化代码，个别场次会算偏几层。每个线程最早的几十场不直接沿用，定稿前重算
+    for(const key of [...job.exactMemo.keys()].slice(0,45*Math.max(1,job.workers||1)))job.exactMemo.delete(key);
     const measured=new Map([[job.sky,await measure(job.sky)]]);
-    // 按最久的一趟估算，今天的趟次要跨过昼夜切换时，另一个时段也算一遍，排班时按每趟的派出时刻取用
-    const turn=ugSkyTurn(now,deadline), longest=Math.max(0,...measured.get(job.sky).map(o=>o?.passed&&o.duration||0));
-    if(bays.length&&Math.max(now,...bays.map(b=>b.end||0))+(Math.ceil(steps.length/bays.length)+1)*longest>=turn){
+    // 先只按现在的时段排。排到昼夜切换之后还要派队时，才把另一个时段也算一遍，重排时按每趟的派出时刻取用
+    const turn=ugSkyAt(now)===job.sky?ugSkyTurn(now,deadline):now, beyond=new Error('beyond');
+    const arrange=async()=>{
+      const optionsBySky=new Map([...measured].map(([sky,outcomes])=>[sky,
+        ugTripOptions(steps,tasks,outcomes,common,measured.size>1?[...measured.entries()].find(([key])=>key!==sky):null,sky)]));
+      const optionsAt=at=>optionsBySky.get(ugSkyAt(at))||optionsBySky.get(job.sky);
+      // 两个时段合起来，只用于估算上限和挑保底路线
+      const options=measured.size===1?optionsBySky.get(job.sky):new Map(steps.map(({runN})=>{
+        const lists=[...optionsBySky.values()].map(byRun=>byRun.get(runN));
+        return [runN,new Map(themes.map(th=>[th,lists.flatMap(byTheme=>byTheme.get(th)||[])]).filter(([,list])=>list.length))];
+      }));
+      const agenda=await buildMineSchedules({
+        steps,bays,themes,options,now,
+        optionsAt:at=>{
+          if(measured.size===1&&at>=turn)throw beyond;
+          return optionsAt(at);
+        },
+        closed:fill||job.scope.excludeDeep?deepThemes:[],avoid:fill?deepThemes:[],
+        deadline,
+        // 向某位好友借满后，把他其余的助战也标记为已占用
+        close:used=>{
+          for(const {room,bits} of lentBits.values()){
+            if(bits.filter(bit=>bit&used).length>=room)for(const bit of bits)used|=bit;
+          }
+          return used;
+        },
+      },job);
+      return {agenda,optionsAt};
+    };
+    const {agenda,optionsAt}=await arrange().catch(async error=>{
+      if(error!==beyond)throw error;
       const other=job.sky==='night'?'day':'night';
       job.total=Math.max(job.total,job.done+tasks.length);
       measured.set(other,await measure(other));
-    }
-    const optionsBySky=new Map([...measured].map(([sky,outcomes])=>[sky,
-      ugTripOptions(steps,tasks,outcomes,common,measured.size>1?[...measured.entries()].find(([key])=>key!==sky):null,sky)]));
-    const optionsAt=at=>optionsBySky.get(ugSkyAt(at))||optionsBySky.get(job.sky);
-    // 两个时段合起来，只用于估算上限和挑保底路线
-    const options=measured.size===1?optionsBySky.get(job.sky):new Map(steps.map(({runN})=>{
-      const lists=[...optionsBySky.values()].map(byRun=>byRun.get(runN));
-      return [runN,new Map(themes.map(th=>[th,lists.flatMap(byTheme=>byTheme.get(th)||[])]).filter(([,list])=>list.length))];
-    }));
-    const agenda=await buildMineSchedules({
-      steps,bays,themes,options,optionsAt,now,
-      closed:fill||job.scope.excludeDeep?deepThemes:[],avoid:fill?deepThemes:[],
-      deadline,
-      // 向某位好友借满后，把他其余的助战也标记为已占用
-      close:used=>{
-        for(const {room,bits} of lentBits.values()){
-          if(bits.filter(bit=>bit&used).length>=room)for(const bit of bits)used|=bit;
-        }
-        return used;
-      },
-    },job);
+      return arrange();
+    });
     if(lentBits.size)await ugAddBackups(st,agenda,{optionsAt,candidateTeams,teamMasks},job);
     const teamLabels={};
     for(const scenario of agenda.scenarios)for(const action of scenario.actions){
