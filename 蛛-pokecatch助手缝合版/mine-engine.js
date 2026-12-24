@@ -3235,6 +3235,45 @@
       return !!game.can(mon,'zone',zoneId);
     };
   }
+  // 好友助战能用在传说首领、精英联盟和传说团体战；世界首领、糖果工厂、方块首领、对战塔和游走捕捉不能借
+  function eliteLentTarget(target){
+    const {mode,zoneId,region}=target||{};
+    if(mode==='league_elite'&&typeof region==='string'&&region)return {region,reg:region};
+    if((mode==='legend_elite'||mode==='mega_raid')&&Number.isSafeInteger(zoneId)&&zoneId>0){
+      const zone=NS.LegendZones?.get?.(zoneId);
+      if(zone&&!zone.wb)return {zoneId,reg:zone.region};
+    }
+    return null;
+  }
+  // 这只助战现在不能去打该目标的原因，能去时为空
+  function eliteLentWhy(target,mon){
+    const lend=NS.FriendLend,used=lend.st().used||{};
+    if(lend.hereLock?.(target.reg))return '需要先赢得该地区的联盟，才能在这里借用好友的精灵';
+    if(used[mon.uid])return '今天已经借用过';
+    if(!ugLentRoom(mon.lent.from))return '今天向这位好友借用的数量已满';
+    if(lend.lock(mon))return '它所属的地区还没有通关';
+    try{
+      if(target.zoneId?NS.Game.can(mon,'zone',target.zoneId):NS.Game.can(mon,'region',target.region))return '不符合该目标的上阵条件';
+    }catch{return '暂时无法确认能否上阵';}
+    return '';
+  }
+  const lentFriend=mon=>String(mon.lent?.name||'好友').split('#')[0];
+  // 最近一次应用的队伍里借来的那只：打赢归还或好友撤下后，要重新配队才能继续
+  let eliteLentApplied=null;
+  function eliteLentGone(key){
+    if(eliteLentApplied?.key!==key||NS.Game.S.eventTeams?.[key]?.includes(eliteLentApplied.uid))return false;
+    eliteLentApplied=null;
+    return true;
+  }
+  async function eliteBoxWithLent(options){
+    const note=NS?.FriendLend?await ugLentRefresh():'';
+    const box=eliteBox(options);
+    if(note&&box.lent){
+      if(ugLentLoaded())box.lent.note=note;
+      else box.lent.reason=note.replace(/。$/,'');
+    }
+    return box;
+  }
   function eliteBox(options){
     const game=NS?.Game,save=game?.S;
     if(!Array.isArray(save?.mons)||!game.DEX)return {error:'等待游戏载入仓库。'};
@@ -3266,14 +3305,24 @@
         }
       }
     }
-    const roster=pool.map(({mon,mining})=>({mon,id:mon.id,mining}));
-    const mons=roster.map(({mon,id,mining})=>({
-      id,level:mon.level,rank:Number(game.rankOf?.(mon)??mon.rank)||0,shiny:!!mon.shiny,mining,
+    let lent=null;
+    if(options?.lent===true){
+      const target=eliteLentTarget(options.lendTarget),offers=ugLentOffers();
+      const reasons=target?offers.map(mon=>eliteLentWhy(target,mon)):[];
+      const ready=target?offers.filter((mon,index)=>!reasons[index]):[];
+      for(const mon of ready)pool.push({mon,mining:false,lent:true});
+      lent={count:ready.length,reason:ready.length?'':!ugLentLoaded()?'暂时读不到好友名单':!target?'这个目标不能借用好友的精灵':
+        !offers.length?'好友目前没有放出助战':'没有可借的好友助战：'+reasons[0]};
+    }
+    const roster=pool.map(({mon,mining,lent})=>({mon,id:mon.id,mining,lent:!!lent}));
+    const mons=roster.map(({mon,id,mining,lent})=>({
+      id,level:mon.level,rank:Number(game.rankOf?.(mon)??mon.rank)||0,shiny:!!mon.shiny,mining,...(lent?{lent}:{}),
       taste:mon.taste?{h:mon.taste.h,up:mon.taste.up,n:mon.taste.n}:null
     }));
     const rosterId=crypto.randomUUID();
-    eliteRoster={rosterId,trainer:trainerKey(),sweepTarget,entries:roster.map(({mon,id,mining})=>({uid:mon.uid,from:mon.id,id,mining,name:game.DEX[id]?.name||'#'+id}))};
-    const choices=roster.map(({mon,id,mining})=>({key:mon.uid,name:game.DEX[id].name||'#'+id,mining}));
+    eliteRoster={rosterId,trainer:trainerKey(),sweepTarget,entries:roster.map(({mon,id,mining,lent})=>({uid:mon.uid,from:mon.id,id,mining,name:game.DEX[id]?.name||'#'+id,
+      ...(lent?{lent:ugLentKey(mon),friend:lentFriend(mon)}:{})}))};
+    const choices=roster.map(({mon,id,mining,lent})=>({key:mon.uid,name:game.DEX[id].name||'#'+id,mining,...(lent?{lent:lentFriend(mon)}:{})}));
     let candy=null, bloc=null;
     try{
       const c=NS.CandyRun?.today?.();
@@ -3342,7 +3391,7 @@
         if(NS.LegendZones?.leagueOpen?!!NS.LegendZones.leagueOpen(reg):true)openLeague[reg]=true;
       }
     }catch{}
-    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,shinyFoes,openElite,openChroma,chromaStage,normalState,isRoam,openLeague}};
+    return {mons,bonus,rosterId,choices,lent,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,shinyFoes,openElite,openChroma,chromaStage,normalState,isRoam,openLeague}};
   }
   async function applyEliteTeam(options){
     const game=NS.Game, save=game.S;
@@ -3403,10 +3452,26 @@
       return {error:'推荐阵容包含正在挖矿的宝可梦（'+miningNames.join('、')+'），请先从矿洞领回后再一键应用。'};
     }
     const team=[];
+    const lentTarget=eliteLentTarget({mode,zoneId:checkZone,region});
+    let lentUid='';
+    if(slots.some(slot=>eliteRoster.entries[slot?.index]?.lent)){
+      const roster=eliteRoster;
+      await ugLentRefresh();
+      if(eliteRoster!==roster)return {error:'仓库快照已失效，请重新模拟。'};
+    }
     for(const slot of slots){
       const entry=Number.isInteger(slot?.index)?eliteRoster.entries[slot.index]:null;
       const uid=entry?.uid;
-      const mon=uid&&save.mons.find(item=>item.uid===uid);
+      const mon=uid&&(entry.lent?ugLentOffers():save.mons).find(item=>item.uid===uid);
+      if(entry?.lent){
+        const who='好友「'+entry.friend+'」的'+entry.name;
+        if(lentUid)return {error:'一支队伍只能带一只好友助战，请重新模拟。'};
+        if(!mon)return {error:who+'已经撤下，请重新模拟。'};
+        const why=lentTarget?eliteLentWhy(lentTarget,mon):'这个目标不能借用好友的精灵';
+        if(why)return {error:who+'现在不能借用：'+why+'。请重新模拟。'};
+        if(ugLentKey(mon)!==entry.lent)return {error:who+'已发生变化，请重新模拟。'};
+        lentUid=uid;
+      }
       if(!mon||entry.id!==slot.id||mon.id!==entry.from||!!mon.shiny!==slot.shiny||team.includes(uid)){
         return {error:'推荐的宝可梦已发生变动，请重新模拟。'};
       }
@@ -3428,6 +3493,7 @@
     }
     const previous=[...target];
     target.splice(0,target.length,...team);
+    if(lentTarget)eliteLentApplied=lentUid?{key:lentTarget.zoneId?'zone:'+lentTarget.zoneId:'league:'+lentTarget.region,uid:lentUid}:null;
     if(mode==='roam_team'){
       save.teamSets.on=4;
       save.team=[...team];
@@ -4228,6 +4294,9 @@
     const adv=NS?.Screens?.adventure;
     if(!adv)return {error:'游戏冒险界面尚未就绪'};
     try{
+      if(mode!=='roam_normal'&&eliteLentGone(mode==='league_elite'?'league:'+options?.region:'zone:'+Number(options?.zoneId))){
+        return {lentGone:true,error:'借来的宝可梦已经归还，需要重新配队'};
+      }
       if(mode==='legend_normal'){
         const zid=Number(options?.zoneId);
         const z=NS.LegendZones?.get?.(zid);
@@ -4372,6 +4441,11 @@
         }
         window.postMessage({type:'pc-ch:d',id,data},location.origin);
       })();
+      return;
+    }
+    if(op==='elite-box'&&options?.lent===true){
+      void eliteBoxWithLent(options).catch(()=>({error:'好友助战数据暂时不可用，请稍后重试。'}))
+        .then(data=>window.postMessage({type:'pc-ch:d',id,data},location.origin));
       return;
     }
     if(!isLegacy&&(op==='lend'||options?.lent===true&&['apply','apply-ten','apply-preset'].includes(op))){

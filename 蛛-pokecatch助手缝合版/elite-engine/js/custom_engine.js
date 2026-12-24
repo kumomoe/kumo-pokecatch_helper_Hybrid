@@ -790,10 +790,13 @@ export async function autoBuildTeamFromBox({
   const candidatePool = [];
   const candMeta = [];
   let distinctPhysicalCount = 0;
+  // sourceUid 相同的候选视为同一只，一支队伍最多带一只（好友助战每队只能借一只）
+  const sharedSources = new Set();
   for (let idx = 0; idx < box.length; idx++) {
     const m = box[idx];
     if (!hasMegaStoneForMon(m, customState, gameData)) continue;
-    distinctPhysicalCount++;
+    if (!m.sourceUid || !sharedSources.has(m.sourceUid)) distinctPhysicalCount++;
+    if (m.sourceUid) sharedSources.add(m.sourceUid);
     const effLv = lv100 ? 100 : clampInt(m.level, 1, 100, 100);
     const physUid = m.uid || `box_${idx}`;
     const origSpec = toEngineMonSpec(
@@ -811,7 +814,7 @@ export async function autoBuildTeamFromBox({
     candidatePool.push({
       ...origSpec,
       uid: physUid,
-      source_uid: physUid,
+      source_uid: m.sourceUid || physUid,
       cand_idx: candidatePool.length,
     });
     candMeta.push({ boxMon: m, unequipFromMegaId: 0 });

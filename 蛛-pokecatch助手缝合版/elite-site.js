@@ -175,12 +175,15 @@
       const importedBox=(options?.mons||[]).map((mon,index)=>({
         id:mon.id,uid:'box-'+index,level:mon.level,rank:mon.rank,shiny:mon.shiny,taste:mon.taste
       }));
+      const lentUids=new Set((options?.mons||[]).flatMap((mon,index)=>mon.lent?['box-'+index]:[]));
       const customState=box.normalizeCustomState({
         importedBox,allyShinyBonus:0,allyShinyBonusByRegion:options?.bonus,
         simRuns:runs,explicitEmpty:true,
         autoTeamAllowUnequipMega:false
       },gameData);
       if(!customState.importedBox.length)throw Error('本地引擎数据库没有识别到仓库中的宝可梦。');
+      // 一支队伍只能借一只：所有好友助战视为同一来源
+      if(lentUids.size)customState.importedBox=customState.importedBox.map(mon=>lentUids.has(mon.uid)?{...mon,sourceUid:'lent'}:mon);
 
       const isTowerClimb=mode==='tower'&&towerSubMode==='climb';
       let search, sim;
@@ -212,33 +215,48 @@
         };
       }
 
-      const groupOf=uid=>options.groups?.[Number(uid.slice(4))]??uid;
-      const removed=new Set();
-      let valid=false;
-      for(let attempt=0;attempt<7;attempt++){
-        search=await engine.autoBuildTeamFromBox({
-          customState:{...customState,importedBox:customState.importedBox.filter(mon=>!removed.has(mon.uid))},
-          modeCtx,cfgSnapshot,gameData,workerPool,onProgress:progress
-        });
-        const seen=new Set();
-        let conflict=false;
-        for(const mon of search.roster){
-          if(!/^box-\d+$/.test(mon.boxUid))continue;
-          const group=groupOf(mon.boxUid);
-          if(seen.has(group)){removed.add(mon.boxUid);conflict=true;}
-          seen.add(group);
+      const groupOf=uid=>lentUids.has(uid)?'lent':options.groups?.[Number(uid.slice(4))]??uid;
+      async function findTeam(pool){
+        const removed=new Set();
+        for(let attempt=0;attempt<7;attempt++){
+          const found=await engine.autoBuildTeamFromBox({
+            customState:{...customState,importedBox:pool.filter(mon=>!removed.has(mon.uid))},
+            modeCtx,cfgSnapshot,gameData,workerPool,onProgress:progress
+          });
+          const seen=new Set();
+          let conflict=false;
+          for(const mon of found.roster){
+            if(!/^box-\d+$/.test(mon.boxUid))continue;
+            const group=groupOf(mon.boxUid);
+            if(seen.has(group)){removed.add(mon.boxUid);conflict=true;}
+            seen.add(group);
+          }
+          if(!conflict)return found;
         }
-        if(!conflict){valid=true;break;}
+        throw Error('模拟器无法为多个形态找到互斥的阵容。');
       }
-      if(!valid)throw Error('模拟器无法为多个形态找到互斥的阵容。');
-
-      sim=search.bundle?.sim||null;
-      progress('已找到推荐阵容，正在复测结果…');
-      const result=await engine.runCustomSimulation({
-        customState:{...customState,roster:search.roster},modeCtx,cfgSnapshot,gameData,workerPool,skipBanCheck:true
-      });
-      sim=result.sim||sim;
-      if(!sim)throw Error('模拟引擎没有返回有效模拟结果。');
+      async function retest(found){
+        progress('已找到推荐阵容，正在复测结果…');
+        const result=await engine.runCustomSimulation({
+          customState:{...customState,roster:found.roster},modeCtx,cfgSnapshot,gameData,workerPool,skipBanCheck:true
+        });
+        const tested=result.sim||found.bundle?.sim||null;
+        if(!tested)throw Error('模拟引擎没有返回有效模拟结果。');
+        return tested;
+      }
+      search=await findTeam(customState.importedBox);
+      // 游戏里不能给借来的宝可梦禁招，去掉它的禁招建议后按实际情况复测
+      const lentBanned=search.roster.some(mon=>lentUids.has(mon.boxUid)&&mon.ban?.length);
+      if(lentBanned){
+        search={...search,roster:search.roster.map(mon=>lentUids.has(mon.boxUid)?{...mon,ban:[]}:mon),bundle:{...search.bundle,banOptAlert:null}};
+      }
+      sim=await retest(search);
+      const ownPool=customState.importedBox.filter(mon=>!lentUids.has(mon.uid));
+      if(lentBanned&&ownPool.length){
+        const ownSearch=await findTeam(ownPool);
+        const ownSim=await retest(ownSearch);
+        if((ownSim.win_rate||0)>(sim.win_rate||0)){search=ownSearch;sim=ownSim;}
+      }
 
       const team=formatTeam(search.roster,gameData);
       const summary={mode,towerSubMode:towerSubMode||null,runs:sim.runs??runs};
