@@ -268,7 +268,9 @@
 .mine-schedule-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:2px 7px}
 .mine-schedule-action .mine-schedule-actions .mine-apply-btn{padding:2px 7px;font-size:inherit;white-space:nowrap}
 .mine-schedule-detail{padding:6px 8px;border-radius:0 0 6px 6px;background:#ffffff44}
-.mine-schedule-spent{opacity:.72}
+.mine-schedule-spent>.mine-schedule-head,.mine-schedule-spent>.mine-schedule-head.has-supreme.is-clickable{background:#c9f2d3;border-color:#7fcf95}
+.mine-schedule-spent>.mine-schedule-head.is-clickable:hover{background:#b8ebc5}
+.mine-schedule-spent>.mine-schedule-detail{background:#e6f9eb}
 .mine-integrated-calculation [hidden]{display:none!important}
 .mine-integrated-calculation #mine-status:empty{display:none}
 .mine-integrated-schedule .under-fold{margin-bottom:0}

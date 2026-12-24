@@ -434,14 +434,24 @@
       const timeline=create('div',null,'mine-schedule-timeline');
       const planTeams=new Map(data.plans.map(plan=>[plan.runN,plan.team]));
       const available=new Set((data.availableMons||[]).map(mon=>mon.uid));
+      const isSent=action=>action.kind==='send'&&action.runN<data.currentRunN;
+      // 领取：同一栏位上，前面排的队伍都已派出，并且栏位已空或后面的队伍也已派出，就算领取过了
+      const isCollected=(action,index)=>{
+        if(data.preview)return false;
+        const sameBay=(other,at)=>other.bay===action.bay&&other.kind==='send'&&at!==index;
+        if(scenario.actions.some((other,at)=>at>index&&sameBay(other,at)&&isSent(other)))return true;
+        const bay=data.bays.find(item=>item.bay===action.bay);
+        return !!bay?.free&&bay.floor==null&&scenario.actions.every((other,at)=>at>index||!sameBay(other,at)||isSent(other));
+      };
       for(const [index,action] of scenario.actions.entries()){
         const send=action.kind==='send';
         const result=action.result;
-        const used=send&&action.runN<data.currentRunN;
+        const used=isSent(action);
+        const done=used||!send&&isCollected(action,index);
         const lent=send&&action.lent&&!used?data.lentStates?.[action.lentKey]:null;
         const lentGone=lent?.state==='gone';
         const key=[chosen,action.kind,action.runN,action.tripNum,action.bay,index].join(':');
-        const card=create('details',null,'mine-schedule-action mine-xray-item'+(used?' mine-schedule-spent':''));
+        const card=create('details',null,'mine-schedule-action mine-xray-item'+(done?' mine-schedule-spent':''));
         card.open=expandedSchedule.has(key);
         card.ontoggle=()=>{
           if(!card.isConnected)return;
@@ -466,7 +476,7 @@
         head.append(heading,actions);
         const detail=create('div',null,'mine-schedule-detail');
         const time=new Date(action.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-        detail.append(create('div',(index+1)+' · '+(send?'派遣':'领取')+' · '+time+(used?' · 序号已用':''),'mine-plan-state'));
+        detail.append(create('div',(index+1)+' · '+(send?'派遣':'领取')+' · '+time+(done?' · 已执行':''),'mine-plan-state'));
         card.append(head,detail);
         if(send){
           const floors=result.supremeFloors?.length?'（F'+result.supremeFloors.join('、F')+'）':'';

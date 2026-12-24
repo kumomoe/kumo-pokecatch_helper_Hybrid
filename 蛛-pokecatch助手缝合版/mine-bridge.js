@@ -8,11 +8,9 @@
   let sbFrame=null,sbPort=null,sbBooting=null,sbBundle='',sbCorePct=0,sbSeq=0,sbBeat=0;
   const sbPending=new Map();
 
-  // 调试日志只在测试版开启；正式版的版本名不带「测试版」，既不记录也不能导出
-  const betaBuild=(()=>{try{return /测试版$/.test(chrome.runtime.getManifest().version_name||'');}catch{return false;}})();
+  // 地下通道调试日志：测试版和正式版都记录，供玩家用红色按钮导出
   const sbTrace=[],sbStats={sims:0,failed:0,waitMs:0,maxWaitMs:0};
   function sbNote(event,detail){
-    if(!betaBuild)return;
     sbTrace.push({at:Date.now(),event,...detail});
     if(sbTrace.length>200)sbTrace.splice(0,50);
   }
@@ -27,7 +25,7 @@
     window.postMessage({ type: 'pc-ch:eta-setting', enabled: enabled === true }, location.origin);
   };
   if (location.hostname === 'pokecatch-online.app') {
-    if (betaBuild) window.postMessage({ type: 'pc-ch:debug', enabled: true }, location.origin);
+    window.postMessage({ type: 'pc-ch:debug', enabled: true }, location.origin);
     chrome.storage.local.get(returnTimeKey).then(value => sendReturnSetting(value[returnTimeKey])).catch(() => {});
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && changes[returnTimeKey]) sendReturnSetting(changes[returnTimeKey].newValue);
@@ -198,7 +196,7 @@
     const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-elite-restore-bans','mega-elite-leave-catch','mega-elite-start-battle','mega-elite-battle-state','mega-spiky-pichu','mega-coyote-status','mega-candy-state','mega-candy-feed','mega-candy-stop','mega-ban-list','mega-ban-open','mega-ban-clear-all','mega-ban-stun-spore','mega-craft-rank-check','mega-eat-berry','mega-zone-enter'].includes(request.type);
     const calculation = request.type.startsWith('mega-mine-calc-');
     const op = request.type.slice(calculation ? 'mega-mine-calc-'.length : localRead ? 'mega-'.length : 'mega-mine-'.length);
-    const allowed = calculation ? ['status','plan','plan-ten','plan-next','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots','lend',...(betaBuild?['debug-log']:[])].includes(op) : ops.has(op);
+    const allowed = calculation ? ['status','plan','plan-ten','plan-next','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots','lend','debug-log'].includes(op) : ops.has(op);
     if(calculation&&location.origin!=='https://pokecatch-online.app'){
       return {error:'计算版仅支持 pokecatch-online.app，请在该官网打开地下通道。'};
     }
