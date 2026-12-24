@@ -103,7 +103,14 @@
   const variantName = variant => variant==='shiny'?'异色':'普通';
   const effectivePriority = priority => priority===1&&!weatherFirst?2:priority;
   const missing = (save,{key,variant}) => !R.found(save,key,variant==='shiny');
-  const tab = name=>visible('#tabs [data-screen="'+name+'"]');
+  // 游戏的待机模式（手机默认 5 分钟不碰屏幕就黑屏）会收起所有界面，要操作界面时先唤醒
+  function wakeGame(){
+    q('.sleep-fx')?.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));
+  }
+  const tab = name=>{
+    wakeGame();
+    return visible('#tabs [data-screen="'+name+'"]');
+  };
   const on = name=>!!q('#screen-'+name+'.active');
   const gate = save => (save?.adv?.badges||[]).includes('Maître Kalos') || Number(save?.adv?.unlocked)>100;
   const pusher = () => visible('#screen-casino.active .cs-uauto');
@@ -999,6 +1006,7 @@
   function tick(){
     if(!job)return;
     if(document.hidden){message='页面在后台，等待可见';return;}
+    wakeGame();
     const now=Date.now(),save=read();
     if(!save?.adv||!gameLoaded()||(!gate(save)&&job.mode!=='fixed'))return stop('存档或游戏尚未载入');
     if(job.queued&&accountOf(save)!==queueAccount)return stopQueue('存档已切换，队列停止');
@@ -1212,6 +1220,7 @@
     const name=label||'巨人洞窟补冷却';
     nextScan=Math.max(now+jitter(750),cooldown);
     if(now<cooldown)return;
+    wakeGame();
     if(visible('dialog[open]'))return;
     const index=Number(adv.node||0);
     const hasRoad=adv.chapter===giantChapter.i&&Array.isArray(adv.nodes)&&index<adv.nodes.length;
@@ -1295,6 +1304,7 @@
     const chapter=D.chapters[(current||spots[0]).decision.target.i];
     nextScan=Math.max(now+jitter(750),cooldown);
     if(now<cooldown)return;
+    wakeGame();
     const index=Number(adv.node||0);
     const hasRoad=current&&index<(adv.nodes?.length||0);
     if(hasRoad&&on('adventure')){
@@ -2395,6 +2405,7 @@
       stopLoopRun('检测到其他自动任务运行，已停止定点循环。');
       return;
     }
+    wakeGame();
     const special=!!(save.adv.zone||save.adv.league||save.adv.tower||save.adv.event);
     if(special&&!loopRun.restoring){
       stopLoopRun('当前处于特殊战斗界面，请先退出后再循环。');
