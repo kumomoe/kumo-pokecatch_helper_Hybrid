@@ -170,6 +170,8 @@
       store.putMany({ underPredTrips: trips, underPredOffset: Math.max(0, Math.min(offset, trips - 1)) });
       store.flush();
     }
+    // 结果与原来相同时页面不会重画，这里把超出范围或清空的内容改回实际生效的趟数
+    input.value = String(store.settings.underPredTrips);
     ui.render(true);
   });
 
@@ -672,7 +674,7 @@
       @media (max-width: 420px) {
         .under-dispatch-tools { gap: 4px; }
         .up-top-pred { font-size: 11px; gap: 3px; }
-        .up-top-pred .up-num { width: 44px; }
+        .up-top-pred .up-num { width: 48px; }
       }
       .up-rcnt {
         display: inline-flex;
@@ -782,6 +784,10 @@
       }
       .up-rt .rb.gold { color: #b45309 !important; }
       .up-rt .rb.ok { color: #1d6947 !important; }
+      @media (max-width: 420px) {
+        .up-rt .rt-h { flex: none; }
+        .up-rt .rb.up-rb-tags { flex-wrap: wrap; justify-content: flex-end; row-gap: 1px; }
+      }
       .up-reserve-result{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
       .up-reserve-result>.pks.mini{min-width:0;flex:0 1 246px;grid-template-columns:repeat(3,minmax(0,1fr))}
       .up-reserve-controls{display:inline-flex;align-items:center;gap:6px}
