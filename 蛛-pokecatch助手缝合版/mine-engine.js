@@ -713,7 +713,7 @@
     if (!plan) return;
     run.autoSkippedDeep = plan.autoSkippedDeep;
     run.teams = (plan.steps || []).map((s) => ({ runN: s.runN ?? s.trip, bay: s.bay, th: s.th, team: s.mons?.map((m) => m.uid).join('|') || null, start: s.start, depth: s.floors }));
-    if (plan.schedules) run.schedules = { explored: plan.schedules.explored, trimmed: plan.schedules.trimmed, count: plan.schedules.scenarios.length,
+    if (plan.schedules) run.schedules = { explored: plan.schedules.explored, trimmed: plan.schedules.trimmed, found: plan.schedules.found, count: plan.schedules.scenarios.length,
       scenarios: plan.schedules.scenarios.slice(0, 6).map((s) => ({ sent: s.sent, coverage: s.coverage, rewards: s.rewards, at: s.at, actions: s.actions.map(ugTraceAction) })) };
   }
   // 存档只收地下通道配队用得到的内容，其余一概不写；昵称也去掉。
@@ -2371,15 +2371,28 @@
     }
     return new Map(best.keys.map((key,index)=>[steps[index].runN,key]));
   }
+  // 菜单只列值得选的方案，最多 20 个；ranked 已按至尊、传说从多到少排好，第一个是默认方案
+  function ugPickSchedules(ranked){
+    const best=ranked[0]?.rewards, seen=new Set();
+    return ranked.filter(({rewards})=>{
+      const [supreme,legend]=rewards;
+      // 至尊相同，传说最多少两成；至尊只许少一个，而且传说要比默认方案多才有意义
+      if(supreme===best[0]?legend<best[1]*.8:supreme<best[0]-1||legend<=best[1])return false;
+      // 菜单上写出来一模一样的只留排在最前的
+      const shown=[supreme,legend,rewards[2],rewards[5]].join('/');
+      return !seen.has(shown)&&!!seen.add(shown);
+    }).slice(0,20);
+  }
   async function buildMineSchedules({steps,bays,themes,options,optionsAt=()=>options,now,deadline,close=used=>used,closed=[],avoid=[]},job){
-    const branchLimit=96, laneLimit=32, sameTeamsLimit=4;
+    const branchLimit=96, laneLimit=32;
     const baseRoute=ugBaseRoute(steps,options,close);
-    // 至尊相同时先比传说。最后一趟离当天结束不足六小时才计较时间，越接近结束扣得越多，免得稍有耽搁就派不满
+    // 菜单直接写明至尊、传说数量，默认方案就取至尊最多的，至尊相同再取传说最多的。
+    // 两者都相同时，依次看趟数、换了主题还能保住的至尊、最后一趟离当天结束是否太近（不足六小时才计较）
     const spare=deadline-6*60*60*1000;
-    const legendsOf=state=>state.rewards[1]-(Math.max(0,state.lastSend-spare)/36e5)**2/2;
+    const lateness=state=>Math.max(0,state.lastSend-spare);
     // 再相同时，少借、早借的方案优先（risk 是借用助战的趟次之和）
-    const compare=(a,b)=>b.sent-a.sent||a.deep-b.deep||b.coverage-a.coverage||b.rewards[0]-a.rewards[0]||
-      legendsOf(b)-legendsOf(a)||
+    const compare=(a,b)=>b.rewards[0]-a.rewards[0]||b.rewards[1]-a.rewards[1]||b.sent-a.sent||a.deep-b.deep||
+      b.coverage-a.coverage||lateness(a)-lateness(b)||
       a.risk-b.risk||compareScheduleLoot(a.rewards,b.rewards)||a.power-b.power||a.at-b.at;
     const initial={sent:0,at:now,bays:bays.map(b=>({...b,seen:true})),actions:[],rewards:new Array(10).fill(0),used:0n,power:0,coverage:0,risk:0,deep:0,base:true,lastSend:now};
     const upper=new Map(steps.map(step=>{
@@ -2388,37 +2401,53 @@
       for(const result of entries){
         const best=teams.get(result.mask);
         const legend=Math.max(best?.legend||0,result.result.rewards[1]);
-        if(!best||result.result.rewards[0]>best.supreme)teams.set(result.mask,{mask:result.mask,supreme:result.result.rewards[0],coverage:result.coverage,legend});
+        if(!best||result.result.rewards[0]>best.supreme)teams.set(result.mask,{mask:result.mask,supreme:result.result.rewards[0],legend});
         else best.legend=legend;
       }
       return [step.runN,[...teams.values()]];
     }));
+    // 剩下的趟次最多还能拿几个至尊：每只精灵只能派一次，各趟的队伍不能重复用人
+    const supremeLeft=lists=>{
+      const trips=lists.map(list=>list.filter(team=>team.supreme).sort((a,b)=>b.supreme-a.supreme)).filter(list=>list.length)
+        .sort((a,b)=>b[0].supreme-a[0].supreme||a.length-b.length);
+      const rest=trips.map((_,i)=>trips.slice(i).reduce((n,list)=>n+list[0].supreme,0));
+      let best=0, visits=0;
+      const walk=(index,used,total)=>{
+        if(total>best)best=total;
+        if(index===trips.length||total+rest[index]<=best||visits++>300)return;
+        for(const team of trips[index])if(!(team.mask&used))walk(index+1,used|team.mask,total+team.supreme);
+        walk(index+1,used,total);
+      };
+      walk(0,0n,0);
+      return best;
+    };
     const bounds=new Map();
     const remaining=(sent,used)=>{
       const key=sent+':'+used;
       if(bounds.has(key))return bounds.get(key);
-      let count=sent,coverage=0,supreme=0,legend=0;
+      let count=sent,legend=0;
+      const lists=[];
       for(const step of steps.slice(sent)){
         const available=upper.get(step.runN).filter(team=>!(team.mask&used));
         if(!available.length)break;
         count++;
-        coverage+=Math.max(...available.map(team=>team.coverage));
-        supreme+=Math.max(...available.map(team=>team.supreme));
+        lists.push(available);
         legend+=Math.max(...available.map(team=>team.legend));
       }
-      const bound={count,coverage,supreme,legend};
+      const bound={count,legend,supreme:lists.reduce((n,list)=>n+Math.max(...list.map(team=>team.supreme)),0),apart:supremeLeft(lists)};
       bounds.set(key,bound);
       return bound;
     };
+    // supreme 选用哪种至尊估算：'supreme' 每趟各算各的，'apart' 不许重复用人。两种各会漏掉一些好路线，所以都用
     // hopeful 为真时，把后面几趟还能拿到的传说也估算进来
-    const prioritize=hopeful=>(a,b)=>{
+    const prioritize=(supreme,hopeful)=>(a,b)=>{
       const x=remaining(a.sent,a.used),y=remaining(b.sent,b.used);
-      return y.count-x.count||a.deep-b.deep||(b.coverage+y.coverage)-(a.coverage+x.coverage)||
-        (b.rewards[0]+y.supreme)-(a.rewards[0]+x.supreme)||
-        (hopeful?legendsOf(b)+y.legend-legendsOf(a)-x.legend:0)||compare(a,b);
+      return (avoid.length?y.count-x.count||a.deep-b.deep:0)||
+        (b.rewards[0]+y[supreme])-(a.rewards[0]+x[supreme])||
+        (hopeful?b.rewards[1]+y.legend-a.rewards[1]-x.legend:0)||compare(a,b);
     };
     // 派同一批精灵、只是假设的后续主题不同的路线，最多留几条，名额让给不同的方案
-    const pickRoutes=list=>{
+    const pickRoutes=(list,sameTeamsLimit)=>{
       const seen=new Map(), picked=[];
       for(const state of list){
         const count=seen.get(state.used)||0;
@@ -2485,13 +2514,14 @@
         }
       }
       explored+=next.length;
-      next.sort(prioritize(false));
+      next.sort(prioritize('supreme',false));
       if(next.length>branchLimit){
         trimmed=true;
         // 只按收益留会挤掉能排满的路线：另外固定保留互不抢人的保底路线和最不拖时间的路线
         const quick=next.map(state=>({state,open:openBays(state),busy:busyFor(state)}))
           .sort((a,b)=>b.state.sent-a.state.sent||b.open-a.open||a.busy-b.busy).map(item=>item.state);
-        const kept=new Set([...pickRoutes(next),...pickRoutes([...next].sort(prioritize(true)))]);
+        const kept=new Set([...pickRoutes(next,4),...pickRoutes([...next].sort(prioritize('supreme',true)),4),
+          ...pickRoutes([...next].sort(prioritize('apart',true)),1)]);
         const keep=list=>{
           for(const lane of avoid.length?[list.filter(state=>!state.deep),list]:[list])for(const state of lane.slice(0,laneLimit))kept.add(state);
         };
@@ -2503,8 +2533,10 @@
       bounds.clear();
       await ugBreathe();
     }
-    const ranked=[...finished.values()].sort(compare);
-    return {explored,trimmed,scenarios:ranked.map(({sent,at,actions,rewards,power,coverage})=>({sent,at,actions,rewards,power,coverage}))};
+    // 「排不满时才派」只准用远古、幽暗补足趟数：趟数没有更多、却多派了的方案不列出
+    const states=[...finished.values()];
+    const ranked=states.filter(state=>!state.deep||!states.some(other=>other.sent>=state.sent&&other.deep<state.deep)).sort(compare);
+    return {explored,trimmed,found:ranked.length,scenarios:ugPickSchedules(ranked).map(({sent,at,actions,rewards,power,coverage})=>({sent,at,actions,rewards,power,coverage}))};
   }
 
   // 把一个时段的模拟结果整理成每趟、每个主题可派的队伍。other 是另一时段的结果，没算过或两边不同时记下时段，界面据此提醒

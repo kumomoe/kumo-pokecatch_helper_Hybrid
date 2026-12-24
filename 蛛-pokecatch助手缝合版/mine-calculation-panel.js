@@ -417,9 +417,10 @@
       const label=create('label',null,'mine-schedule-picker');
       label.append(create('span','排班方案'));
       const select=document.createElement('select');
+      // 依次是至尊、传说、罕见、神奇糖果；第一个就是默认方案
       info.scenarios.forEach((item,index)=>{
-        const coverage=Number.isInteger(item.coverage)?' · 跨主题估计 '+item.coverage+'至尊':'';
-        select.append(new Option((index===0?'推荐方案':'方案 '+(index+1))+' · '+item.sent+' 趟 · '+item.rewards[0]+'至尊'+coverage,String(index)));
+        const [supreme,legend,rare]=item.rewards;
+        select.append(new Option(count(supreme)+'至尊'+count(legend)+'传说'+count(rare)+'罕见'+count(item.rewards[5])+'糖',String(index)));
       });
       select.value=String(chosen);
       select.onchange=()=>{scheduleIndex=Number(select.value);render(data);};
@@ -534,7 +535,7 @@
         timeline.append(card);
       }
       plans.append(timeline);
-      if(chosen)plans.append(create('p','下方栏位列表仍显示推荐方案。','mine-plan-summary'));
+      if(chosen)plans.append(create('p','下方栏位列表仍显示第一个方案。','mine-plan-summary'));
     }
 
     function buildXrayCapControl(running,mode){
