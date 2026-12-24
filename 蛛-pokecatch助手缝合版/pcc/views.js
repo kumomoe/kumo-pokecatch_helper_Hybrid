@@ -698,8 +698,10 @@
       '<span class="info-tip" aria-hidden="true" data-tip="开启后，手动排班的起始层对比、掉落和模拟搜队只计算到所填层数（含）。关闭时按默认 400 层对比，搜队按队伍实际到达层数结算。与顶部观看层数、空闲排班、十次排班互不影响。">ⓘ</span></span>' +
       '<button type="button" class="up-auto-btn' + (showLow ? ' on' : '') + '" data-act="under-pred-low" aria-pressed="' + (showLow ? 'true' : 'false') + '" title="开启后显示稀有、少见、普通晶洞与神奇糖果数量"><span>显示低价值</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button></div>';
 
-    const reservedSection = folded ? '<details class="up-reserved-section" data-keep="mine-reserved-teams" open><summary>保留配队</summary>' +
-      underReservedTeamHtml(s) + '</details>' : '';
+    // 应用结果放在折叠栏外面，收起「保留配队」时也看得到
+    const applyMessage = PCC.app?.searchMessage;
+    const reservedSection = folded ? (applyMessage ? '<p class="meta up-apply-message" role="status">' + esc(applyMessage) + '</p>' : '') +
+      '<details class="up-reserved-section"><summary>保留配队</summary>' + underReservedTeamHtml(s) + '</details>' : '';
     if (!mx.byStart || !mx.byStart.length) {
       const message = h + '<div class="meta">目标层低于已解锁出发层。</div></div>';
       return folded ? dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, message) + reservedSection : message;
@@ -951,8 +953,7 @@
       themes.map(theme => '<option value="' + esc(theme.key) + '"' +
         (theme.key === selected ? ' selected' : '') + '>' + esc(theme.name) + '</option>').join('') +
       '</select></div>';
-    }).join('') + underReservationEditor(s) +
-      (app.searchMessage ? '<p class="meta" role="status">' + esc(app.searchMessage) + '</p>' : '');
+    }).join('') + underReservationEditor(s);
   }
 
   function underReservationEditor(s) {

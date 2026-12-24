@@ -224,6 +224,7 @@
 .mine-plan-tabs button[aria-selected=true]{background:#494d50;color:#fff;border-color:#44484b}
 .mine-schedule-choices{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .mine-schedule-choices .mine-schedule-picker{margin:0}
+.up-apply-message{margin:7px 10px}
 .up-reserved-section>summary{cursor:pointer;font-size:1.15em;font-weight:700}
 .up-reserved-section[open]>summary{margin-bottom:6px}
 .mine-plan-controls{flex-direction:column;align-items:stretch;margin:7px 0}
@@ -316,3 +317,4 @@
 .mine-day-openings{display:grid;gap:4px;margin-top:5px}
 .mine-day-opening{padding:6px;border:1px solid var(--glass-line);border-radius:8px}
 .mine-day-opening button{margin-top:4px}
+.mine-day-why{margin-top:4px;color:#b45309;font-size:12px;font-weight:600}

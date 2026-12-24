@@ -45,8 +45,8 @@
     const tradeVerdict = byId('filter-trade-verdict');
     const tradeMarket = byId('filter-trade-market');
     const wantedFilters = [
-      [byId('filter-trade-uncollected'), KEYS.tradeUncollected, '未收集'],
-      [byId('filter-trade-first-stage'), KEYS.tradeFirstStage, '初始形态'],
+      [byId('filter-trade-uncollected'), KEYS.tradeUncollected, '「想要的异色」里的「未收集」'],
+      [byId('filter-trade-first-stage'), KEYS.tradeFirstStage, '交换页和「想要的异色」里的「初始形态」'],
     ];
     const battleToggle = byId('filter-battle-toggle');
     const battleSub = byId('filter-battle-sub');
@@ -212,7 +212,7 @@
     for (const [toggle, key, name] of wantedFilters) {
       toggle.onchange = async () => {
         await chrome.storage.local.set({ [key]: toggle.checked }).catch(() => {});
-        note.textContent = (toggle.checked ? '已显示' : '已隐藏') + '交换页和「想要的异色」里的「' + name + '」按钮。';
+        note.textContent = (toggle.checked ? '已显示' : '已隐藏') + name + '按钮。';
       };
     }
 
