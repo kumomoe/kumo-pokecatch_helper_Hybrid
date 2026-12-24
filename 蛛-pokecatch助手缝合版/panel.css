@@ -439,6 +439,7 @@ body.embedded .raid-strip{padding-right:134px}
 .elite-left-col[hidden]{display:none}
 .elite-mining-toggle,.elite-left-col label.elite-mining-toggle{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:5px;min-height:32px;box-sizing:border-box;padding:4px 8px;border:1px solid var(--glass-rim);border-radius:9px;background:rgba(255,255,255,.78);font-size:11.5px;font-weight:600;color:var(--ink);cursor:pointer;user-select:none;white-space:nowrap}
 .elite-mining-toggle>span{white-space:nowrap;flex:none}
+#elite-lend-rate{flex:0 1 auto;min-width:0;box-sizing:border-box;border:1px solid var(--glass-line);border-radius:7px;padding:2px 4px;font:inherit;font-size:11.5px;color:inherit;background:rgba(255,255,255,.9)}
 .elite-toggle-label{display:inline-flex;align-items:center;gap:3px}
 .elite-mining-toggle input[role="switch"]{appearance:none;position:relative;flex:none;width:32px;height:18px;margin:0;padding:0;border:0;border-radius:999px;background:#cbd5e1;cursor:pointer;transition:background .18s}
 .elite-mining-toggle input[role="switch"]::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .18s}
