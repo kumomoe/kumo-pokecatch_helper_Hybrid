@@ -154,6 +154,22 @@ button.pc-shiny-favorite-star:focus-visible {
 }
 .spider-taste-up { color: #e5342b; color: color-mix(in srgb, #e5342b 70%, var(--text, #1e293b)); }
 .spider-taste-down { color: #3b82f6; color: color-mix(in srgb, #2f6bff 65%, var(--text, #1e293b)); }
+.spider-pc-menu-btn { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.spider-pc-menu-btn .sf-n { min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--yellow); color: var(--ink); font-size: 11px; line-height: 18px; text-align: center; }
+:is(.spider-pc-menu-btn, .spider-pc-menu, .spider-pc-menu .sf-t)[hidden], .spider-pc-menu-btn .sf-n[hidden] { display: none; }
+.spider-pc-menu { width: min(420px, 100%); padding: 12px 14px 0; box-sizing: border-box; }
+.spider-pc-menu .sf-t { display: inline-flex; align-items: center; gap: 6px; }
+.spider-pc-menu .sf-ok { display: block; margin-left: auto; }
+@media (max-width: 640px) {
+  .spider-pc-menu { width: auto; }
+  .pc-filters .spider-pc-menu-btn { padding: 0 8px; }
+}
+@media (max-width: 480px) {
+  .pc-filters:has(> .spider-pc-menu-btn:not([hidden])) { flex-wrap: wrap; }
+  .pc-filters:has(> .spider-pc-menu-btn:not([hidden])) > #pc-search { flex: 1 1 100%; }
+  .pc-filters:has(> .spider-pc-menu-btn:not([hidden])) .sf-s { margin-left: auto; }
+  .spider-pc-menu-btn .sf-n { display: none; }
+}
 .spider-pc-filter-bar {
   display: flex;
   flex-wrap: wrap;

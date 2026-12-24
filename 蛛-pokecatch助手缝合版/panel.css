@@ -1148,6 +1148,8 @@ body.embedded .raid-strip{padding-right:134px}
   color: #6b7280;
   margin: 2px 0 -2px 2px;
 }
+.filter-sub-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+.filter-sub-head label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 
 #risk-warning .risk-warning-body{padding-inline-start:22px;margin:12px 0}
 #risk-warning .risk-warning-body li+li{margin-top:10px}
@@ -1186,7 +1188,6 @@ body.embedded .raid-strip{padding-right:134px}
 .mine-schedule-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:2px 7px}
 .mine-schedule-action .mine-schedule-actions .mine-apply-btn{padding:2px 7px;font-size:inherit;white-space:nowrap}
 .mine-schedule-detail{padding:6px 8px;border-radius:0 0 6px 6px;background:#ffffff44}
-.mine-schedule-spent{opacity:.72}
 
 /* 异色模块 */
 .shiny-section { margin-bottom: 0; }

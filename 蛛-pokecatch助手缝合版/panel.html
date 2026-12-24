@@ -847,6 +847,7 @@
         <label class="filter-sub-item"><span>精灵页面显示获得</span><input id="filter-family-caught-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>能力值排序</span><input id="filter-pc-base-sort" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>显示当前口味数据</span><input id="filter-pc-taste" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item"><span>排除单段进化</span><input id="filter-pc-no-single" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
         <div class="filter-sub-label">Mega 巨大化（电脑 / 队伍）</div>
         <div class="filter-mega-grid">
           <label class="filter-mega-field">
@@ -871,7 +872,7 @@
           </label>
         </div>
         <div id="filter-pc-subcard">
-          <div class="filter-sub-label">电脑快捷筛选</div>
+          <div class="filter-sub-label filter-sub-head"><span>电脑快捷筛选</span><label>整合按钮<input id="filter-pc-merge" type="checkbox" class="filter-toggle filter-toggle-sm"></label></div>
           <div id="filter-scope-pc" class="filter-sub-grid">
             <label class="filter-sub-item"><span>五阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="rank5-no-block" checked></label>
             <label class="filter-sub-item"><span>闪光mega</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="shiny-mega" checked></label>
@@ -1081,6 +1082,7 @@
         <ul>
           <li><strong>折叠列表与简化显示</strong> 「当前列表」与「当前选项」均可折叠；开启「简化显示」后改为单行紧凑条目（勾选框 + 名字 + 剩余次数 + 刷取），隐藏立绘更省空间。</li>
           <li><strong>刷一颗 / 刷多个</strong> 卡片点「一键刷取」单刷；勾选多项后点「开刷」队列刷，刷完普通或异色石头后自动将另一版本加入队列。「全选当前 / 全部 / 清空」可快速批量勾选，支持「天气优先 / 异色优先 / 次数↑」及拖动排序。</li>
+          <li><strong>在选图页战斗</strong> 进入路线后会自动切回选图页，战斗由游戏在后台照常进行，不播放动画。需要看战斗时可以自己点回战斗页，插件不会立刻把您拉走，等下一次进入或重开路线时再切走；遇到剧情选择或尚未打过的馆主时，会回到战斗页处理。</li>
           <li><strong>单点穿插 / 整圈穿插 / 巨人 ⓘ</strong> 踩完定点进入 15 场冷却后，可穿插队列野外目标或前往合众「巨人洞窟」补足冷却（三者灵活组合，中途暂停或切完限时事件回来也会自动续补）。</li>
           <li><strong>限时事件自动优化与原路返回</strong> 默认开启「自动优化 ⓘ」补齐 6 人团战队伍；限时 Mega 触发时自动中断当前任务（含传说神兽捕捉）先打限时事件，打完自动原路返回；刷取途中遇五人群战或 NPC 训练家不再原地死等。</li>
           <li><strong>自动吃果 ⓘ 与自动确认</strong> 开启「自动吃果」后刷路边击败类型时自动补吃对应常见/少见/稀有树果（不足 30 分钟自动补，谨慎防浪费）；「自动确认」自动点掉 Mega 石获得与路闪继续弹窗。</li>
@@ -1187,6 +1189,8 @@
           <li><strong>培育屋与电脑页面筛选</strong> 独立分标签控制「电脑」与「培育屋」快捷筛选按钮（含五阶无性格、闪光 mega、已升阶未满级、已有性格、可升阶、已升阶无性格、忽略满级、只看未收藏、异色重复家族）。</li>
           <li><strong>能力值排序</strong> 在「优化 → 电脑队伍页面」开启后，PC 原生排序菜单会新增「基础能力」「攻击」「特攻」。按基础种族值 × 个体倍率排序，不计算异色图鉴与等阶加成；仍然保留地区分组，详情弹窗的上一个/下一个会跟随当前网格显示顺序。</li>
           <li><strong>显示当前口味数据</strong> 在「优化 → 电脑队伍页面」中，默认开启。电脑里每只宝可梦的格子顶部会用小字显示口味带来的能力变化，例如「特攻+20%」「速度-20%」，红色为提升，蓝色为降低；手机格子较窄，会省去百分号。还没有口味的宝可梦不显示。</li>
+          <li><strong>排除单段进化</strong> 在「优化 → 电脑队伍页面」中，默认关闭。开启后，电脑里没有任何进化前后形态的宝可梦（例如袋兽、拉普拉斯和多数传说宝可梦）会隐藏；使用搜索框时仍可找到它们。</li>
+          <li><strong>整合按钮</strong> 在「电脑快捷筛选」标题右侧，默认关闭。开启后，队伍页面的整排快捷筛选会收进「异色」左侧的「蛛筛」按钮，点开后选择；培育屋的快捷筛选不变。</li>
           <li><strong>界面增强</strong> 支持树果效果角标、精灵详情页家族已捉过标记，以及「mega 巨大」4 项独立倍率缩放（box 队伍图标 / box 下方图标 / 对战队友模型 / 对战敌人模型）。</li>
           <li><strong>禁用技能管理（技）</strong> 小方块网格展示全部已禁技能的精灵，点击展开详情并直达精灵页；支持一键解除全部禁招，以及一键禁用所有无伤害麻痹 / 中毒 / 混乱变化技能（完整含进化前继承招式）。</li>
         </ul>
