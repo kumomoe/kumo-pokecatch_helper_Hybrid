@@ -45,6 +45,17 @@
         if(!NS&&src&&isBundle(new URL(src,location.href))&&backing&&Object.getPrototypeOf(backing)===null&&
           ['get','set','has','deleteProperty'].every(name=>typeof handler?.[name]==='function')){
           NS=result;
+          try{
+            const origFx=backing.PensionBerryFX;
+            if(typeof origFx==='function'){
+              backing.PensionBerryFX=function(scene,walkers){
+                if(typeof window.__SPIDER_FAST_PENSION_FX__==='function'&&localStorage.getItem('spiderPenSkipFeedAnimEnabled')==='1'){
+                  return window.__SPIDER_FAST_PENSION_FX__(scene,walkers);
+                }
+                return origFx.call(this,scene,walkers);
+              };
+            }
+          }catch{}
           if(window.Proxy===watch)window.Proxy=NativeProxy;
         }
         return result;
@@ -2314,16 +2325,38 @@
     if(ugCompleted && !!ugCompleted.scope?.ten===ten)ugCompleted=null;
   }
   function exportSavedSchedule(ten){
-    if(!owner||!nativeReady())return {ok:false,error:'等待地下通道载入完成。'};
     const key=ten?UG_SAVED_TEN_KEY:UG_SAVED_PLAN_KEY;
+    const mem=ugResults[ten?'ten':'plan'];
+    if(owner&&mem?.plan?.steps?.length){
+      try{ugSavePlan(owner,mem);}catch{}
+    }
     let raw=null;
     try{raw=JSON.parse(localStorage.getItem(key)||'null');}catch{}
-    if((!raw||raw.who!==owner)&&ugResults[ten?'ten':'plan']?.plan?.steps?.length){
-      ugSavePlan(owner,ugResults[ten?'ten':'plan']);
-      try{raw=JSON.parse(localStorage.getItem(key)||'null');}catch{}
+    if(!raw&&mem?.plan){
+      raw={
+        who:owner||'',
+        day:mem.day||'',
+        savedAt:mem.savedAt||Date.now(),
+        ids:Array.isArray(mem.ids)?mem.ids:[],
+        pool:mem.pool||0,
+        scope:mem.scope||{},
+        lend:mem.lend||null,
+        plan:{
+          ten:mem.plan.ten===true||ten,
+          schedules:mem.plan.schedules,
+          steps:(mem.plan.steps||[]).map(s=>({
+            bay:s.bay,th:s.th,k:s.k||0,trip:s.trip,runN:s.runN,tripNum:s.tripNum,verified:s.verified,
+            uids:(s.mons||[]).map(m=>m.uid),lent:ugLentIn(s.mons),
+            start:s.start,floors:s.floors,at:s.at||[],
+            startOptions:s.startOptions||[]
+          })),
+          autoSkippedDeep:mem.plan.autoSkippedDeep||[],
+          reserveInfo:mem.plan.reserveInfo||null
+        }
+      };
     }
-    if(!raw||!Array.isArray(raw.plan?.steps)||!raw.plan.steps.length){
-      return {ok:false,error:'当前没有可导出的'+(ten?'十次排班':'空闲排班')+'方案，请先计算排班。'};
+    if(!raw){
+      return {ok:false,error:'当前没有已保存的'+(ten?'十次排班':'空闲排班')+'方案，请先计算排班。'};
     }
     const pkg={format:'spider-ug-schedule-v1',kind:ten?'ten':'slots',exportedAt:Date.now(),payload:raw};
     return {ok:true,kind:pkg.kind,text:JSON.stringify(pkg)};
@@ -4629,7 +4662,7 @@
         if(clearing&&!clearBlocked)clearSavedSchedule(op==='clear-ten');
         if(op==='export-schedule'){
           data=exportSavedSchedule(options?.ten===true);
-          window.postMessage({type:'pc-ch:a',id,data},location.origin);
+          window.postMessage({type:'pc-ch:d',id,data},location.origin);
           return;
         }
         if(op==='import-schedule'){
@@ -4640,7 +4673,7 @@
             const res=importSavedSchedule(targetTen,options?.text);
             data=res.ok?{ok:true,snapshot:snapshot(typeof day==='string'?day:'',scope)}:res;
           }
-          window.postMessage({type:'pc-ch:a',id,data},location.origin);
+          window.postMessage({type:'pc-ch:d',id,data},location.origin);
           return;
         }
         if(op==='apply'||op==='apply-preset'||op==='apply-ten'){

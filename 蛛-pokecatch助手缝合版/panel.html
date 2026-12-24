@@ -857,7 +857,6 @@
         <label class="filter-sub-item"><span>精灵页面显示获得</span><input id="filter-family-caught-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>能力值排序</span><input id="filter-pc-base-sort" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>显示当前口味数据</span><input id="filter-pc-taste" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
-        <label class="filter-sub-item"><span>排除单段进化</span><input id="filter-pc-no-single" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
         <label class="filter-sub-item"><span>还原原版立绘</span><input id="filter-pc-old-sprites" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
         <div class="filter-sub-label">Mega 巨大化（电脑 / 队伍）</div>
         <div class="filter-mega-grid">
@@ -893,6 +892,7 @@
             <label class="filter-sub-item"><span>已升阶无性格</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ranked-no-nature" checked></label>
             <label class="filter-sub-item"><span>忽略满级</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="ignore-max-lv" checked></label>
             <label class="filter-sub-item"><span>只看未收藏</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pc-item="unfav-only" checked></label>
+            <label class="filter-sub-item"><span>排除单段进化</span><input id="filter-pc-no-single" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
           </div>
         </div>
       </div>
@@ -1304,9 +1304,12 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.96.0.11 测试版更新公告</h2>
+  <h2 id="release-notes-title">12.96.0.12 测试版更新公告</h2>
   <ol>
-    <li><strong>宝可方块一键吃满</strong>：移除宝可方块预测面板内原有的「彩色宝可方块喂养」区块，改为「显示一键喂满按钮」开关（默认开启）。开启后，游戏内「口味 / 你的宝可方块」弹窗的 5 个彩色方块正下方各新增「吃满」按钮，点击即可用已有方块一键喂到不能再吃为止（再次点击可随时停止；已满、讨厌或无库存自动禁用）。</li>
+    <li><strong>还原原版立绘修复</strong>：修正游戏内部命名空间读取，开启后队伍 6 格与 PC 网格精灵图标立即还原为原版 Gen 8 图标及原版位置数据。</li>
+    <li><strong>培育屋跳过喂果动画修复</strong>：修正游戏命名空间挂接，开启后喂食树果真正跳过动画并瞬间结算。</li>
+    <li><strong>地下通道排班导出/导入修复</strong>：修复点击导出/导入无响应的问题，并放开导出限制（包括提前排班在内，随时可一键导出）。</li>
+    <li><strong>优化模块界面调整</strong>：「排除单段进化」开关移至「电脑快捷筛选」网格中。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

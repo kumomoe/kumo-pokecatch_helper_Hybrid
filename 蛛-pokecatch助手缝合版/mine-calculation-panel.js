@@ -486,7 +486,6 @@
       clear.onclick=()=>confirmClearSchedule(ten);
       const exp=create('button','导出');
       exp.type='button';
-      exp.disabled=running;
       exp.onclick=async()=>{
         exp.disabled=true;
         try{
@@ -501,7 +500,7 @@
             d.addEventListener('close',()=>d.remove(),{once:true});
             a.append(b);d.append(p,a);calcView.append(d);d.showModal();
           }
-        }finally{exp.disabled=running;}
+        }finally{exp.disabled=false;}
       };
       const imp=create('button','导入');
       imp.type='button';
