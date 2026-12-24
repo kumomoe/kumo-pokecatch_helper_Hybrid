@@ -286,6 +286,7 @@ body.embedded .raid-strip{padding-right:134px}
 .craft-stock-details summary>span:first-child{margin-right:auto}
 .craft-summary-hint{font-size:11.5px;font-weight:500;color:var(--muted)}
 .craft-stock-details #craft-stock{margin-top:6px}
+.block-quick-max-bar{padding:6px 9px;border-radius:10px;border:1px solid var(--glass-line);background:rgba(255,255,255,.55);margin-bottom:6px}
 .craft-rank-block{display:grid;gap:6px}
 .craft-rank-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .craft-rank-head h3{margin:0;font-size:13px}

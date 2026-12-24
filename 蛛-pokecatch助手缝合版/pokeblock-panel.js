@@ -23,119 +23,21 @@
     let refreshedAt=-Infinity;
     let loading=false;
     let calculating=false;
-    const feedSearch=byId('block-feed-search');
-    const feedMon=byId('block-feed-mon');
-    const feedStat=byId('block-feed-stat');
-    const feedStart=byId('block-feed-start');
-    const feedStop=byId('block-feed-stop');
-    const feedPlan=byId('block-feed-plan');
-    const feedResult=byId('block-feed-result');
-    let feedState=null;
-    let feedTicket=0;
-    let feedLoading=false;
-    let feeding=false;
-
-    function paintFeed() {
-      feedSearch.disabled=feeding;
-      feedMon.disabled=feeding||feedMon.options.length<2;
-      feedStat.disabled=feeding||!feedMon.value;
-      const plan=feedState?.plan;
-      feedStart.disabled=feeding||!feedMon.value||!plan||!!plan.error||!plan.steps||!plan.stock;
-      feedStop.hidden=!feeding;
-      let summary=feedState?.error||'';
-      if(plan){
-        if(plan.error)summary=plan.error;
-        else if(!plan.steps)summary='这项加成已满。';
-        else{
-          summary=plan.block+' · 库存 '+plan.stock+' 颗 · 当前 +'+plan.pct+'% · 喂满预计 '+plan.steps+' 颗';
-          if(plan.changesOther)summary+=' · 可能降低其他属性加成';
+    const quickMaxKey='spiderPokeblockQuickMaxEnabled';
+    const quickMaxToggle=byId('block-quick-max-toggle');
+    if(quickMaxToggle){
+      void chrome.storage.local.get([quickMaxKey]).then(d=>{
+        quickMaxToggle.checked=d?.[quickMaxKey]!==false;
+      }).catch(()=>{});
+      quickMaxToggle.onchange=()=>{
+        void chrome.storage.local.set({[quickMaxKey]:quickMaxToggle.checked}).catch(()=>{});
+      };
+      chrome.storage.onChanged.addListener((changes,area)=>{
+        if(area==='local'&&quickMaxKey in changes){
+          quickMaxToggle.checked=changes[quickMaxKey].newValue!==false;
         }
-      }
-      feedPlan.textContent=summary;
-    }
-
-    async function refreshFeed(force=false) {
-      const uid=feedMon.value;
-      const stat=feedStat.value;
-      if(module.hidden||feeding||!uid||!stat||(!force&&feedLoading))return;
-      const ticket=++feedTicket;
-      feedLoading=true;
-      try{
-        const data=await send('mega-pokeblock',{options:{op:'feed-state',uid,stat}});
-        if(ticket!==feedTicket)return;
-        feedState=data||{error:'暂未读到所选宝可梦的喂养数据。'};
-        paintFeed();
-      }finally{
-        if(ticket===feedTicket)feedLoading=false;
-      }
-    }
-
-    function showFeedResult(message) {
-      feedResult.hidden=!message;
-      feedResult.textContent=message;
-    }
-
-    function feedSelectionChanged(){
-      feedTicket++;
-      feedLoading=false;
-      feedState=null;
-      paintFeed();
-      showFeedResult('');
-      void refreshFeed(true);
-    }
-
-    function renderFeedRoster(){
-      const previous=feedMon.value;
-      const query=feedSearch.value.trim().toLowerCase();
-      const entries=matchingMons(query).map(mon=>({
-        uid:mon.uid,
-        label:monLabel(mon)+' · '+(mon.rank||0)+' 阶'
-      }));
-      const counts=new Map();
-      for(const entry of entries)counts.set(entry.label,(counts.get(entry.label)||0)+1);
-      const positions=new Map();
-      const choices=entries.map(({uid,label})=>{
-        const at=(positions.get(label)||0)+1;
-        positions.set(label,at);
-        return new Option(counts.get(label)>1 ? label+' · 个体 '+at : label,uid);
       });
-      feedMon.replaceChildren(new Option(choices.length?'选择宝可梦':query?'没有匹配的宝可梦':'暂无宝可梦',''),...choices);
-      if(entries.some(entry=>entry.uid===previous))feedMon.value=previous;
-      if(previous!==feedMon.value)feedSelectionChanged();
-      else paintFeed();
     }
-
-    feedSearch.addEventListener('input',renderFeedRoster);
-    feedMon.onchange=feedSelectionChanged;
-    feedStat.onchange=feedSelectionChanged;
-    feedStart.onclick=async()=>{
-      const target=roster.find(mon=>mon.uid===feedMon.value);
-      if(feeding||feedStart.disabled||!target)return;
-      feeding=true;
-      feedTicket++;
-      feedLoading=false;
-      paintFeed();
-      feedStop.disabled=false;
-      showFeedResult('正在给 '+target.name+' 喂养…');
-      try{
-        const result=await send('mega-pokeblock',{options:{op:'feed',uid:target.uid,stat:feedStat.value}});
-        const reason=result?.error||{
-          full:'所选属性已喂满',stock:'所选方块库存用完',stopped:'已停止喂养'
-        }[result?.reason]||'未收到喂养结果，请查看游戏库存。';
-        const boost=result?.pct==null?'':' · 当前加成 +'+result.pct+'%';
-        showFeedResult(target.name+' · '+reason+(result?.used?' · 已喂 '+result.used+' 颗':'')+boost);
-      }finally{
-        feeding=false;
-        feedState=null;
-        paintFeed();
-        void refresh(true);
-      }
-    };
-    feedStop.onclick=async()=>{
-      feedStop.disabled=true;
-      const data=await send('mega-pokeblock',{options:{op:'feed-stop'}});
-      if(feeding&&!data?.stopped)feedStop.disabled=false;
-    };
 
     function element(tag, text, className) {
       const item=document.createElement(tag);
@@ -177,7 +79,6 @@
 
     async function refresh(force=false) {
       if(module.hidden)return;
-      void refreshFeed();
       if(loading||calculating||(!force&&performance.now()-refreshedAt<15000))return;
       loading=true;
       refreshedAt=performance.now();
@@ -193,13 +94,11 @@
         if(!stats.length) {
           stats=state.stats;
           renderHates();
-          feedStat.append(...stats.map(item=>new Option(item.name+' · '+item.block,item.stat)));
         }
         const nextSignature=JSON.stringify(state.mons);
         if(nextSignature!==signature) {
           signature=nextSignature;
           roster=state.mons;
-          renderFeedRoster();
           renderRoster();
           results.replaceChildren();
         }

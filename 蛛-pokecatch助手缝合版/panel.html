@@ -131,20 +131,9 @@
 <section id="pokeblock-module" class="module-content casino-module" hidden aria-labelledby="pokeblock-title">
 <header class="module-header"><h2 id="pokeblock-title">宝可方块预测</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
-    <section class="block-feeder" aria-labelledby="block-feed-title">
-      <h3 id="block-feed-title">彩色宝可方块喂养</h3>
-      <div class="block-form">
-        <label class="block-field"><span>筛选</span><input id="block-feed-search" type="search" placeholder="名称/编号" autocomplete="off"></label>
-        <label class="block-field"><span>宝可梦</span><select id="block-feed-mon" disabled><option value="">选择宝可梦</option></select></label>
-        <label class="block-field"><span>提升属性</span><select id="block-feed-stat" disabled><option value="">选择属性</option></select></label>
-        <div class="block-actions">
-          <button id="block-feed-start" class="primary" type="button" disabled>喂到满</button>
-          <button id="block-feed-stop" type="button" hidden>停止</button>
-          <span id="block-feed-plan" aria-live="polite"></span>
-        </div>
-      </div>
-      <p id="block-feed-result" role="status" hidden></p>
-    </section>
+    <div class="block-quick-max-bar">
+      <label class="filter-sub-item"><span>显示一键喂满按钮</span><input id="block-quick-max-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+    </div>
     <p id="pokeblock-status" role="status"></p>
     <form id="pokeblock-form" class="block-form" hidden>
       <label class="block-field"><span>筛选</span><input id="block-search" type="search" placeholder="名称/编号" autocomplete="off"></label>
@@ -1143,7 +1132,7 @@
       <summary>宝可方块预测（▧） <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
-          <li><strong>彩色宝可方块喂养</strong> 在上方按名称或编号筛选，选中具体个体和要提升的属性后点「喂到满」。达到上限或库存用完会停止，也可手动停止。只消耗所选属性的彩色方块。</li>
+          <li><strong>显示一键喂满按钮</strong> 开启后，在游戏内「口味 / 你的宝可方块」弹窗中，5 种彩色方块下方各显示一个「吃满」按钮；点击即用已有方块自动一键吃到不能再吃为止（再次点击可随时停止）。</li>
           <li><strong>彩虹方块预测</strong> 下方的「自动选中」会跟随游戏里打开的精灵详情。无法确认形态或个体时，请在列表里手动选择。也可扫描全盒。</li>
           <li><strong>预测这只 / 扫描全盒</strong> 横向紧凑表单，单行以绿加红减徽章直出后续彩虹方块口味命中位置；下方「全部预测」折叠面板在刷新时自动保持展开状态。</li>
         </ul>
@@ -1315,13 +1304,9 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.96.0.10 测试版更新公告</h2>
+  <h2 id="release-notes-title">12.96.0.11 测试版更新公告</h2>
   <ol>
-    <li><strong>宝石模块</strong>：「精灵升阶宝石自查」新增 18 属性筛选下拉框（例如选「水」可筛出 PC 里所有需用水宝石升阶的精灵），并自动隐藏已满 5 阶的精灵。</li>
-    <li><strong>优化模块 · 培育屋</strong>：新增「跳过喂果动画」开关（默认关闭），开启后喂食树果跳过吃果动画、瞬间结算蛋进度与库存。</li>
-    <li><strong>优化模块 · 电脑队伍页面</strong>：新增「还原原版立绘」开关（默认关闭），开启后一键还原改版前的原版宝可梦图标及原版位置数据。</li>
-    <li><strong>地下通道排班</strong>：「空闲排班」与「十次排班」的「清空」按钮右侧新增「导出」「导入」，支持一键复制当前计算出的排班方案或粘贴文本导入恢复。</li>
-    <li><strong>重要修复</strong>：修复借好友精灵挖矿期间，插件将借来的好友精灵误当成玩家自有宝可梦纳入精英联盟、地下通道、宝可方块、禁用技能及闪光统计的问题。</li>
+    <li><strong>宝可方块一键吃满</strong>：移除宝可方块预测面板内原有的「彩色宝可方块喂养」区块，改为「显示一键喂满按钮」开关（默认开启）。开启后，游戏内「口味 / 你的宝可方块」弹窗的 5 个彩色方块正下方各新增「吃满」按钮，点击即可用已有方块一键喂到不能再吃为止（再次点击可随时停止；已满、讨厌或无库存自动禁用）。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

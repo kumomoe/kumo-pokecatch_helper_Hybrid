@@ -1223,3 +1223,147 @@
 
   void start();
 })();
+
+// ==================== 宝可方块弹窗一键「吃满」按钮 ====================
+(() => {
+  'use strict';
+
+  const QUICK_MAX_KEY = 'spiderPokeblockQuickMaxEnabled';
+  let enabled = true;
+  let activeKey = '';
+  let stopRequested = false;
+
+  const sleep = ms => new Promise(res => setTimeout(res, ms));
+
+  function isSquareMaxed(sq) {
+    if (!sq) return true;
+    if (sq.disabled || sq.classList.contains('no')) return true;
+    const txt = (sq.textContent || '').trim();
+    return /(?:^|\s)(最大|max|máx|最高)(?:\s|$)/i.test(txt);
+  }
+
+  function removeRow(modal) {
+    const row = modal?.querySelector?.('.spider-pb-max-row');
+    if (row) row.remove();
+  }
+
+  async function runFeedMax(modal, key) {
+    if (activeKey) {
+      if (activeKey === key) stopRequested = true;
+      return;
+    }
+    activeKey = key;
+    stopRequested = false;
+    syncModal(modal);
+    try {
+      for (let i = 0; i < 60; i++) {
+        if (stopRequested || !enabled || !modal.isConnected) break;
+        const sq = modal.querySelector(`.gt-sqs .gt-sq[data-k="${key}"]`);
+        if (!sq || sq.disabled || sq.classList.contains('no')) break;
+        if (!sq.classList.contains('cur')) {
+          sq.click();
+          await sleep(25);
+        }
+        if (stopRequested || !modal.isConnected) break;
+        const give = modal.querySelector('.gt-give');
+        if (!give || give.disabled) break;
+        give.click();
+        await sleep(65);
+      }
+    } finally {
+      activeKey = '';
+      stopRequested = false;
+      if (modal.isConnected) syncModal(modal);
+    }
+  }
+
+  function syncModal(modal) {
+    if (!modal || !modal.isConnected) return;
+    const sqs = modal.querySelector('.gt-sqs');
+    if (!enabled || !sqs || sqs.classList.contains('locked')) {
+      removeRow(modal);
+      return;
+    }
+    const items = [...sqs.querySelectorAll('.gt-sq[data-k]')];
+    if (!items.length) {
+      removeRow(modal);
+      return;
+    }
+    let row = modal.querySelector('.spider-pb-max-row');
+    const keysSig = items.map(el => el.dataset.k || '').join(',');
+    if (!row || row.dataset.keys !== keysSig) {
+      if (row) row.remove();
+      row = document.createElement('div');
+      row.className = 'spider-pb-max-row';
+      row.dataset.keys = keysSig;
+      row.style.gridTemplateColumns = `repeat(${items.length}, minmax(0, 1fr))`;
+      for (const sq of items) {
+        const k = sq.dataset.k || '';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'spider-pb-max-btn';
+        btn.dataset.k = k;
+        btn.textContent = '吃满';
+        btn.addEventListener('click', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          void runFeedMax(modal, k);
+        });
+        row.appendChild(btn);
+      }
+      sqs.insertAdjacentElement('afterend', row);
+    }
+    for (const sq of items) {
+      const k = sq.dataset.k || '';
+      const btn = row.querySelector(`.spider-pb-max-btn[data-k="${k}"]`);
+      if (!btn) continue;
+      const runningThis = activeKey === k;
+      const busyOther = !!activeKey && activeKey !== k;
+      const blocked = !runningThis && (busyOther || isSquareMaxed(sq));
+      btn.disabled = blocked;
+      btn.classList.toggle('is-running', runningThis);
+      btn.textContent = runningThis ? '停止' : '吃满';
+    }
+  }
+
+  function syncAll() {
+    const modals = document.querySelectorAll('.gt-modal');
+    if (!modals.length) {
+      if (activeKey) stopRequested = true;
+      return;
+    }
+    for (const m of modals) syncModal(m);
+  }
+
+  let scheduled = false;
+  function scheduleSync() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      syncAll();
+    });
+  }
+
+  try {
+    chrome.storage.local.get([QUICK_MAX_KEY]).then(saved => {
+      enabled = saved?.[QUICK_MAX_KEY] !== false;
+      scheduleSync();
+    }).catch(() => {});
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local' || !(QUICK_MAX_KEY in changes)) return;
+      enabled = changes[QUICK_MAX_KEY].newValue !== false;
+      if (!enabled && activeKey) stopRequested = true;
+      scheduleSync();
+    });
+  } catch {}
+
+  const root = document.getElementById('modal-root') || document.body || document.documentElement;
+  if (root) {
+    const mo = new MutationObserver(() => {
+      if (document.querySelector('.gt-modal')) scheduleSync();
+    });
+    mo.observe(root, { childList: true, subtree: true });
+  }
+  scheduleSync();
+})();
