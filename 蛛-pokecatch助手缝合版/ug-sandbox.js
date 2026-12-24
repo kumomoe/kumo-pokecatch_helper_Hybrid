@@ -198,9 +198,10 @@
       if (!booted || !loaded) throw new Error('沙盒未就绪');
       const { ns, env } = booted;
       const G = ns.Game, UG = ns.Underground;
+      // 借来的精灵每场都用全新的一份：战斗会在精灵身上留下痕迹，沿用同一份会影响下一场
+      if (lentMons.size) lentMons = new Map([...lentMons].map(([uid, { hp, status, ...mon }]) => [uid, mon]));
       const mons = uids.map((u) => G.getMon(u)).filter(Boolean);
       if (mons.length !== uids.length) throw new Error('队伍成员未找到');
-      for (const m of mons) if (m.lent) { delete m.hp; delete m.status; }
       env.state.timers = true;
       // 昼夜会影响幽灵、恶系招式的伤害：按预计派出的时段模拟，不受计算时刻影响
       if (sky) ns.DAYTIME?.force?.(sky);
