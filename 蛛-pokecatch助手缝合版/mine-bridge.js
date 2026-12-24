@@ -5,7 +5,7 @@
 
   const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
   const LANG_RE=/\/bundle\/(lang-zh-Hans\.[0-9a-f]+\.js)(?:[?#]|$)/;
-  let sbFrame=null,sbPort=null,sbBooting=null,sbBundle='',sbCorePct=0,sbSeq=0;
+  let sbFrame=null,sbPort=null,sbBooting=null,sbBundle='',sbCorePct=0,sbSeq=0,sbBeat=0;
   const sbPending=new Map();
 
   const returnTimeKey = 'spiderMineReturnEta';
@@ -32,6 +32,25 @@
   const activeBundleUrl=()=>activeScriptUrl(BUNDLE_RE);
   const activeLangUrl=()=>activeScriptUrl(LANG_RE);
 
+  // 只计页面醒着、沙盒又毫无动静的时间：排队、熄屏或切到后台都不算超时
+  function sbLimit(ms,expire){
+    let beat=sbBeat,left=ms/1000,timer=setTimeout(function tick(){
+      if(beat!==sbBeat){beat=sbBeat;left=ms/1000;}
+      if(--left<=0)expire();
+      else timer=setTimeout(tick,1000);
+    },1000);
+    return ()=>clearTimeout(timer);
+  }
+
+  function closeSandbox(){
+    try{sbPort?.close();}catch{}
+    try{sbFrame?.remove();}catch{}
+    sbPort=sbFrame=null;sbBundle='';
+    const waiting=[...sbPending.values()];
+    sbPending.clear();
+    for(const cb of waiting)cb.reject(new Error('sandbox closed'));
+  }
+
   function openSandbox(){
     if(sbPort)return Promise.resolve(sbPort);
     return new Promise((resolve,reject)=>{
@@ -41,7 +60,7 @@
       const iframe=document.createElement('iframe');
       iframe.src=url;
       iframe.style.cssText='position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none;left:-9999px;top:-9999px;';
-      const timer=setTimeout(()=>{try{iframe.remove();}catch{}sbFrame=null;reject(new Error('sandbox timeout'));},15000);
+      const clear=sbLimit(30000,()=>{try{iframe.remove();}catch{}sbFrame=null;reject(new Error('sandbox timeout'));});
       iframe.addEventListener('load',()=>{
         try{
           const ch=new MessageChannel();
@@ -49,8 +68,9 @@
           port.onmessage=e=>{
             const msg=e.data;
             if(!msg)return;
+            sbBeat++;
             if(msg.type==='ready'){
-              clearTimeout(timer);
+              clear();
               sbPort=port;
               resolve(port);
               return;
@@ -64,26 +84,26 @@
           };
           iframe.contentWindow.postMessage({type:'spider-ug-sandbox:connect'},'*',[ch.port2]);
         }catch(err){
-          clearTimeout(timer);
+          clear();
           try{iframe.remove();}catch{}
           sbFrame=null;
           reject(err);
         }
       },{once:true});
-      iframe.addEventListener('error',()=>{clearTimeout(timer);try{iframe.remove();}catch{}sbFrame=null;reject(new Error('sandbox load error'));},{once:true});
+      iframe.addEventListener('error',()=>{clear();try{iframe.remove();}catch{}sbFrame=null;reject(new Error('sandbox load error'));},{once:true});
       (document.documentElement||document.body).appendChild(iframe);
       sbFrame=iframe;
     });
   }
 
-  function sbCall(payload,timeoutMs=25000){
+  function sbCall(payload,timeoutMs){
     return new Promise((resolve,reject)=>{
       if(!sbPort)return reject(new Error('sandbox disconnected'));
       const id=++sbSeq;
-      const timer=setTimeout(()=>{sbPending.delete(id);reject(new Error('sandbox call timeout'));},timeoutMs);
+      const clear=sbLimit(timeoutMs,()=>{sbPending.delete(id);reject(new Error('sandbox call timeout'));});
       sbPending.set(id,{
-        resolve:data=>{clearTimeout(timer);resolve(data);},
-        reject:err=>{clearTimeout(timer);reject(err);}
+        resolve:data=>{clear();resolve(data);},
+        reject:err=>{clear();reject(err);}
       });
       sbPort.postMessage({...payload,id});
     });
@@ -103,7 +123,7 @@
       const src=await res.text();
       if(!/\bget Game\(\)\{/.test(src))throw new Error('invalid bundle');
       await openSandbox();
-      await sbCall({type:'boot',src,bundle,corePct:pct},35000);
+      await sbCall({type:'boot',src,bundle,corePct:pct},90000);
       sbBundle=bundle;
       sbCorePct=pct;
       return true;
@@ -121,8 +141,9 @@
     if(msg.type==='pc-ch:s'){
       (async()=>{
         try{
+          if(msg.fresh&&!sbBooting)closeSandbox();
           await ensureSandbox(msg.corePct);
-          const syncRes=await sbCall({type:'sync',saveJson:msg.saveJson,lent:msg.lent},15000);
+          const syncRes=await sbCall({type:'sync',saveJson:msg.saveJson,lent:msg.lent},150000);
           window.postMessage({type:'pc-ch:sr',id:msg.id,ok:true,workers:syncRes?.workers||1},location.origin);
         }catch(err){
           window.postMessage({type:'pc-ch:sr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
@@ -134,7 +155,7 @@
       (async()=>{
         try{
           if(!sbPort)throw new Error('sandbox not ready');
-          const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed,withLoot:msg.withLoot,depthCap:msg.depthCap,sky:msg.sky},20000);
+          const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed,withLoot:msg.withLoot,depthCap:msg.depthCap,sky:msg.sky},90000);
           window.postMessage({type:'pc-ch:mr',id:msg.id,ok:true,floors:res.floors,supreme:res.supreme,legend:res.legend,rewards:res.rewards,items:res.items,supremeFloors:res.supremeFloors,duration:res.duration},location.origin);
         }catch(err){
           window.postMessage({type:'pc-ch:mr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);

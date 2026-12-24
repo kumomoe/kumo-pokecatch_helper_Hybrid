@@ -360,6 +360,7 @@
     // 同一场最多比两次，两次都有出入才算不合格
     async function check(from, count) {
       if (!booted || !loaded || booted.fast.dead) return true;
+      const startedAt = Date.now();
       const { ns } = booted, G = ns.Game;
       const power = (m) => G.statTotal(m);
       const own = [...(G.S.mons || [])].sort((a, b) => power(b) - power(a)).map((m) => m.uid);
@@ -369,6 +370,7 @@
         const team = [0, 1, 2].map((i) => own[(k * 3 + i) % Math.min(own.length, 30)]);
         if (lent.length && k % 2) team[2] = lent[k % lent.length];
         if (new Set(team).size < 3) continue;
+        if (k > from && Date.now() - startedAt > 1500) break;
         const args = [team, themes[k % themes.length].key, 1, 'check:' + k, 'detail', 0, k % 4 < 2 ? 'night' : 'day'];
         let same = false;
         for (let round = 0; round < 2 && !same; round++) {
@@ -504,6 +506,7 @@
   let poolBundle = '';
   let usePool = false;
   let workerSeq = 0;
+  let lastBoot = null, lastSync = null, plainOnly = false;
   const taskQueue = [];
   let localQueue = Promise.resolve();
 
@@ -513,13 +516,18 @@
     return Math.max(1, Math.min(cores, Math.round((cores * pct) / 100)));
   }
 
+  // broken 表示线程本身出了问题，换一个线程还能接着算
+  const brokenError = (text) => Object.assign(new Error(text), { broken: true });
+
   function callWorker(slot, payload, timeoutMs) {
     return new Promise((resolve, reject) => {
       const id = ++workerSeq;
-      const timer = setTimeout(() => {
+      // 按秒累计，熄屏或切到后台时整段只算一秒
+      let left = timeoutMs / 1000, timer = setTimeout(function tick() {
+        if (--left > 0) { timer = setTimeout(tick, 1000); return; }
         slot.pending.delete(id);
-        reject(new Error('worker timeout'));
-      }, timeoutMs);
+        reject(brokenError('worker timeout'));
+      }, 1000);
       slot.pending.set(id, {
         resolve: (data) => { clearTimeout(timer); resolve(data); },
         reject: (err) => { clearTimeout(timer); reject(err); },
@@ -548,6 +556,41 @@
     }
   }
 
+  function attachWorker(slot) {
+    const worker = slot.worker = new Worker(workerBlobUrl);
+    worker.onmessage = (event) => {
+      const msg = event.data || {};
+      const cb = slot.pending.get(msg.id);
+      if (!cb) return;
+      slot.pending.delete(msg.id);
+      if (msg.ok) cb.resolve(msg.data);
+      else cb.reject(new Error(msg.error || 'worker error'));
+    };
+    worker.onerror = (err) => {
+      if (slot.worker !== worker) return;
+      const error = brokenError(err?.message || 'worker crash');
+      for (const cb of slot.pending.values()) cb.reject(error);
+      slot.pending.clear();
+    };
+  }
+
+  // 线程崩溃或卡死时换一个新的，读入同一份存档。换不成就少用一个线程
+  async function renewWorker(slot) {
+    try { slot.worker.terminate(); } catch {}
+    try {
+      if (!workerBlobUrl) throw new Error('pool closed');
+      attachWorker(slot);
+      await callWorker(slot, { type: 'boot', ...lastBoot }, 60000);
+      await callWorker(slot, { type: 'sync', ...lastSync }, 60000);
+      if (plainOnly) await callWorker(slot, { type: 'plain' }, 60000);
+      slot.scene = null;
+    } catch {
+      try { slot.worker.terminate(); } catch {}
+      workers = workers.filter((other) => other !== slot);
+      if (!workers.length) for (const task of taskQueue.splice(0)) task.reject(new Error('no worker'));
+    }
+  }
+
   function spawnPool(corePct) {
     if (typeof Worker !== 'function' || typeof Blob !== 'function' || typeof URL?.createObjectURL !== 'function') {
       return false;
@@ -560,21 +603,8 @@
     const count = targetWorkerCount(corePct);
     try {
       for (let i = 0; i < count; i++) {
-        const worker = new Worker(workerBlobUrl);
-        const slot = { worker, busy: false, pending: new Map() };
-        worker.onmessage = (event) => {
-          const msg = event.data || {};
-          const cb = slot.pending.get(msg.id);
-          if (!cb) return;
-          slot.pending.delete(msg.id);
-          if (msg.ok) cb.resolve(msg.data);
-          else cb.reject(new Error(msg.error || 'worker error'));
-        };
-        worker.onerror = (err) => {
-          const error = new Error(err?.message || 'worker crash');
-          for (const cb of slot.pending.values()) cb.reject(error);
-          slot.pending.clear();
-        };
+        const slot = { worker: null, busy: false, pending: new Map() };
+        attachWorker(slot);
         workers.push(slot);
       }
       return workers.length > 0;
@@ -598,8 +628,14 @@
       const task = nextTask(slot);
       slot.scene = task.scene;
       slot.busy = true;
-      callWorker(slot, task.payload, 20000)
-        .then(task.resolve, task.reject)
+      callWorker(slot, task.payload, 60000)
+        .then(task.resolve, async (error) => {
+          if (!error?.broken || !workers.includes(slot)) return task.reject(error);
+          await renewWorker(slot);
+          if (task.retried || !workers.length) return task.reject(error);
+          task.retried = true;
+          taskQueue.unshift(task);
+        })
         .finally(() => {
           slot.busy = false;
           pumpQueue();
@@ -638,9 +674,12 @@
   // 有一个线程自检不合格，就全部改用原版，免得同一次计算里两种结果混在一起
   let checked = false;
   async function checkPool() {
-    const count = checked ? 1 : 2;
-    const results = await Promise.all(workers.map((slot, i) => callWorker(slot, { type: 'check', from: i * count, count }, 15000).catch(() => false)));
-    if (!results.every(Boolean)) await Promise.all(workers.map((slot) => callWorker(slot, { type: 'plain' }, 15000)));
+    const count = checked ? 1 : Math.max(1, Math.ceil(4 / workers.length));
+    const results = await Promise.all(workers.map((slot, i) => callWorker(slot, { type: 'check', from: i * count, count }, 60000).catch(() => false)));
+    if (!results.every(Boolean)) {
+      plainOnly = true;
+      await Promise.all(workers.map((slot) => callWorker(slot, { type: 'plain' }, 60000)));
+    }
     checked = true;
   }
 
@@ -656,7 +695,9 @@
         }
         if (spawnPool(msg.corePct)) {
           try {
-            await Promise.all(workers.map((slot) => callWorker(slot, { type: 'boot', src: msg.src, bundle: msg.bundle }, 30000)));
+            lastBoot = { src: msg.src, bundle: msg.bundle };
+            plainOnly = false;
+            await Promise.all(workers.map((slot) => callWorker(slot, { type: 'boot', ...lastBoot }, 60000)));
             poolBundle = msg.bundle || '';
             usePool = true;
             checked = false;
@@ -678,7 +719,8 @@
     if (type === 'sync') {
       if (usePool && workers.length) {
         try {
-          await Promise.all(workers.map((slot) => callWorker(slot, { type: 'sync', saveJson: msg.saveJson, lent: msg.lent }, 15000)));
+          lastSync = { saveJson: msg.saveJson, lent: msg.lent };
+          await Promise.all(workers.map((slot) => callWorker(slot, { type: 'sync', ...lastSync }, 60000)));
           await checkPool();
           reply(true, { ok: true, workers: workers.length });
         } catch (e) {

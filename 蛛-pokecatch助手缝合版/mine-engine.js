@@ -679,12 +679,22 @@
   // window.setTimeout or changing any pairing logic, seeds, or ranking order. Automatically falls
   // back to main-page NS.Underground.simulate() if the sandbox is unavailable.
   const ugSbPending = new Map();
-  let ugSbSeq = 0;
+  let ugSbSeq = 0, ugSbBeat = 0;
+  // 只计页面醒着、沙盒又毫无动静的时间：排队、熄屏或切到后台都不算超时
+  function ugSbLimit(ms, expire) {
+    let beat = ugSbBeat, left = ms / 1000, timer = setTimeout(function tick() {
+      if (beat !== ugSbBeat) { beat = ugSbBeat; left = ms / 1000; }
+      if (--left <= 0) expire();
+      else timer = setTimeout(tick, 1000);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }
   if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('message', (event) => {
       if (event.source !== window || event.origin !== location.origin || !event.data) return;
       const msg = event.data;
       if (msg.type === 'pc-ch:sr' || msg.type === 'pc-ch:mr') {
+        ugSbBeat++;
         const cb = ugSbPending.get(msg.id);
         if (cb) {
           ugSbPending.delete(msg.id);
@@ -697,22 +707,20 @@
     if (typeof window === 'undefined' || typeof window.postMessage !== 'function') return Promise.resolve({ ok: false });
     return new Promise((resolve) => {
       const id = ++ugSbSeq;
-      const timer = setTimeout(() => { ugSbPending.delete(id); resolve({ ok: false, error: 'timeout' }); }, timeoutMs);
-      ugSbPending.set(id, (msg) => { clearTimeout(timer); resolve(msg); });
+      const clear = ugSbLimit(timeoutMs, () => { ugSbPending.delete(id); resolve({ ok: false, error: 'timeout' }); });
+      ugSbPending.set(id, (msg) => { clear(); resolve(msg); });
       try {
         window.postMessage({ ...payload, type, id }, location.origin);
       } catch {
-        clearTimeout(timer);
+        clear();
         ugSbPending.delete(id);
         resolve({ ok: false });
       }
     });
   }
-  async function ugPrepareSandbox(job) {
-    job.sky = ugSkyAt(ugNow());
+  async function ugOpenSandbox(job, fresh) {
     try {
-      const saveJson = JSON.stringify(NS.Game.S);
-      const res = await ugSbCall('pc-ch:s', { saveJson, lent: job.lent || [], corePct: job.scope?.corePct ?? 100 }, 35000);
+      const res = await ugSbCall('pc-ch:s', { saveJson: job.saveJson, lent: job.lent || [], corePct: job.scope?.corePct ?? 100, fresh }, 300000);
       job.useSandbox = !!res?.ok;
       job.workers = job.useSandbox ? Math.max(1, Number(res?.workers) || 1) : 0;
       job.sbErrors = 0;
@@ -720,6 +728,26 @@
       job.useSandbox = false;
       job.workers = 0;
     }
+  }
+  async function ugPrepareSandbox(job) {
+    job.sky = ugSkyAt(ugNow());
+    job.saveJson = JSON.stringify(NS.Game.S);
+    await ugOpenSandbox(job, false);
+    if (!job.useSandbox && !job.stop) await ugOpenSandbox(job, true);
+  }
+  // 单场中断时重试；仍不行就用同一份存档重建沙盒，接着算没算完的，已算好的不作废
+  async function ugSbSim(job, payload) {
+    for (let round = 0; round < 3; round++) {
+      if (round === 2 && !job.reopening && (job.reopened || 0) < 2) {
+        job.reopened = (job.reopened || 0) + 1;
+        job.reopening = ugOpenSandbox(job, true).finally(() => { job.reopening = null; });
+      }
+      if (job.reopening) await job.reopening;
+      if (job.stop) throw new Error('stopped');
+      const res = await ugSbCall('pc-ch:m', payload, 120000);
+      if (res?.ok && Number.isFinite(res.floors)) return res;
+    }
+    return null;
   }
   const UG_SLICE_MS = 12, UG_CONCURRENCY = 8;
   const ugPerfNow = () => (globalThis.performance && typeof performance.now === 'function' ? performance.now() : Date.now());
@@ -768,8 +796,8 @@
       const at = Date.now();
       let floors = null;
       if (job.useSandbox) {
-        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: n, depthCap, sky: job.sky }, 20000);
-        if (res?.ok && Number.isFinite(res.floors)) {
+        const res = await ugSbSim(job, { uids: team.map((m) => m.uid), themeKey, start, seed: n, depthCap, sky: job.sky });
+        if (res) {
           floors = Math.max(0, Math.floor(res.floors));
           job.sbErrors = 0;
         } else if (++job.sbErrors >= 3) {
@@ -1044,8 +1072,8 @@
       const at = Date.now();
       let result = null;
       if (job.useSandbox) {
-        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: runN, withLoot: job.ten ? 'detail' : true, depthCap, sky }, 20000);
-        if (res?.ok && Number.isFinite(res.floors)) {
+        const res = await ugSbSim(job, { uids: team.map((m) => m.uid), themeKey, start, seed: runN, withLoot: job.ten ? 'detail' : true, depthCap, sky });
+        if (res) {
           const depth = Math.max(0, Math.floor(res.floors));
           result = { start, depth, passed: depth >= start, supreme: Math.max(0, Math.floor(+res.supreme || 0)), legend: Math.max(0, Math.floor(+res.legend || 0)), duration: res.duration, supremeFloors: res.supremeFloors, rewards: res.rewards, items: res.items };
           job.sbErrors = 0;
@@ -2258,21 +2286,24 @@
     return new Map(best.keys.map((key,index)=>[steps[index].runN,key]));
   }
   async function buildMineSchedules({steps,bays,themes,options,optionsAt=()=>options,now,deadline,close=used=>used,closed=[],avoid=[]},job){
-    const branchLimit=96, laneLimit=32;
+    const branchLimit=96, laneLimit=32, sameTeamsLimit=4;
     const baseRoute=ugBaseRoute(steps,options,close);
-    // 至尊相同时权衡传说与时间：整份排班每晚两小时结束，要多换来一个传说才值得，免得拖到当天结束还没派完
-    const legendWait=2*60*60*1000;
+    // 至尊相同时先比传说。最后一趟离当天结束不足六小时才计较时间，越接近结束扣得越多，免得稍有耽搁就派不满
+    const spare=deadline-6*60*60*1000;
+    const legendsOf=state=>state.rewards[1]-(Math.max(0,state.lastSend-spare)/36e5)**2/2;
     // 再相同时，少借、早借的方案优先（risk 是借用助战的趟次之和）
     const compare=(a,b)=>b.sent-a.sent||a.deep-b.deep||b.coverage-a.coverage||b.rewards[0]-a.rewards[0]||
-      (b.rewards[1]-a.rewards[1])-(b.at-a.at)/legendWait||
+      legendsOf(b)-legendsOf(a)||
       a.risk-b.risk||compareScheduleLoot(a.rewards,b.rewards)||a.power-b.power||a.at-b.at;
-    const initial={sent:0,at:now,bays:bays.map(b=>({...b,seen:true})),actions:[],rewards:new Array(10).fill(0),used:0n,power:0,coverage:0,risk:0,deep:0,base:true};
+    const initial={sent:0,at:now,bays:bays.map(b=>({...b,seen:true})),actions:[],rewards:new Array(10).fill(0),used:0n,power:0,coverage:0,risk:0,deep:0,base:true,lastSend:now};
     const upper=new Map(steps.map(step=>{
       const entries=[...(options.get(step.runN)?.values()||[])].flat();
       const teams=new Map();
       for(const result of entries){
         const best=teams.get(result.mask);
-        if(!best||result.result.rewards[0]>best.supreme)teams.set(result.mask,{mask:result.mask,supreme:result.result.rewards[0],coverage:result.coverage});
+        const legend=Math.max(best?.legend||0,result.result.rewards[1]);
+        if(!best||result.result.rewards[0]>best.supreme)teams.set(result.mask,{mask:result.mask,supreme:result.result.rewards[0],coverage:result.coverage,legend});
+        else best.legend=legend;
       }
       return [step.runN,[...teams.values()]];
     }));
@@ -2280,22 +2311,37 @@
     const remaining=(sent,used)=>{
       const key=sent+':'+used;
       if(bounds.has(key))return bounds.get(key);
-      let count=sent,coverage=0,supreme=0;
+      let count=sent,coverage=0,supreme=0,legend=0;
       for(const step of steps.slice(sent)){
         const available=upper.get(step.runN).filter(team=>!(team.mask&used));
         if(!available.length)break;
         count++;
         coverage+=Math.max(...available.map(team=>team.coverage));
         supreme+=Math.max(...available.map(team=>team.supreme));
+        legend+=Math.max(...available.map(team=>team.legend));
       }
-      const bound={count,coverage,supreme};
+      const bound={count,coverage,supreme,legend};
       bounds.set(key,bound);
       return bound;
     };
-    const prioritize=(a,b)=>{
+    // hopeful 为真时，把后面几趟还能拿到的传说也估算进来
+    const prioritize=hopeful=>(a,b)=>{
       const x=remaining(a.sent,a.used),y=remaining(b.sent,b.used);
       return y.count-x.count||a.deep-b.deep||(b.coverage+y.coverage)-(a.coverage+x.coverage)||
-        (b.rewards[0]+y.supreme)-(a.rewards[0]+x.supreme)||compare(a,b);
+        (b.rewards[0]+y.supreme)-(a.rewards[0]+x.supreme)||
+        (hopeful?legendsOf(b)+y.legend-legendsOf(a)-x.legend:0)||compare(a,b);
+    };
+    // 派同一批精灵、只是假设的后续主题不同的路线，最多留几条，名额让给不同的方案
+    const pickRoutes=list=>{
+      const seen=new Map(), picked=[];
+      for(const state of list){
+        const count=seen.get(state.used)||0;
+        if(count>=sameTeamsLimit)continue;
+        seen.set(state.used,count+1);
+        picked.push(state);
+        if(picked.length>=branchLimit)break;
+      }
+      return picked;
     };
     // 队伍都回来还要多久、还有几个栏位能继续派：用来保留不拖时间的路线
     const busyFor=state=>state.at-now+state.bays.reduce((n,b)=>n+Math.max(0,(b.end||0)-state.at),0);
@@ -2338,7 +2384,7 @@
                     at,end,result,draws,next:branches.length>1?draw:null,...option.sky?{sky:option.sky}:{}};
                   const knownNow=bay.seen&&bay.next===th&&!conflict;
                   const value=knownNow?result.rewards[0]:teamCoverage;
-                  next.push({sent:sent+1,at,used:option.lent?close(used|mask):used|mask,power:power+teamPower,coverage:coverage+value,
+                  next.push({sent:sent+1,at,lastSend:at,used:option.lent?close(used|mask):used|mask,power:power+teamPower,coverage:coverage+value,
                     risk:risk+(option.lent?sent+1:0),deep:state.deep+(avoid.includes(th)?1:0),base:state.base&&baseRoute.get(current.runN)===teamKey,
                     bays:bays.map(b=>b===bay?{...b,next:draw,seen:false,theme:th,end,tripNum:current.tripNum,team:null}:b),
                     actions:[...actions,action],rewards:rewards.map((v,i)=>v+(result.rewards[i]||0))});
@@ -2353,13 +2399,13 @@
         }
       }
       explored+=next.length;
-      next.sort(prioritize);
+      next.sort(prioritize(false));
       if(next.length>branchLimit){
         trimmed=true;
         // 只按收益留会挤掉能排满的路线：另外固定保留互不抢人的保底路线和最不拖时间的路线
         const quick=next.map(state=>({state,open:openBays(state),busy:busyFor(state)}))
           .sort((a,b)=>b.state.sent-a.state.sent||b.open-a.open||a.busy-b.busy).map(item=>item.state);
-        const kept=new Set(next.slice(0,branchLimit));
+        const kept=new Set([...pickRoutes(next),...pickRoutes([...next].sort(prioritize(true)))]);
         const keep=list=>{
           for(const lane of avoid.length?[list.filter(state=>!state.deep),list]:[list])for(const state of lane.slice(0,laneLimit))kept.add(state);
         };
@@ -2631,8 +2677,10 @@
         if(result.pool<3)notice='目前凑不出三只可出发的宝可梦。';
         else if(recheck)notice='已按实际矿道重新安排剩余趟次。';
       }
-    }catch{
-      if(ugJob===job)notice=job.stop?'已停止计算。':'模拟未完成，请重新计算。';
+    }catch(error){
+      if(ugJob===job)notice=job.stop?'已停止计算。':error?.message==='sandbox unavailable'?
+        '计算线程多次中断，这次没有算完。请把「计算核心」调低一档，或刷新游戏页后重新计算。':'模拟未完成，请重新计算。';
+      if(!job.stop)console.warn('[矿道计算]',error);
     }finally{if(ugJob===job){ugJob=null;rememberMine('mine',null);}}
   }
   function expectedGeodes(team){
