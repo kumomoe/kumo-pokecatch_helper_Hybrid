@@ -1,13 +1,12 @@
 {
   "channel": "beta",
-  "version": "12.96.0.13",
-  "tag": "v12.96.0.13-beta",
-  "zipPath": "releases/kumo-pokecatch-v12.96.0.13-beta.zip",
-  "zipName": "蛛-v12.96.0.13-缝合版-测试版.zip",
-  "sha256": "8a2c79db87ea7eb9fe07ffe149f67241eaf1d2eeea9d5a350cd66ac90c176a9e",
-  "releasedAt": "2026-12-24T19:01:40.380Z",
+  "version": "12.96.0.14",
+  "tag": "v12.96.0.14-beta",
+  "zipPath": "releases/kumo-pokecatch-v12.96.0.14-beta.zip",
+  "zipName": "蛛-v12.96.0.14-缝合版-测试版.zip",
+  "sha256": "b8abd5abe3d85fdc7bd26a520abc982e1c07fc7abf06cc32c0bee6aa0ec6842a",
+  "releasedAt": "2026-12-24T19:15:17.912Z",
   "changelog": [
-    "还原原版立绘位置完美复刻：补全全部 2,731 条旧版 SPRITE_BOUNDS 边界数据，按图标真实缩放倍率 data-k 复刻偏移，并新增像素级边界自动实测纠偏，解决部分精灵偏上或偏下的问题。",
-    "适配游戏 v0.6.32：更新已适配游戏版本号至 app.a209244c0e.js，消除顶部未适配提醒。"
+    "还原原版立绘支持自定义排除：将「优化 → 电脑队伍页面 → 还原原版立绘」升级为可折叠条目，内部新增「自定义还原」开关与「保留新图标编号（不替换）」输入框；开启后填入精灵编号（逗号或空格分隔）即可让指定精灵保留新版图标与位置，实时生效。"
   ]
 }
