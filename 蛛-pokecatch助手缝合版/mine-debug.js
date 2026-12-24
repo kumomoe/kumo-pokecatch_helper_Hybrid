@@ -1,10 +1,7 @@
-// 地下通道调试日志：只在测试版显示红色导出按钮，正式版（版本名不带「测试版」）什么也不做。
+// 地下通道调试日志：测试版和正式版都显示红色导出按钮。
 // 日志只存成玩家自己设备上的文件，不会自动上传。
 (() => {
   'use strict';
-  const isBeta = () => {
-    try { return /测试版$/.test(chrome.runtime.getManifest().version_name || ''); } catch { return false; }
-  };
   // 地下通道的选项；全天规划的存档和断点不收
   const settingKey = /^(mine|spiderMine)(?!Day)/;
   const largest = 400000;
@@ -67,7 +64,6 @@
   }
 
   function setup(send) {
-    if (!isBeta()) return;
     const bar = document.createElement('div');
     bar.className = 'mine-debug-bar';
     const button = document.createElement('button');

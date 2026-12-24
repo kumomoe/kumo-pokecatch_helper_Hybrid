@@ -147,6 +147,22 @@
     for(const type of types)total+=effectiveGemStock(gems,type,tier,fuseCount,fuseTop);
     return total>=rank+1;
   }
+  // 没有进化前后形态的单段宝可梦。同一本体的其他样子（形态、性别）不算进化，形态也按本体的家族判断
+  const singleStageCache=new Map();
+  function isSingleStage(api,rawId){
+    const id=Number(rawId);
+    if(!singleStageCache.has(id)){
+      const baseOf=value=>Number(api.FORMS?.baseOf?.(value))||Number(value);
+      const family=new Set([id,baseOf(id)].flatMap(value=>api.Game?.famIds?.(value)||[]).map(baseOf));
+      if(!family.size)return false;
+      singleStageCache.set(id,family.size===1);
+    }
+    return singleStageCache.get(id);
+  }
+  // 用名称搜索时不隐藏，免得搜不到想找的宝可梦，也不影响自动配队按编号找精灵
+  function hidesSingleStage(){
+    try{return localStorage.getItem('spiderPcNoSingleEnabled')==='1'&&!document.querySelector('#pc-search')?.value.trim();}catch{return false;}
+  }
   const PC_FILTER_MODES=new Set(['rank5-no-block','shiny-mega','ranked-under-100','has-nature','rankable','ranked-no-nature','ignore-max-lv','unfav-only']);
   let lastPcCountsSig='', lastPcCounts=null;
   const detailMonUids = new WeakMap();
@@ -188,6 +204,19 @@
     }
     return candidates.length===1?candidates[0].uid:'';
   }
+  // 「显示当前口味数据」：在电脑格子顶部写出口味对能力的加减，算法与游戏一致
+  function tasteTag(mon){
+    const model=pokeblockModel,taste=mon?.taste;
+    if(!model?.META[taste?.h])return '';
+    const line=(kind,stat,sign,share)=>'<span class="spider-taste-'+kind+'">'+model.META[stat].name+sign+Math.round(share*1000)/10+'<i>%</i></span>';
+    const ups=model.ORDER.filter(stat=>Number(taste.up?.[stat])>0).sort((a,b)=>taste.up[b]-taste.up[a]);
+    return '<span class="spider-taste">'+ups.map(stat=>line('up',stat,'+',model.eff(taste.up[stat]))).join('')+
+      line('down',taste.h,'-',model.CFG.DIS0)+'</span>';
+  }
+  const withTasteTag=render=>row=>{
+    const html=render(row),tag=row?.m?tasteTag(row.m):'';
+    return tag?html.replace(/<\/div>\s*$/,()=>tag+'</div>'):html;
+  };
   function installPcGridFilter(api){
     if(api?.UI&&typeof api.UI.monDetail==='function'){
       const origDetail=api.UI.monDetail;
@@ -224,8 +253,15 @@
         let mode='';
         try{mode=localStorage.getItem(isPen?'spiderPenFilter':'spiderPcFilter')||'';}catch{}
         lastArgs=Array.prototype.slice.call(arguments);
+        let showTaste=!isPen&&typeof lastArgs[1]==='function';
+        if(showTaste)try{showTaste=localStorage.getItem('spiderPcTasteEnabled')!=='0';}catch{}
+        const drawArgs=lastArgs.slice();
+        if(showTaste)drawArgs[1]=withTasteTag(drawArgs[1]);
         indices=[];
-        filterActive=Array.isArray(rows)&&(PC_FILTER_MODES.has(mode)||(isPen&&mode==='shiny-dup-family'));
+        const modeActive=PC_FILTER_MODES.has(mode)||(isPen&&mode==='shiny-dup-family');
+        const noSingle=!isPen&&hidesSingleStage();
+        const isHidden=mon=>noSingle&&isSingleStage(api,mon.id);
+        filterActive=Array.isArray(rows)&&(modeActive||noSingle);
         if(Array.isArray(rows)){
           const game=api.Game;
           const megaSet=getMegaFamilySet(api);
@@ -233,7 +269,7 @@
           const counts={'rank5-no-block':0,'shiny-mega':0,'ranked-under-100':0,'has-nature':0,'rankable':0,'ranked-no-nature':0,'ignore-max-lv':0,'unfav-only':0};
           for(const row of rows){
             const mon=row&&row.m;
-            if(!mon)continue;
+            if(!mon||isHidden(mon))continue;
             const rank=Number(game?.rankOf?.(mon)??mon.rank)||0;
             const level=Number(mon.level)||0;
             const nat=hasNature(mon);
@@ -253,17 +289,19 @@
             document.dispatchEvent(new CustomEvent('spider-pc-filter-counts',{detail:counts}));
           }
         }
-        if(!filterActive)return set.apply(grid,arguments);
+        if(!filterActive)return set.apply(grid,drawArgs);
         const game=api.Game;
         const megaSet=mode==='shiny-mega'?getMegaFamilySet(api):null;
         const dupFamilies=isPen&&mode==='shiny-dup-family'?getShinyDupFamilySet(api):null;
-        let monIndex=0;
+        let monIndex=0,separator=null;
         const filtered=[];
         rows.forEach(row=>{
           const mon=row&&row.m;
-          if(!mon)return;
+          // 只隐藏单段时保留地区分隔行，空的地区不留
+          if(!mon){if(!modeActive&&row?.sep)separator=row;return;}
           const idx=monIndex++;
-          let match=false;
+          let match=!modeActive;
+          if(isHidden(mon))return;
           if(isPen&&mode==='shiny-dup-family'){
             match=!!mon.shiny&&!mon.fav&&dupFamilies.has(getFamilyKey(api,mon.id));
           }else{
@@ -279,11 +317,13 @@
             else if(mode==='ignore-max-lv')match=level<maxLv;
             else if(mode==='unfav-only')match=!mon.fav;
           }
-          if(match){indices.push(idx);filtered.push(row);}
+          if(match){
+            if(separator){filtered.push(separator);separator=null;}
+            indices.push(idx);filtered.push(row);
+          }
         });
-        const args=lastArgs.slice();
-        args[0]=filtered;
-        return set.apply(grid,args);
+        drawArgs[0]=filtered;
+        return set.apply(grid,drawArgs);
       };
       if(typeof pin==='function')grid.pin=function(index){return pin.call(grid,toVisible(index));};
       if(typeof rect==='function')grid.rect=function(index){return rect.call(grid,toVisible(index));};
@@ -693,7 +733,7 @@
   // execute as microtasks (30x-80x faster than main-page setTimeout throttling) without touching
   // window.setTimeout or changing any pairing logic, seeds, or ranking order. Automatically falls
   // back to main-page NS.Underground.simulate() if the sandbox is unavailable.
-  // ---- 调试日志：只在测试版开启（由 mine-bridge.js 按版本名告知），正式版不记录也不能导出 ----
+  // ---- 调试日志：由 mine-bridge.js 告知开启，测试版和正式版都记录 ----
   const ugTrace = { on: false, events: [], runs: [] };
   const ugErrorText = (error) => String(error?.stack || error?.message || error).slice(0, 1500);
   function ugNote(event, detail) {
@@ -750,7 +790,7 @@
     } catch (error) { return { error: ugErrorText(error) }; }
   }
   function ugTraceExport() {
-    if (!ugTrace.on) return { error: '调试日志只在测试版提供。' };
+    if (!ugTrace.on) return { error: '调试日志还没有开启，请刷新游戏页后重试。' };
     const attempt = (read) => { try { return read(); } catch (error) { return { error: ugErrorText(error) }; } };
     const live = attempt(() => JSON.stringify(NS?.Game?.S) || null);
     const text = JSON.stringify({

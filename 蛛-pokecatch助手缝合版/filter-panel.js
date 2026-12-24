@@ -16,6 +16,9 @@
     battle: 'spiderBattleOptEnabled',
     pc: 'spiderPcFilterEnabled',
     pcBaseSort: 'spiderPcBaseSortEnabled',
+    pcTaste: 'spiderPcTasteEnabled',
+    pcNoSingle: 'spiderPcNoSingleEnabled',
+    pcMerge: 'spiderPcMergeEnabled',
     pen: 'spiderPenFilterEnabled',
     penXpEta: 'spiderPenXpEtaPerVisitEnabled',
     pcItems: 'spiderPcFilterItems',
@@ -53,6 +56,9 @@
     const pcToggle = byId('filter-pc-toggle');
     const pcSubCard = byId('filter-pc-subcard');
     const pcBaseSortToggle = byId('filter-pc-base-sort');
+    const pcTasteToggle = byId('filter-pc-taste');
+    const pcNoSingleToggle = byId('filter-pc-no-single');
+    const pcMergeToggle = byId('filter-pc-merge');
     const penToggle = byId('filter-pen-toggle');
     const penSubCard = byId('filter-pen-subcard');
     const penXpEtaToggle = byId('filter-pen-xp-eta');
@@ -110,6 +116,9 @@
       pcToggle.checked = pcOn;
       if (pcSubCard) pcSubCard.hidden = !pcOn;
       if (pcBaseSortToggle) pcBaseSortToggle.checked = data?.[KEYS.pcBaseSort] !== false;
+      pcTasteToggle.checked = data?.[KEYS.pcTaste] !== false;
+      pcNoSingleToggle.checked = data?.[KEYS.pcNoSingle] === true;
+      pcMergeToggle.checked = data?.[KEYS.pcMerge] === true;
 
       const penOn = data?.[KEYS.pen] != null ? data[KEYS.pen] !== false : pcOn;
       if (penToggle) penToggle.checked = penOn;
@@ -238,6 +247,21 @@
         note.textContent = (pcBaseSortToggle.checked ? '已开启' : '已关闭') + '能力值排序。';
       };
     }
+
+    pcTasteToggle.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.pcTaste]: pcTasteToggle.checked }).catch(() => {});
+      note.textContent = (pcTasteToggle.checked ? '已开启' : '已关闭') + '显示当前口味数据。';
+    };
+
+    pcMergeToggle.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.pcMerge]: pcMergeToggle.checked }).catch(() => {});
+      note.textContent = pcMergeToggle.checked ? '已把电脑快捷筛选整合进「蛛筛」。' : '电脑快捷筛选已恢复为整排按钮。';
+    };
+
+    pcNoSingleToggle.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.pcNoSingle]: pcNoSingleToggle.checked }).catch(() => {});
+      note.textContent = (pcNoSingleToggle.checked ? '已开启' : '已关闭') + '排除单段进化。';
+    };
 
     if (penToggle) {
       penToggle.onchange = async () => {

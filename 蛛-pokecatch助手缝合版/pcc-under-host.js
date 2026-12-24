@@ -180,7 +180,10 @@
   const asReservedTeams = value => (Array.isArray(value) ? value : value ? [value] : [])
     .filter(team => Array.isArray(team?.uids) && team.uids.length === 3)
     .map(team => team.id ? team : {...team,id:'legacy'});
-  app.reservedUnderTeams = () => asReservedTeams(store.get(reservedTeamKey));
+  // 按趟次从小到大排列，趟次未知的放最后；同一趟按保留的先后
+  const tripOrder = team => Number.isInteger(team.runN) ? team.runN : Infinity;
+  app.reservedUnderTeams = () => asReservedTeams(store.get(reservedTeamKey))
+    .sort((a, b) => tripOrder(a) === tripOrder(b) ? 0 : tripOrder(a) - tripOrder(b));
   // 「保留配队」默认折叠，按玩家自己点的开合记忆；新保留队伍时临时展开，不改动记住的选择
   let reservedOpen = null;
   const isReservedOpen = () => reservedOpen ?? store.settings.underReservedOpen === true;
