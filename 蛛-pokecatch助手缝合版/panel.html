@@ -1304,12 +1304,10 @@
   <p id="mine-guide-hint">点击图片放大</p>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">12.96.0.12 测试版更新公告</h2>
+  <h2 id="release-notes-title">12.96.0.13 测试版更新公告</h2>
   <ol>
-    <li><strong>还原原版立绘修复</strong>：修正游戏内部命名空间读取，开启后队伍 6 格与 PC 网格精灵图标立即还原为原版 Gen 8 图标及原版位置数据。</li>
-    <li><strong>培育屋跳过喂果动画修复</strong>：修正游戏命名空间挂接，开启后喂食树果真正跳过动画并瞬间结算。</li>
-    <li><strong>地下通道排班导出/导入修复</strong>：修复点击导出/导入无响应的问题，并放开导出限制（包括提前排班在内，随时可一键导出）。</li>
-    <li><strong>优化模块界面调整</strong>：「排除单段进化」开关移至「电脑快捷筛选」网格中。</li>
+    <li><strong>还原原版立绘位置完美复刻</strong>：补全全部 2,731 条旧版 <code>SPRITE_BOUNDS</code> 边界数据，按图标真实缩放倍率 <code>data-k</code> 复刻偏移，并新增像素级边界自动实测纠偏，解决部分精灵偏上或偏下的问题。</li>
+    <li><strong>适配游戏 v0.6.32</strong>：更新已适配游戏版本号至 <code>app.a209244c0e.js</code>，消除顶部未适配提醒。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
