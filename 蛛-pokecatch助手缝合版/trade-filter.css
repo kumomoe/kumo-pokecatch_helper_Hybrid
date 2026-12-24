@@ -126,36 +126,33 @@ button.pc-shiny-favorite-star:focus-visible {
   padding: 4px 10px;
   border-radius: 7px;
 }
-.pc-cell > .spider-taste {
+/* 贴在等级文字正上方：加项在左、从下往上叠，减项在右 */
+.pc-cell .lvl > .spider-taste {
   position: absolute;
-  top: 2px;
+  bottom: 100%;
   left: 50%;
-  z-index: 3;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
+  align-items: flex-end;
+  gap: 2px;
   transform: translateX(-50%);
-  font: 700 9px/1.1 system-ui, "Microsoft YaHei", sans-serif;
+  font-size: 11px;
+  line-height: 1;
   letter-spacing: 0;
   white-space: nowrap;
+  text-shadow: none;
   pointer-events: none;
 }
-/* 地下通道中的格子、带地区标签的格子顶部图标更多，文字移到图标下方；收藏星旁的进化箭头移到星标下方让出位置 */
-.pc-cell:is(.ug-out, :has(> :is(.rtag, .rlock-tip))) > .spider-taste { top: 27px; }
-#pc-grid .pc-cell:has(> .spider-taste) > .fav-mk ~ .pc-evo { top: 22px; right: 6px; }
-.spider-taste > span { padding: 1px 3px; border-radius: 3px; color: #fff; }
+.spider-taste-ups { display: flex; flex-direction: column-reverse; gap: 1px; text-align: center; }
+.spider-taste :is(.spider-taste-up, .spider-taste-down) { padding: 1px 3px; border: 1px solid #334155; border-radius: 3px; background: rgba(13, 17, 28, .92); }
+.spider-taste-up { color: #7ee2a0; }
+.spider-taste-down { color: #f79a9a; }
 .spider-taste i { font-style: normal; }
-/* 手机格子很窄：紧跟等阶徽章左对齐，省去百分号，避免压住徽章和星标 */
+/* 手机格子很窄：缩小字号并省去百分号 */
 @media (max-width: 480px) {
-  .pc-cell > .spider-taste { left: 11px; align-items: flex-start; gap: 0; transform: none; font-size: 8px; letter-spacing: -.4px; }
-  .spider-taste > span { padding: 0 1px; border-radius: 2px; }
+  .pc-cell .lvl > .spider-taste { gap: 1px; font-size: 8px; }
+  .spider-taste :is(.spider-taste-up, .spider-taste-down) { padding: 0 1px; border-radius: 2px; }
   .spider-taste i { display: none; }
-  .pc-cell:is(.ug-out, :has(> :is(.rtag, .rlock-tip))) > .spider-taste { top: 17px; }
-  #pc-grid .pc-cell:has(> .spider-taste) > .fav-mk ~ .pc-evo { top: 14px; right: 3px; }
 }
-.spider-taste-up { background: #c81e1e; }
-.spider-taste-down { background: #1d4ed8; }
 .spider-pc-menu-btn { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .spider-pc-menu-btn .sf-n { min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--yellow); color: var(--ink); font-size: 11px; line-height: 18px; text-align: center; }
 :is(.spider-pc-menu-btn, .spider-pc-menu, .spider-pc-menu .sf-t)[hidden], .spider-pc-menu-btn .sf-n[hidden] { display: none; }

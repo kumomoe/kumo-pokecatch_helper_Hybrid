@@ -204,18 +204,18 @@
     }
     return candidates.length===1?candidates[0].uid:'';
   }
-  // 「显示当前口味数据」：在电脑格子顶部写出口味对能力的加减，算法与游戏一致
+  // 「显示当前口味数据」：在电脑格子的等级上方写出口味对能力的加减，算法与游戏一致
   function tasteTag(mon){
     const model=pokeblockModel,taste=mon?.taste;
     if(!model?.META[taste?.h])return '';
-    const line=(kind,stat,sign,share)=>'<span class="spider-taste-'+kind+'">'+model.META[stat].name+sign+Math.round(share*1000)/10+'<i>%</i></span>';
+    const line=(kind,stat,sign,share)=>'<span class="spider-taste-'+kind+'">'+model.META[stat].short+sign+Math.round(share*1000)/10+'<i>%</i></span>';
     const ups=model.ORDER.filter(stat=>Number(taste.up?.[stat])>0).sort((a,b)=>taste.up[b]-taste.up[a]);
-    return '<span class="spider-taste">'+ups.map(stat=>line('up',stat,'+',model.eff(taste.up[stat]))).join('')+
-      line('down',taste.h,'-',model.CFG.DIS0)+'</span>';
+    return '<span class="spider-taste"><span class="spider-taste-ups">'+ups.map(stat=>line('up',stat,'+',model.eff(taste.up[stat]))).join('')+
+      '</span>'+line('down',taste.h,'-',model.CFG.DIS0)+'</span>';
   }
   const withTasteTag=render=>row=>{
     const html=render(row),tag=row?.m?tasteTag(row.m):'';
-    return tag?html.replace(/<\/div>\s*$/,()=>tag+'</div>'):html;
+    return tag?html.replace(/<span class="lvl[^>]*>/,open=>open+tag):html;
   };
   function installPcGridFilter(api){
     if(api?.UI&&typeof api.UI.monDetail==='function'){
