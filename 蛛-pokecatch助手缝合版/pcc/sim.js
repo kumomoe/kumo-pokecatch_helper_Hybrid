@@ -264,7 +264,7 @@
 
     const gen = ++st.gen;
     const snapTeam = st.team.slice();
-    const runN = PCC.underground.nextRunIndex(s) + Math.max(0, Math.min(20, Math.floor(+store.settings.underPredOffset || 0)));
+    const runN = PCC.underground.nextRunIndex(s) + Math.max(0, Math.min(29, Math.floor(+store.settings.underPredOffset || 0)));
     st.running = true;
     st.error = '';
     st.underExact = { running: true, compare, key:underIdentity(s,snapTeam), count:PCC.floorReview.count(), runN, theme: st.theme, from: st.from, team: snapTeam, out: null, error: '' };
@@ -581,7 +581,7 @@
     if(isUnder)h+=PCC.floorReview.controls(st.running?' disabled':'');
     const canRun = !st.running && (isUnder ? picked.length === maxTeam : picked.length >= 1);
     const nextN = isUnder && PCC.underground && PCC.underground.nextRunIndex
-      ? PCC.underground.nextRunIndex(s) + Math.max(0, Math.min(20, Math.floor(+store.settings.underPredOffset || 0)))
+      ? PCC.underground.nextRunIndex(s) + Math.max(0, Math.min(29, Math.floor(+store.settings.underPredOffset || 0)))
       : 0;
     h += '<div class="acts">' +
       (st.running

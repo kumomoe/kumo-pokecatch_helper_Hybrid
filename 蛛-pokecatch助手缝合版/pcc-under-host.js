@@ -160,6 +160,19 @@
     ui.render(true);
   });
 
+  ui.onChange(event => {
+    const input = event.target;
+    if (!input.matches?.('[data-under-trips]')) return;
+    const typed = input.value.trim() === '' ? NaN : Math.floor(Number(input.value));
+    if (Number.isFinite(typed)) {
+      const trips = Math.max(0, Math.min(30, typed));
+      const offset = Math.floor(+store.settings.underPredOffset || 0);
+      store.putMany({ underPredTrips: trips, underPredOffset: Math.max(0, Math.min(offset, trips - 1)) });
+      store.flush();
+    }
+    ui.render(true);
+  });
+
   const exclusionKey = 'mineManualExcludedUids';
   const reservedTeamKey = 'mineManualReservedTeam';
   const asReservedTeams = value => (Array.isArray(value) ? value : value ? [value] : [])
@@ -472,14 +485,7 @@
       ui.render(true);
     },
     'under-pred-pick': (d) => { store.putMany({ underPredTheme: d.theme || '', underPredFrom: +d.from || 0 }); ui.render(true); },
-    'under-pred-offset': (d) => { store.put('underPredOffset', Math.max(0, Math.min(11, +d.offset || 0))); ui.render(true); },
-    'under-pred-count': (d) => {
-      const n = [3, 5, 10].includes(+d.n) ? +d.n : 5;
-      const curOff = Math.floor(+store.settings.underPredOffset || 0);
-      store.putMany({ underPredCount: n, underPredOffset: Math.min(curOff, n - 1) });
-      store.flush();
-      ui.render(true);
-    },
+    'under-pred-offset': (d) => { store.put('underPredOffset', Math.max(0, Math.min(29, +d.offset || 0))); ui.render(true); },
     'under-manual-cap': () => {
       if (app.predSearch?.running) return;
       const on = !app.underManualCap().on;
@@ -678,22 +684,13 @@
         color: #475569;
         white-space: nowrap;
       }
-      .up-rcnt-btn {
-        min-width: 24px;
-        padding: 1px 6px !important;
-        border-radius: 999px !important;
-        border: 1px solid rgba(0, 0, 0, 0.14) !important;
-        background: rgba(255, 255, 255, 0.85) !important;
-        color: #334155 !important;
-        font-size: 11px !important;
-        font-weight: 700 !important;
-        line-height: 1.35 !important;
-        cursor: pointer !important;
-      }
-      .up-rcnt-btn.on {
-        background: #1d6947 !important;
-        border-color: #18583b !important;
-        color: #fff !important;
+      .up-rcnt .up-num {
+        width: 44px;
+        padding: 2px 5px;
+        font-size: 11.5px;
+        background: rgba(255, 255, 255, 0.92) !important;
+        border-color: rgba(0, 0, 0, 0.16) !important;
+        color: #1f2937 !important;
       }
       .card {
         background: rgba(255, 255, 255, 0.52) !important;
@@ -1032,12 +1029,12 @@
       .root :is(.meta,.up-rcnt,.up-rt .rn,.up-auto-empty,.up-rt b,.up-sc-h b) {
         color: var(--mine-muted) !important;
       }
-      .root :is(.up-rcnt-btn,.up-pre,.up-th,.btn,.up-auto-btn,.up-target-wrap,.up-cap-btn) {
+      .root :is(.up-pre,.up-th,.btn,.up-auto-btn,.up-target-wrap,.up-cap-btn) {
         background: linear-gradient(150deg,#ebebeb,#d0d0d0da) !important;
         border-color: var(--mine-rim) !important;
         color: var(--mine-ink) !important;
       }
-      .root :is(.up-rcnt-btn.on,.up-pre.on,.up-th.on,.up-cap-btn.on) {
+      .root :is(.up-pre.on,.up-th.on,.up-cap-btn.on) {
         background: #505050 !important; border-color: #454545 !important; color: #fff !important;
       }
       .root .up-sc, .root .up-detail, .root .up-top-meta {
