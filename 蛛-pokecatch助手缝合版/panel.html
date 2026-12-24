@@ -13,7 +13,6 @@
     <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道" title="地下通道"><span aria-hidden="true">⛏</span></button>
     <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
     <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英联盟模拟" title="传说精英联盟模拟"><span aria-hidden="true">模</span></button>
-    <button id="toggle-spiky" class="module-shortcut" type="button" aria-expanded="false" aria-controls="spiky-module" aria-label="刺刺耳预测" title="刺刺耳预测"><span class="spiky-pichu-icon" aria-hidden="true"></span></button>
     <button id="toggle-craft" class="module-shortcut" type="button" aria-expanded="false" aria-controls="craft-module" aria-label="宝石自动合成" title="宝石自动合成"><svg class="craft-gem-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9.2" stroke="currentColor" stroke-width="2"/><path d="M5.2 9.2A7.5 7.5 0 0 1 14.5 5.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".5"/><path d="M8.5 16.5v-8.8h1.8l1.2 1.8h4.8v2.2h-3.6v1.2h3.1v1.7h-4.3v1.9H8.5Z" fill="currentColor"/><circle cx="10.4" cy="10.8" r=".85" fill="#fff"/></svg></button>
     <button id="toggle-sell" class="module-shortcut" type="button" aria-expanded="false" aria-controls="sell-module" aria-label="道具自动售卖" title="道具自动售卖"><span aria-hidden="true">卖</span></button>
     <button id="toggle-loop" class="module-shortcut" type="button" aria-expanded="false" aria-controls="loop-module" aria-label="定点循环" title="定点循环"><span aria-hidden="true">循</span></button>
@@ -617,15 +616,6 @@
     </div>
   </dialog>
 </section>
-<section id="spiky-module" class="module-content" hidden aria-labelledby="spiky-title">
-  <header class="module-header"><h2 id="spiky-title">刺刺耳预测</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
-  <div class="casino-scroll">
-    <section class="casino-block">
-      <h3>预测结果</h3>
-      <div id="spiky-result" role="status">等待读取培育屋。</div>
-    </section>
-  </div>
-</section>
 <section id="craft-module" class="module-content casino-module" hidden aria-labelledby="craft-title">
   <header class="module-header"><h2 id="craft-title">宝石</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll">
@@ -935,6 +925,10 @@
 <section id="egg-module" class="module-content casino-module" hidden aria-labelledby="egg-title">
   <header class="module-header"><h2 id="egg-title">异色</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll filter-scroll">
+    <details id="spiky-predict-details" class="elite-card shiny-section">
+      <summary>刺刺耳预测</summary>
+      <div id="spiky-result" class="spiky-result" role="status">等待读取培育屋。</div>
+    </details>
     <div class="shiny-section-wrap">
       <details id="egg-predict-details" class="elite-card shiny-section" open>
         <summary>蛋闪预测</summary>
@@ -1100,7 +1094,7 @@
       <div class="help-copy">
         <ul>
           <li><strong>计算版 / 手动版</strong> 地下通道标题旁可以切换。计算版提供今日配队计划、预配队和历史记录。在「十次排班」点「计算十趟」，可查看今天剩余最多十趟的派遣和归来领取顺序。排班会联合选择不同趟次的队伍，优先保住跨主题预计能拿到的至尊，再比较整日奖励，收益相同时选更省战力的排法。矿道抽取变化后可点「核验本趟」重排剩余队伍，按实际出发序号逐趟应用。手动版提供逐趟预测、模拟搜队及宝可梦保留，两版共用探险结果和挖矿记录。插件会记住选择。</li>
-          <li><strong>派遣与预测</strong> 展开后用「透视」查看未来 3、5 或 10 趟。今日剩余额度内的趟次会标出「今日第几次」。点击趟次后，可以在「自动配队」比较起始层与奖励。标题右侧可开关「显示归来时间」；顶部「设置观看层数」只决定这份透视列表看到第几层，不影响下方排班。</li>
+          <li><strong>派遣与预测</strong> 展开后在「透视」填写要看未来几趟（0–30，默认 10，填 0 不列出）。今日剩余额度内的趟次会标出「今日第几次」。点击趟次后，可以在「自动配队」比较起始层与奖励。标题右侧可开关「显示归来时间」；顶部「设置观看层数」只决定这份透视列表看到第几层，不影响下方排班。</li>
           <li><strong>自动配队</strong> 「自选层数」有至尊时默认填本趟最深的至尊层加 5。没有至尊时留空，可自行填写。有目标层时优先选模拟通过层数最接近目标的达标队伍，同层时选更省战力的队伍。计算完成后可应用队伍，出发在游戏内确认。未出发前可以切换起始层，返回时会恢复同一路线和目标层的搜队结果。</li>
           <li><strong>保留宝可梦（不参与配队）</strong> 手动版和计算版都可搜索并点亮宝可梦。两版各自保存保留名单。手动版还可在搜队结果点「保留此队」，三只成员会暂时退出搜队。保留栏会显示原趟次，默认选中模拟时的主题，也可从六个主题中另选。一键应用时会检查所选主题的空闲栏位。取消整队保留后，单独保留的精灵仍会留在名单里。</li>
           <li><strong>显示归来时间</strong> 在「派遣与预测」的标题右侧开启，游戏原生「召回」按钮左侧会显示剩余归来时间。</li>
@@ -1137,7 +1131,7 @@
       <summary>刺刺耳预测 <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
-          <li><strong>找现有的蛋</strong> 点击左侧皮卡丘剪影，「预测结果」会列出培育屋中已经产出的刺刺耳皮丘蛋所在格。</li>
+          <li><strong>找现有的蛋</strong> 打开「异色」模块，展开最上面的「刺刺耳预测」，会列出培育屋中已经产出的刺刺耳皮丘蛋所在格。</li>
           <li><strong>预测下一颗</strong> 将百变怪和皮卡丘（或雷丘）放入培育屋后开始预测，直接显示未来新产出的第几颗蛋是刺刺耳皮丘蛋。</li>
         </ul>
       </div>

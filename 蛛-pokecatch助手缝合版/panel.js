@@ -152,7 +152,6 @@
   const updateModule=byId('update-module');
   const eliteModule=byId('elite-module');
   const coyoteModule=byId('coyote-module');
-  const spikyModule=byId('spiky-module');
   const craftModule=byId('craft-module');
   const sellModule=byId('sell-module');
   const loopModule=byId('loop-module');
@@ -177,15 +176,17 @@
   const banPanel=window.SpiderBanPanel.setup(send);
   const eggPanel=window.SpiderEggPanel.setup(send);
   const roadPanel=window.SpiderRoadPanel.setup(send,()=>panelExposed&&!eggModule.hidden);
-  const spikyOutput=byId('spiky-result');
+  const spikyDetails=byId('spiky-predict-details'), spikyOutput=byId('spiky-result');
+  const spikyOpenKey='spiderSpikyPredictOpen';
+  const spikyVisible=()=>panelExposed&&!eggModule.hidden&&spikyDetails.open;
   let spikyBusy=false, spikyStamp='';
   async function refreshSpiky(){
-    if(spikyBusy||spikyModule.hidden)return;
+    if(spikyBusy||!spikyVisible())return;
     spikyBusy=true;
     try{
       const data=await send('mega-spiky-pichu');
       const stamp=JSON.stringify(data);
-      if(spikyModule.hidden||stamp===spikyStamp)return;
+      if(!spikyVisible()||stamp===spikyStamp)return;
       spikyStamp=stamp;
       if(!data||data.error){spikyOutput.textContent=data?.error||'暂未读取到培育屋，请刷新游戏页。';return;}
       const condition=data.pikachuOnly?'当前亲代是皮卡丘的情况下，':'当前培育屋亲代不变的情况下，';
@@ -195,6 +196,11 @@
       spikyOutput.replaceChildren(...rows.filter(Boolean).map(line=>node('p',line)));
     }finally{spikyBusy=false;}
   }
+  spikyDetails.addEventListener('toggle',()=>{
+    void chrome.storage.local.set({[spikyOpenKey]:spikyDetails.open}).catch(()=>{});
+    void refreshSpiky();
+  });
+  void chrome.storage.local.get(spikyOpenKey).then(values=>{if(values[spikyOpenKey]===true)spikyDetails.open=true;}).catch(()=>{});
   const elitePanel=window.SpiderElitePanel.setup(send,{resume:floating});
   const resumeTasks=byId('total-plan-resume');
   const stopTasks=byId('total-plan-stop');
@@ -248,7 +254,6 @@
     {key:'mine',el:mineModule,button:byId('toggle-mine')},
     {key:'pokeblock',el:blockModule,button:byId('toggle-pokeblock')},
     {key:'elite',el:eliteModule,button:byId('toggle-elite')},
-    {key:'spiky',el:spikyModule,button:byId('toggle-spiky')},
     {key:'craft',el:craftModule,button:byId('toggle-craft')},
     {key:'sell',el:sellModule,button:byId('toggle-sell')},
     {key:'loop',el:loopModule,button:byId('toggle-loop')},
@@ -285,14 +290,13 @@
     if(name==='casino')void casino.refresh();
     if(name==='mine'){void mine.refresh();void panelNotices.check();}
     if(name==='pokeblock')void block.refresh();
-    if(name==='spiky')void refreshSpiky();
     if(name==='craft')void craft.refresh();
     if(name==='sell')void sell.refresh();
     if(name==='loop')void loop.refresh();
     if(name==='candy')void candy.refresh();
     if(name==='filter')void filterPanel.refresh();
     if(name==='ban')void banPanel.refresh();
-    if(name==='egg'){void eggPanel.refresh();void roadPanel.refresh();}
+    if(name==='egg'){void refreshSpiky();void eggPanel.refresh();void roadPanel.refresh();}
     if(name==='update'){updatePanel.refresh();updatePanel.onView();}
     coyote.setVisible(name==='coyote'&&panelExposed);
   }
@@ -939,7 +943,8 @@
       const tabs=await chrome.tabs.query({currentWindow:true});
       tab=tabs.find(item=>item.active&&domain.test(item.url||''))||tabs.find(item=>domain.test(item.url||''));
     }
-    if(!moduleChanged&&modules.some(m=>m.key===data.megaOpenModule))openModule(data.megaOpenModule);
+    const savedModule=data.megaOpenModule==='spiky'?'egg':data.megaOpenModule;
+    if(!moduleChanged&&modules.some(m=>m.key===savedModule))openModule(savedModule);
     void updatePanel.init();
     void poll();
     setInterval(poll,2500);
