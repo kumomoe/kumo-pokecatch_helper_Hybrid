@@ -17,6 +17,7 @@
   const TRADE_FIRST_STAGE_EN_KEY = 'spiderTradeFirstStageEnabled';
   const TRADE_VERDICT_EN_KEY = 'spiderTradeVerdictEnabled';
   const TRADE_MARKET_EN_KEY = 'spiderTradeMarketEnabled';
+  const TRADE_MARKET_RESET_KEY = 'spiderTradeMarketResetV1';
   const MARKET_LEVELS = ['冷清', '平稳', '活跃', '火爆'];
   const marketSwipeLayout = window.matchMedia('(max-width: 720px), (max-width: 960px) and (hover: none) and (pointer: coarse)');
   const BERRY_EFFECT_KEY = 'spiderBerryEffectEnabled';
@@ -966,7 +967,9 @@
       tradeWantedUncollectedEnabled = saved[TRADE_UNCOLLECTED_EN_KEY] !== false;
       tradeWantedFirstStageEnabled = saved[TRADE_FIRST_STAGE_EN_KEY] !== false;
       tradeVerdictEnabled = saved[TRADE_VERDICT_EN_KEY] !== false;
-      tradeMarketEnabled = saved[TRADE_MARKET_EN_KEY] !== false;
+      // 热度时间表统一重新打开一次，之后按各人的开关记住
+      if (saved[TRADE_MARKET_RESET_KEY] === true) tradeMarketEnabled = saved[TRADE_MARKET_EN_KEY] !== false;
+      else await chrome.storage.local.set({ [TRADE_MARKET_EN_KEY]: true, [TRADE_MARKET_RESET_KEY]: true });
       if (saved[PC_ENABLED_KEY] === false) pcEnabled = false;
       penEnabled = saved[PEN_ENABLED_KEY] != null ? saved[PEN_ENABLED_KEY] !== false : pcEnabled;
       penXpEtaEnabled = saved[PEN_XP_ETA_KEY] !== false;
