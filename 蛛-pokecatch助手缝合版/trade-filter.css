@@ -126,6 +126,34 @@ button.pc-shiny-favorite-star:focus-visible {
   padding: 4px 10px;
   border-radius: 7px;
 }
+.pc-cell > .spider-taste {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+  font: 700 9px/1.1 system-ui, "Microsoft YaHei", sans-serif;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-shadow: 1px 0 1px var(--panel, #fff), -1px 0 1px var(--panel, #fff), 0 1px 1px var(--panel, #fff), 0 -1px 1px var(--panel, #fff), 0 0 3px var(--panel, #fff);
+  pointer-events: none;
+}
+/* 地下通道中的格子、带地区标签的格子顶部图标更多，文字移到图标下方；收藏星旁的进化箭头移到星标下方让出位置 */
+.pc-cell:is(.ug-out, :has(> :is(.rtag, .rlock-tip))) > .spider-taste { top: 27px; }
+#pc-grid .pc-cell:has(> .spider-taste) > .fav-mk ~ .pc-evo { top: 22px; right: 6px; }
+.spider-taste i { font-style: normal; }
+/* 手机格子很窄：紧跟等阶徽章左对齐，省去百分号，避免压住徽章和星标 */
+@media (max-width: 480px) {
+  .pc-cell > .spider-taste { left: 12px; align-items: flex-start; transform: none; font-size: 8px; letter-spacing: -.3px; }
+  .spider-taste i { display: none; }
+  .pc-cell:is(.ug-out, :has(> :is(.rtag, .rlock-tip))) > .spider-taste { top: 18px; }
+  #pc-grid .pc-cell:has(> .spider-taste) > .fav-mk ~ .pc-evo { top: 14px; right: 3px; }
+}
+.spider-taste-up { color: #e5342b; color: color-mix(in srgb, #e5342b 70%, var(--text, #1e293b)); }
+.spider-taste-down { color: #3b82f6; color: color-mix(in srgb, #2f6bff 65%, var(--text, #1e293b)); }
 .spider-pc-filter-bar {
   display: flex;
   flex-wrap: wrap;

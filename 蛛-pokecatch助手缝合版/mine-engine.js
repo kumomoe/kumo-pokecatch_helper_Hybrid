@@ -188,6 +188,19 @@
     }
     return candidates.length===1?candidates[0].uid:'';
   }
+  // 「显示当前口味数据」：在电脑格子顶部写出口味对能力的加减，算法与游戏一致
+  function tasteTag(mon){
+    const model=pokeblockModel,taste=mon?.taste;
+    if(!model?.META[taste?.h])return '';
+    const line=(kind,stat,sign,share)=>'<span class="spider-taste-'+kind+'">'+model.META[stat].name+sign+Math.round(share*1000)/10+'<i>%</i></span>';
+    const ups=model.ORDER.filter(stat=>Number(taste.up?.[stat])>0).sort((a,b)=>taste.up[b]-taste.up[a]);
+    return '<span class="spider-taste">'+ups.map(stat=>line('up',stat,'+',model.eff(taste.up[stat]))).join('')+
+      line('down',taste.h,'-',model.CFG.DIS0)+'</span>';
+  }
+  const withTasteTag=render=>row=>{
+    const html=render(row),tag=row?.m?tasteTag(row.m):'';
+    return tag?html.replace(/<\/div>\s*$/,()=>tag+'</div>'):html;
+  };
   function installPcGridFilter(api){
     if(api?.UI&&typeof api.UI.monDetail==='function'){
       const origDetail=api.UI.monDetail;
@@ -224,6 +237,10 @@
         let mode='';
         try{mode=localStorage.getItem(isPen?'spiderPenFilter':'spiderPcFilter')||'';}catch{}
         lastArgs=Array.prototype.slice.call(arguments);
+        let showTaste=!isPen&&typeof lastArgs[1]==='function';
+        if(showTaste)try{showTaste=localStorage.getItem('spiderPcTasteEnabled')!=='0';}catch{}
+        const drawArgs=lastArgs.slice();
+        if(showTaste)drawArgs[1]=withTasteTag(drawArgs[1]);
         indices=[];
         filterActive=Array.isArray(rows)&&(PC_FILTER_MODES.has(mode)||(isPen&&mode==='shiny-dup-family'));
         if(Array.isArray(rows)){
@@ -253,7 +270,7 @@
             document.dispatchEvent(new CustomEvent('spider-pc-filter-counts',{detail:counts}));
           }
         }
-        if(!filterActive)return set.apply(grid,arguments);
+        if(!filterActive)return set.apply(grid,drawArgs);
         const game=api.Game;
         const megaSet=mode==='shiny-mega'?getMegaFamilySet(api):null;
         const dupFamilies=isPen&&mode==='shiny-dup-family'?getShinyDupFamilySet(api):null;
@@ -281,9 +298,8 @@
           }
           if(match){indices.push(idx);filtered.push(row);}
         });
-        const args=lastArgs.slice();
-        args[0]=filtered;
-        return set.apply(grid,args);
+        drawArgs[0]=filtered;
+        return set.apply(grid,drawArgs);
       };
       if(typeof pin==='function')grid.pin=function(index){return pin.call(grid,toVisible(index));};
       if(typeof rect==='function')grid.rect=function(index){return rect.call(grid,toVisible(index));};

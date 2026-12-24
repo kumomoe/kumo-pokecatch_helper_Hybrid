@@ -23,6 +23,7 @@
   const BERRY_EFFECT_KEY = 'spiderBerryEffectEnabled';
   const BATTLE_OPT_KEY = 'spiderBattleOptEnabled';
   const FAMILY_CAUGHT_KEY = 'spiderFamilyCaughtEnabled';
+  const PC_TASTE_KEY = 'spiderPcTasteEnabled';
   const MEGA_TEAM_SCALE_KEY = 'spiderMegaTeamScale';
   const MEGA_PC_SCALE_KEY = 'spiderMegaPcScale';
   const MEGA_ALLY_SCALE_KEY = 'spiderMegaAllyScale';
@@ -128,6 +129,16 @@
     try { localStorage.setItem(PC_FILTER_KEY, pcFilter); } catch {}
     document.dispatchEvent(new CustomEvent('spider-pc-filter-change'));
     updatePcBarButtons();
+  }
+
+  // 游戏页脚本读不到扩展存储，开关经由 localStorage 传过去，再让格子重画
+  function syncPcTasteToPage(value) {
+    const next = value === false ? '0' : '1';
+    try {
+      if ((localStorage.getItem(PC_TASTE_KEY) ?? '1') === next) return;
+      localStorage.setItem(PC_TASTE_KEY, next);
+    } catch {}
+    document.dispatchEvent(new CustomEvent('spider-pc-filter-change'));
   }
 
   function syncPenFilterToPage(next) {
@@ -980,6 +991,7 @@
       if (saved[BERRY_EFFECT_KEY] === false) berryEffectEnabled = false;
       if (saved[BATTLE_OPT_KEY] === false) battleOptEnabled = false;
       if (saved[FAMILY_CAUGHT_KEY] === false) familyCaughtEnabled = false;
+      syncPcTasteToPage(saved[PC_TASTE_KEY]);
       const clampS = v => [1, 2, 3, 4, 5].includes(Number(v)) ? Number(v) : 1;
       const legacyBox = clampS(saved[MEGA_BOX_SCALE_KEY]);
       const legacyBattle = clampS(saved[MEGA_BATTLE_SCALE_KEY]);
@@ -1028,6 +1040,7 @@
         else if (key === BERRY_EFFECT_KEY) { berryEffectEnabled = change.newValue !== false; applyVisualSettings(); }
         else if (key === BATTLE_OPT_KEY) { battleOptEnabled = change.newValue !== false; applyVisualSettings(); dirty = true; }
         else if (key === FAMILY_CAUGHT_KEY) { familyCaughtEnabled = change.newValue !== false; dirty = true; }
+        else if (key === PC_TASTE_KEY) syncPcTasteToPage(change.newValue);
         else if (key === PEN_ENABLED_KEY) { penEnabled = change.newValue !== false; dirty = true; }
         else if (key === PEN_XP_ETA_KEY) {
           penXpEtaEnabled = change.newValue !== false;
