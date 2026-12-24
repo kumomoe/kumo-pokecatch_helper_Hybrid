@@ -602,11 +602,18 @@
     return Number.isFinite(n) ? Math.max(0, Math.min(30, n)) : 10;
   }
 
+  // 透视列表和手动排班共用这个开关
+  function underLowValueHtml() {
+    const on = !!PCC.store.settings.underPredLowValue;
+    return '<button type="button" class="up-auto-btn' + (on ? ' on' : '') + '" data-act="under-pred-low" aria-pressed="' + on +
+      '" title="开启后显示稀有、少见、普通晶洞与神奇糖果数量"><span>显示低价值</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>';
+  }
+
   function underDispatchMeta(q, showPredInput) {
     let predInput = '';
     if (showPredInput) {
       const { maxF, to } = underPredTarget(q);
-      predInput = '<label class="up-top-pred">设置观看层数 <input class="up-num" type="number" min="1" max="' + maxF +
+      predInput = underLowValueHtml() + '<label class="up-top-pred">设置观看层数 <input class="up-num" type="number" min="1" max="' + maxF +
         '" value="' + to + '" data-set="underPredTo" data-num inputmode="numeric"> 层</label>';
     }
     return '<div class="meta up-top-meta"><span class="under-dispatch-status">今天已派 <b>' + q.sent +
@@ -692,15 +699,14 @@
     const dispatch = folded ? underFold('派遣与预测', 'dispatch', !!st.underDispatchOpen, topMeta + h + '</div>', returnToggle) : '';
     if (folded) h = '<div class="card">';
 
-    // 2. 手动排班的上限层数 + 「显示低价值」开关
+    // 2. 手动排班的上限层数
     const capBusy = !!PCC.app.predSearch?.running;
     h += '<div class="up-bar">' +
       '<span class="up-cap btn-has-tip"><button type="button" class="up-cap-btn' + (manualCap.on ? ' on' : '') +
       '" data-act="under-manual-cap" aria-pressed="' + manualCap.on + '"' + (capBusy ? ' disabled' : '') + '>上限层数</button>' +
       '<input class="up-num" type="number" min="1" step="1" inputmode="numeric" aria-label="手动排班上限层数" value="' + manualCap.depth +
       '" data-under-cap' + (manualCap.on && !capBusy ? '' : ' disabled') + '>' +
-      '<span class="info-tip" aria-hidden="true" data-tip="开启后，手动排班的起始层对比、掉落和模拟搜队只计算到所填层数（含）。关闭时按默认 400 层对比，搜队按队伍实际到达层数结算。与顶部观看层数、空闲排班、十次排班互不影响。">ⓘ</span></span>' +
-      '<button type="button" class="up-auto-btn' + (showLow ? ' on' : '') + '" data-act="under-pred-low" aria-pressed="' + (showLow ? 'true' : 'false') + '" title="开启后显示稀有、少见、普通晶洞与神奇糖果数量"><span>显示低价值</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button></div>';
+      '<span class="info-tip" aria-hidden="true" data-tip="开启后，手动排班的起始层对比、掉落和模拟搜队只计算到所填层数（含）。关闭时按默认 400 层对比，搜队按队伍实际到达层数结算。与顶部观看层数、空闲排班、十次排班互不影响。">ⓘ</span></span></div>';
 
     // 应用结果放在折叠栏外面，收起「保留配队」时也看得到
     const applyMessage = PCC.app?.searchMessage;
