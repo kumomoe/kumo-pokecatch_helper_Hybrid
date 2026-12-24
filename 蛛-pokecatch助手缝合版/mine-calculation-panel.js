@@ -402,6 +402,17 @@
       calcView.append(dialog);
       dialog.showModal();
     }
+    function buildScope(ten){
+      const capMode=ten?'ten':'slots';
+      const cap=xrayCaps[capMode];
+      const lend=!!lends[capMode];
+      const mode=ten?tenDeepMode:deepMode;
+      return {
+        deepMode:mode,excludeDeep:mode==='exclude',start150,fastMode,legendPriority,
+        corePct:computeCorePct,scanDepth:cap?.enabled?cap.depth:defaultXrayCap,
+        capDepth:!!cap?.enabled,lend,ten,excludedUids:[...excludedUids]
+      };
+    }
     function openExportDialog(ten,text){
       if(calcView.querySelector('.mine-clear-dialog[open]'))return;
       const dialog=create('dialog',null,'mine-clear-dialog mine-io-dialog');
@@ -456,7 +467,7 @@
         confirm.disabled=true;
         err.textContent='正在导入…';
         try{
-          const res=await send('mega-mine-calc-import-schedule',{...currentScope(),ten,options:{ten,text:txt}});
+          const res=await send('mega-mine-calc-import-schedule',{...buildScope(ten),options:{ten,text:txt}});
           if(res?.ok){
             dialog.close();
             if(ten){scheduleIndex=0;expandedSchedule.clear();}
@@ -489,7 +500,7 @@
       exp.onclick=async()=>{
         exp.disabled=true;
         try{
-          const res=await send('mega-mine-calc-export-schedule',{...currentScope(),ten,options:{ten}});
+          const res=await send('mega-mine-calc-export-schedule',{...buildScope(ten),options:{ten}});
           if(res?.ok&&res.text)openExportDialog(ten,res.text);
           else{
             const d=create('dialog',null,'mine-clear-dialog');
@@ -500,6 +511,14 @@
             d.addEventListener('close',()=>d.remove(),{once:true});
             a.append(b);d.append(p,a);calcView.append(d);d.showModal();
           }
+        }catch(e){
+          const d=create('dialog',null,'mine-clear-dialog');
+          const p=create('p','导出失败：'+String(e?.message||e));
+          const a=create('div',null,'mine-schedule-choices');
+          const b=create('button','知道了');
+          b.type='button';b.onclick=()=>d.close();
+          d.addEventListener('close',()=>d.remove(),{once:true});
+          a.append(b);d.append(p,a);calcView.append(d);d.showModal();
         }finally{exp.disabled=false;}
       };
       const imp=create('button','导入');
