@@ -716,7 +716,10 @@
     let awayMons = new Map();
     function awayList() {
       const today = UG.today(), out = [];
-      for (const slot of ((G.S.under || {}).slots || [])) for (const m of slot.mons || []) out.push({ m, bay: slot.bay == null ? 0 : slot.bay, end: slot.end, used: !!(today.used || {})[m.uid] });
+      for (const slot of ((G.S.under || {}).slots || [])) for (const m of slot.mons || []) {
+        if (!m || m.lent) continue;
+        out.push({ m, bay: slot.bay == null ? 0 : slot.bay, end: slot.end, used: !!(today.used || {})[m.uid] });
+      }
       return out;
     }
     // 好友借来的队员不在存档里，战斗中游戏按 uid 向 FriendLend.mon 找人，找不到会少一名队员。

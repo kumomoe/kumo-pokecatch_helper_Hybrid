@@ -363,7 +363,7 @@
       s.tradeOut?.mon || [],
       s.tradeIn?.mon || [],
       (s.mktOut || []).map(function (x) { return x.mon; })
-    ).filter(function (m) { return m && m.shiny; });
+    ).filter(function (m) { return m && m.shiny && !m.lent; });
 
     return {
       live: live(c),

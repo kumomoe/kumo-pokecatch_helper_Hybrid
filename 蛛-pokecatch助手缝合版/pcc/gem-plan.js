@@ -58,7 +58,7 @@
     };
     arr(s && s.mons).forEach((m) => put(m, ''));
     arr(s && s.pension && s.pension.mons).forEach((x) => put(x && x.mon, '寄养中'));
-    arr(s && s.under && s.under.slots).forEach((sl) => arr(sl && sl.mons).forEach((m) => put(m, '地下通道')));
+    arr(s && s.under && s.under.slots).forEach((sl) => arr(sl && sl.mons).forEach((m) => { if (m && !m.lent) put(m, '地下通道'); }));
     arr(s && s.team).forEach((u) => {
       const uid = String(u);
       if (by.has(uid) && !where.get(uid)) where.set(uid, '冒险队伍');

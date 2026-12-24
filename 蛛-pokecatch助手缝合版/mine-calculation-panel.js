@@ -402,12 +402,113 @@
       calcView.append(dialog);
       dialog.showModal();
     }
-    function clearScheduleButton(ten,running){
+    function openExportDialog(ten,text){
+      if(calcView.querySelector('.mine-clear-dialog[open]'))return;
+      const dialog=create('dialog',null,'mine-clear-dialog mine-io-dialog');
+      const title=create('p',(ten?'十次排班':'空闲排班')+'方案已导出（可点击复制后分享或导入）：');
+      const area=document.createElement('textarea');
+      area.className='mine-io-textarea';
+      area.readOnly=true;
+      area.rows=5;
+      area.value=text;
+      const tip=create('p','','mine-io-tip');
+      const actions=create('div',null,'mine-schedule-choices');
+      const copyBtn=create('button','一键复制','primary');
+      const closeBtn=create('button','关闭');
+      copyBtn.type=closeBtn.type='button';
+      const doCopy=async()=>{
+        try{
+          await navigator.clipboard.writeText(text);
+          tip.textContent='已复制到剪贴板！';
+        }catch{
+          area.focus();
+          area.select();
+          try{document.execCommand('copy');tip.textContent='已复制到剪贴板！';}
+          catch{tip.textContent='请手动全选上方文本复制。';}
+        }
+      };
+      copyBtn.onclick=()=>void doCopy();
+      closeBtn.onclick=()=>dialog.close();
+      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+      actions.append(copyBtn,closeBtn);
+      dialog.append(title,area,tip,actions);
+      calcView.append(dialog);
+      dialog.showModal();
+      void doCopy();
+    }
+    function openImportDialog(ten){
+      if(calcView.querySelector('.mine-clear-dialog[open]'))return;
+      const dialog=create('dialog',null,'mine-clear-dialog mine-io-dialog');
+      const title=create('p','粘贴'+(ten?'十次排班':'空闲排班')+'导出的计划文本：');
+      const area=document.createElement('textarea');
+      area.className='mine-io-textarea';
+      area.rows=5;
+      area.placeholder='请粘贴以 {"format":"spider-ug-schedule-v1"... 开头的文本';
+      const err=create('p','','mine-io-error');
+      const actions=create('div',null,'mine-schedule-choices');
+      const cancel=create('button','取消');
+      const confirm=create('button','确认导入','primary');
+      cancel.type=confirm.type='button';
+      cancel.onclick=()=>dialog.close();
+      confirm.onclick=async()=>{
+        const txt=(area.value||'').trim();
+        if(!txt){err.textContent='请先粘贴计划文本。';return;}
+        confirm.disabled=true;
+        err.textContent='正在导入…';
+        try{
+          const res=await send('mega-mine-calc-import-schedule',{...currentScope(),ten,options:{ten,text:txt}});
+          if(res?.ok){
+            dialog.close();
+            if(ten){scheduleIndex=0;expandedSchedule.clear();}
+            if(res.snapshot){stamp='';render(res.snapshot);}
+            else void perform('status');
+          }else{
+            err.textContent=res?.error||'导入失败，请检查文本格式。';
+          }
+        }catch{
+          err.textContent='导入请求失败，请刷新游戏页后重试。';
+        }finally{
+          confirm.disabled=false;
+        }
+      };
+      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+      actions.append(cancel,confirm);
+      dialog.append(title,area,err,actions);
+      calcView.append(dialog);
+      dialog.showModal();
+      area.focus();
+    }
+    function scheduleToolButtons(ten,running){
+      const frag=document.createDocumentFragment();
       const clear=create('button','清空');
       clear.type='button';
       clear.disabled=running;
       clear.onclick=()=>confirmClearSchedule(ten);
-      return clear;
+      const exp=create('button','导出');
+      exp.type='button';
+      exp.disabled=running;
+      exp.onclick=async()=>{
+        exp.disabled=true;
+        try{
+          const res=await send('mega-mine-calc-export-schedule',{...currentScope(),ten,options:{ten}});
+          if(res?.ok&&res.text)openExportDialog(ten,res.text);
+          else{
+            const d=create('dialog',null,'mine-clear-dialog');
+            const p=create('p',res?.error||'当前没有可导出的排班方案。');
+            const a=create('div',null,'mine-schedule-choices');
+            const b=create('button','知道了');
+            b.type='button';b.onclick=()=>d.close();
+            d.addEventListener('close',()=>d.remove(),{once:true});
+            a.append(b);d.append(p,a);calcView.append(d);d.showModal();
+          }
+        }finally{exp.disabled=running;}
+      };
+      const imp=create('button','导入');
+      imp.type='button';
+      imp.disabled=running;
+      imp.onclick=()=>openImportDialog(ten);
+      frag.append(clear,exp,imp);
+      return frag;
     }
     function renderTenSchedules(data,plans,running){
       const info=data.schedules;
@@ -426,7 +527,7 @@
       select.onchange=()=>{scheduleIndex=Number(select.value);render(data);};
       label.append(select);
       const choices=create('div',null,'mine-schedule-choices');
-      choices.append(label,clearScheduleButton(true,running));
+      choices.append(label,scheduleToolButtons(true,running));
       plans.append(choices);
       const rewardNames=['至尊','传说','罕见','少见','常见','神奇糖果','化石','活动碎片','其他道具',' ₽'];
       const rewards=rewardNames.flatMap((name,index)=>[6,7,9].includes(index)||!scenario.rewards[index]?[]:[count(scenario.rewards[index])+name]);
@@ -729,7 +830,7 @@
         if(lastData)render(lastData);
       };
       lockLabel.append(create('span','顺序锁'),lockInput);
-      if(!ten||!data.schedules?.scenarios?.length)mainRow.append(clearScheduleButton(ten,running));
+      if(!ten||!data.schedules?.scenarios?.length)mainRow.append(scheduleToolButtons(ten,running));
       if(!ten)mainRow.append(lockLabel);
       controls.append(mainRow,limitRow);
       content.append(controls);

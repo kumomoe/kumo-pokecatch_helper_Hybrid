@@ -113,7 +113,7 @@
     };
     for(const m of save?.mons||[])add(m);
     for(const p of save?.pension?.mons||[])add(p?.mon);
-    for(const s of save?.under?.slots||[])for(const m of s?.mons||[])add(m);
+    for(const s of save?.under?.slots||[])for(const m of s?.mons||[])if(m&&!m.lent)add(m);
     const dups=new Set();
     for(const [fk,n] of counts.entries())if(n>=2)dups.add(fk);
     return dups;
@@ -2313,6 +2313,50 @@
     ugResults[ten?'ten':'plan']=null;
     if(ugCompleted && !!ugCompleted.scope?.ten===ten)ugCompleted=null;
   }
+  function exportSavedSchedule(ten){
+    if(!owner||!nativeReady())return {ok:false,error:'等待地下通道载入完成。'};
+    const key=ten?UG_SAVED_TEN_KEY:UG_SAVED_PLAN_KEY;
+    let raw=null;
+    try{raw=JSON.parse(localStorage.getItem(key)||'null');}catch{}
+    if((!raw||raw.who!==owner)&&ugResults[ten?'ten':'plan']?.plan?.steps?.length){
+      ugSavePlan(owner,ugResults[ten?'ten':'plan']);
+      try{raw=JSON.parse(localStorage.getItem(key)||'null');}catch{}
+    }
+    if(!raw||!Array.isArray(raw.plan?.steps)||!raw.plan.steps.length){
+      return {ok:false,error:'当前没有可导出的'+(ten?'十次排班':'空闲排班')+'方案，请先计算排班。'};
+    }
+    const pkg={format:'spider-ug-schedule-v1',kind:ten?'ten':'slots',exportedAt:Date.now(),payload:raw};
+    return {ok:true,kind:pkg.kind,text:JSON.stringify(pkg)};
+  }
+  function importSavedSchedule(ten,rawText){
+    if(!owner||!nativeReady())return {ok:false,error:'等待地下通道载入完成。'};
+    let parsed=null;
+    try{parsed=JSON.parse(String(rawText||'').trim());}catch{return {ok:false,error:'计划文本格式无效，请确认粘贴了完整的导出内容。'};}
+    const pkg=parsed?.format==='spider-ug-schedule-v1'?parsed:(parsed?.plan?.steps?{kind:parsed.plan.ten?'ten':'slots',payload:parsed}:null);
+    if(!pkg||!pkg.payload||!Array.isArray(pkg.payload.plan?.steps)||!pkg.payload.plan.steps.length){
+      return {ok:false,error:'无法识别该计划文本，请使用本插件「导出」生成的文本。'};
+    }
+    const targetTen=pkg.kind==='ten'||pkg.payload.plan.ten===true;
+    if(targetTen!==ten){
+      return {ok:false,error:'这是「'+(targetTen?'十次排班':'空闲排班')+'」的计划，请切换到对应页签后再导入。'};
+    }
+    const payload={...pkg.payload,who:owner,savedAt:Number(pkg.payload.savedAt)||Date.now()};
+    const key=targetTen?UG_SAVED_TEN_KEY:UG_SAVED_PLAN_KEY;
+    const prevRaw=localStorage.getItem(key);
+    try{
+      localStorage.setItem(key,JSON.stringify(payload));
+      const loaded=ugLoadSavedPlan(owner,targetTen);
+      if(!loaded){
+        if(prevRaw==null)localStorage.removeItem(key);else localStorage.setItem(key,prevRaw);
+        return {ok:false,error:'导入失败：该方案不是当前游戏日，或队伍中的宝可梦不在当前存档里。'};
+      }
+      ugResults[targetTen?'ten':'plan']=loaded;
+      return {ok:true,kind:targetTen?'ten':'slots'};
+    }catch(e){
+      if(prevRaw==null)localStorage.removeItem(key);else localStorage.setItem(key,prevRaw);
+      return {ok:false,error:'导入失败：'+String(e?.message||e)};
+    }
+  }
   function ugSavePlan(who,res){
     if(!who||!res?.plan?.steps?.length)return;
     try{
@@ -3177,7 +3221,7 @@
     }
     const model=pokeblockModel,game=NS.Game,save=game.S;
     const owned=[...(save.mons||[]),...(save.pension?.mons||[]).map(entry=>entry.mon),
-      ...(save.under?.slots||[]).flatMap(entry=>entry?.mons||[])].filter(mon=>typeof mon?.uid==='string');
+      ...(save.under?.slots||[]).flatMap(entry=>entry?.mons||[])].filter(mon=>typeof mon?.uid==='string'&&!mon.lent);
     const monName=mon=>({...monInfo(mon),uid:mon.uid,id:mon.id});
     const input={trainer:save.trainer,items:save.items,tower:save.tower,roll:(...args)=>game.fixedRoll(...args)};
     if(options?.op==='roster'){
@@ -3356,7 +3400,7 @@
     if(includeMining){
       for(const slot of save.under?.slots||[]){
         for(const mon of slot?.mons||[]){
-          if(!mon||!Number.isInteger(mon.id)||!game.DEX[mon.id])continue;
+          if(!mon||mon.lent||!Number.isInteger(mon.id)||!game.DEX[mon.id])continue;
           if(mon.uid&&seenUids.has(mon.uid))continue;
           if(mon.uid)seenUids.add(mon.uid);
           pool.push({mon,mining:true});
@@ -3899,7 +3943,7 @@
     };
     for(const m of save.mons)push(m,'box');
     for(const p of save.pension?.mons||[])push(p?.mon,'pension');
-    for(const s of save.under?.slots||[])for(const m of s?.mons||[])push(m,'mining');
+    for(const s of save.under?.slots||[])for(const m of s?.mons||[])if(m&&!m.lent)push(m,'mining');
     mons.sort((a,b)=>(b.shiny-a.shiny)||(b.rank-a.rank)||(b.level-a.level)||(a.id-b.id));
     return {total:mons.length,mons};
   }
@@ -3921,7 +3965,7 @@
     const push=m=>{if(!m||!m.uid||seen.has(m.uid))return;seen.add(m.uid);list.push(m);};
     for(const m of save?.mons||[])push(m);
     for(const p of save?.pension?.mons||[])push(p?.mon);
-    for(const s of save?.under?.slots||[])for(const m of s?.mons||[])push(m);
+    for(const s of save?.under?.slots||[])for(const m of s?.mons||[])if(m&&!m.lent)push(m);
     return list;
   }
   function banClearAll(){
@@ -4446,7 +4490,7 @@
   }
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
-  const calculationOperations=new Set(['debug-log','status','plan','plan-ten','plan-next','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots','lend']);
+  const calculationOperations=new Set(['debug-log','status','plan','plan-ten','plan-next','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots','export-schedule','import-schedule','lend']);
   function ugScopeOf(msg){
     const {op}=msg;
     const corePct=[100,75,50,25].includes(Number(msg.corePct))?Number(msg.corePct):100;
@@ -4583,6 +4627,22 @@
         const clearing=op==='clear-ten'||op==='clear-slots';
         const clearBlocked=clearing&&ugJob&&!!ugJob.ten===(op==='clear-ten');
         if(clearing&&!clearBlocked)clearSavedSchedule(op==='clear-ten');
+        if(op==='export-schedule'){
+          data=exportSavedSchedule(options?.ten===true);
+          window.postMessage({type:'pc-ch:a',id,data},location.origin);
+          return;
+        }
+        if(op==='import-schedule'){
+          const targetTen=options?.ten===true;
+          if(ugJob&&!!ugJob.ten===targetTen){
+            data={ok:false,error:'请先停止当前排班计算，再导入方案。'};
+          }else{
+            const res=importSavedSchedule(targetTen,options?.text);
+            data=res.ok?{ok:true,snapshot:snapshot(typeof day==='string'?day:'',scope)}:res;
+          }
+          window.postMessage({type:'pc-ch:a',id,data},location.origin);
+          return;
+        }
         if(op==='apply'||op==='apply-preset'||op==='apply-ten'){
           const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;
           const start=Number(event.data.start);
