@@ -2361,7 +2361,8 @@
     const pkg={format:'spider-ug-schedule-v1',kind:ten?'ten':'slots',exportedAt:Date.now(),payload:raw};
     return {ok:true,kind:pkg.kind,text:JSON.stringify(pkg)};
   }
-  function importSavedSchedule(ten,rawText){
+  // 导入的方案按面板当前的选项保存，否则选项和导出时不同就不会显示
+  function importSavedSchedule(ten,rawText,scope){
     if(!owner||!nativeReady())return {ok:false,error:'等待地下通道载入完成。'};
     let parsed=null;
     try{parsed=JSON.parse(String(rawText||'').trim());}catch{return {ok:false,error:'计划文本格式无效，请确认粘贴了完整的导出内容。'};}
@@ -2373,7 +2374,9 @@
     if(targetTen!==ten){
       return {ok:false,error:'这是「'+(targetTen?'十次排班':'空闲排班')+'」的计划，请切换到对应页签后再导入。'};
     }
-    const payload={...pkg.payload,who:owner,savedAt:Number(pkg.payload.savedAt)||Date.now()};
+    const hasLent=pkg.payload.plan.steps.some(step=>step?.lent)||(pkg.payload.plan.schedules?.scenarios||[]).some(item=>item?.actions?.some(action=>action?.lent));
+    const payload={...pkg.payload,who:owner,savedAt:Number(pkg.payload.savedAt)||Date.now(),
+      scope:{...pkg.payload.scope,...scope,ten:targetTen,hasLent}};
     const key=targetTen?UG_SAVED_TEN_KEY:UG_SAVED_PLAN_KEY;
     const prevRaw=localStorage.getItem(key);
     try{
@@ -3007,7 +3010,7 @@
     const recommendations=!start150Locked&&ugMatches(ugResults.recommend,scope)?ugResults.recommend:null;
     const bays=ugBays(st),live=ugLive(st,best),go=ugGoNow(st,bays,live,true),now=NS.Game.time();
     const nextDay=ugNextDay(st), preview=!!nextDay&&best?.plan?.ten===true&&best.day===nextDay.day;
-    const offers=best?.scope.lend?ugLentOffers():[];
+    const offers=best?.scope.lend||best?.scope.hasLent?ugLentOffers():[];
     const lentInfo=mon=>{
       const {state,reason}=ugLentCheck(preview?nextDay:st,mon,offers);
       return {name:monInfo(mon).name,friend:ugLentFriend(mon),state,reason};
@@ -4670,7 +4673,7 @@
           if(ugJob&&!!ugJob.ten===targetTen){
             data={ok:false,error:'请先停止当前排班计算，再导入方案。'};
           }else{
-            const res=importSavedSchedule(targetTen,options?.text);
+            const res=importSavedSchedule(targetTen,options?.text,scope);
             data=res.ok?{ok:true,snapshot:snapshot(typeof day==='string'?day:'',scope)}:res;
           }
           window.postMessage({type:'pc-ch:d',id,data},location.origin);
