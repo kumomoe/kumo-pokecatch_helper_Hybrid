@@ -262,6 +262,7 @@
 .mine-schedule-head{list-style:none;box-sizing:border-box;padding:3px 9px;min-height:25px}
 .mine-schedule-head::-webkit-details-marker{display:none}
 .mine-schedule-head:has(>.mine-schedule-why){flex-wrap:wrap}
+.mine-guess-tag{background:#e5e7eb;border-color:#cbd5e1;color:#475569}
 .mine-schedule-why{flex:1 1 100%;grid-column:1/-1;font-size:11px;line-height:1.35;color:#b45309}
 .mine-schedule-heading{display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px;min-width:0}
 .mine-schedule-heading::before{content:'▸';font-size:10px;color:var(--muted)}

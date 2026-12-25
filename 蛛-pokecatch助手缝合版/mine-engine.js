@@ -768,7 +768,7 @@
   const ugTraceState = (st) => st ? { day: st.day, runN: st.U.n || 0, sent: st.sent, left: st.left, best: st.best, starts: ugStarts(st),
     bays: ugBays(st).map(({ bay, slot, prog, next }) => ({ bay, next, theme: slot?.theme || null, end: slot?.end || null, done: !!prog?.done })) } : null;
   const ugTraceAction = (a) => a.kind === 'send'
-    ? { send: a.runN, trip: a.tripNum, bay: a.bay, at: a.at, th: a.th, team: a.teamKey, start: a.result.start, depth: a.result.depth, ms: a.result.duration, rewards: a.result.rewards, next: a.next, sky: a.sky, lent: !!a.lent, backup: a.backup?.teamKey }
+    ? { send: a.runN, trip: a.tripNum, bay: a.bay, at: a.at, th: a.th, team: a.teamKey, start: a.result.start, depth: a.result.depth, ms: a.result.duration, rewards: a.result.rewards, next: a.next, guess: !!a.guess, sky: a.sky, lent: !!a.lent, backup: a.backup?.teamKey }
     : { collect: a.tripNum, bay: a.bay, at: a.at };
   function ugTraceFinish(job, result, error) {
     const run = job.log;
@@ -1854,12 +1854,27 @@
           return [list[0], list.find(hit => !hit.ps.some(p => list[0].ps.includes(p)))].filter(Boolean);
         });
       };
+      // 当天重新计算时，上一份方案里还没派的队伍也列为候选，免得这次没搜到，重算反而变差
+      const planned = new Map(), byUid = new Map(pool.map(p => [p.mon.uid, p]));
+      if (ugResults.ten?.day === st.day) for (const action of ugResults.ten.plan?.schedules?.scenarios?.[0]?.actions || []) {
+        if (action.kind !== 'send') continue;
+        const ps = String(action.teamKey).split('|').map(uid => byUid.get(uid));
+        if (ps.length !== 3 || !ps.every(Boolean) || !ugCanGo(ps)) continue;
+        planned.set(action.runN, { ps, powerSum: sum(p => p.power)(ps), mons: [...ps].sort((a, b) => b.power - a.power).map(p => p.mon) });
+      }
       out.candidates = new Map(dayTrips.map(tr => {
         const base = baseTeams.get(tr.runN);
         const entries = [assigned.get(tr), base, ...(jointCandidates.get(tr.runN)||[]), ...sharedTeams].filter(Boolean);
         const unique = new Map(entries.map(entry => [keyOf(entry.ps), entry]));
         const listed = [...unique].slice(0,lentPool.length?10:8);
         for (const entry of themedPicks(tr)) if (!listed.some(([key]) => key === entry.key)) listed.push([entry.key, entry]);
+        // 按主题找来的队伍只试了部分主题和起步层，同一支队以完整的为准
+        const kept = planned.get(tr.runN);
+        if (kept) {
+          const key = keyOf(kept.ps), at = listed.findIndex(([other, entry]) => other === key && entry.starts);
+          if (at >= 0) listed[at] = [key, kept];
+          else if (!listed.some(([other]) => other === key)) listed.push([key, kept]);
+        }
         return [tr.runN,listed.map(([key,entry])=>({key,mons:entry.mons,power:entry.powerSum,base:!!base&&key===keyOf(base.ps),starts:entry.starts}))];
       }));
       ugMark(job, '候选队伍', () => ({ pool: pool.length, lent: lentPool.length, trips: [...out.candidates].map(([runN, list]) => ({ runN, teams: list.map((t) => [t.key, Math.round(t.power), t.starts || 0, t.base ? 1 : 0]) })) }));
@@ -2485,8 +2500,8 @@
       if(bay.end!=null||!bay.next)continue;
       const siblings=list.filter(b=>b!==bay);
       if(!siblings.some(b=>shownBy(b)===bay.next&&(b.end!=null||b.bay<bay.bay)))continue;
-      list[index]={...bay,next:null,seen:false,freeAt:at,
-        pool:scheduleThemePool(themes,[siblings.map(shownBy).filter(Boolean),siblings.map(b=>b.next).filter(Boolean)])};
+      const pool=scheduleThemePool(themes,[siblings.map(shownBy).filter(Boolean),siblings.map(b=>b.next).filter(Boolean)]);
+      list[index]=pool.length===1?{...bay,next:pool[0],seen:true,freeAt:at}:{...bay,next:null,seen:false,freeAt:at,pool};
     }
     return list;
   }
@@ -2533,7 +2548,7 @@
     }).slice(0,20);
   }
   // 最近的一趟只用栏位上已经显示、不会再变的主题，否则玩家眼前的主题和方案对不上，会一直无法应用。
-  // 只有这样完全排不出来时，才退回去按可能抽到的主题排
+  // 现在没有栏位能派、只等确定的主题又排不满时，才把第一趟靠随机主题、但能多派的路线也算进来
   async function buildMineSchedules(input,job){
     // 两种搜法各有擅长，结果合在一起挑：eager 不拖延出发，按已派趟数分别保留路线；另一种保留路线时不分趟数
     const search=async sureFirst=>{
@@ -2541,8 +2556,15 @@
       for(const eager of [true,false])found.push(await searchMineSchedules(input,job,{sureFirst,eager}));
       return found;
     };
-    let found=await search(true);
-    if(!found.some(({states})=>states.some(state=>state.sent)))found=await search(false);
+    const found=await search(true), sure=found.flatMap(item=>item.states);
+    const most=sure.reduce((n,state)=>Math.max(n,state.sent),0);
+    if(most<input.steps.length&&!sure.some(state=>state.sent&&state.firstSend<=input.now)){
+      for(const [index,item] of (await search(false)).entries()){
+        found[index].states.push(...item.states.filter(state=>state.sent>most));
+        found[index].explored+=item.explored;
+        found[index].trimmed||=item.trimmed;
+      }
+    }
     // 不为多几个传说少派一趟：至尊不更多、趟数却比另一种搜法少的路线不要
     const mostSent=supreme=>found[1].states.reduce((n,state)=>state.rewards[0]>=supreme?Math.max(n,state.sent):n,0), limits=new Map();
     const states=[...found[0].states.filter(({sent,rewards:[supreme]})=>{
@@ -2551,6 +2573,12 @@
     }),...found[1].states];
     // 「排不满时才派」只准用远古、幽暗补足趟数：趟数没有更多、却多派了的方案不列出
     const ranked=states.filter(state=>!state.deep||!states.some(other=>other.sent>=state.sent&&other.deep<state.deep)).sort(found[0].compare);
+    // 默认方案的第一趟要干等两小时以上，而马上能派的方案至尊和趟数都不少、传说最多少一成时，改用马上能派的
+    const top=ranked[0], waits=state=>state.firstSend-input.now>2*36e5;
+    if(top?.sent&&waits(top)){
+      const index=ranked.findIndex(state=>state.sent>=top.sent&&!waits(state)&&state.rewards[0]===top.rewards[0]&&state.rewards[1]>=top.rewards[1]*.9);
+      if(index>0)ranked.unshift(...ranked.splice(index,1));
+    }
     return {explored:found.reduce((n,item)=>n+item.explored,0),trimmed:found.some(item=>item.trimmed),found:ranked.length,
       scenarios:ugPickSchedules(ranked).map(({sent,at,actions,rewards,power,coverage})=>({sent,at,actions,rewards,power,coverage}))};
   }
@@ -2611,8 +2639,10 @@
     };
     // supreme 选用哪种至尊估算：'supreme' 每趟各算各的，'apart' 不许重复用人。两种各会漏掉一些好路线，所以都用
     // hopeful 为真时，把后面几趟还能拿到的传说也估算进来
+    // 估值只看已派趟数和用掉的精灵，算过就记在路线上，排序时不重复算
+    const boundOf=state=>state.bound||(state.bound=remaining(state.sent,state.used));
     const prioritize=(supreme,hopeful)=>(a,b)=>{
-      const x=remaining(a.sent,a.used),y=remaining(b.sent,b.used);
+      const x=boundOf(a),y=boundOf(b);
       return (avoid.length?y.count-x.count||a.deep-b.deep:0)||
         (b.rewards[0]+y[supreme])-(a.rewards[0]+x[supreme])||
         (hopeful?b.rewards[1]+y.legend-a.rewards[1]-x.legend:0)||compare(a,b);
@@ -2675,11 +2705,11 @@
                 for(const draw of branches){
                   const end=at+result.duration;
                   const action={kind:'send',bay:bay.bay,tripNum:current.tripNum,runN:current.runN,th,teamKey,
-                    at,end,result,draws,next:branches.length>1?draw:null,...option.sky?{sky:option.sky}:{}};
+                    at,end,result,draws,next:branches.length>1?draw:null,...sure?{}:{guess:true},...option.sky?{sky:option.sky}:{}};
                   const value=sure?result.rewards[0]:teamCoverage;
-                  next.push({sent:sent+1,at,lastSend:at,firstSend:sent?state.firstSend:at,used:option.lent?close(used|mask):used|mask,power:power+teamPower,coverage:coverage+value,
+                  next.push({sent:sent+1,bound:null,at,lastSend:at,firstSend:sent?state.firstSend:at,used:option.lent?close(used|mask):used|mask,power:power+teamPower,coverage:coverage+value,
                     risk:risk+(option.lent?sent+1:0),deep:state.deep+(avoid.includes(th)?1:0),base:state.base&&baseRoute.get(current.runN)===teamKey,
-                    bays:bays.map(b=>b===bay?{...b,next:draw,pool:null,seen:false,theme:th,end,tripNum:current.tripNum,team:null}:b),
+                    bays:bays.map(b=>b===bay?{...b,next:draw,pool:null,seen:draws.length===1,theme:th,end,tripNum:current.tripNum,team:null}:b),
                     actions:[...actions,action],rewards:rewards.map((v,i)=>v+(result.rewards[i]||0))});
                 }
               }
@@ -2843,11 +2873,16 @@
       ugMark(job,'排班');
       return {agenda,optionsAt};
     };
-    const {agenda,optionsAt}=await arrange().catch(async error=>{
-      if(error!==beyond)throw error;
+    const measureOther=async()=>{
       const other=job.sky==='night'?'day':'night';
       job.total=Math.max(job.total,job.done+tasks.length);
       measured.set(other,await measure(other));
+    };
+    // 剩余趟数少时，不等昼夜切换也能派完，但切换后同一趟可能多拿至尊，所以离当天结束还早就两个时段都算
+    if(skyTurns[0]<deadline-2*36e5)await measureOther();
+    const {agenda,optionsAt}=await arrange().catch(async error=>{
+      if(error!==beyond)throw error;
+      await measureOther();
       return arrange();
     });
     if(lentBits.size)await ugAddBackups(st,agenda,{optionsAt,candidateTeams,teamMasks},job);
