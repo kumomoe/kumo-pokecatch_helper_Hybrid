@@ -646,6 +646,11 @@
             };
             actions.append(swap);
           }
+          // 轮到的这一趟不能应用时，把原因直接写出来
+          if(blocked&&!running&&!used&&!data.preview&&action.runN===data.currentRunN){
+            const mins=bay?.mins;
+            head.append(create('span',mins>0?(action.bay+1)+' 号栏约 '+(mins>=60?Math.floor(mins/60)+' 小时 ':'')+mins%60+' 分钟后归来，领取后再派':blocked,'mine-schedule-why'));
+          }
           const apply=create('button','一键应用','mine-apply-btn');
           apply.type='button';
           apply.disabled=!!blocked;
