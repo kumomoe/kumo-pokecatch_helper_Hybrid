@@ -584,6 +584,8 @@
         if(send){
           const theme=scheduleThemes[action.th]||data.bays.find(b=>b.themeKey===action.th)?.theme||action.th;
           heading.append(create('span',theme,'mine-schedule-theme'));
+          // 主题要等领取或派出后由游戏随机换出来的，标明是预估
+          if(action.guess&&!used)heading.append(create('span','预估','mine-lent-tag mine-guess-tag'));
           if(action.lent)heading.append(create('span',lentGone?'助战失效':'助战','mine-lent-tag'+(lentGone?' is-gone':'')));
           if(action.switched)heading.append(create('span','备用队','mine-lent-tag'));
         }else heading.append(create('span','领取'));
@@ -645,6 +647,14 @@
               }}).finally(()=>{if(swap.isConnected)swap.disabled=false;});
             };
             actions.append(swap);
+          }
+          // 轮到的这一趟不能应用时，把原因直接写出来
+          if(blocked&&!running&&!used&&!data.preview&&action.runN===data.currentRunN){
+            const mins=bay?.mins;
+            head.append(create('span',mins>0?(action.bay+1)+' 号栏约 '+(mins>=60?Math.floor(mins/60)+' 小时 ':'')+mins%60+' 分钟后归来，领取后再派':blocked,'mine-schedule-why'));
+          }
+          if(!blocked&&!used&&!data.preview&&action.sky&&data.sky&&action.sky!==data.sky&&action.runN===data.currentRunN&&action.at>Date.now()){
+            head.append(create('span','按'+(action.sky==='night'?'夜间':'白天')+'收益安排，建议 '+new Date(action.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})+' 后再派','mine-schedule-why'));
           }
           const apply=create('button','一键应用','mine-apply-btn');
           apply.type='button';

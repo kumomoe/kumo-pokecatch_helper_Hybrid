@@ -189,9 +189,11 @@
       if(!spikyVisible()||stamp===spikyStamp)return;
       spikyStamp=stamp;
       if(!data||data.error){spikyOutput.textContent=data?.error||'暂未读取到培育屋，请刷新游戏页。';return;}
-      const condition=data.pikachuOnly?'当前亲代是皮卡丘的情况下，':'当前培育屋亲代不变的情况下，';
-      const rows=[data.next?condition+'未来新产出的第 '+data.next+' 颗蛋是刺刺耳皮丘蛋。':data.reason];
-      rows.push(data.matches.length?'现有刺刺耳蛋 '+data.matches.length+' 颗（培育屋第 '+data.matches.map(egg=>egg.position).join('、')+' 格）':'当前 '+data.total+' 颗已产出的蛋里没有刺刺耳皮丘。');
+      const rows=['一直下皮丘蛋，从下一颗算起，第 '+data.next+' 颗是刺刺耳。'];
+      if(data.shiny)rows.push('闪光刺刺耳：第 '+data.shiny+' 颗，要由闪光皮卡丘（或闪光雷丘）来下。');
+      if(data.berry&&data.berry!==data.shiny)rows.push('同样用闪光亲代，下蛋前再给百变怪喂「'+data.berryName+'」，第 '+data.berry+' 颗就是闪光刺刺耳。');
+      if(data.matches.length)rows.push('已经下出来了：培育屋第 '+data.matches.join('、')+' 格就是刺刺耳蛋。');
+      if(data.mixed)rows.push('培育屋里还有别的亲代，那一颗可能下成别的蛋。快到时请只留皮卡丘（或雷丘）和百变怪。');
       if(data.owned)rows.push('已持有刺刺耳皮丘，再孵出会转成家族经验。');
       spikyOutput.replaceChildren(...rows.filter(Boolean).map(line=>node('p',line)));
     }finally{spikyBusy=false;}

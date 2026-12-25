@@ -1238,8 +1238,8 @@
   function isSquareMaxed(sq) {
     if (!sq) return true;
     if (sq.disabled || sq.classList.contains('no')) return true;
-    const txt = (sq.textContent || '').trim();
-    return /(?:^|\s)(最大|max|máx|最高)(?:\s|$)/i.test(txt);
+    // 游戏把「最大」单独放在最后一个标签里，和口味名之间没有空格，要逐个标签比对
+    return [...sq.querySelectorAll('*')].some(el => !el.children.length && /^(最大|max\.?|máx\.?|最高|최대)$/i.test((el.textContent || '').trim()));
   }
 
   function removeRow(modal) {
