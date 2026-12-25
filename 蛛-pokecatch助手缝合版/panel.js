@@ -176,10 +176,23 @@
   const banPanel=window.SpiderBanPanel.setup(send);
   const eggPanel=window.SpiderEggPanel.setup(send);
   const roadPanel=window.SpiderRoadPanel.setup(send,()=>panelExposed&&!eggModule.hidden);
-  const spikyDetails=byId('spiky-predict-details'), spikyOutput=byId('spiky-result');
+  const spikyDetails=byId('spiky-predict-details'), spikyOutput=byId('spiky-result'), towerOutput=byId('tower-egg-result');
   const spikyOpenKey='spiderSpikyPredictOpen';
   const spikyVisible=()=>panelExposed&&!eggModule.hidden&&spikyDetails.open;
   let spikyBusy=false, spikyStamp='';
+  const serverNotice='最近孵出的蛋是由游戏服务器决定的，闪光预测可能不准。';
+  function renderTowerEggs(data){
+    const tower=data?.tower;
+    if(!tower||tower.error){towerOutput.textContent=tower?.error||'暂未读取到对战塔，请刷新游戏页。';return;}
+    const states={opened:'已孵出',waiting:'待打开',locked:'未到达'};
+    const list=node('div','','tower-egg-list');
+    for(const item of tower.rows){
+      const row=node('div','','tower-egg-row is-'+item.state);
+      row.append(node('span',(item.old?'以前 ':'本周 ')+item.floor+' 层'),node('strong',item.name?'✦ '+item.name:'—'),node('em',states[item.state]));
+      list.append(row);
+    }
+    towerOutput.replaceChildren(list,node('p',data.server?serverNotice:'按现在的收藏计算，开蛋前收到新的闪光，结果可能会变。',data.server?'special-warning':'special-note'));
+  }
   async function refreshSpiky(){
     if(spikyBusy||!spikyVisible())return;
     spikyBusy=true;
@@ -188,6 +201,7 @@
       const stamp=JSON.stringify(data);
       if(!spikyVisible()||stamp===spikyStamp)return;
       spikyStamp=stamp;
+      renderTowerEggs(data);
       if(!data||data.error){spikyOutput.textContent=data?.error||'暂未读取到培育屋，请刷新游戏页。';return;}
       const rows=['一直下皮丘蛋，从下一颗算起，第 '+data.next+' 颗是刺刺耳。'];
       if(data.shiny)rows.push('闪光刺刺耳：第 '+data.shiny+' 颗，要由闪光皮卡丘（或闪光雷丘）来下。');
@@ -195,6 +209,7 @@
       if(data.matches.length)rows.push('已经下出来了：培育屋第 '+data.matches.join('、')+' 格就是刺刺耳蛋。');
       if(data.mixed)rows.push('培育屋里还有别的亲代，那一颗可能下成别的蛋。快到时请只留皮卡丘（或雷丘）和百变怪。');
       if(data.owned)rows.push('已持有刺刺耳皮丘，再孵出会转成家族经验。');
+      if(data.server)rows.push(serverNotice);
       spikyOutput.replaceChildren(...rows.filter(Boolean).map(line=>node('p',line)));
     }finally{spikyBusy=false;}
   }

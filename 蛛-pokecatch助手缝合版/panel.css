@@ -1206,6 +1206,15 @@ body.embedded .raid-strip{padding-right:134px}
 .shiny-section { margin-bottom: 0; }
 .shiny-section > summary { cursor: pointer; font-weight: 750; padding: 4px 0; }
 .shiny-section[open] > summary { margin-bottom: 10px; }
+.special-title { margin: 0 0 4px; font-size: 13px; font-weight: 700; }
+.spiky-result + .special-title { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--glass-line); }
+.tower-egg-list { display: grid; gap: 4px; margin-bottom: 4px; }
+.tower-egg-row { display: grid; grid-template-columns: 5.6em 1fr auto; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--glass-rim); border-radius: 8px; background: rgba(255,255,255,.7); font-size: 12.5px; }
+.tower-egg-row em { font-style: normal; font-size: 11.5px; color: var(--muted); }
+.tower-egg-row.is-waiting em { color: #b45309; font-weight: 700; }
+.tower-egg-row.is-opened { opacity: .7; }
+.special-note { font-size: 11.5px; color: var(--muted); }
+.special-warning { font-size: 11.5px; color: #b91c1c; }
 #road-predict-host { min-width: 0; }
 .road-test-warning { color: #b91c1c; font-size: .88em; font-weight: 750; margin-inline-start: 5px; }
 
