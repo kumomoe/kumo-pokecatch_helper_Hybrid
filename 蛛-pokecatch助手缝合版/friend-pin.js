@@ -56,7 +56,11 @@
   }
 
   function readName(row) {
-    return row.querySelector('.fr-nm')?.textContent?.trim() || '好友';
+    const nm = row.querySelector('.fr-nm');
+    if (!nm) return '好友';
+    const clone = nm.cloneNode(true);
+    for (const extra of clone.querySelectorAll('.fr-note-b, .fr-note')) extra.remove();
+    return clone.textContent?.trim() || '好友';
   }
 
   function updateButton(button, row) {
@@ -142,13 +146,40 @@
   }
 
   const observer = new MutationObserver(schedule);
+  let waitObserver = null;
+
+  function ensureWaitObserver() {
+    if (waitObserver) return;
+    const host = document.body || document.documentElement;
+    if (!host) return;
+    waitObserver = new MutationObserver(() => {
+      if (document.getElementById('friends-root')) {
+        waitObserver.disconnect();
+        waitObserver = null;
+        schedule();
+      }
+    });
+    waitObserver.observe(host, { childList: true, subtree: true });
+  }
 
   function observeCurrentRoot() {
     const root = document.getElementById('friends-root');
+    if (!root) {
+      if (observedRoot) {
+        observer.disconnect();
+        observedRoot = null;
+      }
+      ensureWaitObserver();
+      return null;
+    }
+    if (waitObserver) {
+      waitObserver.disconnect();
+      waitObserver = null;
+    }
     if (root === observedRoot) return observedRoot;
     if (observedRoot) observer.disconnect();
     observedRoot = root;
-    if (root) observer.observe(root, { childList: true, subtree: true });
+    observer.observe(root, { childList: true, subtree: true });
     return root;
   }
 
@@ -159,11 +190,17 @@
       scheduled = false;
       if (!ready) return;
       const root = observeCurrentRoot();
+      if (!root) return;
       observer.disconnect();
       try {
         process(root);
       } finally {
-        if (observedRoot) observer.observe(observedRoot, { childList: true, subtree: true });
+        if (observedRoot && observedRoot.isConnected) {
+          observer.observe(observedRoot, { childList: true, subtree: true });
+        } else {
+          observedRoot = null;
+          ensureWaitObserver();
+        }
       }
     });
   }

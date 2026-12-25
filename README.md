@@ -3,7 +3,7 @@
 > **本插件完全免费、开源学习交流使用，请勿花钱购买。**
 > 适用于 [PokeCatch Online](https://pokecatch-online.app/)（支持 Chrome / Edge 桌面端及支持 MV3 扩展的移动端浏览器）。
 
-**最新正式版 [v12.96 安装包](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v12.96/releases/kumo-pokecatch-v12.96.zip)** · **最新测试版 [v12.96.0.15-beta](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v12.96.0.15-beta/releases/kumo-pokecatch-v12.96.0.15-beta.zip)** · [历史版本](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/tags)
+**最新正式版 [v12.96 安装包](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v12.96/releases/kumo-pokecatch-v12.96.zip)** · **最新测试版 [v12.96.0.16-beta](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v12.96.0.16-beta/releases/kumo-pokecatch-v12.96.0.16-beta.zip)** · [历史版本](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/tags)
 
 ---
 
