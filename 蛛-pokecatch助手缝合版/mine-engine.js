@@ -3813,31 +3813,37 @@
     }
     return {applied:true,count:team.length,opened,label,autoBanCount};
   }
+  // 是不是刺刺耳只看这是累计第几颗蛋，和亲代放在哪个位置、放了谁都无关。
+  // 是不是闪光也按同一序号抽，只是概率随亲代变：闪光亲代更高，提前喂异色树果再翻倍
+  let spikyMemo=null;
   function spikyPichu(){
     const game=NS.Game,save=game.S,config=NS.CONFIG?.PENSION?.SPIKY_PICHU;
-    if(!config||typeof game.pensionLayers!=='function'||typeof game.pensionHasDitto!=='function'){
-      return {error:'当前游戏版本无法读取刺刺耳皮丘规则。'};
-    }
-    const pension=save.pension;
-    const eggs=Array.isArray(pension?.eggs)?pension.eggs:[];
-    const matches=eggs.flatMap((egg,index)=>egg.id===config.form?[{position:index+1,hatchAt:egg.hatchAt}]:[]);
-    const result={matches,total:eggs.length,owned:!!game.owns?.(config.form)};
-    if(!pension||!game.pensionHasDitto())return {...result,reason:'将百变怪和皮卡丘放入后开始预测'};
-    if(pension.wait?.length)return {...result,reason:'培育屋有排队待入栏的蛋，入栏后再预测后续产蛋。'};
-    const parents=game.pensionLayers();
-    if(!parents.some(({mon})=>config.parents.includes(mon.id)))return {...result,reason:'当前可产蛋成员中没有皮卡丘或雷丘。'};
-    const seed=Number.isFinite(pension.laid)?pension.laid:(Number(save.stats?.hatched)||0)+eggs.length;
-    if(!Number.isSafeInteger(seed)||seed<0||typeof game.fixedRoll!=='function')return {...result,reason:'暂未读到可靠的累计产蛋序号。'};
-    const limit=10000;
-    for(let offset=0;offset<limit;offset++){
-      const number=seed+offset;
-      const {mon}=parents[Math.floor(game.fixedRoll('egg',number,1)*parents.length)];
-      if(config.parents.includes(mon.id)&&(NS.FORMS?.eggOf?.(mon.id)??config.egg)===config.egg&&
-        game.fixedRoll('egg',number,2)<config.rate){
-        return {...result,next:offset+1,pikachuOnly:parents.every(({mon:parent})=>parent.id===25)};
+    if(!config||typeof game.fixedRoll!=='function')return {error:'当前游戏版本无法读取刺刺耳皮丘规则。'};
+    const pension=save.pension||{};
+    const eggs=Array.isArray(pension.eggs)?pension.eggs:[];
+    const result={matches:eggs.flatMap((egg,index)=>egg.id===config.form?[index+1]:[]),owned:!!game.owns?.(config.form),
+      mixed:(game.pensionLayers?.()||[]).some(({mon})=>!config.parents.includes(mon.id))};
+    const laid=Number.isFinite(pension.laid)?pension.laid:(Number(save.stats?.hatched)||0)+eggs.length;
+    if(!Number.isSafeInteger(laid)||laid<0)return {...result,error:'暂未读到累计产蛋数，请刷新游戏页。'};
+    // 排队等入栏的蛋会先占掉序号
+    const first=laid+(Array.isArray(pension.wait)?pension.wait.length:0);
+    const key=trainerKey()+'|'+first;
+    if(spikyMemo?.key!==key){
+      const {SHINY_PARENT_RATE:rate=0,SHINY_BERRY_MULT:boost=1}=NS.CONFIG.PENSION, found={};
+      for(let offset=0;offset<10000&&!found.shiny;offset++){
+        if(game.fixedRoll('egg',first+offset,2)>=config.rate)continue;
+        const shine=game.fixedRoll('egg',first+offset,0);
+        found.next??=offset+1;
+        if(shine<rate*boost)found.berry??=offset+1;
+        if(shine<rate)found.shiny=offset+1;
       }
+      spikyMemo={key,found};
     }
-    return {...result,reason:'未来 '+limit+' 颗未找到刺刺耳皮丘蛋。'};
+    const {found}=spikyMemo;
+    if(!found.next)return {...result,error:'未来 10000 颗都没有刺刺耳皮丘蛋。'};
+    let berryName='异色树果';
+    try{berryName=NS.UI.itemName(NS.CONFIG.PENSION.SHINY_BERRY)||berryName;}catch{}
+    return {...result,...found,berryName};
   }
   let coyoteRaid, coyoteRoam, coyoteSession=0;
   let wildLog, wildObserver, wildSequence=0;
