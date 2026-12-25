@@ -3813,6 +3813,62 @@
     }
     return {applied:true,count:team.length,opened,label,autoBanCount};
   }
+  // 蛋的结果有时由游戏服务器决定，那样就算不出来。看最近一颗孵出的蛋有没有服务器留下的标记
+  function eggsByServer(){
+    let last=null;
+    for(const mon of NS.Game.ownedMons?.()||[]){
+      if(mon.ek==null&&!mon.tw)continue;
+      if(!last||(mon.caughtAt||0)>(last.caughtAt||0))last=mon;
+    }
+    return !!last&&(last.es!=null||!!last.esig||!!last.tsig);
+  }
+  // 对战塔的闪光蛋：名单和抽法与游戏一致，优先抽还没有闪光的家族，所以结果会随收藏变化
+  let towerMemo=null;
+  function towerEggs(){
+    const G=NS.Game,S=G.S,tower=NS.Tower,floors=NS.CONFIG?.TOWER?.STEPS?.EGGS;
+    if(!Array.isArray(floors)||typeof tower?.weekKey!=='function'||['fixedRoll','isDup','famPool','famRoot','nativeHome','regionDone'].some(name=>typeof G[name]!=='function')){
+      return {error:'当前游戏版本无法读取对战塔的蛋。'};
+    }
+    if(tower.unlocked?.()===false)return {error:'对战塔还没有开放。'};
+    const week=tower.weekKey(), waiting=Array.isArray(S.tower?.eggs)?S.tower.eggs:[], paid=Number(S.tower?.paid?.[week])||0;
+    const owned=G.ownedMons();
+    const key=[trainerKey(),week,paid,JSON.stringify(waiting),owned.length,owned.filter(mon=>mon.shiny).map(mon=>mon.id).join()].join('|');
+    if(towerMemo?.key===key)return towerMemo.data;
+    const evolved=new Set(Object.values(NS.EVOLUTIONS).flat().map(item=>item.to));
+    const regions=NS.STORY.REGIONS.filter(item=>item.dex&&(item.key==='kanto'||G.regionDone(item.key)));
+    const never=new Set([...NS.CONFIG.PENSION?.NO_EGG||[],...NS.CONFIG.ONLINE_TRADE?.QUEST||[]]);
+    const all=NS.POKEDEX.filter(item=>G.DEX[item.id]&&!item.legendary&&!item.mythical&&!evolved.has(item.id)&&!never.has(item.id)&&
+      regions.some(({dex})=>item.id>=dex[0]&&item.id<=dex[1])).map(item=>item.id);
+    const pools=new Map(), family=id=>{
+      const home=G.nativeHome(id,undefined);
+      if(!pools.has(home)){
+        const shiny=G.famPool(home,true);
+        pools.set(home,{ids:new Set(shiny.map(mon=>mon.id)),roots:new Set(shiny.map(mon=>G.famRoot(mon.id)))});
+      }
+      return pools.get(home);
+    };
+    const fresh=all.filter(id=>!G.isDup({id,shiny:true},G.nativeHome(id,undefined)));
+    const unseen=fresh.filter(id=>!family(id).ids.has(id));
+    const newFamily=unseen.filter(id=>!family(id).roots.has(G.famRoot(id)));
+    // 蛋按顺序打开，前一颗孵出的精灵会从后一颗的名单里去掉
+    const got=new Set(), draw=({w,f})=>{
+      const list=[newFamily,unseen,fresh].map(ids=>ids.filter(id=>!got.has(id))).find(ids=>ids.length)||(all.length?all:[25]);
+      const id=[...list].sort((a,b)=>a-b)[Math.floor(G.fixedRoll('tower',w+':'+f)*list.length)]||25;
+      got.add(id);
+      return monInfo({id,shiny:true}).name;
+    };
+    const rows=waiting.map(egg=>({floor:egg.f,old:egg.w!==week,state:'waiting',name:draw(egg)}));
+    for(const floor of floors){
+      if(waiting.some(egg=>egg.w===week&&egg.f===floor))continue;
+      if(paid<floor){rows.push({floor,state:'locked',name:draw({w:week,f:floor})});continue;}
+      const mon=owned.find(item=>item.tw===week+':'+floor);
+      rows.push({floor,state:'opened',name:mon?monInfo(mon).name:''});
+    }
+    const order={opened:0,waiting:1,locked:2};
+    const data={rows:rows.sort((a,b)=>!!b.old-!!a.old||order[a.state]-order[b.state]||a.floor-b.floor)};
+    towerMemo={key,data};
+    return data;
+  }
   // 是不是刺刺耳只看这是累计第几颗蛋，和亲代放在哪个位置、放了谁都无关。
   // 是不是闪光也按同一序号抽，只是概率随亲代变：闪光亲代更高，提前喂异色树果再翻倍
   let spikyMemo=null;
@@ -4712,7 +4768,7 @@
       else if(op==='elite-restore-bans')data=restoreEliteTempBans();
       else if(op==='elite-leave-catch')data=eliteLeaveChromaCatch(options);
       else if(op==='zone-enter')data=zoneEnter(options);
-      else if(op==='spiky-pichu')data=spikyPichu();
+      else if(op==='spiky-pichu')data={...spikyPichu(),tower:towerEggs(),server:eggsByServer()};
       else if(op==='coyote-status'){
         watchWildCaptures();
         data={...coyoteStatus(),wildFailures:[...wildFailures]};
