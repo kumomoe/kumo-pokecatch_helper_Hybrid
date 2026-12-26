@@ -8,7 +8,7 @@
   let sbFrame=null,sbPort=null,sbBooting=null,sbBundle='',sbCorePct=0,sbSeq=0,sbBeat=0;
   const sbPending=new Map();
 
-  // 地下通道调试日志：测试版和正式版都记录，供玩家用红色按钮导出
+  // 地下通道调试日志：测试版和正式版都记录，供玩家在「设置 → 导出日志」导出
   const sbTrace=[],sbStats={sims:0,failed:0,waitMs:0,maxWaitMs:0};
   function sbNote(event,detail){
     sbTrace.push({at:Date.now(),event,...detail});

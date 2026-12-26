@@ -781,7 +781,7 @@
       start.type='button';
       start.disabled=running||data.otherPlanRunning||!data.nextDay;
       start.onclick=()=>{scheduleIndex=0;void perform('plan-next');};
-      button.append(start,helpTip('提前排班说明','今天的次数用完后可以点击。点击后用现在的仓库提前算好下一个游戏日的十趟，按巴黎时间零点开始出发计算；到时已经回来的队伍会一起参与。结果会保存，新的游戏日开始后可以直接一键应用。如果当天较晚才出发、已经跨过昼夜切换（早上 8 点、晚上 8 点），或仓库、矿道主题有变化，请先点「核验本趟」。'));
+      button.append(start,helpTip('提前排班说明','今天的次数用完后可以点击。点击后用现在的仓库提前算好下一个游戏日的十趟，按巴黎时间零点开始出发计算；到时已经回来的队伍会一起参与。结果会保存，新的游戏日开始后可以直接一键应用。如果仓库或矿道主题有变化，请先点「核验本趟」。'));
       return button;
     }
     const lentText=lent=>'借助战：'+lent.name+'（来自 '+lent.friend+'）'+

@@ -159,7 +159,8 @@
   const filterModule=byId('filter-module');
   const banModule=byId('ban-module');
   const eggModule=byId('egg-module');
-  const railEditModule=byId('rail-edit-module');
+  const settingsModule=byId('settings-module');
+  const railEditFold=byId('rail-edit-fold');
   const updatePanel=window.SpiderUpdatePanel.setup();
   const panelNotices=window.SpiderPanelNotices.setup({
     isVisible:()=>panelExposed&&!document.hidden&&riskConfirmed&&releaseConfirmed,
@@ -255,7 +256,7 @@
   byId('panel-name').textContent=chrome.runtime.getManifest().name||document.title;
   const casino=window.MegaCasinoPanel.setup(send);
   const mine=window.MegaMinePanel.setup(send);
-  window.SpiderMineDebug.setup(send);
+  window.SpiderSettingsPanel.setup(send);
   const modules=[
     {key:'mega',el:megaModule,button:byId('toggle-mega')},
     {key:'casino',el:casinoModule,button:byId('toggle-casino')},
@@ -270,12 +271,15 @@
     {key:'ban',el:banModule,button:byId('toggle-ban')},
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
     {key:'coyote',el:coyoteModule,button:byId('toggle-coyote')},
-    {key:'railEdit',el:railEditModule,button:byId('toggle-rail-edit')},
+    {key:'settings',el:settingsModule,button:byId('toggle-settings')},
     {key:'totalPlan',el:byId('total-plan-module'),button:byId('toggle-total-plan')},
     {key:'update',el:updateModule,button:byId('toggle-update')},
     {key:'help',el:helpModule,button:byId('toggle-help')},
   ];
   const railCustom=window.SpiderRailCustom.setup(modules);
+  // 只有打开「设置」并展开「自定义侧边栏」时，才能拖动左侧图标
+  const syncRailEditing=()=>railCustom.setEditing(!settingsModule.hidden&&railEditFold.open);
+  railEditFold.ontoggle=syncRailEditing;
   let modulePosition;
   let moduleChanged=false;
   function openModule(name){
@@ -288,7 +292,7 @@
       el.hidden=key!==name;
       button.setAttribute('aria-expanded',String(!el.hidden));
     }
-    railCustom.setEditing(name==='railEdit');
+    syncRailEditing();
     if(name==='mega'&&!megaWasOpen){
       fingerprint='';
       render();

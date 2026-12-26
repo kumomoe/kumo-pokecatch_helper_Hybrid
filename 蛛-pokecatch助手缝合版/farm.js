@@ -2640,6 +2640,8 @@
   function handle(request){
     if(request.type==='mega-egg-dock')return globalThis.SpiderEggDock?.() || {html:''};
     if(request.type?.startsWith('mega-road-'))return globalThis.SpiderRoadHandle?.(request) || {error:'请刷新游戏以加载路闪预测。'};
+    if(request.type==='mega-log-export')return SpiderLog.exportLog(String(request.module),{build:bundleSeen(),message,job:job&&{key:job.key,variant:job.variant,mode:job.mode,rounds:turns},
+      queue:queueTargets,loop:loopExecution,slot:slotExecution,craft:craftExecution,sell:sellExecution});
     if(request.type==='mega-verify')return verifyBuild();
     if(request.type==='mega-loop-status')return loopStatus();
     if(request.type==='mega-loop-start'){
@@ -2889,10 +2891,12 @@
     while(!await loadSweepRun())await new Promise(resolve=>setTimeout(resolve,1500));
     return !!sweepRun;
   };
-  window.MegaFarmHandle=handle;
+  const trackedHandle=SpiderLog.track(handle);
+  SpiderLog.watch(()=>({mega:message,casino:slotExecution.message,craft:craftExecution.message,sell:sellExecution.message,loop:loopExecution.message}));
+  window.MegaFarmHandle=trackedHandle;
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
     if(sender.id!==chrome.runtime.id)return;
-    const result=handle(request);
+    const result=trackedHandle(request);
     if(result?.then){
       result.then(reply,()=>reply({error:'本地读取失败，请重试。'}));
       return true;

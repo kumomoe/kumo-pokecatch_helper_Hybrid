@@ -147,7 +147,7 @@
     const earlyHelp=element('details',null,'mine-xray-cap-help');
     const earlyIcon=element('summary','ⓘ');
     earlyIcon.setAttribute('aria-label','提前排班说明');
-    earlyHelp.append(earlyIcon,element('div','今天的次数用完后可以点击。点击后用现在的仓库提前规划下一个游戏日，按巴黎时间零点开始出发计算。结果会保存，新的游戏日开始后可以直接一键应用。如果当天较晚才出发、已经跨过昼夜切换（早上 8 点、晚上 8 点），请先点「精确验队」。'));
+    earlyHelp.append(earlyIcon,element('div','今天的次数用完后可以点击。点击后用现在的仓库提前规划下一个游戏日，按巴黎时间零点开始出发计算。结果会保存，新的游戏日开始后可以直接一键应用。'));
     earlyWrap.append(early,earlyHelp);
     function syncStart(){
       start.disabled=running || !snapshot || !game.appUrl;
@@ -316,7 +316,7 @@
       const controls=opening.map(node=>{
         const changed=node.uids.filter(uid=>mons.has(uid) && plans.memberSnapshots?.[uid] &&
           memberKey(mons.get(uid))!==memberSnapshotKey(plans.memberSnapshots[uid]));
-        // 昼夜会影响幽灵、恶系招式的伤害，规划按预计派出的时段计算
+        // v0.6.33 之前的游戏里，昼夜会影响幽灵、恶系招式的伤害，规划按预计派出的时段计算
         const sky=(plans.skies || []).find(part=>at>=part.from&&at<part.to)?.sky;
         const part=sky!=null&&(node.sky===0||node.sky===1)&&node.sky!==sky?(node.sky?'夜间':'白天'):'';
         return [node.id,notice||bayWhy(node)||teamWhy(node),changed,part];

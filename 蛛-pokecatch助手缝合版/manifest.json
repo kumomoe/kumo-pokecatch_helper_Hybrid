@@ -118,6 +118,7 @@
       ],
       "js": [
         "save-reader.js",
+        "activity-log.js",
         "mega.js",
         "source-data.js",
         "acorn.js",
