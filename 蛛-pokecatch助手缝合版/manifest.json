@@ -68,6 +68,7 @@
         "updater.html",
         "elite-engine/*",
         "data/priors.json",
+        "data/old-sprites.bin",
         "sandbox/*"
       ],
       "matches": [
@@ -86,7 +87,6 @@
         "pokeblock-model.js",
         "mine-legacy-engine.js",
         "pc-base-sort.js",
-        "old-sprite-bounds.js",
         "game-opt-main.js",
         "mine-engine.js",
         "raid-today.js",
@@ -103,7 +103,6 @@
       "js": [
         "road-shiny/tracking/namespace.js",
         "pc-base-sort.js",
-        "old-sprite-bounds.js",
         "game-opt-main.js",
         "raid-today.js",
         "road-shiny/tracking/road-live.js"
@@ -169,7 +168,9 @@
       ],
       "js": [
         "pc-base-sort-bridge.js",
-        "game-opt-bridge.js"
+        "game-opt-bridge.js",
+        "old-sprite-bounds.js",
+        "old-sprites.js"
       ],
       "run_at": "document_start"
     }
