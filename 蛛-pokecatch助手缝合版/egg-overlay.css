@@ -255,6 +255,21 @@
   border: 1px solid #fb923c;
 }
 
+/* 普刺、闪刺：刺刺耳皮丘；轮到的亲代不是皮卡丘或雷丘时变淡 */
+.segg-tag-spiky {
+  background: #facc15;
+  color: #422006;
+}
+
+.segg-tag-spiky.is-shiny {
+  background: linear-gradient(135deg, #f59e0b, #ec4899);
+  color: #fff;
+}
+
+.segg-tag-spiky.is-idle {
+  opacity: 0.55;
+}
+
 .segg-tag-miss {
   color: #6b7280;
   font-size: 9.5px;
@@ -303,6 +318,16 @@
   background: rgba(255, 237, 213, 0.88);
   border-color: #fb923c;
   color: #7c2d12;
+}
+
+.segg-card-spiky {
+  background: rgba(254, 249, 195, 0.9);
+  border-color: #eab308;
+  color: #422006;
+}
+
+.segg-card-spiky .segg-card-line {
+  white-space: normal;
 }
 
 .segg-card-warn {
@@ -378,6 +403,11 @@
   border: 1px solid #f59e0b;
 }
 
+.segg-parent-badge.normal.spiky {
+  background: #facc15;
+  color: #422006;
+}
+
 .segg-parent-badge.shiny {
   background: linear-gradient(135deg, #ef4444, #f97316);
   color: #ffffff;
@@ -395,6 +425,13 @@
   box-shadow: 0 0 0 2.5px #f59e0b, 0 0 14px rgba(245, 158, 11, 0.55) !important;
   border-color: #f59e0b !important;
   background: linear-gradient(135deg, rgba(254, 249, 195, 0.96), rgba(254, 215, 170, 0.92)) !important;
+}
+
+#pen-eggs .pen-egg.segg-egg-spiky {
+  position: relative !important;
+  overflow: visible !important;
+  box-shadow: 0 0 0 2.5px #facc15 !important;
+  border-color: #facc15 !important;
 }
 
 .segg-egg-badge {

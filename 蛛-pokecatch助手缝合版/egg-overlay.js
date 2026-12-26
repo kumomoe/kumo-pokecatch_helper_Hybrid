@@ -14,6 +14,10 @@
   const SHINY_BERRY_RATE = 1 / 8;
 
   const DITTO_ID = 132;
+  // 刺刺耳皮丘：皮卡丘、雷丘下的蛋有 1% 会是它；它自己不能当亲代
+  const SPIKY_ID = 17201;
+  const SPIKY_RATE = 0.01;
+  const SPIKY_PARENTS = new Set([25, 26]);
   const ALWAYS_NO_EGG = new Set([137, 556, 707]);
   const QUEST_EGG_IDS = new Set([442, 479, 47901, 47902, 47903, 47904, 47905]);
   const LEGEND_IDS = new Set([
@@ -114,13 +118,18 @@
   function getLayers(save, offUids, domNames) {
     const mons = Array.isArray(save?.pension?.mons) ? save.pension.mons : [];
     const layers = [];
+    let dittoSeen = false;
     for (let i = 0; i < mons.length; i++) {
       const mon = mons[i]?.mon;
       if (!mon) continue;
       const id = Number(mon.id) || 0;
       const base = baseIdOf(id);
-      if (id === DITTO_ID || base === DITTO_ID) continue;
-      if (mon.noEgg) continue;
+      // 第一只百变怪只负责配对，再放一只就会算作亲代
+      if (base === DITTO_ID && !dittoSeen) {
+        dittoSeen = true;
+        continue;
+      }
+      if (mon.noEgg || id === SPIKY_ID) continue;
       if (ALWAYS_NO_EGG.has(base)) continue;
       if (LEGEND_IDS.has(base)) continue;
       if (offUids.has(mon.uid)) continue;
@@ -141,6 +150,17 @@
     const pen = save?.pension || {};
     if (Number.isFinite(pen.laid)) return Math.floor(pen.laid);
     return Math.floor(Number(save?.stats?.hatched) || 0) + (Array.isArray(pen.eggs) ? pen.eggs.length : 0);
+  }
+
+  // 往后找最近的普通刺刺耳、闪光刺刺耳，以及提前吃果就会闪的刺刺耳
+  function findSpiky(save, laid) {
+    const found = {};
+    for (let offset = 0; offset < 10000 && !found.shiny; offset++) {
+      if (roll(save, laid + offset, 2) >= SPIKY_RATE) continue;
+      const r = roll(save, laid + offset, 0);
+      found[r < SHINY_RATE ? 'shiny' : r < SHINY_BERRY_RATE ? 'berry' : 'normal'] ??= offset;
+    }
+    return found;
   }
 
   function predictAll(save) {
@@ -185,7 +205,7 @@
       }
 
       const layer = pickLayer(k);
-      const item = { offset, k, r, isN, isNB, isS, isSB, layer };
+      const item = { offset, k, r, isN, isNB, isS, isSB, layer, spiky: roll(save, k, 2) < SPIKY_RATE };
 
       if (offset < 50) list50.push(item);
       if (isN && normalHits.length < 5) normalHits.push(item);
@@ -194,7 +214,7 @@
       if (isSB && shinyBerryHits.length < 10) shinyBerryHits.push(item);
     }
 
-    return { laid, bx, layers, normalHits, normalBerryHits, shinyHits, shinyBerryHits, list50 };
+    return { laid, bx, layers, normalHits, normalBerryHits, shinyHits, shinyBerryHits, list50, spiky: findSpiky(save, laid) };
   }
 
   function el(tag, className, text) {
@@ -207,6 +227,36 @@
   function formatLayer(layer) {
     if (!layer) return '无亲代';
     return layer.slot + '号位 ' + layer.name;
+  }
+
+  const laysSpiky = item => !!item?.spiky && SPIKY_PARENTS.has(Number(item.layer?.mon.id));
+
+  // 普刺＝普通刺刺耳，闪刺＝闪光刺刺耳（亲代要是闪光的）
+  function spikyTag(item) {
+    const shiny = item.isS || item.isSB, ready = laysSpiky(item);
+    const tag = el('span', 'segg-tag segg-tag-spiky' + (shiny ? ' is-shiny' : '') + (ready ? '' : ' is-idle'),
+      item.isS ? '闪刺' : item.isSB ? '吃果闪刺' : '普刺');
+    tag.title = (ready ? '这颗会是刺刺耳皮丘' : '这颗轮到皮卡丘或雷丘下蛋时，才会是刺刺耳皮丘')
+      + (shiny ? '；亲代是闪光的' + (item.isS ? '' : '，并且提前吃果') + '才会闪' : '');
+    return tag;
+  }
+
+  function buildSpikyCard(data) {
+    const { normal, shiny, berry } = data.spiky;
+    const card = el('div', 'segg-card segg-card-spiky');
+    card.append(el('div', 'segg-card-title', '⚡ 刺刺耳'));
+    const line = (name, offset) => {
+      const row = el('div', 'segg-card-line');
+      row.append(document.createTextNode(name + ' '));
+      if (offset === 0) row.append(el('span', 'segg-hl-red', '下一颗！'));
+      else row.append(el('b', 'segg-hl-gold', '+' + offset));
+      card.append(row);
+    };
+    if (normal !== undefined) line('普刺', normal);
+    if (shiny !== undefined) line('闪刺', shiny);
+    if (berry !== undefined && (shiny === undefined || berry < shiny)) line('吃果闪刺', berry);
+    if (!data.layers.some(layer => SPIKY_PARENTS.has(Number(layer.mon.id)))) card.append(el('div', 'segg-card-line', '需放皮卡丘或雷丘'));
+    return card;
   }
 
   function buildMergedRows(items, mode) {
@@ -231,7 +281,7 @@
         ? (isBerry ? 'segg-tag segg-tag-nb' : 'segg-tag segg-tag-n')
         : (isBerry ? 'segg-tag segg-tag-sb' : 'segg-tag segg-tag-s');
       const mid = el('span', badgeCls, badgeText);
-      row.append(left, mid);
+      row.append(left, laysSpiky(it) ? spikyTag(it) : mid);
       wrap.append(row);
     }
     return wrap;
@@ -299,9 +349,11 @@
       const tags = el('div', 'segg-50-tags');
       if (it.isN) tags.append(el('span', 'segg-tag segg-tag-n', '普亲闪'));
       else if (it.isNB) tags.append(el('span', 'segg-tag segg-tag-nb', '吃果普'));
-      if (it.isS) tags.append(el('span', 'segg-tag segg-tag-s', '闪亲'));
+      if (laysSpiky(it)) tags.append(spikyTag(it));
+      else if (it.isS) tags.append(el('span', 'segg-tag segg-tag-s', '闪亲'));
       else if (it.isSB) tags.append(el('span', 'segg-tag segg-tag-sb', '吃果闪'));
-      if (!it.isN && !it.isNB && !it.isS && !it.isSB) {
+      if (it.spiky && !laysSpiky(it)) tags.append(spikyTag(it));
+      if (!it.isN && !it.isNB && !it.isS && !it.isSB && !it.spiky) {
         tags.append(el('span', 'segg-tag-miss', '普通'));
       }
       row.append(left, tags);
@@ -359,6 +411,8 @@
       }
       col4.append(card);
     }
+
+    col4.append(buildSpikyCard(data));
 
     // 5 颗内连闪提醒（去掉括号，简洁防手快）
     const shiny50 = data.list50.filter(it => it.isS || it.isSB);
@@ -424,7 +478,7 @@
         card.querySelector('.segg-parent-badge')?.remove();
       }
       for (const card of document.querySelectorAll('#pen-eggs .pen-egg')) {
-        card.classList.remove('segg-egg-shiny');
+        card.classList.remove('segg-egg-shiny', 'segg-egg-spiky');
         card.querySelector('.segg-egg-badge')?.remove();
       }
     } finally {
@@ -454,7 +508,9 @@
           badgeText = '🍇 吃果下颗必闪';
         }
       }
-      const targetBadgeClass = 'segg-parent-badge ' + nextState;
+      const nextSpiky = laysSpiky(nextItem);
+      if (nextSpiky) badgeText = nextState === 'shiny' ? '✨ 下一颗闪刺' : nextState === 'berry' ? '🍇 吃果下颗闪刺' : '⚡ 下一颗普刺';
+      const targetBadgeClass = 'segg-parent-badge ' + nextState + (nextSpiky ? ' spiky' : '');
       for (const card of document.querySelectorAll('#pen-res .pen-res[data-uid]')) {
         const match = !!nextUid && card.dataset.uid === nextUid;
         const wantNormal = match && nextState === 'normal';
@@ -483,25 +539,26 @@
         }
       }
 
-      // 2. 右侧孵化器：若已产出的蛋是闪蛋，高亮标注「✨ 闪蛋」
+      // 2. 右侧孵化器：标出已产出的闪蛋和刺刺耳
       const eggs = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
-      const shinyEggUids = new Set();
+      const eggMarks = new Map();
       for (const egg of eggs) {
-        if (egg?.uid && isIncubatorEggShiny(save, egg)) {
-          shinyEggUids.add(String(egg.uid));
-        }
+        if (!egg?.uid) continue;
+        const shiny = isIncubatorEggShiny(save, egg), spiky = Number(egg.id) === SPIKY_ID;
+        if (shiny || spiky) eggMarks.set(String(egg.uid), { shiny, text: spiky ? (shiny ? '✨ 闪刺' : '⚡ 普刺') : '✨ 闪蛋' });
       }
       for (const card of document.querySelectorAll('#pen-eggs .pen-egg[data-egg]')) {
-        const isShiny = shinyEggUids.has(card.dataset.egg || '');
-        if (card.classList.contains('segg-egg-shiny') !== isShiny) {
-          card.classList.toggle('segg-egg-shiny', isShiny);
-        }
+        const mark = eggMarks.get(card.dataset.egg || '');
+        const isShiny = !!mark?.shiny, isSpiky = !!mark && !mark.shiny;
+        if (card.classList.contains('segg-egg-shiny') !== isShiny) card.classList.toggle('segg-egg-shiny', isShiny);
+        if (card.classList.contains('segg-egg-spiky') !== isSpiky) card.classList.toggle('segg-egg-spiky', isSpiky);
         let badge = card.querySelector('.segg-egg-badge');
-        if (isShiny) {
+        if (mark) {
           if (!badge) {
-            badge = el('span', 'segg-egg-badge', '✨ 闪蛋');
+            badge = el('span', 'segg-egg-badge');
             card.append(badge);
           }
+          if (badge.textContent !== mark.text) badge.textContent = mark.text;
         } else if (badge) {
           badge.remove();
         }
