@@ -16,8 +16,6 @@
   let apiRef = null;
   let sortRevRef = null;
   let defineHookActive = true;
-  let cachedSortFilter = null;
-  let cachedMonDetail = null;
   let resetting = false;
 
   function enabled() {
@@ -137,7 +135,9 @@
     return wrapped;
   }
 
-  const UI_PATCHES = { sortFilter: wrapSortFilter, monDetail: wrapMonDetail };
+  // sprite-swap.js 在本脚本之前运行，借同一时机包住取图函数
+  const UI_PATCHES = { sortFilter: wrapSortFilter, monDetail: wrapMonDetail, ...window.__SPIDER_SPRITE_WRAPS__ };
+  const patchedFns = new Map();
 
   function definePropertyHook(target, prop, descriptor) {
     const patch = defineHookActive && UI_PATCHES[prop];
@@ -147,12 +147,8 @@
         get: function () {
           const fn = origGet.call(this);
           if (typeof fn !== 'function' || fn.__baseSortPatched) return fn;
-          if (prop === 'sortFilter') {
-            if (!cachedSortFilter) cachedSortFilter = wrapSortFilter(fn);
-            return cachedSortFilter;
-          }
-          if (!cachedMonDetail) cachedMonDetail = wrapMonDetail(fn);
-          return cachedMonDetail;
+          if (!patchedFns.has(prop)) patchedFns.set(prop, patch(fn));
+          return patchedFns.get(prop);
         },
       });
     }
