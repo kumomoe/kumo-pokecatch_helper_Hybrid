@@ -12,7 +12,7 @@
   }
   const fixed=(s,type,k,extra=0)=>hash(`${s.trainer.since}:${s.trainer.id}|${type}|${k}|${extra}`);
   function read() {
-    let s;try{s=JSON.parse(localStorage.getItem('gachamon-save-v1'));}catch{}
+    const s=SpiderSave.read();
     if(!s?.trainer||s.trainer.id==null||s.trainer.since==null)throw Error('请先在新网址加载游戏存档，再点「读取并计算」。');
     const start=Number.isFinite(s.wildN)?s.wildN:Math.max(0,Math.floor(+s.stats?.battles||0));
     if(!Number.isSafeInteger(start)||start<0)throw Error('野外计数异常，暂时无法可靠计算。');

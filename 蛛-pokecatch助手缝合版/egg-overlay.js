@@ -7,7 +7,6 @@
   let docked = false;
   let dockCache = null;
   const OVERLAY_ID = 'spider-egg-overlay';
-  const SAVE_KEY = 'gachamon-save-v1';
 
   const NORMAL_RATE = 1 / 512;
   const NORMAL_BERRY_RATE = 1 / 256;
@@ -60,13 +59,8 @@
   }
 
   function readSave() {
-    try {
-      let raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-      if (typeof raw === 'string') raw = JSON.parse(raw);
-      return raw?.adv ? raw : raw?.data || null;
-    } catch {
-      return null;
-    }
+    const save = SpiderSave.read();
+    return save?.adv ? save : null;
   }
 
   function hashStr(text) {

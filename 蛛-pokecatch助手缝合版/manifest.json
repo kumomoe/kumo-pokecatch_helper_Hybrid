@@ -116,6 +116,7 @@
         "https://pokecatch-online.netlify.app/*"
       ],
       "js": [
+        "save-reader.js",
         "mega.js",
         "source-data.js",
         "acorn.js",

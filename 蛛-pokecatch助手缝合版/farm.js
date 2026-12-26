@@ -315,11 +315,8 @@
     return {ready:true,lease,plan:run.plan,done:run.done};
   }
   function read(){
-    try{
-      let data=JSON.parse(localStorage.getItem('gachamon-save-v1')||'null');
-      if(typeof data==='string')data=JSON.parse(data);
-      return data?.adv?data:data?.data||null;
-    }catch{return null;}
+    const data=SpiderSave.read();
+    return data?.adv?data:null;
   }
   function environment(){
     const weeklyEntry=weekly();
@@ -2015,8 +2012,10 @@
       else {run.stage=st;run.repeats=0;}
       return true;
     };
-    const fuseConf=visible('#modal-root.open .ug-fuse-conf');
+    // 合成确认窗口：v0.6.33 起是 .ug-make（打碎宝石也用它，确认按钮为 .danger），更早的版本是 .ug-fuse-conf
+    const fuseConf=visible('#modal-root.open .ug-make')||visible('#modal-root.open .ug-fuse-conf');
     if(fuseConf){
+      if(fuseConf.querySelector('.modal-actions button.danger')){stopCraftRun('当前打开的是打碎宝石窗口，自动合成已停止。');return;}
       const opts=[...fuseConf.querySelectorAll('.seg button[data-n]')].map(btn=>({btn,n:Number(btn.dataset.n)||0})).filter(x=>x.n>0).sort((a,b)=>b.n-a.n);
       const chosen=opts.find(x=>x.n<=targetStep)||opts[opts.length-1];
       if(chosen&&!chosen.btn.classList.contains('on')){
@@ -2024,8 +2023,10 @@
         chosen.btn.click();
         return;
       }
-      const go=visible('#modal-root.open .ug-fuse-conf .modal-actions button.gold');
+      const go=fuseConf.querySelector('.modal-actions button.gold');
       if(!go){stopCraftRun('找不到合成确认按钮，已停止。');return;}
+      // 合成动画播放期间按钮不可点，等窗口自己关闭
+      if(go.disabled){markStage('等待合成动画结束');return;}
       if(!markStage('确认合成'))return;
       run.pending={key:cur.key,before:have,step:chosen?chosen.n:1,deadline:Date.now()+12000};
       if(rememberFarm('craft',run,craftExecution))go.click();

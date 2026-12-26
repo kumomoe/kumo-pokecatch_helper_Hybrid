@@ -407,8 +407,7 @@
   globalThis.SpiderIsFirstStage = isFirstStage;
 
   function collectedShinyIds() {
-    let save = null;
-    try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
+    const save = SpiderSave.read();
     const ids = new Set(Object.keys(save?.dex || {}).filter(id => save.dex[id]?.shiny).map(Number));
     for (const m of save?.mons || []) if (m?.shiny) ids.add(Number(m.id));
     for (const p of save?.pension?.mons || []) if (p?.mon?.shiny) ids.add(Number(p.mon.id));
@@ -709,8 +708,7 @@
       modal.querySelectorAll('.spider-fam-caught').forEach(el => el.remove());
       return;
     }
-    let save = null;
-    try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
+    const save = SpiderSave.read();
     if (!save) return;
     const dex = save.dex || {};
     const ownedShiny = new Set();
@@ -758,12 +756,7 @@
 
   function readTradeVerdicts() {
     const live = readTradePage('trade-verdicts');
-    try {
-      let save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null');
-      if (typeof save === 'string') save = JSON.parse(save);
-      const stored = save?.data || save;
-      return { live, stored };
-    } catch { return { live }; }
+    return { live, stored: SpiderSave.read() };
   }
 
   function tradeVerdict(order) {
