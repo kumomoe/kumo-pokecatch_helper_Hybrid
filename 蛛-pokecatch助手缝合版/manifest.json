@@ -89,6 +89,7 @@
         "old-sprite-bounds.js",
         "game-opt-main.js",
         "mine-engine.js",
+        "raid-today.js",
         "road-shiny/tracking/road-live.js"
       ],
       "world": "MAIN",
@@ -104,6 +105,7 @@
         "pc-base-sort.js",
         "old-sprite-bounds.js",
         "game-opt-main.js",
+        "raid-today.js",
         "road-shiny/tracking/road-live.js"
       ],
       "world": "MAIN",
@@ -152,6 +154,7 @@
       ],
       "css": [
         "trade-filter.css",
+        "raid-today.css",
         "friend-pin.css",
         "friend-borrow.css",
         "egg-overlay.css"

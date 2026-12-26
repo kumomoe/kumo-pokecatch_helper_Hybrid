@@ -252,16 +252,7 @@
     finally{stopTasks.disabled=false;}
   };
   const block=window.MegaPokeblockPanel.setup(send);
-  let raidRequestedAt=-Infinity;
-  async function refreshRaidShinies(){
-    if(performance.now()-raidRequestedAt<15000)return;
-    raidRequestedAt=performance.now();
-    const response=await send('mega-raid-shinies');
-    const message=response?.mons?.length?response.mons.map(mon=>mon.name).join(' '):
-      response?.error|| (response?'今日暂无名单':'等待游戏载入');
-    const strip=byId('today-raid-shinies');
-    if(strip.textContent!==message)strip.textContent=message;
-  }
+  byId('panel-name').textContent=chrome.runtime.getManifest().name||document.title;
   const casino=window.MegaCasinoPanel.setup(send);
   const mine=window.MegaMinePanel.setup(send);
   window.SpiderMineDebug.setup(send);
@@ -829,7 +820,6 @@
     if(!loopModule.hidden)void loop.refresh();
     if(!candyModule.hidden)void candy.refresh();
     if(!banModule.hidden)void banPanel.refresh();
-    void refreshRaidShinies();
     const requestedOverview=filter==='overview';
     const result=await send(requestedOverview?'mega-overview':'mega-status');
     if(!busy&&requestedOverview===(filter==='overview'))sync(result);

@@ -2664,7 +2664,7 @@
       return window.MegaMineRequest?.(request,true)||{error:'游戏队伍暂不可用。'};
     }
     if(request.type==='mega-coyote-status')return window.MegaMineRequest?.(request,gameLoaded())||{active:false};
-    if(request.type==='mega-raid-shinies'||request.type==='mega-pokeblock'||request.type==='mega-spiky-pichu'||request.type==='mega-candy-state'||request.type==='mega-candy-feed'||request.type==='mega-candy-stop'||request.type==='mega-ban-list'||request.type==='mega-ban-open'||request.type==='mega-ban-clear-all'||request.type==='mega-ban-stun-spore'||request.type==='mega-craft-rank-check'||request.type==='mega-eat-berry'||request.type==='mega-elite-start-battle'||request.type==='mega-elite-battle-state'||request.type==='mega-elite-restore-bans'||request.type==='mega-elite-leave-catch'){
+    if(request.type==='mega-pokeblock'||request.type==='mega-spiky-pichu'||request.type==='mega-candy-state'||request.type==='mega-candy-feed'||request.type==='mega-candy-stop'||request.type==='mega-ban-list'||request.type==='mega-ban-open'||request.type==='mega-ban-clear-all'||request.type==='mega-ban-stun-spore'||request.type==='mega-craft-rank-check'||request.type==='mega-eat-berry'||request.type==='mega-elite-start-battle'||request.type==='mega-elite-battle-state'||request.type==='mega-elite-restore-bans'||request.type==='mega-elite-leave-catch'){
       return window.MegaMineRequest?.(request,gameLoaded())||{error:'游戏数据暂不可用。'};
     }
     if(request.type?.startsWith('mega-mine-calc-'))return window.MegaMineRequest?.(request)||{error:'地下通道尚未连接。'};

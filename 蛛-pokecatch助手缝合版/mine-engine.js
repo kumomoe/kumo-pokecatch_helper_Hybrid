@@ -3222,18 +3222,6 @@
     }
   }, 1500);
 
-  function todayRaidShinies(){
-    const raids=NS.Raids;
-    if(!raids?.ready())return {error:'等待读取游戏的每日团体战名单'};
-    const day=raids.dateKey();
-    const mons=raids.REGIONS().flatMap(({key})=>{
-      const boss=raids.bossOn(key,day);
-      if(!boss)return [];
-      const name=monInfo({id:raids.formOf(boss,key,day)}).name;
-      return [{key,name}];
-    });
-    return {day,mons};
-  }
   const MINE_RESUME_PREFIX='spider-mine-resume:';
   function rememberMine(kind,plan){
     try{
@@ -4687,7 +4675,7 @@
       scanDepth:ugScanDepthOf(msg.scanDepth),capDepth:msg.capDepth===true,lend:msg.lend===true,excludedUids,
       ten:msg.ten===true||op==='plan-ten'||op==='plan-next'||op==='verify-ten'};
   }
-  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
+  const operations=new Set(['apply-preset','reports','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
@@ -4775,7 +4763,6 @@
         watchWildCaptures();
         data={...coyoteStatus(),wildFailures:[...wildFailures]};
       }
-      else if(op==='raid-shinies')data=todayRaidShinies();
       else if(op==='pokeblock')data=pokeblockRead(options);
       else if(op==='reports'){
         mineMonitoringActive=true;
@@ -4852,7 +4839,7 @@
       }
     }catch{
       const error=op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':
-        op==='raid-shinies'?'团体战名单暂不可用':op==='pokeblock'?'宝可方块数据暂不可用。':'地下通道数据暂时不可用，请打开游戏内地下通道后重试。';
+        op==='pokeblock'?'宝可方块数据暂不可用。':'地下通道数据暂时不可用，请打开游戏内地下通道后重试。';
       data={error};
     }
     window.postMessage({type:'pc-ch:d',id,data},location.origin);
