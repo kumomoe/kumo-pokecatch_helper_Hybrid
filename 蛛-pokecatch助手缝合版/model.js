@@ -287,16 +287,10 @@
     }
     return weights;
   }
-  function weatherAt(chapter,node,save,now) {
+  // 目标地点按时段随机出的天气，不含章节 Mega 战带来的天气
+  function naturalWeather(chapter,node,save,now) {
     if (indoor(node)) return null;
     const slot=Math.floor(now/R.hour);
-    const fixed=Array.isArray(chapter.w)?chapter.w[slot%chapter.w.length]:chapter.w;
-    if (fixed) return fixed;
-    const roaming = Object.entries(save.roam?.at || {}).find(([,entry])=>entry.ch===chapter.i && entry.until>now);
-    const roamWeather = {243:'storm',244:'sun',245:'rain',380:'breeze',381:'breeze',641:'gale',642:'storm'};
-    if (roaming && roamWeather[roaming[0]]) return roamWeather[roaming[0]];
-    const raid=D.raids.find(rule=>rule.reg===chapter.r&&rule.chapter===chapter.n);
-    if (raid?.when && raid.at.includes(node.n) && R.active(raid.key,slot)) return raid.when;
     const target=climate(chapter,node);
     if (!Object.keys(target).length) return null;
     let streak=0;
@@ -311,17 +305,61 @@
     if (!entries.length) return null;
     let ticket=weatherRoll(slot+'|ch'+chapter.i)*entries.reduce((sum,[,weight])=>sum+weight,0);
     const main=entries.find(([,weight])=>(ticket-=weight)<=0)?.[0]||entries[0][0];
-    let w=[main,...(D.weather.TRANSLATE[main]||[])].find(k=>target[k]&&!(night&&D.weather.TYPES[k]))||null;
+    return [main,...(D.weather.TRANSLATE[main]||[])].find(k=>target[k]&&!(night&&D.weather.TYPES[k]))||null;
+  }
+  // 雨、雪类章节 Mega 战：目标地点自然下雨、下雪时也会开放（游戏 v0.6.332 起）
+  function raidStarts(rule,save,slot) {
+    if (R.active(rule.key,slot)) return true;
+    if (rule.when!=='rain'&&rule.when!=='snow') return false;
+    const chapter=D.chapters.find(item=>item.r===rule.reg&&item.n===rule.chapter);
+    const node=chapter?.steps.find(step=>rule.at.includes(step.n));
+    return !!node&&naturalWeather(chapter,node,save,slot*R.hour)===rule.when;
+  }
+  // 雾莲果生效期间开放的章节 Mega 战会多留 1 小时
+  function roamBerryAt(save,slot) {
+    const berry=save.buffs?.roam;
+    if (!berry||berry.side==='from'&&save.link?.side==='to') return false;
+    const start=slot*R.hour;
+    return [[berry.at??berry.until-8*R.hour,berry.until],berry.was].some(span=>span&&span[0]<start+R.hour&&span[1]>start);
+  }
+  function raidOpen(rule,save,slot) {
+    return raidStarts(rule,save,slot)||raidStarts(rule,save,slot-1)&&roamBerryAt(save,slot-1);
+  }
+  const nextRaidCache=new Map();
+  function nextRaid(rule,save,slot) {
+    const cacheKey=rule.key+'|'+slot;
+    if (!nextRaidCache.has(cacheKey)) {
+      let found=null;
+      for (let offset=1;offset<=720&&found===null;offset++) if (raidStarts(rule,save,slot+offset)) found=(slot+offset)*R.hour;
+      if (nextRaidCache.size>64) nextRaidCache.clear();
+      nextRaidCache.set(cacheKey,found);
+    }
+    return nextRaidCache.get(cacheKey);
+  }
+  function weatherAt(chapter,node,save,now) {
+    if (indoor(node)) return null;
+    const slot=Math.floor(now/R.hour);
+    const fixed=Array.isArray(chapter.w)?chapter.w[slot%chapter.w.length]:chapter.w;
+    if (fixed) return fixed;
+    const roaming = Object.entries(save.roam?.at || {}).find(([,entry])=>entry.ch===chapter.i && entry.until>now);
+    const roamWeather = {243:'storm',244:'sun',245:'rain',380:'breeze',381:'breeze',641:'gale',642:'storm'};
+    if (roaming && roamWeather[roaming[0]]) return roamWeather[roaming[0]];
+    const raid=D.raids.find(rule=>rule.reg===chapter.r&&rule.chapter===chapter.n);
+    if (raid?.when && raid.at.includes(node.n) && raidOpen(raid,save,slot)) return raid.when;
+    let w=naturalWeather(chapter,node,save,now);
     const calm={storm:'rain',blizzard:'snow'};
     if(w&&w in calm&&raid&&raid.when===w&&raid.at.includes(node.n)&&!(raid.shiny&&R.found(save,raid.key,true))&&chapter.i<=(save.adv?.unlocked??-1)){
       w=calm[w];
     }
     return w;
   }
-  function matchConditions(candidate,condition,save,now) {
+  function matchConditions(candidate,rule,save,now) {
+    const condition=rule.when;
     if (!condition) return true;
     const chapter=D.chapters[candidate.i], node=chapter.steps.find(n=>n.n===candidate.n && n.g)||chapter.steps.find(n=>n.n===candidate.n);
-    if (!node || indoor(node)) return false;
+    if (!node) return false;
+    // 黑鲁加进化石：夜晚时，地下室、广播塔等室内地点也会掉落（游戏 v0.6.331 起）
+    if (indoor(node)) return !!rule.inside&&daytime(chapter,save,now)===condition;
     if (condition==='day'||condition==='night') return daytime(chapter,save,now)===condition;
     return weatherAt(chapter,node,save,now)===condition;
   }
@@ -405,7 +443,7 @@
     const maxHours=168;
     for(let h=1;h<=maxHours;h++){
       const t=(slot+h)*R.hour;
-      let ok=candidates.filter(route=>matchConditions(route,rule.when,save,t));
+      let ok=candidates.filter(route=>matchConditions(route,rule,save,t));
       if(ok.length&&mode==='wild'){
         if(key==='pinsirite') ok=ok.filter(route=>route.n!=='Safari des Amis');
         ok=ok.filter(route=>wildScore(route,rule,save,t).odds>0);
@@ -436,14 +474,13 @@
       if(mode==='raid') {
         const slot=Math.floor(now/R.hour), candidate=candidates[0], chapter=D.chapters[candidate.i];
         const node=chapter.steps.find(step=>step.n===candidate.n);
-        const active=R.active(key,slot);
-        if(!active) return {reason:'章节 Mega 战未开放',next:R.next(key,slot)};
+        if(!raidOpen(rule,save,slot)) return {reason:'章节 Mega 战未开放',next:nextRaid(rule,save,slot)};
         if(rule.when && (!node||weatherAt(chapter,node,save,now)!==rule.when)) {
-          return {reason:'目标地点天气未满足 '+wx[rule.when],next:R.next(key,slot)};
+          return {reason:'目标地点天气未满足 '+wx[rule.when],next:nextRaid(rule,save,slot)};
         }
         allowed=candidates;
       } else {
-        allowed=candidates.filter(route=>matchConditions(route,rule.when,save,now));
+        allowed=candidates.filter(route=>matchConditions(route,rule,save,now));
         if(mode==='wild'){
           if(key==='pinsirite') allowed=allowed.filter(route=>route.n!=='Safari des Amis');
           allowed=allowed.map(route=>wildScore(route,rule,save,now)).filter(route=>route.odds>0);
@@ -458,7 +495,7 @@
       const location=region[D.chapters[target.i].r]+' · '+target.n;
       if(mode==='spot'){
         const earlier=cycleSpot?D.spots.slice(0,D.spots.indexOf(rule)).find(other=>other.at===rule.at&&
-          matchConditions(target,other.when,save,now)&&!complete(save,other.gem)&&predict(save,other.gem)?.left!==0):null;
+          matchConditions(target,other,save,now)&&!complete(save,other.gem)&&predict(save,other.gem)?.left!==0):null;
         const plan=spotTeamPlan(save,rule,dom.forms,earlier?.team);
         if(!plan)return {reason:earlier?'队伍无法避开同地点的另一条判定条件':
           '仓库缺少当前可上场的定点宝可梦 · '+window.MEGA_GUIDE[key].team};
@@ -496,7 +533,7 @@
     if(key==='metagrossite') return dom.tower ? {ready:true,mode:'tower',reason:'对战塔挑战入口可用 · 165 层普通／200 层异色'} : {reason:'对战塔入口未就绪 · 165 层普通／200 层异色'};
     return {reason:'等待对应的获取条件'};
   }
-  window.MegaModel={roll,decide,predict,acquisitionOverview,nextVariant,hatchProgress,fixedSource,queuePriority,readyEggs,matchConditions,weatherAt,daytime,wx};
+  window.MegaModel={roll,decide,predict,acquisitionOverview,nextVariant,hatchProgress,fixedSource,queuePriority,readyEggs,matchConditions,weatherAt,daytime,raidOpen,wx};
 })();
 
 
