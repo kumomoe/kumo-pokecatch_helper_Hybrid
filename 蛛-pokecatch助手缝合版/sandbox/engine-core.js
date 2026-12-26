@@ -1521,8 +1521,8 @@
     }
 
     // 队伍筛选与最终复核用不同的日样本。重新规划时不会把本地恰巧选中的那趟纳入复核。
-    // 游戏时段会影响实战条件。一次计算必须完整落在同一游戏日与昼夜时段内。
-    const ugPeriod=()=>ns.DAYTIME.indexAt(new Date(G.time()));
+    // 游戏 v0.6.33 起地下通道不再受昼夜影响；更早的版本里，一次计算必须完整落在同一昼夜时段内。
+    const ugPeriod=()=>typeof ns.WEATHER?.nightHere==='function'?null:ns.DAYTIME.indexAt(new Date(G.time()));
     function ensurePeriod(day,phase){
       if(day!==UG.dayKey()||phase!==ugPeriod())throw Error('游戏日或昼夜时段已变化，请重新规划。');
     }

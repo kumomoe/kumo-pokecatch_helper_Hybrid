@@ -722,8 +722,10 @@
   // A team's floors in a tunnel from a start floor on a sample run, whatever order its Pokémon go in (the game's
   // simulate gets as deep in any), kept for the game day by what sets them: each one's species, level and rank
   let ugMemo = { day: null, map: new Map() };
-  // 探险结果在派出那一刻定下，而夜间（20:00 到次日 8:00）幽灵、恶系招式伤害更高：同一支队伍白天和夜间派出，层数可能不同
+  // 游戏 v0.6.33 起，地下通道不再受现实昼夜影响，统一按白天计算。
+  // 更早的版本：结果在派出那一刻定下，夜间（20:00 到次日 8:00）幽灵、恶系招式伤害更高，层数可能不同
   const ugSkyAt = (time) => {
+    if (typeof NS.WEATHER?.nightHere === 'function') return 'day';
     const day = NS.DAYTIME;
     try {
       const index = day.index() === day.indexAt() ? day.indexAt(new Date(time)) : day.index();
