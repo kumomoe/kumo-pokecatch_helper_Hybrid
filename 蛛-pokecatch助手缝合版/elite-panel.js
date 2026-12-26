@@ -82,7 +82,8 @@
       ignoreMining.checked=!!data[ignoreMiningKey];
       hideCleared.checked=!!data[hideClearedKey];
       if(hideTiers)hideTiers.checked=!!data[hideTiersKey];
-      if(sweepCatchNormal)sweepCatchNormal.checked=!!data[sweepCatchNormalKey];
+      // 默认开：关着时没抓到的神兽（包括游走神兽）会全部跳过
+      if(sweepCatchNormal)sweepCatchNormal.checked=data[sweepCatchNormalKey]!==false;
       if(sweepCatchShiny)sweepCatchShiny.checked=!!data[sweepCatchShinyKey];
       if(autoBanToggle)autoBanToggle.checked=!!data[autoBanKey];
       if(skipGemToggle)skipGemToggle.checked=!!data[skipGemKey];
@@ -110,6 +111,14 @@
       return el;
     }
 
+    // 扫荡中跳过的目标和原因，留在提示下方，方便扫完再看
+    function renderSkips(skips){
+      const box=byId('elite-sweep-skips');
+      if(!box)return;
+      box.hidden=!skips.size;
+      box.querySelector('summary').textContent='已跳过 '+skips.size+' 个目标，点开看原因';
+      box.querySelector('ul').replaceChildren(...[...skips.values()].map(text=>node('li',text)));
+    }
     function setApplyMsg(text,tone=''){
       if(!applyMsg)return;
       applyMsg.textContent=text||'';
@@ -445,6 +454,8 @@
         const modes=field.dataset.modes.split(/\s+/);
         field.hidden=!modes.includes(activeMode);
       }
+      const skipBox=byId('elite-sweep-skips');
+      if(skipBox&&!skipBox.querySelector('li'))skipBox.hidden=true;
       if(activeMode==='tower'){
         towerFloorLabel.hidden=isTowerClimb;
         towerTheme1Label.hidden=isTowerClimb;
@@ -1000,6 +1011,20 @@
         autoGoBtn.disabled=false;
         autoGoBtn.classList.add('is-running');
         let clearedCount=0, skippedCount=0, retry=false;
+        // 跳过的目标和原因一直列在下方；failure 是当前目标刚才没打成的原因，temp 表示临时情况，稍后会再试
+        const skips=new Map();
+        let failure=null;
+        renderSkips(skips);
+        function skip(prefix,reason,{temp=false,tone=''}={}){
+          skippedCount++;
+          failure={temp,reason:prefix.replace(/^\[[^\]]*\]\s*/,'')+'：'+reason};
+          setApplyMsg(prefix+' · '+reason,tone);
+          return {skip:true};
+        }
+        function noteSkip(key,reason){
+          skips.set(key,reason);
+          renderSkips(skips);
+        }
 
         async function simulateAndApply(reqPayload,progressPrefix,opts={}){
           status.textContent=progressPrefix+' · 正在模拟配队…';
@@ -1011,9 +1036,7 @@
           if(autoGoStop)return {stopped:true};
           const own=await runTeam(runOptions,ownBox);
           if(!own.indices.length){
-            skippedCount++;
-            setApplyMsg(`${progressPrefix} · 没有可上阵的宝可梦，跳过`,'err');
-            return {skip:true};
+            return skip(progressPrefix,'没有可上阵的宝可梦',{tone:'err'});
           }
           if(autoGoStop)return {stopped:true};
           const {box,indices,value,winRate}=await considerLent(own,runOptions,mode==='roam_team'?null:lendTargetOf(reqPayload),{
@@ -1021,17 +1044,13 @@
           });
           if(autoGoStop)return {stopped:true};
           if(!opts.ignoreWinRate&&winRate<autoGoThreshold){
-            skippedCount++;
-            setApplyMsg(`${progressPrefix} · 胜率 ${pctFmt.format(winRate)} < ${Math.round(autoGoThreshold*100)}%，跳过后续档位`);
-            return {skip:true};
+            return skip(progressPrefix,`胜率 ${pctFmt.format(winRate)}，低于设定的 ${Math.round(autoGoThreshold*100)}%`);
           }
           const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny,banKeys:Array.isArray(mon.banKeys)?mon.banKeys:[]}));
           const borrowed=slots.some(slot=>box.mons[slot.index]?.lent);
           const applied=await sweepSend('mega-elite-apply',{options:{rosterId:box.rosterId,slots,...(borrowed?{lent:true}:{}),mode:opts.applyMode||value.mode,zoneId:value.zoneId,region:value.region,silent:true,autoBan:!!autoBanToggle?.checked,manualRestore:true}});
           if(!applied?.applied){
-            skippedCount++;
-            setApplyMsg(`${progressPrefix} · 配队失败：${applied?.error||'跳过'}`,'err');
-            return {skip:true};
+            return skip(progressPrefix,`配队失败，${applied?.error||'游戏没有回应'}`,{temp:true,tone:'err'});
           }
           return {ok:true,value,winRate};
         }
@@ -1055,8 +1074,7 @@
                 return;
               }
               if(!res?.started){
-                skippedCount++;
-                setApplyMsg(`${posText} ${shortName} · 游走捕捉跳过：${res?.error||'暂未开放'}`);
+                skip(`${posText} ${shortName}`,res?.error||'游走位置暂时读不到',{temp:true});
                 return;
               }
               const movedNote=lastCh!==null&&lastCh!==res.chapter?'（已追踪切换章节）':'';
@@ -1074,8 +1092,6 @@
 
           // Static normal legendary zone
           if(st!=='open'){
-            skippedCount++;
-            setApplyMsg(`${posText} ${shortName} · 普通传说暂不可捉（${st==='sealed'?'需解谜':(st==='closed'||st==='wait')?'时段/天气未开放':'未解锁'}）`);
             return;
           }
           const prefix=`${posText} ${shortName} · 捕捉普通传说`;
@@ -1101,8 +1117,7 @@
               continue;
             }
             if(!launched?.started){
-              skippedCount++;
-              setApplyMsg(`${prefix}${trySuffix} · 未能进入普通捕捉：${launched?.error||'跳过'}`);
+              skip(prefix+trySuffix,`未能进入普通捕捉，${launched?.error||'游戏没有回应'}`,{temp:true});
               return;
             }
             status.textContent=`${prefix}${trySuffix} · 战斗捕捉中…`;
@@ -1151,8 +1166,7 @@
                   continue;
                 }
                 if(!launched?.started){
-                  skippedCount++;
-                  setApplyMsg(`${prefix}${trySuffix} · 未能进入战斗：${launched?.error||'跳过'}`);
+                  skip(prefix+trySuffix,`未能进入战斗，${launched?.error||'游戏没有回应'}`,{temp:true});
                   return;
                 }
                 status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
@@ -1193,8 +1207,7 @@
                 continue;
               }
               if(!launched?.started){
-                skippedCount++;
-                setApplyMsg(`${prefix}${trySuffix} · 未能进入闪光挑战：${launched?.error||'跳过'}`);
+                skip(prefix+trySuffix,`未能进入闪光挑战，${launched?.error||'游戏没有回应'}`,{temp:true});
                 return;
               }
               status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
@@ -1226,7 +1239,7 @@
               if(launched?.caught){await readBox();return;}
               if(launched?.lentGone){cachedChromaPrep=null;attempt--;continue;}
               if(!launched?.started){
-                setApplyMsg(`${prefix} · 未能进入捕捉战：${launched?.error||'跳过'}`);
+                skip(prefix,`未能进入捕捉战，${launched?.error||'游戏没有回应'}`,{temp:true});
                 return;
               }
               const winRateText=`胜率 ${pctFmt.format(prep.winRate)}`;
@@ -1272,8 +1285,7 @@
                 continue;
               }
               if(!launched?.started){
-                skippedCount++;
-                setApplyMsg(`${prefix}${trySuffix} · 未能进入联盟战：${launched?.error||'跳过'}`);
+                skip(prefix+trySuffix,`未能进入联盟战，${launched?.error||'游戏没有回应'}`,{temp:true});
                 return;
               }
               status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
@@ -1290,20 +1302,37 @@
 
         try{
           await readBox();
-          // Stage 0: Catch all uncaught normal legendaries first if 捕捉普通传说 is ON
-          if(sweepCatchNormal?.checked&&initialLegends.length){
-            const normalTargets=initialLegends.filter(e=>cleared.normalState?.[e.zid]&&cleared.normalState[e.zid]!=='done');
-            for(let i=0;i<normalTargets.length;i++){
-              if(autoGoStop)break;
-              const entry=normalTargets[i];
-              const posText=`[普通 ${i+1}/${normalTargets.length}]`;
+          const nameOf=t=>t.kind==='legend'?t.entry.item.name.replace(/\s*\(Lv\.\d+\).*$/,'').trim():t.entry.reg.name+' 精英联盟';
+          // 先抓勾选里还没抓到的普通传说。限时段的、正在游走的，每轮都重新看一次，开放了就去抓
+          const normalTries=new Map(), normalGivenUp=new Set();
+          async function catchNormals(){
+            if(!sweepCatchNormal?.checked)return;
+            const targets=initialLegends.filter(e=>['open','roam_open'].includes(cleared.normalState?.[e.zid])&&!normalGivenUp.has(e.zid));
+            for(let i=0;i<targets.length&&!autoGoStop;i++){
+              const entry=targets[i], key='legend:'+entry.zid;
+              failure=null;
               try{
-                await runOneNormalLegend(entry,posText);
+                await runOneNormalLegend(entry,`[普通 ${i+1}/${targets.length}]`);
               }finally{
                 if(autoBanToggle?.checked)await sweepSend('mega-elite-restore-bans').catch(()=>{});
               }
+              if(autoGoStop||!failure)continue;
+              const tries=(normalTries.get(entry.zid)||0)+1;
+              normalTries.set(entry.zid,tries);
+              if(!failure.temp||tries>=3){normalGivenUp.add(entry.zid);noteSkip(key,failure.reason);}
             }
-            if(!autoGoStop)await readBox();
+            if(targets.length&&!autoGoStop)await readBox();
+          }
+          // 等多久都不会开放的目标，返回原因；只是时段没到的返回空，继续等
+          function neverOpens(t){
+            if(t.kind==='league')return '该地区的联盟还没通关，精英联盟没有开放';
+            const state=cleared.normalState?.[t.zid];
+            if(!state||state==='done')return '';
+            if(!sweepCatchNormal?.checked)return '还没抓到普通的。打开「捕捉普通传说」后才会去抓';
+            if(normalGivenUp.has(t.zid))return skips.get('legend:'+t.zid)||'普通的没有抓到';
+            if(state==='sealed')return '需要先在游戏里解谜';
+            if(state==='locked')return cleared.isRoam?.[t.zid]?'还没解锁，或者抓到后已不在仓库里，游戏不会再让它出现':'还没解锁';
+            return '';
           }
 
           const pendingPool=[
@@ -1311,8 +1340,11 @@
             ...initialLeagues.map(e=>({kind:'league',key:e.key,entry:e}))
           ];
           const doneKeys=new Set(checkpointState.done);
+          const retries=new Map();
           while(!autoGoStop){
             await readBox();
+            await catchNormals();
+            if(autoGoStop)break;
             const hasOpenElite=Object.keys(cleared.openElite||{}).length>0;
             const hasOpenLeague=Object.keys(cleared.openLeague||{}).length>0;
             const remaining=pendingPool.filter(t=>!doneKeys.has(t.kind+':'+(t.zid||t.key)));
@@ -1324,13 +1356,20 @@
               const open=t.kind==='legend'
                 ?(!hasOpenElite||!!cleared.openElite[t.zid])
                 :(!hasOpenLeague||!!cleared.openLeague[t.key]);
-              if(open)readyNow.push(t);
-              else deferred.push(t);
+              if(open){readyNow.push(t);continue;}
+              const reason=neverOpens(t), key=t.kind+':'+(t.zid||t.key);
+              if(!reason){deferred.push(t);continue;}
+              doneKeys.add(key);
+              noteSkip(key,skips.has(key)?reason:nameOf(t)+'：'+reason);
             }
 
+            if(!readyNow.length&&!deferred.length)break;
+
             if(readyNow.length){
+              let progressed=false;
               for(let i=0;i<readyNow.length;i++){
                 if(autoGoStop)break;
+                failure=null;
                 const t=readyNow[i];
                 const posText=`[${doneKeys.size+1}/${pendingPool.length}]`;
                 try{
@@ -1341,9 +1380,18 @@
                 }
                 if(autoGoStop)break;
                 const completed=t.kind+':'+(t.zid||t.key);
+                // 临时没打成的先放一放，打完别的再回来，最多试 3 次
+                if(failure?.temp){
+                  const tries=(retries.get(completed)||0)+1;
+                  retries.set(completed,tries);
+                  if(tries<3)continue;
+                }
+                if(failure)noteSkip(completed,failure.reason);
+                progressed=true;
                 doneKeys.add(completed);
                 await checkpoint('progress',{lease:sweepLease,key:completed});
               }
+              for(let s=0;!progressed&&s<10&&!autoGoStop;s++)await new Promise(r=>setTimeout(r,1000));
               continue;
             }
 
@@ -1356,7 +1404,7 @@
           }
           const doneMsg=autoGoStop
             ?`已手动停止一键扫荡（已挑战 ${clearedCount} 场，跳过 ${skippedCount} 项）。`
-            :`一键扫荡全部完成！共挑战 ${clearedCount} 场，未达标/跳过 ${skippedCount} 项。`;
+            :`一键扫荡全部完成！共挑战 ${clearedCount} 场${skips.size?`，跳过 ${skips.size} 个目标，原因见下方`:''}。`;
           status.textContent=doneMsg;
           setApplyMsg(doneMsg,'ok');
         }catch(err){

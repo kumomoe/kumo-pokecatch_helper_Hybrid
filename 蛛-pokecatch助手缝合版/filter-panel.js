@@ -21,6 +21,7 @@
     pcOldSprites: 'spiderPcRestoreOldSpritesEnabled',
     pcOldSpritesCustom: 'spiderPcOldSpritesCustomEnabled',
     pcOldSpritesExclude: 'spiderPcOldSpritesExcludeIds',
+    pikachuCap: 'spiderPikachuCapEnabled',
     pcMerge: 'spiderPcMergeEnabled',
     pen: 'spiderPenFilterEnabled',
     penXpEta: 'spiderPenXpEtaPerVisitEnabled',
@@ -63,6 +64,7 @@
     const pcTasteToggle = byId('filter-pc-taste');
     const pcNoSingleToggle = byId('filter-pc-no-single');
     const pcOldSpritesToggle = byId('filter-pc-old-sprites');
+    const pikachuCapToggle = byId('filter-pikachu-cap');
     const pcOldSpritesCustomToggle = byId('filter-pc-old-sprites-custom');
     const pcOldSpritesCustomBox = byId('filter-pc-old-sprites-custom-box');
     const pcOldSpritesExcludeInput = byId('filter-pc-old-sprites-exclude');
@@ -128,6 +130,7 @@
       pcTasteToggle.checked = data?.[KEYS.pcTaste] !== false;
       pcNoSingleToggle.checked = data?.[KEYS.pcNoSingle] === true;
       if (pcOldSpritesToggle) pcOldSpritesToggle.checked = data?.[KEYS.pcOldSprites] === true;
+      if (pikachuCapToggle) pikachuCapToggle.checked = data?.[KEYS.pikachuCap] !== false;
       const customOn = data?.[KEYS.pcOldSpritesCustom] === true;
       if (pcOldSpritesCustomToggle) pcOldSpritesCustomToggle.checked = customOn;
       if (pcOldSpritesCustomBox) pcOldSpritesCustomBox.hidden = !customOn;
@@ -287,6 +290,12 @@
       };
     }
 
+    if (pikachuCapToggle) {
+      pikachuCapToggle.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.pikachuCap]: pikachuCapToggle.checked }).catch(() => {});
+        note.textContent = pikachuCapToggle.checked ? '圣诞皮卡丘已换成帽子皮卡丘。' : '已恢复圣诞皮卡丘原来的样子。';
+      };
+    }
     if (pcOldSpritesCustomToggle) {
       pcOldSpritesCustomToggle.onchange = async () => {
         const val = pcOldSpritesCustomToggle.checked;

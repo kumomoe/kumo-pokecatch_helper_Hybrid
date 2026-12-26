@@ -86,6 +86,7 @@
       "js": [
         "pokeblock-model.js",
         "mine-legacy-engine.js",
+        "sprite-swap.js",
         "pc-base-sort.js",
         "game-opt-main.js",
         "mine-engine.js",
@@ -102,6 +103,7 @@
       ],
       "js": [
         "road-shiny/tracking/namespace.js",
+        "sprite-swap.js",
         "pc-base-sort.js",
         "game-opt-main.js",
         "raid-today.js",

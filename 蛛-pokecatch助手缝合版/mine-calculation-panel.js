@@ -539,7 +539,7 @@
       // 依次是至尊、传说、罕见、神奇糖果；第一个就是默认方案
       info.scenarios.forEach((item,index)=>{
         const [supreme,legend,rare]=item.rewards;
-        select.append(new Option(count(supreme)+'至尊'+count(legend)+'传说'+count(rare)+'罕见'+count(item.rewards[5])+'糖',String(index)));
+        select.append(new Option(count(supreme)+'至尊'+count(legend)+'传说'+count(rare)+'罕见'+count(item.rewards[5])+'糖'+(item.now?' · 马上出发':''),String(index)));
       });
       select.value=String(chosen);
       select.onchange=()=>{scheduleIndex=Number(select.value);render(data);};
@@ -547,6 +547,26 @@
       const choices=create('div',null,'mine-schedule-choices');
       choices.append(label,scheduleToolButtons(true,running));
       plans.append(choices);
+      // 选中的方案要先等栏位回来，而眼前有空栏位能派：写明两种选择各差多少
+      const nowIndex=info.scenarios.findIndex(item=>item.now);
+      const firstSend=scenario.actions.find(action=>action.kind==='send');
+      const minutes=firstSend?Math.ceil((firstSend.at-Date.now())/6e4):0;
+      if(!running&&!data.preview&&nowIndex>=0&&nowIndex!==chosen&&firstSend.runN===data.currentRunN&&minutes>0){
+        const other=info.scenarios[nowIndex], start=other.actions.find(action=>action.kind==='send');
+        if(start?.runN===data.currentRunN&&data.bays.some(bay=>bay.bay===start.bay&&bay.free)){
+          const diff=['至尊','传说'].flatMap((name,index)=>{
+            const n=other.rewards[index]-scenario.rewards[index];
+            return n?[(n<0?'少 ':'多 ')+Math.abs(n)+' '+name]:[];
+          }).join('、')||'至尊和传说一样多';
+          const tip=create('div',null,'mine-schedule-ready');
+          tip.append(create('span','这个方案要先等约 '+(minutes>=60?Math.floor(minutes/60)+' 小时 ':'')+minutes%60+' 分钟。也可以现在就派 '+(start.bay+1)+' 号栏「'+(scheduleThemes[start.th]||start.th)+'」：全天'+diff+'。'));
+          const use=create('button','改用马上出发的方案');
+          use.type='button';
+          use.onclick=()=>{scheduleIndex=nowIndex;render(data);};
+          tip.append(use);
+          plans.append(tip);
+        }
+      }
       const rewardNames=['至尊','传说','罕见','少见','常见','神奇糖果','化石','活动碎片','其他道具',' ₽'];
       const rewards=rewardNames.flatMap((name,index)=>[6,7,9].includes(index)||!scenario.rewards[index]?[]:[count(scenario.rewards[index])+name]);
       if(rewards.length)plans.append(chips(rewards));

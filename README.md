@@ -1,6 +1,6 @@
 # 蛛 · PokeCatch 助手缝合版
 
-> **本插件完全免费、开源学习交流使用，请勿花钱购买。**
+> **本插件完全免费，源码公开，可自由使用和修改，但禁止商用，请勿花钱购买。**
 > 适用于 [PokeCatch Online](https://pokecatch-online.app/)（支持 Chrome / Edge 桌面端及支持 MV3 扩展的移动端浏览器）。
 
 **最新正式版 [v13.15 安装包](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v13.15/releases/kumo-pokecatch-v13.15.zip)** · **最新测试版 [v12.96.0.19-beta](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v12.96.0.19-beta/releases/kumo-pokecatch-v12.96.0.19-beta.zip)** · [历史版本](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/tags)
@@ -43,3 +43,11 @@
 - 本插件包含自动化点击、页面读取与脚本辅助功能，存在被游戏方检测或导致账号/存档异常的潜在风险；
 - 郊狼联动涉及外设硬件输出，首次安装默认关闭所有通道与触发条件，请务必确认自身安全与强度上限；
 - 本插件仅供个人学习与技术交流使用，严禁任何形式的倒卖或商业用途。
+
+---
+
+## 许可
+
+- 本项目自己的代码采用 [PolyForm 非商业许可证 1.0.0](LICENSE)：可以自由使用、修改和分享，**不能用于任何商业用途**；转发时请附上许可证全文并保留版权声明。
+- 第三方代码和数据按各自的许可，见 [THIRD-PARTY.md](THIRD-PARTY.md)。
+- 这类许可限制商用，所以准确的叫法是「源码公开」，不是开源促进会（OSI）定义的「开源」。
