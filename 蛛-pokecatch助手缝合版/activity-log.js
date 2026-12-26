@@ -115,12 +115,14 @@
     errors = [...saved.errors || [], ...errors].slice(-50);
   }).catch(() => {}).finally(() => {
     note('mega', '打开游戏页');
-    setInterval(() => {
-      if (!dirty) return;
-      dirty = false;
-      void chrome.storage.local.set({ [STORE]: { log, errors } }).catch(() => {});
-    }, 15000);
+    setInterval(store, 60000);
+    window.addEventListener('pagehide', store);
   });
+  function store() {
+    if (!dirty) return;
+    dirty = false;
+    try { void chrome.storage.local.set({ [STORE]: { log, errors } }).catch(() => {}); } catch {}
+  }
 
   globalThis.SpiderLog = { track, watch, note, exportLog };
 })();
