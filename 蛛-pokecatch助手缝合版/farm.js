@@ -315,11 +315,8 @@
     return {ready:true,lease,plan:run.plan,done:run.done};
   }
   function read(){
-    try{
-      let data=JSON.parse(localStorage.getItem('gachamon-save-v1')||'null');
-      if(typeof data==='string')data=JSON.parse(data);
-      return data?.adv?data:data?.data||null;
-    }catch{return null;}
+    const data=SpiderSave.read();
+    return data?.adv?data:null;
   }
   function environment(){
     const weeklyEntry=weekly();
@@ -2015,8 +2012,10 @@
       else {run.stage=st;run.repeats=0;}
       return true;
     };
-    const fuseConf=visible('#modal-root.open .ug-fuse-conf');
+    // 合成确认窗口：v0.6.33 起是 .ug-make（打碎宝石也用它，确认按钮为 .danger），更早的版本是 .ug-fuse-conf
+    const fuseConf=visible('#modal-root.open .ug-make')||visible('#modal-root.open .ug-fuse-conf');
     if(fuseConf){
+      if(fuseConf.querySelector('.modal-actions button.danger')){stopCraftRun('当前打开的是打碎宝石窗口，自动合成已停止。');return;}
       const opts=[...fuseConf.querySelectorAll('.seg button[data-n]')].map(btn=>({btn,n:Number(btn.dataset.n)||0})).filter(x=>x.n>0).sort((a,b)=>b.n-a.n);
       const chosen=opts.find(x=>x.n<=targetStep)||opts[opts.length-1];
       if(chosen&&!chosen.btn.classList.contains('on')){
@@ -2024,8 +2023,10 @@
         chosen.btn.click();
         return;
       }
-      const go=visible('#modal-root.open .ug-fuse-conf .modal-actions button.gold');
+      const go=fuseConf.querySelector('.modal-actions button.gold');
       if(!go){stopCraftRun('找不到合成确认按钮，已停止。');return;}
+      // 合成动画播放期间按钮不可点，等窗口自己关闭
+      if(go.disabled){markStage('等待合成动画结束');return;}
       if(!markStage('确认合成'))return;
       run.pending={key:cur.key,before:have,step:chosen?chosen.n:1,deadline:Date.now()+12000};
       if(rememberFarm('craft',run,craftExecution))go.click();
@@ -2639,6 +2640,8 @@
   function handle(request){
     if(request.type==='mega-egg-dock')return globalThis.SpiderEggDock?.() || {html:''};
     if(request.type?.startsWith('mega-road-'))return globalThis.SpiderRoadHandle?.(request) || {error:'请刷新游戏以加载路闪预测。'};
+    if(request.type==='mega-log-export')return SpiderLog.exportLog(String(request.module),{build:bundleSeen(),message,job:job&&{key:job.key,variant:job.variant,mode:job.mode,rounds:turns},
+      queue:queueTargets,loop:loopExecution,slot:slotExecution,craft:craftExecution,sell:sellExecution});
     if(request.type==='mega-verify')return verifyBuild();
     if(request.type==='mega-loop-status')return loopStatus();
     if(request.type==='mega-loop-start'){
@@ -2663,7 +2666,7 @@
       return window.MegaMineRequest?.(request,true)||{error:'游戏队伍暂不可用。'};
     }
     if(request.type==='mega-coyote-status')return window.MegaMineRequest?.(request,gameLoaded())||{active:false};
-    if(request.type==='mega-raid-shinies'||request.type==='mega-pokeblock'||request.type==='mega-spiky-pichu'||request.type==='mega-candy-state'||request.type==='mega-candy-feed'||request.type==='mega-candy-stop'||request.type==='mega-ban-list'||request.type==='mega-ban-open'||request.type==='mega-ban-clear-all'||request.type==='mega-ban-stun-spore'||request.type==='mega-craft-rank-check'||request.type==='mega-eat-berry'||request.type==='mega-elite-start-battle'||request.type==='mega-elite-battle-state'||request.type==='mega-elite-restore-bans'||request.type==='mega-elite-leave-catch'){
+    if(request.type==='mega-pokeblock'||request.type==='mega-spiky-pichu'||request.type==='mega-candy-state'||request.type==='mega-candy-feed'||request.type==='mega-candy-stop'||request.type==='mega-ban-list'||request.type==='mega-ban-open'||request.type==='mega-ban-clear-all'||request.type==='mega-ban-stun-spore'||request.type==='mega-craft-rank-check'||request.type==='mega-eat-berry'||request.type==='mega-elite-start-battle'||request.type==='mega-elite-battle-state'||request.type==='mega-elite-restore-bans'||request.type==='mega-elite-leave-catch'){
       return window.MegaMineRequest?.(request,gameLoaded())||{error:'游戏数据暂不可用。'};
     }
     if(request.type?.startsWith('mega-mine-calc-'))return window.MegaMineRequest?.(request)||{error:'地下通道尚未连接。'};
@@ -2888,10 +2891,12 @@
     while(!await loadSweepRun())await new Promise(resolve=>setTimeout(resolve,1500));
     return !!sweepRun;
   };
-  window.MegaFarmHandle=handle;
+  const trackedHandle=SpiderLog.track(handle);
+  SpiderLog.watch(()=>({mega:message,casino:slotExecution.message,craft:craftExecution.message,sell:sellExecution.message,loop:loopExecution.message}));
+  window.MegaFarmHandle=trackedHandle;
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
     if(sender.id!==chrome.runtime.id)return;
-    const result=handle(request);
+    const result=trackedHandle(request);
     if(result?.then){
       result.then(reply,()=>reply({error:'本地读取失败，请重试。'}));
       return true;

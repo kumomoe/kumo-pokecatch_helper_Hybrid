@@ -68,6 +68,7 @@
         "updater.html",
         "elite-engine/*",
         "data/priors.json",
+        "data/old-sprites.bin",
         "sandbox/*"
       ],
       "matches": [
@@ -86,9 +87,9 @@
         "pokeblock-model.js",
         "mine-legacy-engine.js",
         "pc-base-sort.js",
-        "old-sprite-bounds.js",
         "game-opt-main.js",
         "mine-engine.js",
+        "raid-today.js",
         "road-shiny/tracking/road-live.js"
       ],
       "world": "MAIN",
@@ -102,8 +103,8 @@
       "js": [
         "road-shiny/tracking/namespace.js",
         "pc-base-sort.js",
-        "old-sprite-bounds.js",
         "game-opt-main.js",
+        "raid-today.js",
         "road-shiny/tracking/road-live.js"
       ],
       "world": "MAIN",
@@ -116,6 +117,8 @@
         "https://pokecatch-online.netlify.app/*"
       ],
       "js": [
+        "save-reader.js",
+        "activity-log.js",
         "mega.js",
         "source-data.js",
         "acorn.js",
@@ -151,6 +154,7 @@
       ],
       "css": [
         "trade-filter.css",
+        "raid-today.css",
         "friend-pin.css",
         "friend-borrow.css",
         "egg-overlay.css"
@@ -165,7 +169,9 @@
       ],
       "js": [
         "pc-base-sort-bridge.js",
-        "game-opt-bridge.js"
+        "game-opt-bridge.js",
+        "old-sprite-bounds.js",
+        "old-sprites.js"
       ],
       "run_at": "document_start"
     }

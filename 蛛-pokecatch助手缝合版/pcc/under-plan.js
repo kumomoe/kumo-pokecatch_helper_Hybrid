@@ -288,7 +288,7 @@
     const c=s&&PCC.pilot?.load(s);
     return c?.send&&c.tripCap>0?Math.floor(c.tripCap):0;
   };
-  const settingsKey=()=>JSON.stringify([!!PCC.pilot?.config?.dress70,dayLimit(save()),period(),st.cadence81,st.goal,st.runs,st.reserveMode,st.ancientMode,st.darkMode,st.reserve,st.allowMega,st.budget,st.lootMode,st.stableDay,F.count(),F.mode(),F.timeRule(),currentWeights(),[...pinned()],waiting(save())]);
+  const settingsKey=()=>JSON.stringify([!!PCC.pilot?.config?.dress70,dayLimit(save()),st.cadence81,st.goal,st.runs,st.reserveMode,st.ancientMode,st.darkMode,st.reserve,st.allowMega,st.budget,st.lootMode,st.stableDay,F.count(),F.mode(),F.timeRule(),currentWeights(),[...pinned()],waiting(save())]);
   // 新捕获、无关队员练级和电脑重新排序不应让已算好的整轮结果消失。按个体核对实际用到的队员。
   function memberStamp(s,ids){
     const map=new Map((s?.mons||[]).map(x=>[String(x.uid),x]));

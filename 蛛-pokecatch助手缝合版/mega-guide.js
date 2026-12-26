@@ -11,7 +11,7 @@
     pinsirite: { sec: 'wild', where: '城都 · 自然公园 / 狩猎地带', cond: '白天', foe: '凯罗斯' },
     scizorite: { sec: 'wild', where: '城都 · 自然公园', cond: '白天', foe: '飞天螳螂 / 巨钳螳螂' },
     heracronite: { sec: 'wild', where: '城都 · 33号道路 / 42号道路', cond: '白天', foe: '赫拉克罗斯' },
-    houndoominite: { sec: 'wild', where: '不限地点', cond: '夜晚', foe: '戴鲁比 / 黑鲁加' },
+    houndoominite: { sec: 'wild', where: '不限地点', cond: '夜晚（室内也可以）', foe: '戴鲁比 / 黑鲁加' },
     tyranitarite: { sec: 'wild', where: '不限地点', foe: '幼基拉斯 / 沙基拉斯 / 班基拉斯' },
     sceptilite: { sec: 'wild', where: '丰缘 · 101号道路 / 119号道路', foe: '木守宫 / 森林蜥蜴 / 蜥蜴王' },
     blazikenite: { sec: 'wild', where: '丰缘 · 102-103号道路', cond: '夜晚', foe: '火稚鸡 / 力壮鸡 / 火焰鸡' },

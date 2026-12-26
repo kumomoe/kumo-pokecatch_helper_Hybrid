@@ -722,8 +722,10 @@
   // A team's floors in a tunnel from a start floor on a sample run, whatever order its Pokémon go in (the game's
   // simulate gets as deep in any), kept for the game day by what sets them: each one's species, level and rank
   let ugMemo = { day: null, map: new Map() };
-  // 探险结果在派出那一刻定下，而夜间（20:00 到次日 8:00）幽灵、恶系招式伤害更高：同一支队伍白天和夜间派出，层数可能不同
+  // 游戏 v0.6.33 起，地下通道不再受现实昼夜影响，统一按白天计算。
+  // 更早的版本：结果在派出那一刻定下，夜间（20:00 到次日 8:00）幽灵、恶系招式伤害更高，层数可能不同
   const ugSkyAt = (time) => {
+    if (typeof NS.WEATHER?.nightHere === 'function') return 'day';
     const day = NS.DAYTIME;
     try {
       const index = day.index() === day.indexAt() ? day.indexAt(new Date(time)) : day.index();
@@ -3220,18 +3222,6 @@
     }
   }, 1500);
 
-  function todayRaidShinies(){
-    const raids=NS.Raids;
-    if(!raids?.ready())return {error:'等待读取游戏的每日团体战名单'};
-    const day=raids.dateKey();
-    const mons=raids.REGIONS().flatMap(({key})=>{
-      const boss=raids.bossOn(key,day);
-      if(!boss)return [];
-      const name=monInfo({id:raids.formOf(boss,key,day)}).name;
-      return [{key,name}];
-    });
-    return {day,mons};
-  }
   const MINE_RESUME_PREFIX='spider-mine-resume:';
   function rememberMine(kind,plan){
     try{
@@ -4685,7 +4675,7 @@
       scanDepth:ugScanDepthOf(msg.scanDepth),capDepth:msg.capDepth===true,lend:msg.lend===true,excludedUids,
       ten:msg.ten===true||op==='plan-ten'||op==='plan-next'||op==='verify-ten'};
   }
-  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
+  const operations=new Set(['apply-preset','reports','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
@@ -4773,7 +4763,6 @@
         watchWildCaptures();
         data={...coyoteStatus(),wildFailures:[...wildFailures]};
       }
-      else if(op==='raid-shinies')data=todayRaidShinies();
       else if(op==='pokeblock')data=pokeblockRead(options);
       else if(op==='reports'){
         mineMonitoringActive=true;
@@ -4850,7 +4839,7 @@
       }
     }catch{
       const error=op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':
-        op==='raid-shinies'?'团体战名单暂不可用':op==='pokeblock'?'宝可方块数据暂不可用。':'地下通道数据暂时不可用，请打开游戏内地下通道后重试。';
+        op==='pokeblock'?'宝可方块数据暂不可用。':'地下通道数据暂时不可用，请打开游戏内地下通道后重试。';
       data={error};
     }
     window.postMessage({type:'pc-ch:d',id,data},location.origin);
