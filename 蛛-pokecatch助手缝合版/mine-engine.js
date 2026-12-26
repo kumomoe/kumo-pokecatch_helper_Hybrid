@@ -1100,7 +1100,7 @@
     return { teams, pick, team };
   }
   const ugAllowedTheme = (theme, excludeDeep) => !excludeDeep || (theme !== 'ancient' && theme !== 'dark');
-  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && (result.scope.deepMode === 'fill') === (scope.deepMode === 'fill') && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false)
+  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && (result.scope.deepMode || scope.deepMode) === scope.deepMode && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false)
     && ugScanDepthOf(result.scope.scanDepth) === ugScanDepthOf(scope.scanDepth)
     && !!result.scope.capDepth === !!scope.capDepth
     && !!result.scope.lend === !!scope.lend
@@ -2576,15 +2576,33 @@
     // 「排不满时才派」只准用远古、幽暗补足趟数：趟数没有更多、却多派了的方案不列出
     const ranked=states.filter(state=>!state.deep||!states.some(other=>other.sent>=state.sent&&other.deep<state.deep)).sort(found[0].compare);
     // 默认方案的第一趟要干等两小时以上，而马上能派的方案至尊和趟数都不少、传说最多少一成时，改用马上能派的
+    // 默认方案要等别的栏位回来、眼前却有空栏位时，搜索往往早早丢掉马上能派的路线，所以单独再找一遍，保证菜单里有
+    const idle=input.bays.some(b=>b.end==null&&b.next&&!input.closed?.includes(b.next)), soon=state=>state.firstSend-input.now<=30*6e4;
+    let ready=null;
+    if(ranked[0]?.sent&&!soon(ranked[0])&&idle){
+      const quick=[];
+      for(const eager of [true,false])quick.push(...(await searchMineSchedules(input,job,{sureFirst:true,eager,firstNow:true})).states);
+      ranked.push(...quick.filter(state=>state.sent&&soon(state)&&(!state.deep||!states.some(other=>other.sent>=state.sent&&other.deep<state.deep))));
+      ranked.sort(found[0].compare);
+      ready=ranked.find(soon)||null;
+    }
     const top=ranked[0], waits=state=>state.firstSend-input.now>2*36e5;
     if(top?.sent&&waits(top)){
       const index=ranked.findIndex(state=>state.sent>=top.sent&&!waits(state)&&state.rewards[0]===top.rewards[0]&&state.rewards[1]>=top.rewards[1]*.9);
       if(index>0)ranked.unshift(...ranked.splice(index,1));
     }
+    const picked=ugPickSchedules(ranked);
+    // 马上能派的最好方案固定排在默认方案后面，由玩家决定等不等
+    if(ready&&picked[0]&&!soon(picked[0])){
+      const index=picked.indexOf(ready);
+      if(index>0)picked.splice(index,1);
+      picked.splice(1,0,ready);
+      if(picked.length>20)picked.pop();
+    }
     return {explored:found.reduce((n,item)=>n+item.explored,0),trimmed:found.some(item=>item.trimmed),found:ranked.length,
-      scenarios:ugPickSchedules(ranked).map(({sent,at,actions,rewards,power,coverage})=>({sent,at,actions,rewards,power,coverage}))};
+      scenarios:picked.map(state=>({sent:state.sent,at:state.at,actions:state.actions,rewards:state.rewards,power:state.power,coverage:state.coverage,...state===ready&&picked[0]!==ready?{now:true}:{}}))};
   }
-  async function searchMineSchedules({steps,bays,themes,options,optionsAt=()=>options,now,deadline,close=used=>used,closed=[],avoid=[],turns=[]},job,{sureFirst,eager}){
+  async function searchMineSchedules({steps,bays,themes,options,optionsAt=()=>options,now,deadline,close=used=>used,closed=[],avoid=[],turns=[]},job,{sureFirst,eager,firstNow=false}){
     const branchLimit=96, laneLimit=32;
     const baseRoute=ugBaseRoute(steps,options,close);
     // 菜单直接写明至尊、传说数量，默认方案就取至尊最多的，至尊相同再取传说最多的。
@@ -2673,7 +2691,9 @@
         const {sent,at,bays,actions,rewards,used,power,coverage,risk}=state;
         const current=steps[sent];
         const busy=bays.filter(bay=>bay.end!=null);
-        const nextEnd=busy.length?Math.max(at,Math.min(...busy.map(bay=>bay.end))):null;
+        // firstNow：只找马上就出发的路线，派出第一队之前不等领取，也不等昼夜切换
+        const hold=firstNow&&!sent;
+        const nextEnd=busy.length&&!hold?Math.max(at,Math.min(...busy.map(bay=>bay.end))):null;
         if(nextEnd!=null){
           for(const bay of busy.filter(b=>b.end<=nextEnd)){
             next.push({...state,at:nextEnd,bays:redrawThemes(themes,bays.map(b=>b===bay?{...b,end:null,theme:null,tripNum:null,team:null,freeAt:nextEnd}:b),nextEnd),
@@ -2681,7 +2701,7 @@
           }
         }
         // 昼夜切换后收益会变：没有队伍要领取时，也可以等到切换后再派
-        const dusk=eager&&current?turns.find(time=>time>at&&time<deadline):null;
+        const dusk=eager&&current&&!hold?turns.find(time=>time>at&&time<deadline):null;
         if(dusk&&(nextEnd==null||dusk<nextEnd))next.push({...state,at:dusk});
         let dispatched=false;
         if(current&&at<deadline){
@@ -3601,9 +3621,8 @@
       if(best>0)clearedLeague[reg]=best;
     }
     try{
-      const regs=(NS.CONFIG?.REGIONS||[]).map(r=>r.key);
-      for(const reg of regs){
-        if(NS.LegendZones?.leagueOpen?!!NS.LegendZones.leagueOpen(reg):true)openLeague[reg]=true;
+      for(const {key} of NS.STORY?.REGIONS||[]){
+        if(key)openLeague[key]=NS.LegendZones?.leagueOpen?!!NS.LegendZones.leagueOpen(key):true;
       }
     }catch{}
     return {mons,bonus,rosterId,choices,lent,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,shinyFoes,openElite,openChroma,chromaStage,normalState,isRoam,openLeague}};
@@ -4636,6 +4655,7 @@
         if(NS.LegendZones?.leagueCan&&!NS.LegendZones.leagueCan(region,tier))return {error:'该联盟档位尚未开放'};
         adv.goLeague(region,tier);
         try{NS.App?.show?.('adventure');}catch{}
+        if(!NS.Adventure?.state?.league)return {error:'游戏未进入该地区的精英联盟'};
         return {started:true};
       }
       return {error:'该模式不支持一键出发'};

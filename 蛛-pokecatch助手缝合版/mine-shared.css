@@ -257,6 +257,9 @@
 .mine-xray-cap-help>summary::-webkit-details-marker{display:none}
 .mine-xray-cap-help>div{position:absolute;z-index:6;top:calc(100% + 4px);left:0;box-sizing:border-box;width:max-content;max-width:min(100%,360px);padding:8px 10px;border:1px solid #b9c9e8;border-radius:8px;background:#f4f8ff;color:#1e3a5f;box-shadow:0 3px 10px #0002;line-height:1.45;font-size:12.5px;font-weight:400;white-space:normal}
 .mine-schedule-picker{display:flex;align-items:center;gap:7px;margin:8px 0}
+.mine-schedule-ready{display:flex;align-items:center;gap:8px;margin:6px 0;padding:7px 9px;border:1px solid #d4a02c;border-radius:10px;background:#fff6dc;color:#5c3d00;font-size:12.5px;line-height:1.45}
+.mine-schedule-ready span{flex:1;min-width:0}
+.mine-schedule-ready button{flex:none;padding:5px 10px;font-size:12px;font-weight:700}
 .mine-schedule-timeline{display:grid;gap:3px;margin:6px 0 8px}
 .mine-schedule-action{min-width:0;margin:0}
 .mine-schedule-head{list-style:none;box-sizing:border-box;padding:3px 9px;min-height:25px}
