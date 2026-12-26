@@ -72,6 +72,21 @@
     };
     const g = {};
     for (const k of BUILTINS) if (real[k] !== undefined) g[k] = real[k];
+    // 沙盒页的计算线程不算安全环境，浏览器不给 crypto.randomUUID，游戏副本会启动到一半中断，后面的模块（如好友助战）都没有
+    if (g.crypto && typeof g.crypto.randomUUID !== 'function') {
+      const native = g.crypto;
+      g.crypto = {
+        subtle: native.subtle,
+        getRandomValues: (list) => native.getRandomValues(list),
+        randomUUID: () => {
+          const b = native.getRandomValues(new Uint8Array(16));
+          b[6] = (b[6] & 15) | 64;
+          b[8] = (b[8] & 63) | 128;
+          const hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+          return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+        },
+      };
+    }
     // 副本自己的 Math：random 问一个可以临时换掉的来源（对战重放用带种子的随机数）。
     // 游戏启动时会 Object.freeze(Math)，冻住的是这一份，页面上真正的 Math 不受影响。
     const rng = { fn: null };
@@ -701,11 +716,33 @@
     let awayMons = new Map();
     function awayList() {
       const today = UG.today(), out = [];
-      for (const slot of ((G.S.under || {}).slots || [])) for (const m of slot.mons || []) out.push({ m, bay: slot.bay == null ? 0 : slot.bay, end: slot.end, used: !!(today.used || {})[m.uid] });
+      for (const slot of ((G.S.under || {}).slots || [])) for (const m of slot.mons || []) {
+        if (!m || m.lent) continue;
+        out.push({ m, bay: slot.bay == null ? 0 : slot.bay, end: slot.end, used: !!(today.used || {})[m.uid] });
+      }
       return out;
+    }
+    // 好友借来的队员不在存档里，战斗中游戏按 uid 向 FriendLend.mon 找人，找不到会少一名队员。
+    // 页面和各 Worker 各有一份游戏副本，开打前都从这里补上。
+    const lentMons = new Map();
+    let lentHooked = false;
+    function noteLent(mons) {
+      for (const m of mons || []) {
+        if (!m?.lent) continue;
+        if (!lentHooked) {
+          const lend = ns.FriendLend, native = lend?.mon;
+          if (typeof native !== 'function') throw Error('当前游戏版本没有好友助战。');
+          lend.mon = (uid) => lentMons.get(uid) || native(uid);
+          lentHooked = true;
+        }
+        delete m.hp;
+        delete m.status;
+        lentMons.set(m.uid, m);
+      }
     }
     // 单场探险副本里等级上限会被查询上千次。只在相同冒险进度下复用，不更改实际战斗函数。
     async function runUnderground(...args){
+      noteLent(args[0]);
       const story=ns.STORY,base=story.levelCap;
       if(typeof base!=='function')return UG.simulate(...args);
       let last,cap,unlocked,badges;
@@ -726,6 +763,7 @@
         throw Error('请选满三名不同的可用队员。');
       if(new Set(mons.map(m=>G.beingOf(m))).size!==U.TEAM||mons.some((x,i)=>mons.slice(0,i).some(y=>G.teamApart(x,y))))
         throw Error('请检查同种个体和互斥队员，每队只能有一只 Mega。');
+      if(mons.filter(m=>m.lent).length>1)throw Error('每支队伍最多使用一只好友助战。');
     }
     async function simulate(uids, themeKey, from, seed) {
       need();
@@ -859,6 +897,11 @@
       const starts = Array.from(new Set(startsRaw)).sort((x, y) => x - y);
       const skip = new Set(a.exclude || []);
       const budget = Math.max(4, Math.min(48, Math.round(a.budget || 20)));
+      // 本次可借的好友助战：每队最多一只，与自己的候选分开挑选，避免挤掉原有组合
+      lentMons.clear();
+      const lent = (Array.isArray(a.lent) ? a.lent : []).filter((m) => m?.uid && m.lent && G.DEX[m.id] && !skip.has(m.uid));
+      noteLent(lent);
+      const lentPool = lent.filter((m) => !UG.why(m));
       const ownedShinySet = new Set(Array.isArray(a.ownedShinyIds) ? a.ownedShinyIds : G.allMons().filter((m) => m.shiny).map((m) => m.id));
       const fossilBase = Number.isInteger(a.fossilBase) ? a.fossilBase : null;
       const stop = () => !!(io.cancelled && io.cancelled());
@@ -887,7 +930,17 @@
       const adv = (Array.isArray(a.incumbent) && a.incumbent.length === U.TEAM)
         ? { team: a.incumbent.slice() }
         : advise(theme, a.exclude, a.prefer, a.pool);
-      const inc = adv.team || [];
+      let inc = adv.team || [];
+      if (inc.length < U.TEAM && lentPool.length) {
+        const strong = (list) => list.slice().sort((x, y) => realStat(y) - realStat(x));
+        const fits = (x, y) => G.beingOf(x) !== G.beingOf(y) && !G.teamApart(x, y);
+        const own = strong(G.allMons().filter((m) => !skip.has(m.uid) && !UG.why(m))).slice(0, 12);
+        search: for (const m of strong(lentPool)) for (const x of own) for (const y of own) {
+          if (x === y || !fits(m, x) || !fits(m, y) || !fits(x, y)) continue;
+          inc = [m.uid, x.uid, y.uid];
+          break search;
+        }
+      }
       if (inc.length < U.TEAM) {
         return { theme, runN, goal, used: 0, cancelled: false, team: [], from: baseFrom, best: null, starts: [], tested: 0, why: '可派出的宝可梦不足 ' + U.TEAM + ' 只' };
       }
@@ -913,7 +966,7 @@
       }
 
       // 4. 构建候选宝可梦与候选三人组（基于本趟实际出现的真实守卫加权先验 + 卡关怪特化对策宠）
-      const pool = G.allMons().filter((m) => !skip.has(m.uid) && !UG.why(m));
+      const pool = G.allMons().filter((m) => !skip.has(m.uid) && !UG.why(m)).concat(lentPool);
       const baseSig = priorOf(theme, pool);
       const baseRes = incByStart.get(searchFrom) || best;
       const actualGuards = [];
@@ -957,18 +1010,21 @@
         return x.floors - y.floors;
       };
       const score = PRIORS.pgw;
-      const top = (key, n) => sig.slice().sort((x, y) => y[key] - x[key]).slice(0, n);
+      const ownSig = sig.filter((x) => !x.m.lent), lentSig = sig.filter((x) => x.m.lent);
+      const top = (key, n) => ownSig.slice().sort((x, y) => y[key] - x[key]).slice(0, n);
       const pw1 = (x) => x.p * Math.sqrt(Math.max(0.01, x.g * x.w));
-      const byPw1 = sig.slice().sort((x, y) => pw1(y) - pw1(x));
+      const byPw1 = ownSig.slice().sort((x, y) => pw1(y) - pw1(x));
       const cand = new Map();
       [
         top('g', 6),
         top('w', 6),
         top('p', 6),
         byPw1.slice(0, 8),
-        sig.filter((x) => x.r > 0).sort((x, y) => pw1(y) - pw1(x)).slice(0, 3),
+        ownSig.filter((x) => x.r > 0).sort((x, y) => pw1(y) - pw1(x)).slice(0, 3),
         sig.filter((x) => inc.indexOf(x.m.uid) >= 0),
         sig.filter((x) => (a.pool || []).indexOf(x.m.uid) >= 0),
+        lentSig.slice().sort((x, y) => pw1(y) - pw1(x)).slice(0, 6),
+        lentSig.slice().sort((x, y) => y.p - x.p).slice(0, 3),
       ].forEach((l) => l.forEach((x) => cand.set(x.m.uid, x)));
       // 如果基准队倒在某只具体守卫/野生怪面前，把专门克制它的前 4 只也拉进候选
       if (baseRes && baseRes.lostFoe) {
@@ -990,18 +1046,21 @@
         const xi = cl[i], bi = beings[i];
         for (let j = i + 1; j < cl.length; j++) {
           const xj = cl[j], bj = beings[j];
-          if (bi === bj || G.teamApart(xi.m, xj.m)) continue;
+          if (bi === bj || G.teamApart(xi.m, xj.m) || (xi.m.lent && xj.m.lent)) continue;
           for (let k = j + 1; k < cl.length; k++) {
             const xk = cl[k], bk = beings[k];
             if (bk === bi || bk === bj || G.teamApart(xi.m, xk.m) || G.teamApart(xj.m, xk.m)) continue;
+            if (xk.m.lent && (xi.m.lent || xj.m.lent)) continue;
             const uids = [xi.m.uid, xj.m.uid, xk.m.uid];
             if (keyOf(uids) === incKey) continue;
-            trios.push({ team: uids, members: [xi.m, xj.m, xk.m], score: score([xi, xj, xk]), rank: xi.r + xj.r + xk.r,
+            trios.push({ lent: !!(xi.m.lent || xj.m.lent || xk.m.lent), team: uids, members: [xi.m, xj.m, xk.m], score: score([xi, xj, xk]), rank: xi.r + xj.r + xk.r,
               primary: uids.every(uid => primaryUids.has(uid)) });
           }
         }
       }
       trios.sort((x, y) => (y.score - x.score) || (y.rank - x.rank));
+      const lentTrios = trios.filter((trio) => trio.lent);
+      if (lentTrios.length) trios.splice(0, trios.length, ...trios.filter((trio) => !trio.lent));
 
       // 5. 在 searchFrom 上逐一精确推演前 budget 支候选队
       let evalList = targetMode === 'supreme' ? trios.filter(trio => trio.primary).slice(0, budget) : trios.slice(0, budget);
@@ -1023,6 +1082,14 @@
             evalList.push(trio);
           }
         }
+      }
+      // 助战组合另外加测，不占用自己队伍的场次
+      if (lentTrios.length) {
+        const extra = Math.min(lentTrios.length, Math.ceil(budget / 2));
+        const spread = targetMode === 'custom' ? Math.floor(extra / 2) : 0;
+        const picked = new Set(lentTrios.slice(0, extra - spread));
+        for (let i = 0; i < spread; i++) picked.add(lentTrios[Math.min(lentTrios.length - 1, Math.floor((i + 1) * lentTrios.length / (spread + 1)))]);
+        evalList = evalList.concat([...picked]);
       }
       let tested = incByStart.size;
       let evalIndex = 0;
@@ -1454,8 +1521,8 @@
     }
 
     // 队伍筛选与最终复核用不同的日样本。重新规划时不会把本地恰巧选中的那趟纳入复核。
-    // 游戏时段会影响实战条件。一次计算必须完整落在同一游戏日与昼夜时段内。
-    const ugPeriod=()=>ns.DAYTIME.indexAt(new Date(G.time()));
+    // 游戏 v0.6.33 起地下通道不再受昼夜影响；更早的版本里，一次计算必须完整落在同一昼夜时段内。
+    const ugPeriod=()=>typeof ns.WEATHER?.nightHere==='function'?null:ns.DAYTIME.indexAt(new Date(G.time()));
     function ensurePeriod(day,phase){
       if(day!==UG.dayKey()||phase!==ugPeriod())throw Error('游戏日或昼夜时段已变化，请重新规划。');
     }

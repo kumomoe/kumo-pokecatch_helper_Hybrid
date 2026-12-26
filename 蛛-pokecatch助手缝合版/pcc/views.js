@@ -596,27 +596,38 @@
       '"><span>显示归来时间</span><span class="up-auto-track" aria-hidden="true"><i class="up-auto-knob"></i></span></button>';
   }
 
-  function underDispatchMeta(q, count, showPredInput) {
-    const selectedCount = [3, 5, 10].includes(+count) ? +count : 5;
+  // 透视看未来几趟：0–30，0 表示不列出后续趟次
+  function underPredTrips() {
+    const n = Math.floor(+PCC.store.settings.underPredTrips);
+    return Number.isFinite(n) ? Math.max(0, Math.min(30, n)) : 10;
+  }
+
+  // 透视列表和手动排班共用这个开关
+  function underLowValueHtml() {
+    const on = !!PCC.store.settings.underPredLowValue;
+    return '<button type="button" class="up-auto-btn' + (on ? ' on' : '') + '" data-act="under-pred-low" aria-pressed="' + on +
+      '" title="开启后显示稀有、少见、普通晶洞与神奇糖果数量"><span>显示低价值</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button>';
+  }
+
+  function underDispatchMeta(q, showPredInput) {
     let predInput = '';
     if (showPredInput) {
       const { maxF, to } = underPredTarget(q);
-      predInput = '<label class="up-top-pred">设置观看层数 <input class="up-num" type="number" min="1" max="' + maxF +
+      predInput = underLowValueHtml() + '<label class="up-top-pred">设置观看层数 <input class="up-num" type="number" min="1" max="' + maxF +
         '" value="' + to + '" data-set="underPredTo" data-num inputmode="numeric"> 层</label>';
     }
     return '<div class="meta up-top-meta"><span class="under-dispatch-status">今天已派 <b>' + q.sent +
       '</b> / ' + q.perDay + ' 趟' +
-      '</span><div class="under-dispatch-tools">' + predInput + '<span class="up-rcnt"><span>透视</span>' +
-      [3, 5, 10].map(n => '<button type="button" class="up-rcnt-btn' + (n === selectedCount ? ' on' : '') +
-        '" data-act="under-pred-count" data-n="' + n + '" aria-pressed="' + (n === selectedCount) + '">' + n + '</button>').join('') +
-      '</span></div></div>';
+      '</span><div class="under-dispatch-tools">' + predInput + '<label class="up-rcnt"><span>透视</span>' +
+      '<input class="up-num" type="number" min="0" max="30" step="1" inputmode="numeric" aria-label="透视未来几趟" value="' + underPredTrips() +
+      '" data-under-trips><span>趟</span></label></div></div>';
   }
 
   function exactPredHtml(u, s, topMeta = '') {
     if (!PCC.underground || !PCC.underground.nextMatrix) return '';
     const D = PCC.data, U = D.under, st = PCC.store.settings, q = u.quota;
     const now = PCC.now();
-    const radarCount = [3, 5, 10].includes(+st.underPredCount) ? +st.underPredCount : 5;
+    const radarCount = underPredTrips();
     const offset = Math.max(0, Math.min(radarCount - 1, Math.floor(+st.underPredOffset || 0)));
     const baseN = PCC.underground.nextRunIndex(s);
     const runN = baseN + offset;
@@ -624,7 +635,7 @@
     // 手动排班用自己的上限层数，和顶部只管透视列表的观看层数互不影响
     const manualCap = PCC.app.underManualCap();
     const pending = PCC.underground.pendingCounters(s, now);
-    const radar = PCC.underground.nextRadar ? PCC.underground.nextRadar(s, now, { count: radarCount, to, pending }) : null;
+    const radar = radarCount && PCC.underground.nextRadar ? PCC.underground.nextRadar(s, now, { count: radarCount, to, pending }) : null;
     const autoTheme = !st.underPredAll;
     const mx = PCC.underground.nextMatrix(s, now, { offset, to: manualCap.to, allThemes: !autoTheme, pending });
     const folded = PCC.caps?.underFolds === true;
@@ -688,18 +699,19 @@
     const dispatch = folded ? underFold('派遣与预测', 'dispatch', !!st.underDispatchOpen, topMeta + h + '</div>', returnToggle) : '';
     if (folded) h = '<div class="card">';
 
-    // 2. 手动排班的上限层数 + 「显示低价值」开关
+    // 2. 手动排班的上限层数
     const capBusy = !!PCC.app.predSearch?.running;
     h += '<div class="up-bar">' +
       '<span class="up-cap btn-has-tip"><button type="button" class="up-cap-btn' + (manualCap.on ? ' on' : '') +
       '" data-act="under-manual-cap" aria-pressed="' + manualCap.on + '"' + (capBusy ? ' disabled' : '') + '>上限层数</button>' +
       '<input class="up-num" type="number" min="1" step="1" inputmode="numeric" aria-label="手动排班上限层数" value="' + manualCap.depth +
       '" data-under-cap' + (manualCap.on && !capBusy ? '' : ' disabled') + '>' +
-      '<span class="info-tip" aria-hidden="true" data-tip="开启后，手动排班的起始层对比、掉落和模拟搜队只计算到所填层数（含）。关闭时按默认 400 层对比，搜队按队伍实际到达层数结算。与顶部观看层数、空闲排班、十次排班互不影响。">ⓘ</span></span>' +
-      '<button type="button" class="up-auto-btn' + (showLow ? ' on' : '') + '" data-act="under-pred-low" aria-pressed="' + (showLow ? 'true' : 'false') + '" title="开启后显示稀有、少见、普通晶洞与神奇糖果数量"><span>显示低价值</span><span class="up-auto-track"><i class="up-auto-knob"></i></span></button></div>';
+      '<span class="info-tip" aria-hidden="true" data-tip="开启后，手动排班的起始层对比、掉落和模拟搜队只计算到所填层数（含）。关闭时按默认 400 层对比，搜队按队伍实际到达层数结算。与顶部观看层数、空闲排班、十次排班互不影响。">ⓘ</span></span></div>';
 
-    const reservedSection = folded ? '<details class="up-reserved-section" data-keep="mine-reserved-teams" open><summary>保留配队</summary>' +
-      underReservedTeamHtml(s) + '</details>' : '';
+    // 应用结果放在折叠栏外面，收起「保留配队」时也看得到
+    const applyMessage = PCC.app?.searchMessage;
+    const reservedSection = folded ? (applyMessage ? '<p class="meta up-apply-message" role="status">' + esc(applyMessage) + '</p>' : '') +
+      '<details class="up-reserved-section"><summary>保留配队</summary>' + underReservedTeamHtml(s) + '</details>' : '';
     if (!mx.byStart || !mx.byStart.length) {
       const message = h + '<div class="meta">目标层低于已解锁出发层。</div></div>';
       return folded ? dispatch + underFold('自动配队', 'team', !!st.underTeamOpen, message) + reservedSection : message;
@@ -854,16 +866,23 @@
         '<span class="info-tip tip-right" aria-hidden="true" data-tip="默认比本趟最深的至尊高 5 层，可手动修改。留空按通常方式搜队。">ⓘ</span>' +
         '<input class="up-target-num" type="number" min="1" max="' + targetMax + '" step="1" placeholder="层数" value="' +
         esc(customTarget) + '" data-under-target="' + esc(targetKey) + '"></label>';
-      h += '<div class="acts" style="margin-top:8px;align-items:center">' +
+      const lendOn = st.underLend === true;
+      const lendHtml = !folded ? '' : '<span class="up-lend"><button type="button" class="up-cap-btn btn-has-tip' + (lendOn ? ' on' : '') +
+        '" data-act="under-lend" aria-pressed="' + lendOn + '"' + (activeSearch?.running ? ' disabled' : '') + '>借助战' +
+        '<span class="info-tip tip-right" aria-hidden="true" data-tip="开启后，每次搜队前会刷新好友名单，把当前能借的助战精灵加入候选。每队最多一只，每只每天限借一次，每位好友每天最多三只。点「一键应用」时会再核对，好友已撤下或属性有变化时会说明原因，不会自动换人。与空闲排班、十次排班的开关互不影响。">ⓘ</span></button>' +
+        '<small class="up-lend-beta">测试中</small></span>';
+      h += '<div class="acts up-lend-row" style="margin-top:8px;align-items:center">' +
         (autoBlocked
           ? '<button type="button" class="btn small" disabled title="当前没有可出发的非远古/幽暗空闲槽位，关闭「自动」可自选主题模拟">模拟搜队 #' + ex.runN + '（无可出发槽位）</button>'
           : activeSearch?.running
             ? '<button type="button" class="btn small" data-act="under-pred-search-cancel">取消搜队（' + (activeSearch.used || 0) + ' / ' + (activeSearch.budget || 20) + '）</button>'
             : '<button type="button" class="btn small main" data-act="under-pred-search" data-theme="' + esc(ex.theme) + '" data-from="' + ex.from + '" data-runn="' + ex.runN + '" data-goal="floors" title="基于 #' + ex.runN + ' 本地路线和出发层，比较候选三人组">模拟搜队 #' + ex.runN + '</button>') +
-        customTargetHtml +
+        customTargetHtml + lendHtml +
         '</div>';
       if (psMatch && !autoBlocked) {
-        if (ps.running && ps.review) {
+        if (ps.running && ps.lending) {
+          h += '<div class="meta" style="margin-top:6px">正在读取好友助战名单…</div>';
+        } else if (ps.running && ps.review) {
           h+='<div class="meta">已选定候选队伍，正在独立复核 '+ps.review+' / '+ps.reviewTotal+' 次。</div>';
         } else if (ps.running) {
           h += '<div class="meta" style="margin-top:6px">正在按本趟模拟守卫模拟搜队 #' + ps.runN + '… 已测 ' + (ps.used || 0) + ' / ' + (ps.budget || 20) + ' 组</div>';
@@ -872,7 +891,12 @@
         } else if (ps.out && ps.out.best) {
           const monByUid = new Map(arr(s.mons).map((m) => [m.uid, m]));
           const teamUids = arr(ps.out.team);
-          const teamMons = teamUids.map((uid) => monByUid.get(uid)).filter(Boolean);
+          const lentMon = ps.lentMon || null;
+          const lentName = lentMon ? String(lentMon.lent.name || '好友').split('#')[0] : '';
+          const teamMons = teamUids.map((uid) => uid === lentMon?.uid
+            ? [lentMon, { tags: tag('借自 ' + lentName, 'ok') }] : monByUid.get(uid)).filter(Boolean);
+          const lendNote = ps.lend ? '<div class="meta">' + (ps.lend.count ? '本次搜队加入了 ' + ps.lend.count + ' 只助战精灵' + (lentMon ? '' : '，入选队伍没有用到') + '。'
+            : '本次搜队时没有能借的助战精灵，只用了自己的队伍。') + esc(ps.lend.note || '') + '</div>' : '';
           const matchedBayObj = (mx.bayThemes || []).find((b) => b.theme && b.theme.key === ex.theme);
           const applyBay = matchedBayObj ? matchedBayObj.bay : -1;
           const applyFrom = ps.out.best.from || ex.from;
@@ -896,7 +920,7 @@
               (ps.customTargetFloor > 0 ? '<span class="up-reserve-target">自选目标' + ps.customTargetFloor + '层</span>' : '') + '</div>' : '';
           h += '<div style="margin-top:8px"><div class="meta" style="margin-bottom:4px"><b>本地序号下的入选队伍</b>（共模拟 ' + (ps.out.tested || ps.out.used || 1) + ' 组）：</div>' +
             (reserveBtn ? '<div class="up-reserve-result">' + monCards(teamMons) + reserveBtn + '</div>' : monCards(teamMons)) +
-            '<div class="acts" style="margin:6px 0 4px">' + applyBtnHtml + '</div>' +
+            lendNote + '<div class="acts" style="margin:6px 0 4px">' + applyBtnHtml + '</div>' +
             applyMsgHtml +
             exactRunHtml(ps.out.best, s) + '</div>';
         }
@@ -939,8 +963,7 @@
       themes.map(theme => '<option value="' + esc(theme.key) + '"' +
         (theme.key === selected ? ' selected' : '') + '>' + esc(theme.name) + '</option>').join('') +
       '</select></div>';
-    }).join('') + underReservationEditor(s) +
-      (app.searchMessage ? '<p class="meta" role="status">' + esc(app.searchMessage) + '</p>' : '');
+    }).join('') + underReservationEditor(s);
   }
 
   function underReservationEditor(s) {
@@ -1051,7 +1074,7 @@
     let h = '';
     if (!u.unlocked) h += '<div class="note warn">地下通道还没开放（要神奥地区的森林徽章）。</div>';
     const foldPrediction = curTab === 'pred' && PCC.caps?.underFolds === true;
-    const topMeta = underDispatchMeta(q, st.underPredCount, foldPrediction);
+    const topMeta = underDispatchMeta(q, foldPrediction);
     if (!foldPrediction) h += topMeta;
     h += '<div class="seg" style="margin:6px 0 8px">' + tabs.map((t) =>
       '<button type="button" data-act="under-tab" data-tab="' + t.id + '" class="' + (t.id === curTab ? 'on' : '') + '">' + esc(t.label) + '</button>'

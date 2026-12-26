@@ -3,7 +3,7 @@
 
   const ORDER_KEY = 'spiderRailOrderV1';
   const HIDDEN_KEY = 'spiderRailHiddenV1';
-  const DEFAULT_ORDER = ['mega', 'casino', 'mine', 'pokeblock', 'elite', 'spiky', 'craft', 'sell', 'loop', 'candy', 'filter', 'ban', 'egg'];
+  const DEFAULT_ORDER = ['mega', 'casino', 'mine', 'pokeblock', 'elite', 'craft', 'sell', 'loop', 'candy', 'filter', 'ban', 'egg'];
   const HIDEABLE_KEYS = new Set([...DEFAULT_ORDER, 'coyote']);
   const LABELS = {
     mega: 'Mega 石自动刷',
@@ -11,7 +11,6 @@
     mine: '地下通道',
     pokeblock: '宝可方块预测',
     elite: '传说精英联盟模拟',
-    spiky: '刺刺耳预测',
     craft: '宝石自动合成',
     sell: '道具自动售卖',
     loop: '定点循环',
@@ -24,13 +23,12 @@
 
   function setup(modules) {
     const rail = document.querySelector('.module-rail');
-    const editMod = document.getElementById('rail-edit-module');
     const dropZone = document.getElementById('rail-hide-zone');
     const hiddenList = document.getElementById('rail-hidden-list');
     const resetBtn = document.getElementById('rail-reset-btn');
     const statusEl = document.getElementById('rail-edit-status');
     const buttonByKey = new Map(modules.map(m => [m.key, m.button]));
-    const penBtn = buttonByKey.get('railEdit');
+    const settingsBtn = buttonByKey.get('settings');
     const coyoteBtn = buttonByKey.get('coyote');
     const updateBtn = buttonByKey.get('update');
     const totalPlanBtn = buttonByKey.get('totalPlan');
@@ -38,6 +36,7 @@
     let order = [...DEFAULT_ORDER];
     let hidden = new Set();
     let drag = null;
+    let editing = false;
 
     function normalizeOrder(raw) {
       const seen = new Set();
@@ -75,7 +74,7 @@
         rail.prepend(updateBtn);
       }
       if (updateBtn && totalPlanBtn && updateBtn.nextElementSibling !== totalPlanBtn) updateBtn.after(totalPlanBtn);
-      const anchor = coyoteBtn || penBtn;
+      const anchor = coyoteBtn || settingsBtn;
       for (const k of order) {
         const btn = buttonByKey.get(k);
         if (!btn) continue;
@@ -85,7 +84,7 @@
         }
       }
       if (coyoteBtn) coyoteBtn.hidden = hidden.has('coyote');
-      if (penBtn) penBtn.classList.toggle('is-bottom-anchor', hidden.has('coyote'));
+      if (settingsBtn) settingsBtn.classList.toggle('is-bottom-anchor', hidden.has('coyote'));
 
       if (animateKeys && before.size) {
         for (const [k, oldTop] of before.entries()) {
@@ -149,7 +148,8 @@
     }
 
     function setEditing(active) {
-      rail.classList.toggle('is-rail-editing', !!active);
+      editing = !!active;
+      rail.classList.toggle('is-rail-editing', editing);
     }
 
     function rectHit(rect, x, y, pad = 0) {
@@ -157,7 +157,7 @@
     }
 
     function startPointerDrag(key, btn, ev) {
-      if (ev.button !== 0 || editMod.hidden || !HIDEABLE_KEYS.has(key)) return;
+      if (ev.button !== 0 || !editing || !HIDEABLE_KEYS.has(key)) return;
       ev.preventDefault();
       const startX = ev.clientX;
       const startY = ev.clientY;
@@ -261,7 +261,7 @@
       if (!btn) continue;
       btn.setAttribute('draggable', 'false');
       for (const img of btn.querySelectorAll('img')) img.setAttribute('draggable', 'false');
-      btn.addEventListener('dragstart', ev => { if (!editMod.hidden) ev.preventDefault(); });
+      btn.addEventListener('dragstart', ev => { if (editing) ev.preventDefault(); });
       btn.addEventListener('pointerdown', ev => startPointerDrag(k, btn, ev));
       btn.addEventListener('click', ev => {
         if (btn.dataset.justDragged) {

@@ -24,6 +24,7 @@
     const stockSummaryCount = byId('craft-stock-summary-count');
     const rankTargetEl = byId('craft-rank-target');
     const rankSearchEl = byId('craft-rank-search');
+    const rankTypeEl = byId('craft-rank-type');
     const rankShinyBtn = byId('craft-rank-shiny');
     const rankLegendBtn = byId('craft-rank-legend');
     const rankFavBtn = byId('craft-rank-fav');
@@ -265,7 +266,10 @@
       }
       const target = Math.max(1, Math.min(5, Number(rankTargetEl.value) || 5));
       const q = (rankSearchEl.value || '').trim().toLowerCase();
+      const typeFilter = (rankTypeEl && rankTypeEl.value) || '';
       const filtered = (rankData.mons || []).filter(m => {
+        if ((Number(m.rank) || 0) >= 5) return false;
+        if (typeFilter && (!Array.isArray(m.types) || !m.types.includes(typeFilter))) return false;
         if (rankFilters.shiny && !m.shiny) return false;
         if (rankFilters.legend && !m.legend) return false;
         if (rankFilters.fav && !m.fav) return false;
@@ -359,6 +363,7 @@
 
     if (rankTargetEl) rankTargetEl.onchange = () => renderRankCheck();
     if (rankSearchEl) rankSearchEl.oninput = () => renderRankCheck();
+    if (rankTypeEl) rankTypeEl.onchange = () => renderRankCheck();
     for (const [btn, key] of [[rankShinyBtn, 'shiny'], [rankLegendBtn, 'legend'], [rankFavBtn, 'fav']]) {
       if (!btn) continue;
       btn.onclick = () => {

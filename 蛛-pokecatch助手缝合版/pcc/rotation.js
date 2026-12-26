@@ -12,7 +12,7 @@
   const atFactory=s=>new Set(arr(s?.candy?.run?.mons).map(x=>String(x.src)));
   const combine=s=>{
     const map=new Map();
-    for(const m of [...arr(s?.mons),...residents(s),...arr(s?.under?.slots).flatMap(x=>arr(x.mons))])if(m?.uid!=null)map.set(String(m.uid),m);
+    for(const m of [...arr(s?.mons),...residents(s),...arr(s?.under?.slots).flatMap(x=>arr(x.mons))])if(m?.uid!=null&&!m.lent)map.set(String(m.uid),m);
     return map;
   };
   const ditto=m=>m?.id===D().ditto;

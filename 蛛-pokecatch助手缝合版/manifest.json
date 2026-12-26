@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "蛛-v12.96-缝合版",
-  "version": "12.96",
-  "version_name": "12.96",
+  "name": "蛛-v13.15-缝合版",
+  "version": "13.15",
+  "version_name": "13.15",
   "description": "查看超级石收集进度、章节活动天气与时间，并一键挑战开放的章节 Mega 战。",
   "host_permissions": [
     "https://pokecatch-online.app/*",
@@ -40,7 +40,7 @@
     "128": "icons/spider-128.png"
   },
   "action": {
-    "default_title": "蛛-v12.96-缝合版",
+    "default_title": "蛛-v13.15-缝合版",
     "default_popup": "panel.html",
     "default_icon": {
       "16": "icons/spider-16.png",
@@ -68,6 +68,7 @@
         "updater.html",
         "elite-engine/*",
         "data/priors.json",
+        "data/old-sprites.bin",
         "sandbox/*"
       ],
       "matches": [
@@ -86,7 +87,9 @@
         "pokeblock-model.js",
         "mine-legacy-engine.js",
         "pc-base-sort.js",
+        "game-opt-main.js",
         "mine-engine.js",
+        "raid-today.js",
         "road-shiny/tracking/road-live.js"
       ],
       "world": "MAIN",
@@ -100,6 +103,8 @@
       "js": [
         "road-shiny/tracking/namespace.js",
         "pc-base-sort.js",
+        "game-opt-main.js",
+        "raid-today.js",
         "road-shiny/tracking/road-live.js"
       ],
       "world": "MAIN",
@@ -112,6 +117,8 @@
         "https://pokecatch-online.netlify.app/*"
       ],
       "js": [
+        "save-reader.js",
+        "activity-log.js",
         "mega.js",
         "source-data.js",
         "acorn.js",
@@ -147,6 +154,7 @@
       ],
       "css": [
         "trade-filter.css",
+        "raid-today.css",
         "friend-pin.css",
         "friend-borrow.css",
         "egg-overlay.css"
@@ -160,7 +168,10 @@
         "https://pokecatch-online.netlify.app/*"
       ],
       "js": [
-        "pc-base-sort-bridge.js"
+        "pc-base-sort-bridge.js",
+        "game-opt-bridge.js",
+        "old-sprite-bounds.js",
+        "old-sprites.js"
       ],
       "run_at": "document_start"
     }

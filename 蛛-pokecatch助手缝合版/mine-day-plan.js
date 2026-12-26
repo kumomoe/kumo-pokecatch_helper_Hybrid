@@ -22,6 +22,15 @@
     node.onclick = action;
     return node;
   }
+  // 与规划引擎的 memberSnapshots 同口径：只有这些会改变模拟结果，经验、体力等日常变动不算
+  function memberKey(mon) {
+    const up=Object.entries(mon.taste?.up || {}).sort(([a],[b])=>a.localeCompare(b)).map(([key,value])=>key+':'+value).join(',');
+    const ban=Array.isArray(mon.ban)?mon.ban.map(String).sort()
+      :Object.entries(mon.ban || {}).filter(([,on])=>!!on).map(([key])=>key).sort();
+    return [mon.id,Math.floor(Number(mon.level ?? 1)),Math.max(0,Math.floor(Number(mon.rank ?? 0))),
+      (mon.taste?.h ?? '')+'|'+up,ban.join(',')].join(';');
+  }
+  const memberSnapshotKey=item=>[item.id,item.level,item.rank,item.tasteHash,item.banHash].join(';');
   function connect() {
     const frame = element('iframe');
     frame.hidden = true;
@@ -91,12 +100,12 @@
     progress.hidden = true;
     let game = {}, snapshot, saveJson, rpc, running = false, paused = false, applying = false;
     const options = {goal:'supreme', precision:'standard', verifyLevel:'auto', keepDrafts:false, avoidFailedStarts:true, autoTomorrow:false, allowPension:false};
-    let plans, planKey, checkpoint, saved, pollTimer, generation = 0;
+    let plans, checkpoint, saved, pollTimer, generation = 0;
     let resultState, tripFilter='all';
     const parisDay = () => window.PCC.parisDay(window.PCC.now());
     const accountKey=()=>JSON.stringify([snapshot?.trainer?.id,snapshot?.trainer?.since]);
-    const scope = () => JSON.stringify([game.appUrl,accountKey(),parisDay()]);
-    const stateKey = () => JSON.stringify([scope(),snapshot?.under,snapshot?.mons,snapshot?.pension,snapshot?.teams]);
+    const nextParisDay = () => window.PCC.parisDay(window.PCC.parisDayEnds(window.PCC.now())+1000);
+    const scope = (day=parisDay()) => JSON.stringify([game.appUrl,accountKey(),day]);
     const preferences = chrome.storage.local.get([SETTINGS,CHECKPOINT,SAVED_PLAN]).then(data => {
       if(data[SETTINGS]?.goal)options.goal=data[SETTINGS].goal;
       if(data[SETTINGS]?.precision)options.precision=data[SETTINGS].precision;
@@ -131,6 +140,19 @@
       );
     }
     const start=button('全天规划',()=>void run());
+    // 今天的次数用完后，提前规划下一个游戏日
+    const early=button('提前排班',()=>void run(true));
+    const dayUsedUp=()=>!!snapshot?.under&&!window.PCC.underground.quota(snapshot,window.PCC.now()).left;
+    const earlyWrap=element('span',null,'mine-tip-button mine-next-day');
+    const earlyHelp=element('details',null,'mine-xray-cap-help');
+    const earlyIcon=element('summary','ⓘ');
+    earlyIcon.setAttribute('aria-label','提前排班说明');
+    earlyHelp.append(earlyIcon,element('div','今天的次数用完后可以点击。点击后用现在的仓库提前规划下一个游戏日，按巴黎时间零点开始出发计算。结果会保存，新的游戏日开始后可以直接一键应用。'));
+    earlyWrap.append(early,earlyHelp);
+    function syncStart(){
+      start.disabled=running || !snapshot || !game.appUrl;
+      early.disabled=start.disabled || !dayUsedUp();
+    }
     const pause=button('暂停',async()=>{
       if(!rpc || !running)return;
       pause.disabled=true;
@@ -153,14 +175,14 @@
     });
     function setRunning(value) {
       running=value;
-      start.disabled=value || !snapshot || !game.appUrl;
+      syncStart();
       for(const control of parameters.querySelectorAll('button'))control.disabled=value;
       pause.hidden=stop.hidden=progress.hidden=!value;
       pause.disabled=true;
       paused=false;
       pause.textContent='暂停';
     }
-    header.append(start,pause,stop);
+    header.append(start,earlyWrap,pause,stop);
     panel.append(header,parameters,progress,status,result);
     paintParameters();
     setRunning(false);
@@ -171,14 +193,21 @@
       return species || (mon?.id!=null?'#'+mon.id:uid);
     }
     function restorePlan() {
-      if(plans || running || !snapshot || !game.appUrl || saved?.account!==scope())return;
+      const day=saved?.plans?.day;
+      if(plans || running || !snapshot || !game.appUrl || saved?.account!==scope(day) || day!==parisDay()&&!(saved.plans.tomorrowPreview&&day===nextParisDay()))return;
       plans=saved.plans;
-      planKey=saved.key;
+      noteTrips();
       showPlanStatus();
       drawResult();
     }
+    // 派出后进度会变，按存档里的实际次数显示
+    let progressLine='';
     function showPlanStatus(){
-      status.textContent='巴黎游戏日 '+plans.day+' · 已派 '+plans.sent+' / '+plans.limit+' 趟 · 下一序号 #'+plans.nextRunN;
+      const {underground,now}=window.PCC;
+      const today=plans.day===parisDay();
+      const sent=today&&snapshot?.under?underground.quota(snapshot,now()).sent:plans.sent;
+      const next=today&&snapshot?.under?underground.nextRunIndex(snapshot):plans.nextRunN;
+      status.textContent=progressLine='巴黎游戏日 '+plans.day+' · 已派 '+sent+' / '+plans.limit+' 趟 · 下一序号 #'+next;
     }
     async function bootEngine(active, gameInfo, save) {
       const [[appSrc,langSrc]]=await Promise.all([fetchSources(gameInfo.appUrl,gameInfo.langUrl),active.ready]);
@@ -190,13 +219,13 @@
     }
     async function verifyTeam(node,control) {
       control.disabled=true;
-      const expectedState=stateKey();
+      const target=plans;
       const active=connect();
       try {
         status.textContent='正在用游戏引擎模拟该队…';
         await bootEngine(active,game,snapshot);
         const detail=await active.call('simulateExact',{uids:node.uids,theme:node.theme,from:node.from,runN:node.runN,lite:true});
-        if(expectedState===stateKey())status.textContent='精确验队 · F'+node.from+' → F'+detail.floors;
+        if(target===plans)status.textContent='精确验队 · F'+node.from+' → F'+detail.floors;
       } catch(error) {
         status.textContent='精确验队失败 · '+error.message;
       } finally {
@@ -204,36 +233,95 @@
         active.close();
       }
     }
+    const teamKey=uids=>[...uids].sort().join('|');
+    const slotUids=slot=>(Array.isArray(slot.team)?slot.team:(slot.mons || []).map(mon=>mon?.uid)).filter(Boolean);
+    const activeSlots=()=>Array.isArray(snapshot?.under?.slots)?snapshot.under.slots.filter(Boolean):[];
+    // 队伍领取后存档里就查不到它去过哪一栏，所以趁还在外面时记下来
+    function noteTrips() {
+      if(plans?.day!==parisDay())return;
+      const seen=saved.seen || {};
+      const added=activeSlots().filter(slot=>seen[teamKey(slotUids(slot))]!==slot.bay+':'+slot.theme);
+      if(!added.length)return;
+      saved={...saved,seen:{...seen,...Object.fromEntries(added.map(slot=>[teamKey(slotUids(slot)),slot.bay+':'+slot.theme]))}};
+      void chrome.storage.local.set({[SAVED_PLAN]:saved}).catch(()=>{});
+    }
+    // 规划是一棵树：同一栏位、主题、队伍会出现在多条分支里，后续安排却不同。按实际派出的队伍走到当前分支
+    function currentBranch(runN,used) {
+      const nodes=new Map((plans.nodes || []).map(node=>[node.id,node]));
+      const seen=saved.seen || {};
+      let ids=runN<plans.nextRunN?[]:(plans.roots || []).filter(root=>root.p>0).map(root=>root.to);
+      for(let trip=plans.nextRunN;trip<runN&&ids.length;trip++){
+        const went=ids.map(id=>nodes.get(id)).filter(node=>{
+          const place=node && seen[teamKey(node.uids)];
+          return node && node.uids.every(uid=>used[uid]) && (!place || place===node.bay+':'+node.theme);
+        });
+        if(!went.length)return null;
+        ids=[...new Set(went.flatMap(node=>(node.edges || []).filter(edge=>edge.p>0&&edge.to!=null).map(edge=>edge.to)))];
+      }
+      return ids.map(id=>nodes.get(id)).filter(Boolean);
+    }
+    // 只核对会影响应用的条件。整份存档随时都在变，不能拿来当作规划失效的依据
     function livePlan() {
       const {underground,now}=window.PCC;
-      const under=snapshot?.under;
+      const under=snapshot?.under, at=now();
       const runN=underground.nextRunIndex(snapshot);
-      const sameDay=plans.day===parisDay() && saved?.account===scope();
-      const quota=under && underground.quota(snapshot,now());
-      const slots=Array.isArray(under?.slots)?under.slots.filter(Boolean):[];
-      const mons=new Set((snapshot?.mons || []).map(mon=>mon?.uid));
+      const quota=under && underground.quota(snapshot,at);
+      const slots=activeSlots();
+      const mons=new Map((snapshot?.mons || []).map(mon=>[mon?.uid,mon]));
+      const away=new Set(slots.flatMap(slotUids));
       const candy=new Set((snapshot?.candy?.run?.mons || []).map(mon=>mon?.src));
-      const roots=new Set((plans.roots || []).filter(root=>root.p>0).map(root=>root.to));
-      const occupied=new Map(slots.map(slot=>[slot.bay,slot.theme]));
-      const opening=(plans.nodes || []).filter(node=>node.runN===runN && (roots.has(node.id) ||
-        (node.bay<quota?.slotsMax && under.next?.[node.bay]===node.theme)));
+      const occupied=new Map(slots.map(slot=>[slot.bay,slot]));
+      const branch=quota?currentBranch(runN,quota.used):[];
+      // 下一主题和别的栏位撞上时，游戏会在领取之后重抽，此刻存档里的主题还不作数（规则同游戏的 Underground.theme）
+      const redraw=bay=>{
+        const theme=under.next?.[bay];
+        return !!theme && Array.from({length:quota.slotsMax},(_,other)=>other).some(other=>other!==bay &&
+          (occupied.get(other)?.theme || under.next?.[other])===theme && (occupied.has(other) || other<bay));
+      };
+      const drawn=node=>under.next?.[node.bay]===node.theme && !redraw(node.bay);
+      const same=new Set();
+      const once=node=>{
+        const key=[node.bay,node.theme,node.from,teamKey(node.uids)].join(':');
+        return !same.has(key) && !!same.add(key);
+      };
+      // 没有按规划派队时走不到确定的分支，只列出当前仍能直接应用的队伍
+      let opening=branch?(runN===plans.nextRunN?branch.filter(node=>!redraw(node.bay)):branch.filter(drawn)).filter(once):[];
+      const unsettled=branch&&!opening.length?branch.find(node=>redraw(node.bay)):null;
+      const notice=plans.tomorrowPreview&&plans.day===nextParisDay()?'这是下一个游戏日（巴黎 '+plans.day+'）的提前排班，新的游戏日开始后可以直接应用。':
+        plans.day!==parisDay()?'已进入新的游戏日，请重新计算。':
+        saved?.account!==scope()?'游戏已更新，请重新计算。':
+        !plans.verification?.ok?'这份规划没有通过回放核验，请重新计算。':
+        !quota?.left?'今天的出发次数已经用完。':
+        unsettled?(unsettled.bay+1)+' 号栏的主题会在'+(occupied.has(unsettled.bay)?'队伍归来并领取后':'打开游戏内的地下通道页面后')+'重新抽取，届时会显示对应的队伍，无需重新计算。':
+        branch&&!opening.length?(branch.length?'当前矿道主题与规划不同，请重新计算。':'下一趟 #'+runN+' 不在这份规划里，请重新计算。'):'';
+      const bayWhy=node=>{
+        const slot=occupied.get(node.bay), bay=(node.bay+1)+' 号栏';
+        if(slot)return slot.recalled!=null||at>=slot.end?bay+'的队伍已归来，请先领取。':bay+'的队伍还在探险，归来并领取后即可应用。';
+        return node.bay>=quota.slotsMax?bay+'尚未开启。':
+          !drawn(node)?bay+'的主题与规划不同，请重新计算。':
+          !quota.starts.includes(node.from)?'F'+node.from+' 起始层尚未解锁。':'';
+      };
+      const teamWhy=node=>{
+        for(const uid of node.uids){
+          const why=quota.used[uid]?'今天已经出发过，请重新计算。':
+            away.has(uid)?'还在探险，领取后即可应用。':
+            candy.has(uid)?'正在糖果工厂，结束后才能应用。':
+            !mons.has(uid)?'目前不在仓库，无法应用。':'';
+          if(why)return '「'+name(uid)+'」'+why;
+        }
+        return new Set(node.uids).size===3&&node.uids.length===3?'':'队伍成员不足三只，请重新计算。';
+      };
+      if(!branch&&!notice)opening=(plans.nodes || []).filter(node=>node.runN===runN&&drawn(node)&&!bayWhy(node)&&!teamWhy(node)&&once(node));
+      const strayed=branch||notice?'':opening.length?'实际派出的队伍与规划不同。下面的队伍仍可应用，后续趟次建议重新计算。':'实际派出的队伍与规划不同，请重新计算。';
       const controls=opening.map(node=>{
-        const themeTaken=slots.some(slot=>slot.theme===node.theme) ||
-          Object.entries(under?.next || {}).some(([bay,theme])=>+bay<node.bay &&
-            theme===node.theme && !occupied.has(+bay));
-        const blocked=!sameDay?'请按当前游戏日重新计算。':
-          !plans.verification?.ok?'规划尚未通过回放核验。':
-          plans.tomorrowPreview?'明日预排暂不可应用。':
-          !quota?.left?'今日已无剩余出发次数。':
-          node.bay>=quota.slotsMax||occupied.has(node.bay)?'请先领取这一栏位的队伍。':
-          under.next?.[node.bay]!==node.theme||themeTaken?'当前矿道主题不同，请重新计算。':
-          !quota.starts.includes(node.from)?'起始层尚未解锁。':
-          new Set(node.uids).size!==3||node.uids.length!==3||
-            node.uids.some(uid=>!mons.has(uid)||quota.used[uid]||candy.has(uid))?'队伍成员当前不可用。':'';
-        return [node.id,blocked];
+        const changed=node.uids.filter(uid=>mons.has(uid) && plans.memberSnapshots?.[uid] &&
+          memberKey(mons.get(uid))!==memberSnapshotKey(plans.memberSnapshots[uid]));
+        // v0.6.33 之前的游戏里，昼夜会影响幽灵、恶系招式的伤害，规划按预计派出的时段计算
+        const sky=(plans.skies || []).find(part=>at>=part.from&&at<part.to)?.sky;
+        const part=sky!=null&&(node.sky===0||node.sky===1)&&node.sky!==sky?(node.sky?'夜间':'白天'):'';
+        return [node.id,notice||bayWhy(node)||teamWhy(node),changed,part];
       });
-      const stale=stateKey()!==planKey;
-      return {stale,controls,key:JSON.stringify([stale,controls])};
+      return {notice:notice||strayed,controls,key:JSON.stringify([notice,strayed,controls])};
     }
     function drawResult() {
       if(!plans)return;
@@ -245,9 +333,9 @@
         details.append(element('summary',title));
         return details;
       };
-      const {stale,controls,key}=livePlan();
+      const {notice,controls,key}=livePlan();
       resultState=key;
-      const openingControls=new Map(controls);
+      const openingControls=new Map(controls.map(([id,blocked,changed,part])=>[id,{blocked,changed,part}]));
       const v=plans.verification;
       const verification=element('div',v?.ok
         ? (v.level==='L2_NATIVE_REPLAY'?'L2 原生回放通过':'L1 模型核验通过')+' · '+v.witnessesChecked+' 个样本'
@@ -286,10 +374,10 @@
           detail.append(element('div',(themes[edge.theme] || edge.theme || '后续分支')+' · '+(100*edge.p).toFixed(1)+'%'+(edge.to==null?'':' · 节点 '+edge.to)));
         }
         if(openingControls.has(node.id)){
-          const blocked=openingControls.get(node.id);
+          const {blocked,changed,part}=openingControls.get(node.id);
           const preset=button('一键应用',()=>{
-            const latest=new Map(livePlan().controls);
-            if(latest.get(node.id)!=='' || running || applying){
+            const latest=livePlan().controls.find(([id])=>id===node.id);
+            if(latest?.[1]!=='' || running || applying){
               drawResult();
               return;
             }
@@ -301,30 +389,30 @@
             drawResult();
           },'mine-apply-btn');
           preset.disabled=!!blocked||applying||running;
-          preset.title=blocked||'应用这趟队伍与起始层';
           const next=element('div',null,'mine-day-opening');
           const verify=button('精确验队',()=>void verifyTeam(node,verify));
-          verify.disabled=stale||running;
+          verify.disabled=running;
           const actions=element('div',null,'mine-day-inline');
           actions.append(preset,verify);
           next.append(element('strong',caption),element('div',node.uids.map(name).join(' → ')),actions);
+          const why=blocked?(blocked===notice?'':blocked)
+            :changed.length?changed.map(uid=>'「'+name(uid)+'」').join('')+'计算后有培养变化，仍可应用，实际层数可能与预估不同。'
+            :part?'这支队伍按'+part+'派出计算，现在是'+(part==='夜间'?'白天':'夜间')+'，仍可应用，层数可能与预估不同，可先精确验队。':'';
+          if(why)next.append(element('div',why,'mine-day-why'));
           opening.append(next);
         }
         if(tripFilter==='all'||node.trip===tripFilter)tree.append(detail);
       }
       result.replaceChildren(verification);
-      if(stale)result.append(element('div',controls.some(([,blocked])=>!blocked)
-        ? '存档已变化，当前符合条件的趟次仍可应用。全天收益为原方案预估。'
-        : '存档已变化，当前没有可应用的趟次，请按当前状态重算。','mine-reserve-note'));
-      if(plans.tomorrowPreview)result.append(element('div','明日预排','mine-reserve-note'));
+      if(notice)result.append(element('div',notice,'mine-reserve-note'));
       result.append(expected);
       if(opening.childElementCount)result.append(opening);
       result.append(tree);
     }
-    async function run() {
-      if(running || !snapshot || !game.appUrl)return;
+    async function run(ahead=false) {
+      if(running || !snapshot || !game.appUrl || ahead&&!dayUsedUp())return;
       const token=++generation;
-      const capturedGame=game,save=snapshot,key=stateKey(),account=scope();
+      const capturedGame=game,save=snapshot,account=scope(ahead?nextParisDay():parisDay());
       setRunning(true);
       drawResult();
       status.textContent='正在加载本地规划引擎…';
@@ -355,7 +443,7 @@
         if(token!==generation)return;
         rows=checkpoint?.account===account&&checkpoint.goal===options.goal?[...checkpoint.rows]:[];
         status.textContent='正在计算全天规划…';
-        const request=active.call('underDayPlanStart',{...options,checkpointRows:rows.slice()},data=>{
+        const request=active.call('underDayPlanStart',{...options,autoTomorrow:ahead,checkpointRows:rows.slice()},data=>{
           if(token!==generation||paused||!data)return;
           const total=Math.max(1,data.total || 1);
           progress.max=total;
@@ -369,12 +457,13 @@
         if(token!==generation)return;
         tripFilter='all';
         plans=completed;
-        planKey=key;
-        saved={account,key,plans};
+        saved={account,plans};
+        noteTrips();
         void chrome.storage.local.set({[SAVED_PLAN]:saved}).catch(()=>{});
         showPlanStatus();
       }catch(error){
-        if(token===generation)status.textContent='全天规划失败 · '+error.message;
+        if(token===generation)status.textContent=/^Unable to construct/.test(error.message)
+          ?'现有的精灵排不满全天的趟次，没有生成规划。可以提高搜索精度再试，或改用「十次排班」。':'全天规划失败 · '+error.message;
       }finally{
         if(token===generation){
           clearInterval(pollTimer);
@@ -387,26 +476,33 @@
     }
     return {
       sync(message) {
-        if(game.appUrl===message.appUrl&&saveJson===message.saveJson)return;
+        // 存档没变也要看一眼：队伍会到点归来，游戏日也会切换
+        if(game.appUrl===message.appUrl&&saveJson===message.saveJson){
+          if(plans && resultState!==livePlan().key)drawResult();
+          return;
+        }
         const previousAccount=accountKey();
         const hadSnapshot=!!snapshot;
         game={appUrl:message.appUrl||game.appUrl,langUrl:message.langUrl||game.langUrl};
         if(message.saveJson!==saveJson){
           saveJson=message.saveJson;
-          try{snapshot=JSON.parse(saveJson);}catch{snapshot=null;}
+          // 云同步刚拉下来的存档是压缩格式，与助手其他模块用同一套解析
+          snapshot=window.PCC.save.parse(saveJson);
         }
         if(hadSnapshot&&previousAccount!==accountKey()){
           if(running)stop.click();
           plans=null;
-          planKey=null;
           applying=false;
           result.replaceChildren();
           status.textContent='等待读取本地存档';
         }
-        start.disabled=running||!snapshot||!game.appUrl;
+        syncStart();
         if(!plans&&!running&&snapshot&&status.textContent==='等待读取本地存档')status.textContent='点击「全天规划」计算今日排班。';
-        if(plans && resultState!==livePlan().key)drawResult();
-        if(!plans)restorePlan();
+        if(plans){
+          noteTrips();
+          if(progressLine&&status.textContent===progressLine)showPlanStatus();
+          if(resultState!==livePlan().key)drawResult();
+        }else restorePlan();
       },
       applied(message) {
         applying=false;

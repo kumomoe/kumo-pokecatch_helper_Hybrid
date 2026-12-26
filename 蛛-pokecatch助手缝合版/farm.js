@@ -103,7 +103,14 @@
   const variantName = variant => variant==='shiny'?'异色':'普通';
   const effectivePriority = priority => priority===1&&!weatherFirst?2:priority;
   const missing = (save,{key,variant}) => !R.found(save,key,variant==='shiny');
-  const tab = name=>visible('#tabs [data-screen="'+name+'"]');
+  // 游戏的待机模式（手机默认 5 分钟不碰屏幕就黑屏）会收起所有界面，要操作界面时先唤醒
+  function wakeGame(){
+    q('.sleep-fx')?.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));
+  }
+  const tab = name=>{
+    wakeGame();
+    return visible('#tabs [data-screen="'+name+'"]');
+  };
   const on = name=>!!q('#screen-'+name+'.active');
   const gate = save => (save?.adv?.badges||[]).includes('Maître Kalos') || Number(save?.adv?.unlocked)>100;
   const pusher = () => visible('#screen-casino.active .cs-uauto');
@@ -128,7 +135,8 @@
     return Math.round(base*(minRatio+(maxRatio-minRatio)*r));
   }
   function shinyCaptureConfirm(){
-    if(!on('adventure'))return null;
+    // 刷取时会切到选图页，刚捕到的异色可能在那里弹出确认
+    if(!on('adventure')&&!(on('map')&&(job||queueTimer!==null)))return null;
     const button=visible('#modal-root.open .dexcard-modal:has(.dc-head h2 .shiny-mk):has(.dc-hero.caught) .modal-actions > button.gold:only-child');
     return button&&captureContinueLabels.has(button.textContent.trim().toLowerCase())?button:null;
   }
@@ -307,11 +315,8 @@
     return {ready:true,lease,plan:run.plan,done:run.done};
   }
   function read(){
-    try{
-      let data=JSON.parse(localStorage.getItem('gachamon-save-v1')||'null');
-      if(typeof data==='string')data=JSON.parse(data);
-      return data?.adv?data:data?.data||null;
-    }catch{return null;}
+    const data=SpiderSave.read();
+    return data?.adv?data:null;
   }
   function environment(){
     const weeklyEntry=weekly();
@@ -453,10 +458,66 @@
     element.click();
     return true;
   }
+  const mapEntry=()=>tab('map')||visible('#side-chapter,#chapter-btn');
+  function openMap(stage,delay){
+    return on('map')||click(mapEntry(),stage,delay);
+  }
   function goMap(){
     if(on('map'))return true;
-    if(!click(tab('map')||visible('#side-chapter,#chapter-btn'),'打开进度地图'))stop('地图入口未出现');
+    if(!click(mapEntry(),'打开进度地图'))stop('地图入口未出现');
     return false;
+  }
+  // 战斗不锁定在战斗页：每次进入路线后切回选图页一次，战斗由游戏照常推进，只是不播放动画。
+  // 玩家自己点开别的页面时不会被拉走。
+  // 游戏按最近在战斗页看到的平均步时推进后台战斗，开场动画最慢，看多了后台也会变慢，所以进入后马上切走。
+  const battleView={park:false,hold:false,spot:'',since:0,timer:null};
+  function enteredBattle(){
+    battleView.park=true;
+    battleView.hold=false;
+    clearTimeout(battleView.timer);
+    battleView.timer=setTimeout(()=>{
+      const save=(job||queueTimer!==null)&&!document.hidden&&read();
+      if(save?.adv&&!rewardPending())leaveBattle(save);
+    },jitter(320));
+  }
+  // 剧情选择和馆主战要在战斗页才会继续
+  const needsBattlePage=adv=>!!adv.pending||!adv.battle&&adv.nodes?.[Number(adv.node)||0]?.type==='gym';
+  // .ti-go 是标题画面的「继续」，点它之前切页不会生效
+  const modalOpen=()=>!!visible('.dexcard-modal,dialog[open],#modal-root.open,.ti-go');
+  function leaveBattle(save){
+    if(!battleView.park||!on('adventure')||modalOpen())return false;
+    const live=liveWildRoute(save);
+    if(needsBattlePage(live)||battleView.hold&&!live.battle)return false;
+    const button=mapEntry();
+    if(!button)return false;
+    battleView.hold=false;
+    battleView.spot='';
+    // 已经进到战斗页，说明上一次进入或重开有响应，连续点击计数重新开始
+    lastStage='';
+    button.click();
+    return true;
+  }
+  function followBattle(save){
+    const now=Date.now();
+    if(now<cooldown||modalOpen())return false;
+    if(on('adventure')){
+      if(!leaveBattle(save))return false;
+      cooldown=now+jitter(500);
+      return true;
+    }
+    battleView.park=false;
+    const live=liveWildRoute(save);
+    const spot=live.battle?'':live.chapter+':'+live.node;
+    if(!spot||spot!==battleView.spot){battleView.spot=spot;battleView.since=now;return false;}
+    // 离开战斗页后路线停住不动，回去处理完再切走
+    // 电脑版没有「冒险」标签，从左上角的章节卡片回去
+    const button=now-battleView.since>=(needsBattlePage(live)?6000:12000)&&(tab('adventure')||visible('#side-chapter'));
+    if(!button)return false;
+    battleView.park=battleView.hold=true;
+    battleView.spot='';
+    cooldown=now+jitter(500);
+    button.click();
+    return true;
   }
   function selectChapter(chapter){
     if(!goMap())return false;
@@ -472,6 +533,11 @@
     }
     return true;
   }
+  // 队列空等条件时没有要看的战斗，也不停在战斗页
+  function waitOffBattle(save,reason){
+    message=reason;
+    if(on('adventure'))followBattle(save);
+  }
   function retryChapter(chapter,routeRestart){
     if(!selectChapter(chapter))return false;
     const chapterTab=visible('.mp-det [data-ch-tab="chapter"]:not(.on)');
@@ -480,10 +546,15 @@
     const enter=visible('.mp-go[data-go="'+chapter.i+'"]');
     if(routeRestart&&restart){
       if(!click(restart,'重开目标章节',1500))return false;
+      enteredBattle();
       turns++;
       return true;
     }
-    if(enter&&!routeRestart)return click(enter,'进入目标章节',1200);
+    if(enter&&!routeRestart){
+      if(!click(enter,'进入目标章节',1200))return false;
+      enteredBattle();
+      return true;
+    }
     stop(routeRestart?'当前地图未提供本章重新挑战按钮':'当前地图未提供进入按钮');
     return false;
   }
@@ -520,7 +591,8 @@
     return cleared;
   }
   function prepareSpotTeam(save,plan){
-    if(save.adv.battle||save.adv.pending||save.adv.zone||save.adv.event||save.adv.league||save.adv.tower||
+    const live=liveWildRoute(save);
+    if(live.pending||save.adv.zone||save.adv.event||save.adv.league||save.adv.tower||
       visible('.dexcard-modal,dialog[open],#swap-hint'))return;
     if(!on('team')){
       if(!click(tab('team'),'打开队伍和仓库',450))stop('找不到队伍和仓库入口');
@@ -551,6 +623,7 @@
       return;
     }
     if(!source||!destination)return stop('仓库当前未显示可上场的定点宝可梦或队伍位置');
+    if(live.battle){message='定点自动配队 · 本场战斗结束后换上';return;}
     if((destination.dataset.teamUid||'')!==(save.team?.[slot]||''))return stop('队伍位置已变化，稍后重试');
     const from=source.getBoundingClientRect(),to=destination.getBoundingClientRect();
     const point=rect=>({clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});
@@ -632,7 +705,7 @@
   function cycleRoute(decision,index,last,gemIndex){
     if(job.mode==='wild'){
       if(index<=last)return false;
-      if(click(tab('map')||visible('#side-chapter,#chapter-btn'),'补战路段结算，准备重开'))job.restart=true;
+      if(openMap('补战路段结算，准备重开'))job.restart=true;
       return true;
     }
     if(decision.prediction?.left===0){
@@ -658,6 +731,35 @@
     }finally{document.removeEventListener('spider-road-result',receive);}
     return state||save.adv;
   }
+  function leaveRolledSpot(save){
+    if(giantEnabled&&interleaveEnabled&&giantUnlocked(save)){
+      giantSingle={key:job.key,variant:job.variant};
+      giantNode=null;
+      clearJob();
+      nextScan=Date.now();
+      message='判定已计入 · 前往巨人洞窟补足该定点冷却';
+      return true;
+    }
+    const live=liveWildRoute(save);
+    if(blockingBattle(live)||live.pending||visible('.dexcard-modal'))return false;
+    if(giantEnabled&&giantUnlocked(save)){
+      giantCooldown=giantCooldown||{phase:'roll',rolled:new Set()};
+      giantCooldown.rolled.add(job.key);
+      clearJob();
+      nextScan=Date.now();
+      message='判定已计入 · 本圈继续踩点或进巨人洞窟补全员冷却';
+      return true;
+    }
+    if(cycleInterleaveEnabled&&(!interleaveCycle||interleaveCycle.phase!=='fill'||chooseTarget(save,Date.now(),{wildOnly:true}))){
+      interleaveCycle=interleaveCycle||{phase:'roll',rolled:new Set(),guest:null};
+      interleaveCycle.rolled.add(job.key);
+      clearJob();
+      nextScan=Date.now();
+      message='判定已计入 · 本圈继续踩点或穿插野外补全员冷却';
+      return true;
+    }
+    return interleaveEnabled&&startInterleave(save);
+  }
   function battleJob(save,decision){
     const chapter=D.chapters[job.target.i];
     const raid=job.mode==='raid';
@@ -667,12 +769,13 @@
       lastStage='';
       message='目标 Mega 战中';
       turns=Math.max(0,Number(save.mega?.r?.[job.key]||0)-job.startAttempts);
-      if(!save.adv.battle)clickAdvance();
+      if(!followBattle(save)&&!save.adv.battle)clickAdvance();
       return;
     }
     const rolledHere=job.cycle&&job.mode==='spot'&&save.adv.chapter===chapter.i&&spotAttempts(save,job.key)>job.spotStart;
     if(rolledHere&&decision.prediction?.left!==0){
-      if(!blockingBattle(save.adv)&&!save.adv.pending&&!visible('.dexcard-modal,dialog[open]')){
+      const live=liveWildRoute(save);
+      if(!blockingBattle(live)&&!live.pending&&!visible('.dexcard-modal,dialog[open]')){
         if(spotCycle?.giant)(spotCycle.rolled||=new Set()).add(job.key);
         finishCycleSegment('判定已记入存档 · 立即切到下一个地点');
       }
@@ -689,11 +792,11 @@
       const enter=visible('.mr-act .mp-go[data-zone="'+zone+'"]');
       if(enter){
         if(!autoOptimizeRaid){
-          click(enter,'挑战目标 Mega 战',1500);
+          if(click(enter,'挑战目标 Mega 战',1500))enteredBattle();
           return;
         }
         if(!job.teamOptimized&&hasFullRaidTeam(save,zone))job.teamOptimized=true;
-        if(job.teamOptimized||prepareRaidTeam(zone))click(enter,'挑战目标 Mega 战',1500);
+        if((job.teamOptimized||prepareRaidTeam(zone))&&click(enter,'挑战目标 Mega 战',1500))enteredBattle();
         return;
       }
       const raidTab=visible('.mp-det [data-ch-tab="raid"]:not(.on)');
@@ -704,10 +807,11 @@
       return;
     }
     const adv=job.mode==='wild'?liveWildRoute(save):save.adv;
-    if(!on('adventure')||adv.chapter!==chapter.i||adv.zone||adv.league||adv.tower){
+    if(adv.chapter!==chapter.i||adv.zone||adv.league||adv.tower){
       retryChapter(chapter,false);
       return;
     }
+    if(followBattle(save))return;
     const nodes=adv.nodes;
     if(!Array.isArray(nodes)||!nodes.length){wait('等待目标路线加载');return;}
     const index=Number(adv.node)||0;
@@ -718,13 +822,16 @@
     const last=!guest&&!job.cycle&&hasOpeningTarget(adv)?0:Math.max(-1,...targetIndices,gemIndex);
     if(last<0&&job.mode==='wild'){stop('当前章节未识别到对应的野怪节点');return;}
     const pastTarget=index>last||index>=nodes.length;
+    if(!job.cycle&&job.mode==='spot'&&job.queued&&decision.prediction?.cool>0&&Number(save.mega?.q?.[job.key])>0
+      &&decision.prediction.left!==0&&(gemIndex<0||gemIndex<index)&&leaveRolledSpot(save))return;
     if((pastTarget?blockingBattle(adv):adv.battle)||adv.pending||visible('.dexcard-modal')){
       if(job.mode==='wild'&&pastTarget)message='已离开 '+place+' · 等待结算后重开';
       return;
     }
     if(job.mode==='wild'&&pastTarget){
       job.restart=true;
-      goMap();
+      // 已经在选图页时直接重开，不多等一轮，免得又遇到下一只
+      if(goMap()&&retryChapter(chapter,true))job.restart=false;
       return;
     }
     if(job.cycle){
@@ -739,40 +846,11 @@
         clickAdvance();
         return;
       }
-      const button=tab('map')||visible('#side-chapter,#chapter-btn');
-      click(button,'未在当前剩余路线看到待拾取进化石，重开目标章节',350);
+      openMap('未在当前剩余路线看到待拾取进化石，重开目标章节',350);
       job.restart=true;
       return;
     }
     if(job.mode==='spot'&&decision.prediction?.cool>0){
-      if(job.queued&&Number(save.mega?.q?.[job.key])>0
-        &&decision.prediction.left!==0&&(gemIndex<0||gemIndex<index)){
-        if(giantEnabled&&giantUnlocked(save)){
-          if(interleaveEnabled){
-            giantSingle={key:job.key,variant:job.variant};
-            giantNode=null;
-            clearJob();
-            nextScan=Date.now();
-            message='判定已计入 · 前往巨人洞窟补足该定点冷却';
-            return;
-          }
-          giantCooldown=giantCooldown||{phase:'roll',rolled:new Set()};
-          giantCooldown.rolled.add(job.key);
-          clearJob();
-          nextScan=Date.now();
-          message='判定已计入 · 本圈继续踩点或进巨人洞窟补全员冷却';
-          return;
-        }
-        if(cycleInterleaveEnabled&&(!interleaveCycle||interleaveCycle.phase!=='fill'||chooseTarget(save,Date.now(),{wildOnly:true}))){
-          interleaveCycle=interleaveCycle||{phase:'roll',rolled:new Set(),guest:null};
-          interleaveCycle.rolled.add(job.key);
-          clearJob();
-          nextScan=Date.now();
-          message='判定已计入 · 本圈继续踩点或穿插野外补全员冷却';
-          return;
-        }
-        if(interleaveEnabled&&startInterleave(save))return;
-      }
       message='累计定点冷却所需战斗 · 剩 '+decision.prediction.cool+' 场';
       if(index<nodes.length){clickAdvance();return;}
     }
@@ -794,8 +872,7 @@
         message='全员定点冷却已满 · 本轮目标草丛结算完成';
         return;
       }
-      const button=tab('map')||visible('#side-chapter,#chapter-btn');
-      click(button,'目标路段结算，准备重开',350);
+      openMap('目标路段结算，准备重开',350);
       job.restart=true;
       return;
     }
@@ -819,10 +896,11 @@
     const target=job.target;
     const chapter=D.chapters[target.i];
     if(save.adv.gifts?.[target.gift])return stop('剧情奖励已经结算，未检测到新的所选石头');
-    if(!on('adventure')||save.adv.chapter!==chapter.i||save.adv.zone||save.adv.league||save.adv.tower){
+    if(save.adv.chapter!==chapter.i||save.adv.zone||save.adv.league||save.adv.tower){
       retryChapter(chapter,false);
       return;
     }
+    if(followBattle(save))return;
     message=target.id?'等待指定的固定 Mega Boss 结算':'前往一次性剧情赠礼';
     const pending=save.adv.pending;
     if(pending?.type==='gift'){
@@ -917,18 +995,18 @@
     if(job.mode==='tower'){
       if(save.adv.tower){
         message='对战塔进行中，等待到达奖励楼层';
-        if(!save.adv.battle)clickAdvance();
+        if(!followBattle(save)&&!save.adv.battle)clickAdvance();
         return;
       }
       const start=visible('[data-tw-go],[data-tw-follow]');
       if(!start)return stop('对战塔下一轮入口暂未开放');
-      click(start,'进入对战塔挑战',1800);
+      if(click(start,'进入对战塔挑战',1800))enteredBattle();
       return;
     }
     if(job.mode==='weekly'){
       if(save.adv.zone){
         message='每周 Mega 战进行中';
-        if(!save.adv.battle)clickAdvance();
+        if(!followBattle(save)&&!save.adv.battle)clickAdvance();
         return;
       }
       stop('每周精英 Mega 战没有一键优化，暂不挑战');
@@ -967,12 +1045,12 @@
       message=exit.summary+' · 等待奖励确认';
       return false;
     }
-    let control,stage;
+    let control,stage,go;
     if(!on('map')){
       control=tab('map')||visible('#side-chapter,#chapter-btn');
       stage='打开进度页';
     }else{
-      const go=visible('.mp-go[data-go="'+exitChapter.i+'"]');
+      go=visible('.mp-go[data-go="'+exitChapter.i+'"]');
       const row=visible('.mp-row[data-ch="'+exitChapter.i+'"]');
       const chapterTab=row?.classList.contains('sel')&&visible('.mp-det [data-ch-tab="chapter"]:not(.on)');
       control=go||chapterTab||row||visible('.rg[data-rg="'+exitChapter.r+'"]');
@@ -987,12 +1065,14 @@
     exit.actions++;
     exit.next=now+700;
     message=exit.summary+' · '+stage;
+    if(go)enteredBattle();
     control.click();
     return false;
   }
   function tick(){
     if(!job)return;
     if(document.hidden){message='页面在后台，等待可见';return;}
+    wakeGame();
     const now=Date.now(),save=read();
     if(!save?.adv||!gameLoaded()||(!gate(save)&&job.mode!=='fixed'))return stop('存档或游戏尚未载入');
     if(job.queued&&accountOf(save)!==queueAccount)return stopQueue('存档已切换，队列停止');
@@ -1038,7 +1118,8 @@
         return;
       }
       if(now<cooldown)return;
-      if(job.cycle&&job.mode==='wild'&&!blockingBattle(save.adv)&&!save.adv.pending&&!save.adv.zone&&!visible('.dexcard-modal,dialog[open]')){
+      const cycleLive=job.cycle&&job.mode==='wild'?liveWildRoute(save):null;
+      if(cycleLive&&!blockingBattle(cycleLive)&&!cycleLive.pending&&!save.adv.zone&&!visible('.dexcard-modal,dialog[open]')){
         const spots=cycleSpots(save,now);
         if(spots.choice){
           finishCycleSegment('地点冷却已满 · 返回地点循环');
@@ -1074,7 +1155,7 @@
       }
       restorePcSearch(job);
       if(job.mode==='wild'||job.mode==='spot'){
-        if(decision.ready&&(decision.target.i!==job.target.i||decision.target.n!==job.target.n)&&!on('map')&&!save.adv.battle){
+        if(decision.ready&&(decision.target.i!==job.target.i||decision.target.n!==job.target.n)&&!(job.restart&&on('map'))&&!save.adv.battle){
           job.target=decision.target;
           job.priority=M.queuePriority(job.key,decision);
           job.restart=false;
@@ -1092,7 +1173,7 @@
         if(job.freshRoute&&decision.ready){
           const adv=save.adv;
           const openingUnused=hasOpeningTarget(adv)&&Number(adv.node||0)===0;
-          if(openingUnused&&on('adventure')){
+          if(openingUnused&&!adv.league&&!adv.tower){
             job.freshRoute=false;
           }else{
             if(retryChapter(D.chapters[job.target.i],adv.chapter===job.target.i&&!openingUnused))job.freshRoute=false;
@@ -1120,6 +1201,7 @@
     job={key,variant,queued,groupReleased:releasedGroup,freshRoute,cycle,spotStart:cycle?spotAttempts(save,key):0,mode:result.mode,priority:M.queuePriority(key,result),target:result.target,normal:R.found(save,key,false),
       shiny:R.found(save,key,true),weeklyId:environment().weekly,startAttempts:Number(save.mega?.r?.[key]||0)};
     if(!queued)saveResume(MEGA_RESUME_KEY,{account:accountOf(save),normal:job.normal,shiny:job.shiny,request:{type:'mega-start',key,variant}});
+    if(!queued)enteredBattle();
     lastStage='';
     cooldown=turns=consecutive=0;
     message='开始刷取 '+(variant?variantName(variant)+' ':'')+names.get(key);
@@ -1200,24 +1282,35 @@
     return {readyToRoll,coolingSpots};
   }
   function giantFillStep(save,now,cool,label){
-    const adv=save.adv;
+    // 存档隔几秒才写一次，连续战斗时存档里几乎总有战斗，所以能否切图要看游戏的实时进度。
+    const adv=liveWildRoute(save);
+    const name=label||'巨人洞窟补冷却';
     nextScan=Math.max(now+jitter(750),cooldown);
     if(now<cooldown)return;
+    wakeGame();
     if(visible('dialog[open]'))return;
-    if(adv.battle||adv.pending||visible('.dexcard-modal')){
-      clickAdvance((label||'巨人洞窟补冷却')+' · 推进战斗');
+    const index=Number(adv.node||0);
+    const hasRoad=adv.chapter===giantChapter.i&&Array.isArray(adv.nodes)&&index<adv.nodes.length;
+    const stage=name+' · 还差 '+cool+' 场';
+    if(hasRoad&&adv.battle||adv.pending||visible('.dexcard-modal')){
+      message=stage;
+      if(!followBattle(save))clickAdvance(name+' · 推进战斗');
       nextScan=Math.max(nextScan,cooldown);
       return;
     }
-    const index=Number(adv.node||0);
-    const hasRoad=adv.chapter===giantChapter.i&&Array.isArray(adv.nodes)&&index<adv.nodes.length;
-    if(hasRoad&&on('adventure')){
-      const stage=(label||'巨人洞窟补冷却')+' · 还差 '+cool+' 场';
+    if(hasRoad){
       message=stage;
       if(giantNode!==index){giantNode=index;lastStage='';}
-      clickAdvance(stage);
+      if(!followBattle(save))clickAdvance(stage);
     }else{
       giantNode=null;
+      // 打开地图、选章节不影响战斗，可以先做；最后一步进入要等当前野外战斗打完，免得丢下正在遇到的宝可梦。
+      const enter=visible('.mp-go[data-go="'+giantChapter.i+'"],.mp-restart[data-restart="'+giantChapter.i+'"]');
+      if(on('map')&&enter&&blockingBattle(adv)){
+        message=name+' · 本场野外战斗结束后切图';
+        nextScan=now+jitter(250);
+        return;
+      }
       retryChapter(giantChapter,adv.chapter===giantChapter.i&&!hasRoad);
     }
     nextScan=Math.max(nextScan,cooldown);
@@ -1278,16 +1371,17 @@
     const chapter=D.chapters[(current||spots[0]).decision.target.i];
     nextScan=Math.max(now+jitter(750),cooldown);
     if(now<cooldown)return;
+    wakeGame();
     const index=Number(adv.node||0);
     const hasRoad=current&&index<(adv.nodes?.length||0);
-    if(hasRoad&&on('adventure')){
+    if(hasRoad){
       const stage='判定路线补战 · 还差 '+cool+' 场';
       message=stage;
       if(spotCycle.fillerNode!==index){
         spotCycle.fillerNode=index;
         lastStage='';
       }
-      clickAdvance(stage);
+      if(!followBattle(save))clickAdvance(stage);
     }else{
       spotCycle.fillerNode=null;
       retryChapter(chapter,adv.chapter===chapter.i&&!hasRoad);
@@ -1295,11 +1389,14 @@
     nextScan=Math.max(nextScan,cooldown);
   }
   function scanSpotCycle(save,now,group){
-    if(group&&group!==groupReleased||blockingBattle(save.adv)||save.adv.pending){
+    const live=liveWildRoute(save);
+    const busy=blockingBattle(live)||live.pending;
+    const holdForBattle=()=>{
       message='当前战斗结算后继续地点循环';
-      nextScan=now+jitter(1500);
-      return;
-    }
+      nextScan=now+jitter(750);
+    };
+    const filling=spotCycle.giant&&spotCycle.phase==='fill'&&giantUnlocked(save);
+    if(group&&group!==groupReleased||busy&&!filling)return holdForBattle();
     if(spotCycle.giant&&giantUnlocked(save)){
       const env=environment();
       const readyToRoll=[], coolingSpots=[];
@@ -1312,6 +1409,7 @@
       spotCycle.rolled||=new Set();
       spotCycle.phase||='roll';
       const pickup=readyToRoll.find(x=>x.prediction.left===0);
+      if(busy&&filling&&(pickup||!coolingSpots.length))return holdForBattle();
       if(pickup){
         const {target,decision,prediction,index}=pickup;
         spotCycle.after=index;
@@ -1352,7 +1450,7 @@
         startJob(save,target.key,target.variant,decision,true,group,true,true);
         return;
       }
-      message='等待地点条件满足（队伍、时段或天气）';
+      waitOffBattle(save,'等待地点条件满足（队伍、时段或天气）');
       return;
     }
     const {choice,cool,cooling}=cycleSpots(save,now);
@@ -1373,7 +1471,7 @@
       return;
     }
     if(cooling.length)fillOnSpotMap(save,now,cooling,cool);
-    else message='等待地点条件满足（队伍、时段或天气）';
+    else waitOffBattle(save,'等待地点条件满足（队伍、时段或天气）');
   }
   function scanQueue(){
     if(queueTimer===null||job||Date.now()<nextScan)return;
@@ -1640,7 +1738,7 @@
       nextScan=now+jitter(1500);
       return;
     }
-    message='等待可刷条件或下一颗版本匹配 · 随机间隔复查';
+    waitOffBattle(save,'等待可刷条件或下一颗版本匹配 · 随机间隔复查');
   }
   function stopSlotRun(msg){
     rememberFarm('slot',null);
@@ -1914,8 +2012,10 @@
       else {run.stage=st;run.repeats=0;}
       return true;
     };
-    const fuseConf=visible('#modal-root.open .ug-fuse-conf');
+    // 合成确认窗口：v0.6.33 起是 .ug-make（打碎宝石也用它，确认按钮为 .danger），更早的版本是 .ug-fuse-conf
+    const fuseConf=visible('#modal-root.open .ug-make')||visible('#modal-root.open .ug-fuse-conf');
     if(fuseConf){
+      if(fuseConf.querySelector('.modal-actions button.danger')){stopCraftRun('当前打开的是打碎宝石窗口，自动合成已停止。');return;}
       const opts=[...fuseConf.querySelectorAll('.seg button[data-n]')].map(btn=>({btn,n:Number(btn.dataset.n)||0})).filter(x=>x.n>0).sort((a,b)=>b.n-a.n);
       const chosen=opts.find(x=>x.n<=targetStep)||opts[opts.length-1];
       if(chosen&&!chosen.btn.classList.contains('on')){
@@ -1923,8 +2023,10 @@
         chosen.btn.click();
         return;
       }
-      const go=visible('#modal-root.open .ug-fuse-conf .modal-actions button.gold');
+      const go=fuseConf.querySelector('.modal-actions button.gold');
       if(!go){stopCraftRun('找不到合成确认按钮，已停止。');return;}
+      // 合成动画播放期间按钮不可点，等窗口自己关闭
+      if(go.disabled){markStage('等待合成动画结束');return;}
       if(!markStage('确认合成'))return;
       run.pending={key:cur.key,before:have,step:chosen?chosen.n:1,deadline:Date.now()+12000};
       if(rememberFarm('craft',run,craftExecution))go.click();
@@ -2374,6 +2476,7 @@
       stopLoopRun('检测到其他自动任务运行，已停止定点循环。');
       return;
     }
+    wakeGame();
     const special=!!(save.adv.zone||save.adv.league||save.adv.tower||save.adv.event);
     if(special&&!loopRun.restoring){
       stopLoopRun('当前处于特殊战斗界面，请先退出后再循环。');
@@ -2537,6 +2640,8 @@
   function handle(request){
     if(request.type==='mega-egg-dock')return globalThis.SpiderEggDock?.() || {html:''};
     if(request.type?.startsWith('mega-road-'))return globalThis.SpiderRoadHandle?.(request) || {error:'请刷新游戏以加载路闪预测。'};
+    if(request.type==='mega-log-export')return SpiderLog.exportLog(String(request.module),{build:bundleSeen(),message,job:job&&{key:job.key,variant:job.variant,mode:job.mode,rounds:turns},
+      queue:queueTargets,loop:loopExecution,slot:slotExecution,craft:craftExecution,sell:sellExecution});
     if(request.type==='mega-verify')return verifyBuild();
     if(request.type==='mega-loop-status')return loopStatus();
     if(request.type==='mega-loop-start'){
@@ -2561,7 +2666,7 @@
       return window.MegaMineRequest?.(request,true)||{error:'游戏队伍暂不可用。'};
     }
     if(request.type==='mega-coyote-status')return window.MegaMineRequest?.(request,gameLoaded())||{active:false};
-    if(request.type==='mega-raid-shinies'||request.type==='mega-pokeblock'||request.type==='mega-spiky-pichu'||request.type==='mega-candy-state'||request.type==='mega-candy-feed'||request.type==='mega-candy-stop'||request.type==='mega-ban-list'||request.type==='mega-ban-open'||request.type==='mega-ban-clear-all'||request.type==='mega-ban-stun-spore'||request.type==='mega-craft-rank-check'||request.type==='mega-eat-berry'||request.type==='mega-elite-start-battle'||request.type==='mega-elite-battle-state'||request.type==='mega-elite-restore-bans'||request.type==='mega-elite-leave-catch'){
+    if(request.type==='mega-pokeblock'||request.type==='mega-spiky-pichu'||request.type==='mega-candy-state'||request.type==='mega-candy-feed'||request.type==='mega-candy-stop'||request.type==='mega-ban-list'||request.type==='mega-ban-open'||request.type==='mega-ban-clear-all'||request.type==='mega-ban-stun-spore'||request.type==='mega-craft-rank-check'||request.type==='mega-eat-berry'||request.type==='mega-elite-start-battle'||request.type==='mega-elite-battle-state'||request.type==='mega-elite-restore-bans'||request.type==='mega-elite-leave-catch'){
       return window.MegaMineRequest?.(request,gameLoaded())||{error:'游戏数据暂不可用。'};
     }
     if(request.type?.startsWith('mega-mine-calc-'))return window.MegaMineRequest?.(request)||{error:'地下通道尚未连接。'};
@@ -2585,6 +2690,7 @@
           queueRetry.clear();
           queueAccount=accountOf(save);
           saveMegaQueue();
+          enteredBattle();
           nextScan=0;
           scheduleQueue();
           scanQueue();
@@ -2607,6 +2713,7 @@
         queueRetry.clear();
         queueAccount=accountOf(save);
         saveMegaQueue();
+        enteredBattle();
         nextScan=0;
         scheduleQueue();
         scanQueue();
@@ -2629,7 +2736,7 @@
         setQueueOptions(request);
         if(wasGuest&&giantEnabled){
           const save=read();
-          if(save?.adv&&!save.adv.battle&&!save.adv.pending&&!save.adv.zone){
+          if(save?.adv&&!save.adv.zone){
             if(interleaveEnabled&&prevHome)giantSingle=prevHome;
             clearJob();
           }
@@ -2784,10 +2891,12 @@
     while(!await loadSweepRun())await new Promise(resolve=>setTimeout(resolve,1500));
     return !!sweepRun;
   };
-  window.MegaFarmHandle=handle;
+  const trackedHandle=SpiderLog.track(handle);
+  SpiderLog.watch(()=>({mega:message,casino:slotExecution.message,craft:craftExecution.message,sell:sellExecution.message,loop:loopExecution.message}));
+  window.MegaFarmHandle=trackedHandle;
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
     if(sender.id!==chrome.runtime.id)return;
-    const result=handle(request);
+    const result=trackedHandle(request);
     if(result?.then){
       result.then(reply,()=>reply({error:'本地读取失败，请重试。'}));
       return true;

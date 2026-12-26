@@ -130,7 +130,7 @@
     return { on, depth, maxF, to: Math.min(maxF, on ? depth : DEFAULT_MANUAL_DEPTH), cap: on ? Math.min(maxF, depth) : 0 };
   };
   const searchKey = (runN, theme, from, target) =>
-    JSON.stringify([runN, theme, from, Number(target) || 0, app.underManualCap().cap]);
+    JSON.stringify([runN, theme, from, Number(target) || 0, app.underManualCap().cap, store.settings.underLend === true]);
   const searchScope = save => save && JSON.stringify([
     save.trainer?.id, save.trainer?.since, PCC.underground.nextRunIndex(save), app.bundle,
   ]);
@@ -160,12 +160,37 @@
     ui.render(true);
   });
 
+  ui.onChange(event => {
+    const input = event.target;
+    if (!input.matches?.('[data-under-trips]')) return;
+    const typed = input.value.trim() === '' ? NaN : Math.floor(Number(input.value));
+    if (Number.isFinite(typed)) {
+      const trips = Math.max(0, Math.min(30, typed));
+      const offset = Math.floor(+store.settings.underPredOffset || 0);
+      store.putMany({ underPredTrips: trips, underPredOffset: Math.max(0, Math.min(offset, trips - 1)) });
+      store.flush();
+    }
+    // 结果与原来相同时页面不会重画，这里把超出范围或清空的内容改回实际生效的趟数
+    input.value = String(store.settings.underPredTrips);
+    ui.render(true);
+  });
+
   const exclusionKey = 'mineManualExcludedUids';
   const reservedTeamKey = 'mineManualReservedTeam';
   const asReservedTeams = value => (Array.isArray(value) ? value : value ? [value] : [])
     .filter(team => Array.isArray(team?.uids) && team.uids.length === 3)
     .map(team => team.id ? team : {...team,id:'legacy'});
-  app.reservedUnderTeams = () => asReservedTeams(store.get(reservedTeamKey));
+  // 按趟次从小到大排列，趟次未知的放最后；同一趟按保留的先后
+  const tripOrder = team => Number.isInteger(team.runN) ? team.runN : Infinity;
+  app.reservedUnderTeams = () => asReservedTeams(store.get(reservedTeamKey))
+    .sort((a, b) => tripOrder(a) === tripOrder(b) ? 0 : tripOrder(a) - tripOrder(b));
+  // 「保留配队」默认折叠，按玩家自己点的开合记忆；新保留队伍时临时展开，不改动记住的选择
+  let reservedOpen = null;
+  const isReservedOpen = () => reservedOpen ?? store.settings.underReservedOpen === true;
+  function addReservedTeam(entry) {
+    store.set(reservedTeamKey, [...app.reservedUnderTeams(), entry]);
+    reservedOpen = true;
+  }
   const readExcluded = () => new Set([
     ...arr(store.get(exclusionKey)),
     ...app.reservedUnderTeams().flatMap(team => team.uids),
@@ -191,6 +216,18 @@
     redraw();
   });
 
+  const lentFriend = mon => String(mon?.lent?.name || '好友').split('#')[0];
+  // 向游戏页要当前能借的助战。已保留配队占用的名额要先扣掉，免得向同一位好友借超
+  async function readLentMons(exclude) {
+    const reply = await requestHost('pcc-host:calc-request', {request: {type: 'mega-mine-calc-lend'}}, 45000);
+    const lend = reply?.lend;
+    if (!lend) return {mons: [], note: reply?.error || '暂时读不到好友助战名单。'};
+    const held = from => exclude.filter(uid => uid.startsWith('f:' + from + ':')).length;
+    const mons = arr(lend.mons).filter(mon => mon?.uid && mon.lent && !exclude.includes(mon.uid) &&
+      held(mon.lent.from) < (Number(lend.room?.[mon.lent.from]) || 0));
+    return {mons, note: String(lend.note || '')};
+  }
+
   function reserveUnderTeam(d) {
     if (app.underApplying || app.predSearch?.running) return;
     const search = app.underSearchResult(+d.runn, d.theme, +d.from, +d.target);
@@ -198,13 +235,14 @@
     const uids = arr(out?.team);
     if (!out?.best || search.running || search.error || uids.length !== 3 ||
         new Set(uids).size !== 3 || uids.some(uid => readExcluded().has(uid))) return;
-    const teams = app.reservedUnderTeams();
     const roster = new Map(arr(app.save?.mons).map(mon => [mon.uid, mon]));
-    const entry = {id:crypto.randomUUID(),uids,
-      names:uids.map(uid => PCC.dex.name(roster.get(uid)?.id) || uid),
+    const lentMon = search.lentMon || null;
+    const entry = {id:crypto.randomUUID(),uids,...(lentMon ? {lentMon} : {}),
+      names:uids.map(uid => uid === lentMon?.uid
+        ? PCC.dex.name(lentMon.id) + '（借自 ' + lentFriend(lentMon) + '）' : PCC.dex.name(roster.get(uid)?.id) || uid),
       start:out.best.from || search.from, theme:search.theme, runN:search.runN,
       floors:out.best.floors, geodes:out.best.loot?.geodes};
-    store.set(reservedTeamKey, [...teams,entry]);
+    addReservedTeam(entry);
     invalidatePredSearch();
     ui.render(true);
   }
@@ -269,7 +307,7 @@
       const byUid = new Map(pool.map(mon => [mon.uid,mon]));
       if (uids.some(uid => !byUid.has(uid))) throw Error('所选精灵的派遣状态已变化，请重新选择。');
       const entry = {id:crypto.randomUUID(),uids,names:uids.map(uid => byUid.get(uid).name),runN,start,theme};
-      store.set(reservedTeamKey,[...app.reservedUnderTeams(),entry]);
+      addReservedTeam(entry);
       draft.uids=['','',''];
       draft.runN=runN+1;
       draft.pool=pool.filter(mon=>!uids.includes(mon.uid));
@@ -299,7 +337,7 @@
     ui.render(true);
     root.parent.postMessage({
       type: 'pcc-host:apply', bay, theme: theme.key, start: team.start,
-      uids: team.uids, runN: PCC.underground.nextRunIndex(s),
+      uids: team.uids, runN: PCC.underground.nextRunIndex(s), lentMon: team.lentMon,
     }, '*');
   }
 
@@ -341,7 +379,7 @@
     app.searchMessage = '';
     search.applying = true;
     ui.render(true);
-    window.parent.postMessage({ type: 'pcc-host:apply', bay, start, uids, runN, theme }, '*');
+    window.parent.postMessage({ type: 'pcc-host:apply', bay, start, uids, runN, theme, lentMon: search.lentMon }, '*');
   }
   async function predExactSearch(themeKey, from, runN, goal) {
     const s = app.save;
@@ -356,11 +394,22 @@
     const customTargetFloor = Number(targetInput?.value || 0);
     const depthCap = app.underManualCap().cap;
     const budget = Math.max(12, Math.min(36, store.settings.simRuns || 20));
+    const lendOn = store.settings.underLend === true;
     const gen = ++predSearchGen;
     const key = searchKey(n, themeKey, f0, customTargetFloor);
-    const st = app.predSearch = { key, running: true, theme: themeKey, from: f0, runN: n, goal: g, customTargetFloor, used: 0, budget: budget + 1, out: null, error: '' };
+    const st = app.predSearch = { key, running: true, theme: themeKey, from: f0, runN: n, goal: g, customTargetFloor, used: 0, budget: budget + 1, out: null, error: '', lending: lendOn };
     redraw();
     try {
+      let lent = [];
+      if (lendOn) {
+        const found = await readLentMons(exclude);
+        if (gen !== predSearchGen) return;
+        lent = found.mons;
+        st.lending = false;
+        st.lend = { count: lent.length, note: found.note };
+        if (lent.length) st.budget += Math.ceil(budget / 2);
+        redraw();
+      }
       await Promise.resolve(engine.call('cancel', { tag: 'pred-exact' })).catch(() => {});
       await engine.ensure();
       await engine.sync();
@@ -370,7 +419,7 @@
       const pool = PCC.preselect ? PCC.preselect.underPool(themeKey, s) : [];
       const out = await engine.call('underExactSearch', {
         theme: themeKey, from: f0, starts: [f0], runN: n, exclude, pool, budget, goal: g,
-        customTargetFloor, depthCap,
+        customTargetFloor, depthCap, lent,
         fossilBase: pending.fossilBaseAfter, ownedShinyIds, tag: 'pred-exact',
         reviewCount: 0, poolCount: PCC.floorReview.workers(),
       }, (p) => {
@@ -379,6 +428,7 @@
       });
       if (gen !== predSearchGen) return;
       st.out = out;
+      st.lentMon = lent.find(mon => arr(out.team).includes(mon.uid)) || null;
       st.used = out.used || st.used;
       if (out.cancelled) st.error = '已取消精确搜队';
       else if (out.why && !out.best) st.error = out.why;
@@ -440,14 +490,7 @@
       ui.render(true);
     },
     'under-pred-pick': (d) => { store.putMany({ underPredTheme: d.theme || '', underPredFrom: +d.from || 0 }); ui.render(true); },
-    'under-pred-offset': (d) => { store.put('underPredOffset', Math.max(0, Math.min(11, +d.offset || 0))); ui.render(true); },
-    'under-pred-count': (d) => {
-      const n = [3, 5, 10].includes(+d.n) ? +d.n : 5;
-      const curOff = Math.floor(+store.settings.underPredOffset || 0);
-      store.putMany({ underPredCount: n, underPredOffset: Math.min(curOff, n - 1) });
-      store.flush();
-      ui.render(true);
-    },
+    'under-pred-offset': (d) => { store.put('underPredOffset', Math.max(0, Math.min(29, +d.offset || 0))); ui.render(true); },
     'under-manual-cap': () => {
       if (app.predSearch?.running) return;
       const on = !app.underManualCap().on;
@@ -457,6 +500,11 @@
       const input = ui.shadow.querySelector('[data-under-cap]');
       input?.focus({ preventScroll: true });
       input?.select();
+    },
+    'under-lend': () => {
+      if (app.predSearch?.running) return;
+      store.put('underLend', store.settings.underLend !== true);
+      ui.render(true);
     },
     'under-pred-from': (d) => { store.put('underPredFrom', +d.from || 0); ui.render(true); },
     'under-pred-theme': (d) => { store.put('underPredTheme', d.theme || ''); ui.render(true); },
@@ -629,7 +677,7 @@
       @media (max-width: 420px) {
         .under-dispatch-tools { gap: 4px; }
         .up-top-pred { font-size: 11px; gap: 3px; }
-        .up-top-pred .up-num { width: 44px; }
+        .up-top-pred .up-num { width: 48px; }
       }
       .up-rcnt {
         display: inline-flex;
@@ -641,22 +689,13 @@
         color: #475569;
         white-space: nowrap;
       }
-      .up-rcnt-btn {
-        min-width: 24px;
-        padding: 1px 6px !important;
-        border-radius: 999px !important;
-        border: 1px solid rgba(0, 0, 0, 0.14) !important;
-        background: rgba(255, 255, 255, 0.85) !important;
-        color: #334155 !important;
-        font-size: 11px !important;
-        font-weight: 700 !important;
-        line-height: 1.35 !important;
-        cursor: pointer !important;
-      }
-      .up-rcnt-btn.on {
-        background: #1d6947 !important;
-        border-color: #18583b !important;
-        color: #fff !important;
+      .up-rcnt .up-num {
+        width: 44px;
+        padding: 2px 5px;
+        font-size: 11.5px;
+        background: rgba(255, 255, 255, 0.92) !important;
+        border-color: rgba(0, 0, 0, 0.16) !important;
+        color: #1f2937 !important;
       }
       .card {
         background: rgba(255, 255, 255, 0.52) !important;
@@ -748,6 +787,10 @@
       }
       .up-rt .rb.gold { color: #b45309 !important; }
       .up-rt .rb.ok { color: #1d6947 !important; }
+      @media (max-width: 420px) {
+        .up-rt .rt-h { flex: none; }
+        .up-rt .rb.up-rb-tags { flex-wrap: wrap; justify-content: flex-end; row-gap: 1px; }
+      }
       .up-reserve-result{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
       .up-reserve-result>.pks.mini{min-width:0;flex:0 1 246px;grid-template-columns:repeat(3,minmax(0,1fr))}
       .up-reserve-controls{display:inline-flex;align-items:center;gap:6px}
@@ -884,6 +927,21 @@
         font-size: 11.5px; font-weight: 700; line-height: 1.3; cursor: pointer;
       }
       .up-cap .up-num:disabled { opacity: 0.5; }
+      .up-lend { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+      .up-lend .info-tip { margin-left: 4px; }
+      /* 提示以整行为基准展开，窄窗口里按钮换行后也不会被截断 */
+      .up-lend-row { position: relative; }
+      .up-lend .btn-has-tip { position: static !important; }
+      .up-lend .btn-has-tip .info-tip { position: static; }
+      .up-lend .btn-has-tip:hover .info-tip.tip-right::after,
+      .up-lend .btn-has-tip:focus-visible .info-tip.tip-right::after {
+        left: 0;
+        right: auto;
+        box-sizing: border-box;
+        width: min(100%, 330px);
+        max-width: none;
+      }
+      .up-lend-beta { color: #c81e1e; font-size: 11px; font-weight: 700; }
       .up-auto-empty {
         font-size: 11px;
         color: #64748b;
@@ -980,12 +1038,12 @@
       .root :is(.meta,.up-rcnt,.up-rt .rn,.up-auto-empty,.up-rt b,.up-sc-h b) {
         color: var(--mine-muted) !important;
       }
-      .root :is(.up-rcnt-btn,.up-pre,.up-th,.btn,.up-auto-btn,.up-target-wrap,.up-cap-btn) {
+      .root :is(.up-pre,.up-th,.btn,.up-auto-btn,.up-target-wrap,.up-cap-btn) {
         background: linear-gradient(150deg,#ebebeb,#d0d0d0da) !important;
         border-color: var(--mine-rim) !important;
         color: var(--mine-ink) !important;
       }
-      .root :is(.up-rcnt-btn.on,.up-pre.on,.up-th.on,.up-cap-btn.on) {
+      .root :is(.up-pre.on,.up-th.on,.up-cap-btn.on) {
         background: #505050 !important; border-color: #454545 !important; color: #fff !important;
       }
       .root .up-sc, .root .up-detail, .root .up-top-meta {
@@ -1031,13 +1089,13 @@
   let reports, calculation;
   let requestSeq=0;
   const requests=new Map();
-  function requestHost(type, payload) {
+  function requestHost(type, payload, wait = 4000) {
     return new Promise(resolve => {
       const id=++requestSeq;
       const deadline=setTimeout(()=>{
         requests.delete(id);
         resolve({error:'未能连接地下通道。'});
-      },4000);
+      },wait);
       requests.set(id,data=>{clearTimeout(deadline);requests.delete(id);resolve(data);});
       window.parent.postMessage({type,id,...payload},'*');
     });
@@ -1126,13 +1184,14 @@
         else body.append(schedule);
       }
       const reserved=body.querySelector('.up-reserved-section');
+      if(reserved)reserved.open=isReservedOpen();
       if(reserved&&exclusions.parentNode!==reserved)reserved.append(exclusions);
       if(reportMount.parentNode!==body)body.append(reportMount,fossilMount);
     };
     ui.afterBodyRender=putSections;
     putSections();
     calculation=window.SpiderMineCalculation.setup((type,data)=>
-      requestHost('pcc-host:calc-request',{request:{type,...data}}),calc,fossilMount,auto,day);
+      requestHost('pcc-host:calc-request',{request:{type,...data}},data?.options?.lent===true?45000:4000),calc,fossilMount,auto,day);
     reports=window.SpiderMineCalculation.setupReports((_,options)=>
       requestHost('pcc-host:reports-request',{day:options?.day||''}),reportMount,
       ()=>app.predSearch?.running||app.underApplying,exclusions);
@@ -1155,6 +1214,13 @@
       if(changes.spiderMineReturnEta)redraw();
     });
     ui.mount();
+    ui.shadow.addEventListener('click',event => {
+      const summary = event.target.closest?.('.up-reserved-section > summary');
+      if (!summary) return;
+      reservedOpen = !summary.parentElement.open;
+      store.put('underReservedOpen', reservedOpen);
+      store.flush();
+    });
     ui.shadow.addEventListener('input',event => {
       const input = event.target;
       if (!input.matches?.('[data-reservation-query]')) return;

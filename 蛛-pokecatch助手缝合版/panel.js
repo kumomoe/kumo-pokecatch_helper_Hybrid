@@ -152,7 +152,6 @@
   const updateModule=byId('update-module');
   const eliteModule=byId('elite-module');
   const coyoteModule=byId('coyote-module');
-  const spikyModule=byId('spiky-module');
   const craftModule=byId('craft-module');
   const sellModule=byId('sell-module');
   const loopModule=byId('loop-module');
@@ -160,7 +159,8 @@
   const filterModule=byId('filter-module');
   const banModule=byId('ban-module');
   const eggModule=byId('egg-module');
-  const railEditModule=byId('rail-edit-module');
+  const settingsModule=byId('settings-module');
+  const railEditFold=byId('rail-edit-fold');
   const updatePanel=window.SpiderUpdatePanel.setup();
   const panelNotices=window.SpiderPanelNotices.setup({
     isVisible:()=>panelExposed&&!document.hidden&&riskConfirmed&&releaseConfirmed,
@@ -177,24 +177,48 @@
   const banPanel=window.SpiderBanPanel.setup(send);
   const eggPanel=window.SpiderEggPanel.setup(send);
   const roadPanel=window.SpiderRoadPanel.setup(send,()=>panelExposed&&!eggModule.hidden);
-  const spikyOutput=byId('spiky-result');
+  const spikyDetails=byId('spiky-predict-details'), spikyOutput=byId('spiky-result'), towerOutput=byId('tower-egg-result');
+  const spikyOpenKey='spiderSpikyPredictOpen';
+  const spikyVisible=()=>panelExposed&&!eggModule.hidden&&spikyDetails.open;
   let spikyBusy=false, spikyStamp='';
+  const serverNotice='最近孵出的蛋是由游戏服务器决定的，闪光预测可能不准。';
+  function renderTowerEggs(data){
+    const tower=data?.tower;
+    if(!tower||tower.error){towerOutput.textContent=tower?.error||'暂未读取到对战塔，请刷新游戏页。';return;}
+    const states={opened:'已孵出',waiting:'待打开',locked:'未到达'};
+    const list=node('div','','tower-egg-list');
+    for(const item of tower.rows){
+      const row=node('div','','tower-egg-row is-'+item.state);
+      row.append(node('span',(item.old?'以前 ':'本周 ')+item.floor+' 层'),node('strong',item.name?'✦ '+item.name:'—'),node('em',states[item.state]));
+      list.append(row);
+    }
+    towerOutput.replaceChildren(list,node('p',data.server?serverNotice:'按现在的收藏计算，开蛋前收到新的闪光，结果可能会变。',data.server?'special-warning':'special-note'));
+  }
   async function refreshSpiky(){
-    if(spikyBusy||spikyModule.hidden)return;
+    if(spikyBusy||!spikyVisible())return;
     spikyBusy=true;
     try{
       const data=await send('mega-spiky-pichu');
       const stamp=JSON.stringify(data);
-      if(spikyModule.hidden||stamp===spikyStamp)return;
+      if(!spikyVisible()||stamp===spikyStamp)return;
       spikyStamp=stamp;
+      renderTowerEggs(data);
       if(!data||data.error){spikyOutput.textContent=data?.error||'暂未读取到培育屋，请刷新游戏页。';return;}
-      const condition=data.pikachuOnly?'当前亲代是皮卡丘的情况下，':'当前培育屋亲代不变的情况下，';
-      const rows=[data.next?condition+'未来新产出的第 '+data.next+' 颗蛋是刺刺耳皮丘蛋。':data.reason];
-      rows.push(data.matches.length?'现有刺刺耳蛋 '+data.matches.length+' 颗（培育屋第 '+data.matches.map(egg=>egg.position).join('、')+' 格）':'当前 '+data.total+' 颗已产出的蛋里没有刺刺耳皮丘。');
+      const rows=['一直下皮丘蛋，从下一颗算起，第 '+data.next+' 颗是刺刺耳。'];
+      if(data.shiny)rows.push('闪光刺刺耳：第 '+data.shiny+' 颗，要由闪光皮卡丘（或闪光雷丘）来下。');
+      if(data.berry&&data.berry!==data.shiny)rows.push('同样用闪光亲代，下蛋前再给百变怪喂「'+data.berryName+'」，第 '+data.berry+' 颗就是闪光刺刺耳。');
+      if(data.matches.length)rows.push('已经下出来了：培育屋第 '+data.matches.join('、')+' 格就是刺刺耳蛋。');
+      if(data.mixed)rows.push('培育屋里还有别的亲代，那一颗可能下成别的蛋。快到时请只留皮卡丘（或雷丘）和百变怪。');
       if(data.owned)rows.push('已持有刺刺耳皮丘，再孵出会转成家族经验。');
+      if(data.server)rows.push(serverNotice);
       spikyOutput.replaceChildren(...rows.filter(Boolean).map(line=>node('p',line)));
     }finally{spikyBusy=false;}
   }
+  spikyDetails.addEventListener('toggle',()=>{
+    void chrome.storage.local.set({[spikyOpenKey]:spikyDetails.open}).catch(()=>{});
+    void refreshSpiky();
+  });
+  void chrome.storage.local.get(spikyOpenKey).then(values=>{if(values[spikyOpenKey]===true)spikyDetails.open=true;}).catch(()=>{});
   const elitePanel=window.SpiderElitePanel.setup(send,{resume:floating});
   const resumeTasks=byId('total-plan-resume');
   const stopTasks=byId('total-plan-stop');
@@ -229,25 +253,16 @@
     finally{stopTasks.disabled=false;}
   };
   const block=window.MegaPokeblockPanel.setup(send);
-  let raidRequestedAt=-Infinity;
-  async function refreshRaidShinies(){
-    if(performance.now()-raidRequestedAt<15000)return;
-    raidRequestedAt=performance.now();
-    const response=await send('mega-raid-shinies');
-    const message=response?.mons?.length?response.mons.map(mon=>mon.name).join(' '):
-      response?.error|| (response?'今日暂无名单':'等待游戏载入');
-    const strip=byId('today-raid-shinies');
-    if(strip.textContent!==message)strip.textContent=message;
-  }
+  byId('panel-name').textContent=chrome.runtime.getManifest().name||document.title;
   const casino=window.MegaCasinoPanel.setup(send);
   const mine=window.MegaMinePanel.setup(send);
+  window.SpiderSettingsPanel.setup(send);
   const modules=[
     {key:'mega',el:megaModule,button:byId('toggle-mega')},
     {key:'casino',el:casinoModule,button:byId('toggle-casino')},
     {key:'mine',el:mineModule,button:byId('toggle-mine')},
     {key:'pokeblock',el:blockModule,button:byId('toggle-pokeblock')},
     {key:'elite',el:eliteModule,button:byId('toggle-elite')},
-    {key:'spiky',el:spikyModule,button:byId('toggle-spiky')},
     {key:'craft',el:craftModule,button:byId('toggle-craft')},
     {key:'sell',el:sellModule,button:byId('toggle-sell')},
     {key:'loop',el:loopModule,button:byId('toggle-loop')},
@@ -256,12 +271,15 @@
     {key:'ban',el:banModule,button:byId('toggle-ban')},
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
     {key:'coyote',el:coyoteModule,button:byId('toggle-coyote')},
-    {key:'railEdit',el:railEditModule,button:byId('toggle-rail-edit')},
+    {key:'settings',el:settingsModule,button:byId('toggle-settings')},
     {key:'totalPlan',el:byId('total-plan-module'),button:byId('toggle-total-plan')},
     {key:'update',el:updateModule,button:byId('toggle-update')},
     {key:'help',el:helpModule,button:byId('toggle-help')},
   ];
   const railCustom=window.SpiderRailCustom.setup(modules);
+  // 只有打开「设置」并展开「自定义侧边栏」时，才能拖动左侧图标
+  const syncRailEditing=()=>railCustom.setEditing(!settingsModule.hidden&&railEditFold.open);
+  railEditFold.ontoggle=syncRailEditing;
   let modulePosition;
   let moduleChanged=false;
   function openModule(name){
@@ -274,7 +292,7 @@
       el.hidden=key!==name;
       button.setAttribute('aria-expanded',String(!el.hidden));
     }
-    railCustom.setEditing(name==='railEdit');
+    syncRailEditing();
     if(name==='mega'&&!megaWasOpen){
       fingerprint='';
       render();
@@ -284,14 +302,13 @@
     if(name==='casino')void casino.refresh();
     if(name==='mine'){void mine.refresh();void panelNotices.check();}
     if(name==='pokeblock')void block.refresh();
-    if(name==='spiky')void refreshSpiky();
     if(name==='craft')void craft.refresh();
     if(name==='sell')void sell.refresh();
     if(name==='loop')void loop.refresh();
     if(name==='candy')void candy.refresh();
     if(name==='filter')void filterPanel.refresh();
     if(name==='ban')void banPanel.refresh();
-    if(name==='egg'){void eggPanel.refresh();void roadPanel.refresh();}
+    if(name==='egg'){void refreshSpiky();void eggPanel.refresh();void roadPanel.refresh();}
     if(name==='update'){updatePanel.refresh();updatePanel.onView();}
     coyote.setVisible(name==='coyote'&&panelExposed);
   }
@@ -318,7 +335,7 @@
     const request={type,...data};
     if(floating)return new Promise(resolve=>{
       const id=++messageId;
-      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type.startsWith('mega-road-')?20000:type==='mega-verify'?5000:type==='mega-elite-apply'?8000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:1800);
+      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type.startsWith('mega-road-')?20000:type==='mega-verify'?5000:type==='mega-elite-apply'&&data.options?.lent!==true?8000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type==='mega-mine-calc-debug-log'?20000:type==='mega-mine-calc-lend'||data.options?.lent===true?46000:1800);
       replies.set(id,state=>{clearTimeout(deadline);replies.delete(id);resolve(state);});
       window.parent.postMessage({type:'mega-frame-request',id,request},hostOrigin);
     });
@@ -807,7 +824,6 @@
     if(!loopModule.hidden)void loop.refresh();
     if(!candyModule.hidden)void candy.refresh();
     if(!banModule.hidden)void banPanel.refresh();
-    void refreshRaidShinies();
     const requestedOverview=filter==='overview';
     const result=await send(requestedOverview?'mega-overview':'mega-status');
     if(!busy&&requestedOverview===(filter==='overview'))sync(result);
@@ -938,7 +954,8 @@
       const tabs=await chrome.tabs.query({currentWindow:true});
       tab=tabs.find(item=>item.active&&domain.test(item.url||''))||tabs.find(item=>domain.test(item.url||''));
     }
-    if(!moduleChanged&&modules.some(m=>m.key===data.megaOpenModule))openModule(data.megaOpenModule);
+    const savedModule=data.megaOpenModule==='spiky'?'egg':data.megaOpenModule;
+    if(!moduleChanged&&modules.some(m=>m.key===savedModule))openModule(savedModule);
     void updatePanel.init();
     void poll();
     setInterval(poll,2500);

@@ -367,7 +367,7 @@
       return (_owned = arr(s.mons)
         .concat(arr(s.pension && s.pension.mons).map((x) => x && x.mon))
         .concat(arr(s.under && s.under.slots).reduce((all, slot) => all.concat(arr(slot && slot.mons)), []))
-        .filter(Boolean));
+        .filter((m) => m && !m.lent));
     }
     function tradingMons() {                                              // Game.tradingMons
       if (_trading) return _trading;

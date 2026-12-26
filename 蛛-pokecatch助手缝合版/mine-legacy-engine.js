@@ -223,7 +223,7 @@ window.SpiderCreateLegacyMine = function (NS, dependencies) {
   async function ugPrepareSandbox(job) {
     try {
       const saveJson = JSON.stringify(NS.Game.S);
-      const res = await ugSbCall('pc-ch:s', { saveJson, corePct: job.scope?.corePct ?? 100 }, 35000);
+      const res = await ugSbCall('pc-ch:s', { saveJson, corePct: job.scope?.corePct ?? 100 }, 300000);
       job.useSandbox = !!res?.ok;
       job.workers = job.useSandbox ? Math.max(1, Number(res?.workers) || 1) : 0;
       job.sbErrors = 0;
