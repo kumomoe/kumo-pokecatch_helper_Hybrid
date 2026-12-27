@@ -148,39 +148,43 @@ function extractReleaseNotes(srcDir) {
 
 const repoRoot = path.resolve(__dirname, '..');
 const releasedAt = new Date().toISOString();
-if (process.argv[2] === '--beta') {
+// --beta：测试包，只能在 beta 分支打，会更新 update.json
+// --dev：开发包。在 dev 分支上同样更新 update.json；在别的分支只生成本地 ZIP，不碰发布文件
+if (process.argv[2] === '--beta' || process.argv[2] === '--dev') {
+  const channel = process.argv[2].slice(2), label = channel === 'dev' ? '开发版' : '测试版';
   const args = process.argv.slice(3);
   const version = args[0];
   if (args.length !== 1 || !/^\d+\.\d+\.\d+\.\d+$/.test(version) ||
       version.split('.').some(part => Number(part) > 65535 || String(Number(part)) !== part) ||
       version === '0.0.0.0') {
-    throw new Error('用法：node scripts/pack.js --beta 12.45.0.1');
+    throw new Error('用法：node scripts/pack.js --' + channel + ' 12.45.0.1');
   }
   const branch = require('node:child_process').execFileSync('git', ['branch', '--show-current'], {
     cwd: repoRoot, encoding: 'utf8'
   }).trim();
-  if (branch !== 'beta') throw new Error('测试包只能在 beta 分支打包');
+  if (channel === 'beta' && branch !== 'beta') throw new Error('测试包只能在 beta 分支打包');
   const topName = '蛛-pokecatch助手缝合版';
   const srcDir = path.join(repoRoot, topName);
   const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
   manifest.version = version;
-  manifest.version_name = version + ' 测试版';
-  manifest.name = '蛛-v' + version + '-缝合版（测试版）';
+  manifest.version_name = version + ' ' + label;
+  manifest.name = '蛛-v' + version + '-缝合版（' + label + '）';
   manifest.action.default_title = manifest.name;
-  const tag = 'v' + version + '-beta';
+  const tag = 'v' + version + '-' + channel;
   const zipPath = 'releases/kumo-pokecatch-' + tag + '.zip';
-  const zipName = '蛛-v' + version + '-缝合版-测试版.zip';
+  const zipName = '蛛-v' + version + '-缝合版-' + label + '.zip';
   const zip = packZip(srcDir, topName, path.join(repoRoot, 'outputs', 'Mega石发布', zipName), tag, releasedAt, manifest);
+  if (channel === 'dev' && branch !== 'dev') return;
   fs.mkdirSync(path.join(repoRoot, 'releases'), { recursive: true });
   fs.writeFileSync(path.join(repoRoot, zipPath), zip);
   const update = {
-    channel: 'beta', version, tag, zipPath, zipName,
+    channel, version, tag, zipPath, zipName,
     sha256: crypto.createHash('sha256').update(zip).digest('hex'),
     releasedAt,
     changelog: extractReleaseNotes(srcDir)
   };
   fs.writeFileSync(path.join(repoRoot, 'update.json'), JSON.stringify(update, null, 2) + '\n', 'utf8');
-  console.log('Updated beta update.json and ' + zipPath);
+  console.log('Updated ' + channel + ' update.json and ' + zipPath);
   return;
 }
 

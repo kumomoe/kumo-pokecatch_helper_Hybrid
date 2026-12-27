@@ -202,6 +202,16 @@
     });
     const checkBeta = setupBeta(updateHistory);
     const toggleBtn = byId('toggle-update');
+    // 连点五次更新图标，更新页才出现「开发版」一栏
+    let taps = [];
+    toggleBtn?.addEventListener('click', () => {
+      taps = [...taps.filter(at => Date.now() - at < 3000), Date.now()];
+      if (taps.length < 5) return;
+      taps = [];
+      byId('dev-update-card').hidden = false;
+      queueMicrotask(() => { if (toggleBtn.getAttribute('aria-expanded') !== 'true') toggleBtn.click(); });
+    });
+    byId('dev-update-open').onclick = () => { void bg({type:'spider-update-open-page', channel:'dev'}); };
     const curEl = byId('update-cur-ver');
     const latestEl = byId('update-latest-ver');
     const statusEl = byId('update-status-text');

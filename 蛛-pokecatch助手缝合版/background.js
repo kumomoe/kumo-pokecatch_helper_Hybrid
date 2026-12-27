@@ -216,7 +216,7 @@ function openUpdaterTab(channel, rollback) {
   if (rollback != null && (channel === 'beta' || !/^v\d+(?:\.\d+){1,3}$/.test(rollback))) {
     return Promise.resolve({ok:false, error:'无效的正式版回退版本'});
   }
-  var targetUrl = new URL(chrome.runtime.getURL('updater.html'));
+  var targetUrl = new URL(chrome.runtime.getURL(channel === 'dev' ? 'dev-updater.html' : 'updater.html'));
   if (rollback) targetUrl.searchParams.set('rollback', rollback);
   else if (channel === 'beta') targetUrl.searchParams.set('channel', 'beta');
   targetUrl = targetUrl.href;

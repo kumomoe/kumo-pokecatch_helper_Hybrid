@@ -175,11 +175,11 @@
   }
 
   async function fetchUpdateManifest(channel, pinnedTag) {
-    var beta = channel === 'beta';
-    if (pinnedTag && (beta || !/^v\d+(?:\.\d+){1,3}$/.test(pinnedTag))) {
+    var beta = channel === 'beta', dev = channel === 'dev';
+    if (pinnedTag && (beta || dev || !/^v\d+(?:\.\d+){1,3}$/.test(pinnedTag))) {
       throw new Error('无效的正式版回退版本');
     }
-    var branch = pinnedTag || (beta ? 'beta' : DEFAULT_BRANCH);
+    var branch = pinnedTag || (dev ? 'dev' : beta ? 'beta' : DEFAULT_BRANCH);
     var bust = Date.now();
     // For update.json on main, prioritize live non-CDN-cached origins (native GitHub + ghproxy)
     // so new releases appear immediately without waiting for jsDelivr @main CDN cache expiry.
@@ -195,12 +195,12 @@
       if (!json || !json.version || !json.zipPath) {
         throw new Error('清单字段不完整');
       }
-      if (beta) {
-        if (json.channel !== 'beta' || !/^\d+\.\d+\.\d+\.\d+$/.test(json.version) ||
-            json.tag !== 'v' + json.version + '-beta' ||
+      if (beta || dev) {
+        if (json.channel !== channel || !/^\d+\.\d+\.\d+\.\d+$/.test(json.version) ||
+            json.tag !== 'v' + json.version + '-' + channel ||
             json.zipPath !== 'releases/kumo-pokecatch-' + json.tag + '.zip' ||
             !/^[a-f0-9]{64}$/i.test(json.sha256 || '')) {
-          throw new Error('测试版清单无效');
+          throw new Error((dev ? '开发版' : '测试版') + '清单无效');
         }
       } else if (json.channel && json.channel !== 'stable') {
         throw new Error('正式版清单无效');
@@ -210,7 +210,7 @@
         throw new Error('回退版本清单无效');
       }
       return { data: json, url: url, ref: String(json.tag || branch) };
-    }, { batchSize: 4, timeoutMs: 6500, saveWinner: !beta });
+    }, { batchSize: 4, timeoutMs: 6500, saveWinner: !beta && !dev });
     return {
       manifest: hit.result.data,
       mirror: hit.mirror,
