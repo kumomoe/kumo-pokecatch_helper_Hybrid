@@ -5,7 +5,7 @@
   'use strict';
   const KEY = 'spiderTaskQueueV1', DWELL = 120000, HOUR = 3600000;
   const TASKS = { daily: '一键日常', titan: '传说超级团体战', arceus: '阿尔宙斯', road: '路闪', mega: 'Mega 石', sweep: '一键扫荡', quest: '任务道具', rotom: '洛托姆', loop: '定点循环' };
-  const DAILY = { bloc: '方块首领', candy: '糖果工厂', raid: '每日团闪' }, BACK = ['fast', 'mine', 'egg', 'trade', 'tradeList', 'berry'];
+  const DAILY = { bloc: '方块首领', candy: '糖果工厂', raid: '每日团闪' }, BACK = ['fast', 'mine', 'egg', 'nurse', 'train', 'team', 'trade', 'tradeList', 'berry'];
   // 每日团闪借谁的：先借绿心、直接借最强的、不借
   const BORROW = ['hearts', 'best', 'none'];
   const hooks = globalThis.SpiderTaskHooks ||= {};

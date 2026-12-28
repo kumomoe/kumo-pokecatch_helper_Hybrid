@@ -220,6 +220,15 @@
       if (row.p < 0.95) title.append(make('span', 'road-tag', '出现 ' + percent(row.p)));
       if (row.tier === 'rare') title.append(make('span', 'road-tag is-rare', TIERS.rare));
       if (row.mega) title.append(make('span', 'road-tag', '可 Mega'));
+      if (row.dex?.gain.length) {
+        const more = make('span', 'road-tag is-sure', '异色图鉴进度 +' + row.dex.gain.length);
+        more.title = '抓到后，连同进化能点亮：' + row.dex.gain.join('、') + '。地区异色图鉴点亮得越多，全队加成越高';
+        title.append(more);
+      } else if (row.dex?.mine.length) {
+        const mine = make('span', 'road-tag', '手里的能进化补 ' + row.dex.mine.length + ' 种');
+        mine.title = '已有的异色进化后就能点亮：' + row.dex.mine.join('、') + '，不用再抓';
+        title.append(mine);
+      }
       const [from, to] = row.patch, time = row.wait ? '要等 ' + clock(row.from) + '–' + clock(row.until) : row.until ? '到 ' + clock(row.until) + ' 为止' : '';
       const where = make('small', '', [row.chapter + ' · ' + row.route + (row.places > 1 ? ' 等 ' + row.places + ' 处' : ''), '重开后第 ' + from + (to > from ? '–' + to : '') + ' 场', [row.when, time].filter(Boolean).join(' ')].filter(Boolean).join(' · '));
       if (row.wait) where.classList.add('is-wait');

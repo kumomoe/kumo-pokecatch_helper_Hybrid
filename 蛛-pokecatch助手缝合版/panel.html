@@ -22,6 +22,7 @@
     <button id="toggle-ban" class="module-shortcut" type="button" aria-expanded="false" aria-controls="ban-module" aria-label="禁用技能精灵" title="禁用技能精灵"><span aria-hidden="true">技</span></button>
     <button id="toggle-egg" class="module-shortcut" type="button" aria-expanded="false" aria-controls="egg-module" aria-label="异色" title="异色"><span class="egg-shiny-glyph" aria-hidden="true">闪</span></button>
     <button id="toggle-dex" class="module-shortcut" type="button" aria-expanded="false" aria-controls="dex-module" aria-label="闪光图鉴" title="闪光图鉴"><span aria-hidden="true">图</span></button>
+    <button id="toggle-train" class="module-shortcut" type="button" aria-expanded="false" aria-controls="train-module" aria-label="自动练级" title="自动练级"><span aria-hidden="true">练</span></button>
     <button id="toggle-coyote" class="module-shortcut coyote-shortcut" type="button" aria-expanded="false" aria-controls="coyote-module" aria-label="郊狼联动" title="郊狼联动"><img class="coyote-logo" src="icons/coyote-gold.png" alt=""></button>
     <button id="toggle-settings" class="module-shortcut settings-shortcut" type="button" aria-expanded="false" aria-controls="settings-module" aria-label="设置" title="设置"><svg class="rail-gear-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.17l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.17-2.9l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.9 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></button>
     <button id="toggle-help" class="module-shortcut help-shortcut" type="button" aria-expanded="false" aria-controls="help-module" aria-label="使用指南" title="使用指南"><span class="compass-icon" aria-hidden="true"></span></button>
@@ -1024,6 +1025,35 @@
     <p id="filter-status" class="loop-status" role="status"></p>
   </div>
 </section>
+<section id="train-module" class="module-content casino-module" hidden aria-labelledby="train-title">
+  <h2 id="train-title" class="vh">自动练级</h2>
+  <div class="casino-scroll train-page">
+    <section class="set-group">
+      <header><h3>队伍</h3><input id="team-train-on" type="checkbox" class="filter-toggle" role="switch" aria-label="队伍自动练级"></header>
+      <p id="team-train-note" class="quiet" role="status"></p>
+      <div class="chips train-opts"><span class="opt-name">同时练几只</span><div class="seg" id="team-train-seats" role="group" aria-label="同时练几只"><button type="button" data-seats="1">1</button><button type="button" data-seats="2">2</button><button type="button" data-seats="3">3</button><button type="button" data-seats="4">4</button><button type="button" data-seats="5">5</button></div>
+        <label class="chip-check" title="伙伴在队伍里多拿三成经验，每打倒几只还单独得一份。现在的伙伴练满了，就换成队里最该练的那只"><input id="team-train-buddy" type="checkbox"><span>伙伴也跟着换</span></label></div>
+    </section>
+    <section class="set-group">
+      <header><h3>培育屋</h3><input id="pen-train-on" type="checkbox" class="filter-toggle" role="switch" aria-label="培育屋自动练级"></header>
+      <p id="pen-train-note" class="quiet" role="status"></p>
+    </section>
+    <section class="set-group">
+      <header><h3>先练这些</h3><span id="train-count" class="quiet"></span></header>
+      <p id="train-empty" class="quiet">还没有自选，按默认的次序练：有等阶的异色、其他异色、有等阶的普通、其余的。</p>
+      <div id="train-picks" class="train-picks"></div>
+      <div class="chips train-opts"><button id="train-clear" type="button" class="ghost" hidden></button><span class="opt-name">自选和有等阶的异色练完后</span><div class="seg" id="pen-train-wide" role="group" aria-label="自选和有等阶的异色练完后"><button type="button" data-wide="1">接着练别的</button><button type="button" data-wide="0">不再换</button></div></div>
+    </section>
+    <section class="set-group">
+      <header><h3>点一下加入自选</h3></header>
+      <div class="line train-find"><input id="train-search" type="search" placeholder="搜名字或编号" aria-label="搜索要练的精灵">
+        <label class="chip-check"><input type="checkbox" data-train-only="shiny"><span>只看异色</span></label><label class="chip-check"><input type="checkbox" data-train-only="rank"><span>只看有等阶的</span></label><label class="chip-check"><input type="checkbox" data-train-only="fav"><span>只看收藏的</span></label></div>
+      <div id="train-box" class="train-box"></div>
+      <p id="train-none" class="quiet" hidden></p>
+      <button id="train-more" type="button" class="ghost" hidden></button>
+    </section>
+  </div>
+</section>
 <section id="dex-module" class="module-content casino-module" hidden aria-labelledby="dex-title">
   <h2 id="dex-title" class="vh">闪光图鉴</h2>
   <div class="casino-scroll dex-page">
@@ -1147,7 +1177,11 @@
             <span id="egg-speed-stock" class="egg-speed-stock"></span>
           </div>
         </section>
-        <section class="set-group"><header><h3>接下来的蛋</h3><span id="egg-stock" class="road-stock"></span></header><div id="egg-plan"></div><div id="egg-log"></div></section>
+        <section class="set-group">
+          <header><h3>收蛋带上差不多娃娃</h3><input id="egg-nurse-on" type="checkbox" class="filter-toggle" role="switch" aria-label="收蛋带上差不多娃娃"></header>
+          <p id="egg-nurse-note" class="quiet" role="status"></p>
+        </section>
+        <section class="set-group"><header><h3>接下来的蛋</h3><span id="egg-stock" class="road-stock"></span></header><div id="egg-plan"></div><p id="egg-pace" class="quiet"></p><div id="egg-log"></div></section>
         <section class="set-group"><header><h3>孵蛋愿望单</h3><span class="quiet">排在前面的先孵</span></header><div id="egg-wish" class="wish"></div></section>
         <section class="set-group"><header><h3>市场热门</h3><span id="egg-market-time" class="quiet"></span></header><div id="egg-market-hot" class="opt-grid"></div><p class="quiet">今天异色交换里最抢手的，点一下加入愿望单。</p></section>
       </details>
@@ -1318,7 +1352,7 @@
         <ul>
           <li><strong>列表怎么看</strong> 一行一颗：石头、名字、地点、还差多少、「刷」。名字后面标「✦异色」的，下一颗是异色版。点名字可展开条件、说明、已获得数量和预测。「进度表」按次数列出全部石头。</li>
           <li><strong>刷一颗 / 刷多个</strong> 点行尾的「刷」只刷这一颗；勾选多颗后点「开始刷取」按顺序刷，刷完普通或异色后自动把另一版本加入列表。「选中当前列表」「全选」「清空」用来批量勾选。「设置」里可以选先刷哪颗，展开「已勾选」可以拖动排序。</li>
-          <li><strong>不占用页面</strong> 刷石、定点循环、路闪、扫荡、一键日常换图和开打都在后台进行，您看哪一页就停在哪一页。只有这几件事要借用游戏页面：定点石换队员（队伍页，两三秒）、章节 Mega 战配队（进度页）、开晶洞和孵蛋、打馆主和剧情选择（战斗页）、自动重挂（每五分钟看一次交换页）。借用前会等您手上的操作停下来，做完送回您原来的页面和位置。正在战斗页开始任务时，会先切到进度页一次，因为不放动画打得更快；想看战斗可以随时点回去</li>
+          <li><strong>不占用页面</strong> 刷石、定点循环、路闪、扫荡、一键日常换图和开打都在后台进行，您看哪一页就停在哪一页。只有这几件事要借用游戏页面：定点石换队员（队伍页，两三秒）、章节 Mega 战配队（进度页）、开晶洞和孵蛋、打馆主和剧情选择（战斗页）、自动重挂和自动交换清单（有要挂的才去交换页，十几秒）。借用前会等您手上的操作停下来，做完送回您原来的页面和位置。正在战斗页开始任务时，会先切到进度页一次，因为不放动画打得更快；想看战斗可以随时点回去</li>
           <li><strong>冷却期间：单点穿插 / 整圈穿插 / 去巨人洞窟 ⓘ</strong> 地点判定只在进入或重开路线的那一刻做，所以冷却的 15 场一打满就马上回去重开、再判定一次，不用走到那个地点。踩完定点进入冷却后，可穿插队列野外目标或前往合众「巨人洞窟」补足冷却（三者灵活组合，中途暂停或切完限时事件回来也会自动续补）。</li>
           <li><strong>五人群战算五场</strong> 游戏 v0.6.33 起，打赢一次五人群战会按 5 场有效击败判定掉石，掉到就停；剩余场数会一次减少多场。</li>
           <li><strong>黑鲁加进化石</strong> 夜晚时，城都的地下室、广播塔等室内地点也会掉落，自动选路已包含这些地点。</li>
@@ -1449,7 +1483,7 @@
           <li><strong>亲友优化</strong> 异色团体战的队伍窗口里，「一键优化」旁边多一个带绿心的「亲友优化」。先借点了绿心的好友，空位由别的好友里最强的补满，都借不到才用训练家；没点过绿心就直接借所有好友里最强的。算好后先用游戏程序模拟几十场，给出胜率和多久打赢一场。一队最多一只 Mega，撞上时会放弃其中一只，并写明放弃了谁、为什么。点「放进队伍」才会换队伍，开始团体战时才用掉今天的借用机会。</li>
           <li><strong>交换界面筛选</strong> 在交换页的「异色」和「想要的异色」里，「初始形态」只保留进化链的第一阶段和无进化链的精灵；「未收集」只在「想要的异色」里提供。两者可和地区、稀有度及搜索一起用。到「页面 → 交换界面」可分别显示或隐藏这两个按钮。</li>
           <li><strong>主动交换判定</strong> 「预告能否换成」默认开启。在「我的交换」中，每笔挂单的「撤回交换」右侧显示「判定通过 · 待结算」「判定未通过」或「暂无判定」。实际成交以游戏结算为准。「写明存几限几」也默认开启：选自己的异色去交换时，每一格写着这个家族手里存几只、游戏最多让留几只；只剩一只的标黄，换走会少了进化用的标红。</li>
-          <li><strong>自动重挂</strong> 在游戏「交换 → 我的交换」里。预计到期退回的挂单，替您撤回再挂一次。先填「最多可损失手续费」，到了上限就改为等免费退回。「到期退回的直接重挂」默认关闭，打开后不管稀有度、机会高低和还剩多久，都马上撤回再挂；提前撤回不退手续费，每次都计入上限。</li>
+          <li><strong>自动重挂</strong> 在游戏「交换 → 我的交换」里。预计到期退回的挂单，替您撤回再挂一次。先填「最多可损失手续费」，到了上限就改为等免费退回。「到期退回的直接重挂」默认关闭，打开后不管稀有度、机会高低和还剩多久，都马上撤回再挂；提前撤回不退手续费，每次都计入上限。您在游戏的哪一页都行：它在后台一直看着挂单，有要重挂的才借交换页用十几秒，做完马上送回您原来那页；没有要做的就不切页。您正在点、打字或开着窗口，别的自动任务正用着页面，或战斗里有选择要处理时，它会先等；它做到一半时，别的任务也会等它。网页在后台标签页或最小化时不操作，除非打开了保活。</li>
           <li><strong>自动交换清单</strong> 在「自动重挂」下面。选好拿出去的精灵和想换来的种类，填上「最多花费手续费」，有空的交换位就自动配一对挂上，挂之前先写出机会、用时和手续费。换到的打勾，用完就停。也可以按条件选（地区、属性、是否收集过、市场热门等），符合的以后自动更新；用条件选出来的，不会动在队伍里、留作别用、只有一只或最强的那只。填好上限就自动开始。「有更高形态的」只挑您已有更高形态的低段，例如有雷丘时的皮卡丘，只剩一只也会拿出去；普通和异色分开算，升过阶的仍然留着。想换来的先挑以后还能多次进化的，一样的先挑容易换到的。点「排除未知图腾」「排除多丽米亚」「排除彩粉蝶」就不换它们。3D 龙那三只（多边兽、多边兽２型、多边兽乙型）按条件选和一键加都不会碰，要拿出去请自己在格子里点。</li>
           <li><strong>挂单前预估</strong> 在游戏的挂单确认窗口里写出换成的机会、大约多久，以及今天几点挂最好。</li>
           <li><strong>寄养中满级时间与跳过喂果动画</strong> 在「页面 → 培育屋页面」设置。满级时间默认开启，每次进入培育屋计算一次、停留时只更新倒计时；新增「跳过喂果动画」开关（默认关闭），开启后在培育屋喂树果直接跳过吃果动画、瞬间结算进度。</li>
@@ -1475,12 +1509,16 @@
       <summary>异色：蛋闪与路闪 <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
-          <li><strong>路闪：接下来的异色</strong> 打开「路闪预测」后，列出后面每只异色还差几场、要不要吃星桃果。点一行，会列出这一场能遇到的精灵：绿字是几乎必抓，黄字是要吃蔓莓果才必抓。点「选定」，到时插件自己换图去抓。</li>
+          <li><strong>路闪：接下来的异色</strong> 打开「路闪预测」后，列出后面每只异色还差几场、要不要吃星桃果。点一行，会列出这一场能遇到的精灵：绿字是几乎必抓，黄字是要吃蔓莓果才必抓。「异色图鉴进度 +N」是抓到后连同进化能新点亮几种，地区异色图鉴点亮得越多，全队加成越高；一只只能走一条进化路，手里已有的异色本来就能进化补上的不算。点「选定」，到时插件自己换图去抓。</li>
           <li><strong>好友：今天谁没送礼、清理好友</strong> 在游戏的「好友」页，礼物下面多一栏，写着今天几个人没送、还剩多久，每位好友下面写着今天送了没有、上次哪天送的。条件直接在这一栏里点：今天没送礼、徽章没擦过、游戏时间少于多少小时、超过多少天没上线，数字自己填；点了几条时，可以要求全部符合，也可以符合一条就算。「只看符合的」把别人收起来，「删除符合的」会先列出名单，绿心好友默认不勾，刚加不满 24 小时的游戏不让删，点灭想留的再确认，删掉后要重新加。徽章和游戏时间要看每位好友的名片，第一次要等几秒；擦过但两三周没再擦的，看起来和没擦过一样。上次哪天送的从装上这个功能那天开始记。收到和发出的好友申请默认折起来，标题上写着有几个，点标题展开。</li>
           <li><strong>晶洞接下来开出什么</strong> 在游戏「地下通道 → 晶洞」的右半边。每种晶洞开出什么早就定好了，这里按顺序列出属性、会不会升档，超级晶洞还写附带的进化石；虚线左边是您手里的能开到的。可以选一种属性，看它在第几颗。开放新地区后，后面的会重新排。</li>
           <li><strong>闪光图鉴</strong> 在「异色 → 闪光图鉴」。每个进化家族一行：绿框是图鉴已点亮，黄框是手里有前一阶的异色、进化就能补，虚线灰色是没有。每只都按您手里现在实际有几只来算，一只只能走一条进化路。进化要什么写在下面，点「看这只」直接打开它。要再抓的会写去哪拿：野外哪几条路、占多少、挑不挑时间天气；手里有没有能当亲代的；今天的每日团闪、本周对战塔的蛋是不是它；神兽去哪打。上面可以按地区、按怎么拿来挑，也能一键加进路闪愿望单。神兽和任务精灵不算进游戏的图鉴数量，单独一类。</li>
           <li><strong>路闪：全自动和愿望单</strong> 打开「全自动」后，每只异色先抓您为那一场选定的，没选就按愿望单从上往下找。愿望单可以按家族、未收集、市场热门加入。同一个家族的异色放满以后，再抓会被游戏换成经验，所以这样的会自动跳过，改抓下一个；您选定的那只遇到这种情况也会写明。不会改动您的队伍，吃果子要另外点亮。第一次打开会先说明封号风险。它可以和刷石头、扫荡、定点循环等一起开：平时照常做，离异色 24 场以内自动换路闪去抓，抓完接着做。「有图鉴但没留的家族」指图鉴里有过异色、现在整个家族一只异色都没留的；愿望单能加，选人时也能排在前面。全自动会记住上次开没开，重新打开网页后照样接着。</li>
-          <li><strong>孵蛋托管</strong> 只在会闪的蛋之前，把亲代换成愿望单里的精灵；下好后可以换回原来的两只。喂靛莓果默认关闭。「喂加速果」也默认关闭，打开后算好这颗蛋要几个就一口气喂完，剩几分钟的零头也喂，一直下到孵化器满；每颗蛋下来都会重新看下一颗要不要换亲代，不会下错。每种留够您填的数量。它只缩短下蛋，不缩短孵化。培育屋里放的是吃经验的、没有百变怪时，可以打开「没有百变怪时自己换上，孵完换回」：后面几颗蛋里有想要的闪光，就从仓库换上百变怪和亲代，孵完再把原来那两只换回来。只有超级形态是异色也能当亲代。没在队伍里的先用；在神兽、联盟队伍里的也会借来，出来后游戏自己放回原位；在出战队伍、预设、地下排班或保留名单里的不动。有异色却用不上时，愿望单会写明原因，比如在哪支队伍里、在地下通道里、在交换里，或者是赌场奖品不能下蛋。</li>
+          <li><strong>孵蛋托管</strong> 只在会闪的蛋之前，把亲代换成愿望单里的精灵；下好后可以换回原来的两只。喂靛莓果默认关闭。「喂加速果」也默认关闭，打开后算好这颗蛋要几个就一口气喂完，剩几分钟的零头也喂，一直下到孵化器满；每颗蛋下来都会重新看下一颗要不要换亲代，不会下错。每种留够您填的数量。它只缩短下蛋，不缩短孵化。培育屋里放的是吃经验的、没有百变怪时，可以打开「没有百变怪时自己换上，孵完换回」：后面几颗蛋里有想要的闪光，就从仓库换上百变怪和亲代，孵完再把原来那两只换回来。只有超级形态是异色也能当亲代。没在队伍里的先用；在神兽、联盟队伍里的也会借来，出来后游戏自己放回原位；在出战队伍、预设、地下排班或保留名单里的不动。有异色却用不上时，愿望单会写明原因，比如在哪支队伍里、在地下通道里、在交换里，或者是赌场奖品不能下蛋。「接下来的蛋」的时间跟着设置走：打开托管并勾上「喂加速果」时，按喂果子的速度算，库存喂完改回每颗约 4 小时；加速果不缩短孵化，孵化器放满后要等孵好的打开，才会下下一颗。</li>
+        <li><strong>收蛋带上差不多娃娃</strong> 在「异色 → 蛋闪」里打开。差不多娃娃进化石要在点开蛋的那一刻、差不多娃娃在培育屋里才涨进度，普通和异色各满 25 次各得一颗。打开后，蛋一孵好，插件就换上普通和异色的差不多娃娃，把蛋打开，进度涨了马上换回原来的，次序也不变；百变怪会先请出来、最后放回去，免得中间下错蛋。打开它就会自动打开孵好的蛋。只有一种颜色时就先带那一种；在队伍、预设或保留名单里的不动。两颗都拿到后自动关掉。通关卡洛斯以后才会计数。</li>
+        <li><strong>自动练级：自选名单</strong> 在「培养 → 自动练级」。队伍和培育屋共用一份「先练这些」，点一下加入，用箭头排先后，排在前面的先练。没有自选，或自选的都练满了，就按默认的次序：有等阶的异色、其他异色、有等阶的普通、其余的，同一档里阶数高、等级高的在前。</li>
+          <li><strong>自动练级：队伍</strong> 野外打赢一场，队里每只都拿一整份经验。选好同时练几只，插件就把队里练满的、最弱的几只换成要练的，练满一只换下一只，其余的当打手不动。自选的在排队时，会顶掉队里没满级、又不是自选的。这是游戏的规则：路上换的队员，到下个宝可梦中心或重开这一章时才上场，在那之前换下来的照常打。「伙伴也跟着换」打开时，伙伴练满了就换成队里最该练的那只。十分钟里打输两次会自动少带一只。关掉时，原来的队伍、预设和伙伴都放回去；您自己换过队伍，就按您换的来。打神兽、联盟、活动和爬塔时不给经验，它也不动队伍。</li>
+          <li><strong>自动练级：培育屋</strong> 培育屋的糖果是给整个家族的，同地区同家族没满级的平分，放进去的是异色就给 10 倍，所以这一家还有没练满的，里面那只满级了也先不换。有空位会补上；自选的在排队时，会顶掉不是自选的。在队伍、预设、专属队伍、地下排班或保留名单里的不动，有同家族的另一只就放它进去替着练。百变怪不动；下一颗蛋会闪时，等它下来再换。换进来的也会下蛋。</li>
           <li><strong>培育屋内置四栏预测浮层</strong> 开启「蛋闪预测」后自动在培育屋页面渲染毛玻璃四栏浮层：普通亲代（普闪/吃果闪混排）、闪光亲代（闪/吃果闪混排）、未来 50 颗蛋总览、孵蛋总结与 5 颗内连闪防手快提醒，支持第 1–4 栏各自独立开关。</li>
           <li><strong>普刺与闪刺</strong> 浮层会标出刺刺耳皮丘：「普刺」是普通刺刺耳，「闪刺」是闪光刺刺耳（要由闪光皮卡丘或雷丘来下），「吃果闪刺」还要提前喂异色树果。「总结提醒」里写着再过几颗、第几颗是普通刺刺耳或闪光刺刺耳；标签变淡表示那颗轮到的亲代不是皮卡丘或雷丘。寄放中和孵化器里也会标注。</li>
           <li><strong>今日团体战闪光立绘</strong> 游戏「活动」页的异色团体战卡片里，会直接列出今天各地区的闪光首领。</li>
@@ -1606,11 +1644,17 @@
   </div>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">1.0.0.4 测试版更新公告</h2>
+  <h2 id="release-notes-title">1.0.0.5 测试版更新公告</h2>
   <ol>
+    <li>新增「培养 → 自动练级」：队伍里留几个位置，练满一只换下一只，伙伴也能跟着换；关掉就把原来的队伍、预设和伙伴放回去。路上换的队员，到下个宝可梦中心或重开这一章才上场，这是游戏的规则。</li>
+    <li>培育屋也能自动练级：先练有等阶的异色。队伍和培育屋共用一份自选名单，自选的优先。</li>
+    <li>新增「收蛋带上差不多娃娃」（异色 → 蛋闪）：蛋孵好时换上普通和异色的差不多娃娃再打开，进化石进度涨了马上换回来。</li>
+    <li>自动重挂、自动交换清单：您在游戏的哪一页都会一直看着，有要挂的才去交换页，做完送回原来那页，并和别的任务互相让路。</li>
+    <li>路闪选谁抓的列表写明「异色图鉴进度 +N」；接下来的蛋，时间按喂加速果和孵化器的位置算。</li>
+    <li>修复：培育屋里只有百变怪时，孵蛋托管一直干等，不放亲代进去。</li>
+    <li>以下是 1.0.0.1 到 1.0.0.4 的内容，装过的可以略过。</li>
     <li>修复：孵蛋愿望单里，明明有异色却写「缺异色亲代」。现在会写明原因：在哪支队伍里、在地下通道里、在交换里，或者是赌场奖品不能下蛋。</li>
     <li>手机上，愿望单的说明另起一行，不再压住名字。</li>
-    <li>以下是 1.0.0.1 到 1.0.0.3 的内容，装过的可以略过。</li>
     <li>修复：刷新网页后，地下通道的外观变回默认颜色。</li>
     <li>修复：只有超级形态是异色时，被写成「缺异色亲代」。现在能当亲代；在神兽、联盟队伍里的也会借来，孵完游戏自己放回原位。</li>
     <li>好友页：清理好友的条件直接放在页面上，点了马上看到符合的有谁；收到和发出的好友申请默认折起来，点标题展开。</li>
@@ -1636,5 +1680,5 @@
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
 <script src="compat.js"></script><script src="compat-panel.js"></script>
-<script src="elite-site.js"></script><script src="elite-raise.js"></script><script src="elite-prep.js"></script><script src="elite-story.js"></script><script src="tower-pen-panel.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="home-panel.js"></script><script src="settings-panel.js"></script><script src="predict-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="gem-plan.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-plan.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="wishlist.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="dex-panel.js"></script><script src="settings-file.js"></script><script src="task-panel.js"></script><script src="panel.js"></script><script src="shell.js"></script>
+<script src="elite-site.js"></script><script src="elite-raise.js"></script><script src="elite-prep.js"></script><script src="elite-story.js"></script><script src="tower-pen-panel.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="home-panel.js"></script><script src="settings-panel.js"></script><script src="predict-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="gem-plan.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-plan.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="wishlist.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="dex-panel.js"></script><script src="train-panel.js"></script><script src="settings-file.js"></script><script src="task-panel.js"></script><script src="panel.js"></script><script src="shell.js"></script>
 </body></html>

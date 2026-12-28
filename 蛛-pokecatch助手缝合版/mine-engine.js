@@ -4403,6 +4403,8 @@
   // 抓游走神兽要换上当前队伍，这里记下玩家原来的队伍和正在用的预设，抓完再换回去，五个预设都不动。
   // 旅途中两边地区各有一支队伍，分开记
   let roamSwap=null;
+  // 游走神兽借用着玩家的队伍时，自动练级先不动它
+  window.SpiderTeamBusy=()=>!!roamSwap;
   const roamSide=()=>NS.Game.S.link?.side||'all';
   // 队伍还是插件换上的那支：少了已经不在仓库的、多了路上刚抓到自动入队的，都算没动过
   function stillRoamTeam(team,swap){

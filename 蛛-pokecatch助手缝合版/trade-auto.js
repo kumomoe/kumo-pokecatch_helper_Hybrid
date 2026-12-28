@@ -1,5 +1,5 @@
 // 「自动重挂」：预计到期退回的交换（普通和异色），替玩家撤回再挂一次；打开「自动交换清单」后，有空的交换位就从清单里配一对挂上。
-// 点按钮要用到交换页：玩家在别的页面时，隔几分钟借来看一眼，处理完送回去。一次只处理一笔。
+// 看挂单、算要不要重挂，在哪一页都行；只有撤回和挂单要用交换页：有活才借来，做完马上送回去。一次只处理一笔。
 (() => {
   'use strict';
 
@@ -191,6 +191,7 @@
 
   async function relist(order) {
     busy = true;
+    SpiderPage.lock(ME, 90000);
     const title = titleOf(order);
     const show = text => { step = text; render(); };
     try {
@@ -215,6 +216,7 @@
       }
     } finally {
       busy = false;
+      SpiderPage.unlock(ME);
       step = '';
       nextAt = Date.now() + 4000 + Math.random() * 4000;
       render();
@@ -316,6 +318,7 @@
 
   async function postNext(pick) {
     busy = true;
+    SpiderPage.lock(ME, 60000);
     step = '正在挂上' + titleOf(pick.give) + '…';
     render();
     try {
@@ -333,6 +336,7 @@
       if (++misses >= 3) { misses = 0; await stopList('连续 3 次没挂上（' + error.message + '），清单已停'); }
     } finally {
       busy = false;
+      SpiderPage.unlock(ME);
       step = '';
       shown = null;
       deskAt = 0;
@@ -359,26 +363,37 @@
     }
   }
 
-  const VISIT_MS = 300000, IDLE_MS = 12000;
-  let visitAt = Date.now() + 60000, workedAt = 0;
-  // 能不能用交换页：玩家自己开着，或者隔几分钟借一次
-  function onPage() {
-    if (q('#screen-trade.active')) {
-      if (!SpiderPage.away) visitAt = Date.now() + VISIT_MS;
-      return true;
-    }
-    if (!settings.on && !settings.list || Date.now() < visitAt || !SpiderPage.borrow('trade')) return false;
-    visitAt = Date.now() + VISIT_MS;
-    workedAt = Date.now();
-    return true;
+  // 不在交换页时隔多久看一次；要借页面时先等玩家停手 CALM_MS，一直没停也最多等 WAIT_MS
+  const PEEK_MS = 10000, CALM_MS = 5000, WAIT_MS = 120000, STAY_MS = 12000, LEAVE_MS = 1500, ME = 'trade';
+  let peekAt = 0, wantAt = 0, workedAt = 0, waiting = '', more = false;
+  const onPage = () => !!q('#screen-trade.active');
+
+  // 现在有没有要动手的：到期会退回的，或清单里能挂的下一对
+  const nextRelist = () => settings.on && !blocker()
+    ? live.orders.map(order => ({ order, ...judge(order) })).filter(item => item.action === 'relist').sort((a, b) => a.cost - b.cost)[0] : null;
+  const nextPick = () => settings.list && !pageBlocker() && !desk?.blocked && desk?.free > 0 ? choice?.pick : null;
+
+  // 有活要做才去交换页。玩家手上忙、别的任务正用着页面、战斗里有选择要处理时先等
+  function goThere() {
+    wantAt ||= Date.now();
+    SpiderPage.want(ME);
+    if (live.choosing) waiting = '战斗里有选择要处理，处理完再去';
+    else if (SpiderPage.inUse(ME)) waiting = '别的任务正用着页面，等它用完';
+    else if (SpiderPage.idle() < CALM_MS && Date.now() - wantAt < WAIT_MS) waiting = '等您停一下手，就去交换页';
+    else if (!SpiderPage.borrow('trade', ME)) waiting = '等您关掉窗口或打完字，就去交换页';
+    else { waiting = ''; wantAt = 0; workedAt = Date.now(); SpiderPage.want(''); return; }
+    peekAt = Date.now() + 1000;
   }
   function leavePage() {
     if (busy || shown) workedAt = Date.now();
-    else if (SpiderPage.away && SpiderPage.here() === 'trade' && Date.now() - workedAt > IDLE_MS) SpiderPage.giveBack();
+    else if (SpiderPage.mine(ME) && SpiderPage.here() === 'trade' && Date.now() - workedAt > (more ? STAY_MS : LEAVE_MS)) SpiderPage.giveBack(false, ME);
   }
 
   async function tick() {
-    if (!loaded || busy || document.hidden || !onPage()) return;
+    if (!loaded || busy || document.hidden) return;
+    const here = onPage();
+    if (!here && (!settings.on && !settings.list || Date.now() < peekAt)) return;
+    peekAt = Date.now() + PEEK_MS;
     live = look();
     if (!live) return render();
     if (live.tabOwner && ledger().pending) await settlePending();
@@ -388,27 +403,34 @@
       if (settings.list) book().note = '换了账号，自动交换清单已关闭';
       await saveSettings({ on: false, list: false });
     }
-    const listing = settings.list || settings.open;
+    const listing = settings.list || here && settings.open;
     if (settings.on || listing) void Link.check(live.rule).then(render);
     if (listing && (Date.now() - deskAt >= DESK_MS || !choice && Link.issues) && !q('dialog[open]')) readDesk();
     if (settings.list && desk && choice && !pageBlocker()) await listState();
-    passArrival();
+    if (here) passArrival();
     render();
+    more = !ledger().halted && live.tabOwner && !!(nextRelist() || nextPick());
+    if (!here) {
+      if (more) return goThere();
+      waiting = ''; wantAt = 0; SpiderPage.want('');
+      return;
+    }
+    waiting = ''; wantAt = 0;
     if (ledger().halted || !live.open) return;
     if (settings.on && !blocker() && !pageBusy() && await relistNext()) return;
-    const pick = settings.list && !pageBlocker() && !desk?.blocked && desk?.free > 0 ? choice?.pick : null;
+    const pick = nextPick();
     if (!pick) { shown = null; return render(); }
     if (shown?.key !== pickKey(pick)) shown = { key: pickKey(pick), at: Date.now() };
     render();
-    // 挂之前重新读一次，情况变了就换一对重新给玩家看
-    if (pageBusy() || Date.now() - shown.at < SHOW_MS) return;
+    // 挂之前重新读一次，情况变了就换一对重新给玩家看。借来的页面没人在等着看，少停一会儿
+    if (pageBusy() || Date.now() - shown.at < (SpiderPage.mine(ME) ? 2500 : SHOW_MS)) return;
     readDesk();
     if (desk.free > 0 && choice?.pick && pickKey(choice.pick) === shown.key) await postNext(choice.pick);
   }
 
   async function relistNext() {
     // 有几笔要重挂时，先处理平均花费最少的
-    const next = live.orders.map(order => ({ order, ...judge(order) })).filter(item => item.action === 'relist').sort((a, b) => a.cost - b.cost)[0];
+    const next = nextRelist();
     if (!next) return false;
     await relist(next.order);
     deskAt = 0;
@@ -556,7 +578,7 @@
   const hooks = globalThis.SpiderTaskHooks ||= {};
   hooks.trade = {
     name: '自动重挂', background: true,
-    state: () => ({ on: settings.on, note: !settings.on ? hint || (settings.limit > 0 ? '预计到期退回的自动撤回再挂' : '先到交换页填「最多可损失手续费」') : live && ledger().halted || (busy ? step : '') || (live ? '挂着 ' + live.orders.length + ' 笔，会到期退回的自动重挂' : '正在读取') }),
+    state: () => ({ on: settings.on, note: !settings.on ? hint || (settings.limit > 0 ? '预计到期退回的自动撤回再挂' : '先到交换页填「最多可损失手续费」') : live && ledger().halted || (busy ? step : waiting) || (live ? '挂着 ' + live.orders.length + ' 笔，会到期退回的自动重挂' : '正在读取') }),
     set(on) { toggle(on); return settings.on === on ? '' : hint; },
   };
   hooks.tradeList = {

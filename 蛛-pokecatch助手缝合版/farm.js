@@ -320,6 +320,8 @@
   const FARM_TEAM_KEY='spiderFarmTeam';
   // 定点刷石要换队员：第一次换之前记下原来的队伍和顺序，存进插件，刷新也不丢；全部刷完或停下后换回去
   let farmTeam=null,farmTeams={},farmTeamLoaded=false,farmTeamSettling=null;
+  // 正在为定点石换队员、还没换回来：自动练级先不动队伍
+  globalThis.SpiderFarmTeamBusy=()=>!!farmTeam||!!job?.teamEditor;
   // 队伍还是那几只：少了已经不在仓库的、多了路上刚抓到自动入队的，都算没动过
   function ourTeam(team,list,at,save){
     const mons=new Map((save.mons||[]).map(mon=>[mon.uid,mon])),left=list.filter(uid=>mons.has(uid));
@@ -622,6 +624,9 @@
   }
   function click(element,stage,delay=550){
     if(!element)return false;
+    // 自动重挂做到一半时，不在它的窗口上点
+    if(SpiderPage.locked){wait('等自动重挂弄完这一笔，马上接着来',900);return false;}
+    SpiderPage.mark();
     consecutive=stage===lastStage?consecutive+1:0;
     lastStage=stage;
     if(consecutive>=3){
@@ -639,7 +644,7 @@
   function borrow(id){
     wakeGame();
     if(SpiderPage.borrow(id))return true;
-    message='等您手上的操作停一下，要用一会儿'+PAGE_NAMES[id];
+    message=SpiderPage.locked?'等自动重挂弄完这一笔，马上接着来':'等您手上的操作停一下，要用一会儿'+PAGE_NAMES[id];
     return false;
   }
   // 战斗不锁定在战斗页：开始时如果停在战斗页，就切到选图页一次，战斗由游戏照常推进，只是不播放动画。
@@ -2795,6 +2800,7 @@
       return {kinds:window.SpiderPredictCheck?.list()||[]};
     }
     if(request.type?.startsWith('mega-dex-')||request.type==='mega-prefs')return globalThis.SpiderPageData?.(request)||{error:'请刷新游戏网页。'};
+    if(request.type?.startsWith('mega-train-'))return globalThis.SpiderTrainRequest?.(request) || {error:'请刷新游戏网页。'};
     if(request.type?.startsWith('mega-egg-'))return globalThis.SpiderEggRequest?.(request) || {error:'请刷新游戏网页。'};
     if(request.type?.startsWith('mega-road-'))return globalThis.SpiderRoadHandle?.(request) || {error:'请刷新游戏以加载路闪预测。'};
     if(request.type==='mega-log-export')return SpiderLog.exportLog(String(request.module),{build:bundleSeen(),message,job:job&&{key:job.key,variant:job.variant,mode:job.mode,rounds:turns},

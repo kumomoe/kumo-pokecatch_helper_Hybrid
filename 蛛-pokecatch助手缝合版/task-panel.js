@@ -3,8 +3,8 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text != null) el.textContent = text; return el; };
-  const ICONS = { daily: 'rare-candy', bloc: 'rare-candy', candy: 'exp-candy-xl', raid: '../ui/shiny-charm', mine: '../ui/explorer-kit', egg: 'mystery-egg', trade: '../ui/coin-case', tradeList: '../ui/town-map', berry: 'lansat-berry', fast: '../ui/explorer-kit', road: '../ui/shiny-charm', mega: '../ui/mega-symbol', sweep: '../ui/medal-gold', quest: 'adamant-orb', rotom: 'rotom-fan', loop: '../ui/tallgrass-icon' };
-  const PAGES = { daily: 'elite', titan: 'elite', arceus: 'elite', mine: 'ten', egg: 'egg', road: 'road', mega: 'mega', sweep: 'sweep', quest: 'quest', rotom: 'rotom', loop: 'loop' };
+  const ICONS = { daily: 'rare-candy', bloc: 'rare-candy', candy: 'exp-candy-xl', raid: '../ui/shiny-charm', mine: '../ui/explorer-kit', egg: 'mystery-egg', nurse: '../ui/mega-symbol', train: 'exp-candy-xl', team: 'exp-candy-l', trade: '../ui/coin-case', tradeList: '../ui/town-map', berry: 'lansat-berry', fast: '../ui/explorer-kit', road: '../ui/shiny-charm', mega: '../ui/mega-symbol', sweep: '../ui/medal-gold', quest: 'adamant-orb', rotom: 'rotom-fan', loop: '../ui/tallgrass-icon' };
+  const PAGES = { daily: 'elite', titan: 'elite', arceus: 'elite', mine: 'ten', egg: 'egg', nurse: 'egg', train: 'train', team: 'train', road: 'road', mega: 'mega', sweep: 'sweep', quest: 'quest', rotom: 'rotom', loop: 'loop' };
   const BOSS = { arceus: 493, titan: 719 };
   function setup(send) {
     const list = $('task-list'), toggle = $('task-queue-on'), say = $('task-queue-note'), daily = $('daily-note'), dailyGo = $('daily-go'), dailyParts = $('daily-parts'), backList = $('back-list');

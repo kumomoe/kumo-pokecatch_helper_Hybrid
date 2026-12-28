@@ -20,7 +20,7 @@
     ['刷取', 'a:megaBatchTargets *:megaQueueSort p:megaAutoConfirmReward p:megaAutoEatBerry *:megaBerryRules o:spiderLoopCustom a:spiderLoopQuests'],
     ['地下通道', `p:mineDeepMode p:mineTenDeepMode p:mineFromSlots p:mineFromTen p:mineLendSlotsEnabled p:mineLendTenEnabled a:mineManualExcludedUids *:mineManualReservedTeam p:minePaceHours p:minePaceSlots
       p:minePaceTen p:mineTempBans a:mineWantSlots a:mineWantTen p:mineXrayCapSlots p:mineXrayCapSlotsEnabled p:mineXrayCapTen p:mineXrayCapTenEnabled o:spiderMineAuto p:spiderMineComputeCorePct`],
-    ['异色和孵蛋', 'p:spiderEggPredictEnabled p:spiderEggPredictDocked *:spiderEggPredictCols o:spiderEggKeepV1 a:spiderEggWishV1 p:spiderRoadPredictEnabled o:spiderRoadPlanV1 a:spiderRoadWishV1 o:spiderRoadPickSort'],
+    ['异色和孵蛋', 'p:spiderEggPredictEnabled p:spiderEggPredictDocked *:spiderEggPredictCols o:spiderEggKeepV1 o:spiderPenTrainV1 o:spiderEggNurseV1 o:spiderTeamTrainV1 o:spiderTrainPicksV1 a:spiderEggWishV1 p:spiderRoadPredictEnabled o:spiderRoadPlanV1 a:spiderRoadWishV1 o:spiderRoadPickSort'],
     ['培养和背包', `p:spiderPokeblockAutoSelect p:spiderPokeblockQuickMaxEnabled p:spiderSellKeep10 o:spiderCasino @:spiderGemHoldV1 #:spiderCandyMode #:spiderCandyPref #:spiderCandyRareXp
       #:spiderCandyRankedOnly #:spiderCandyShinyOnly #:spiderCandyLegendOnly #:spiderCandyTarget`],
     ['总览任务', 'o:spiderTaskQueueV1 o:spiderBerryKeepV1 o:spiderFastPage o:spiderTitanAway o:spiderRaidAway'],
@@ -31,12 +31,15 @@
   // 这几项里有各账号自己的内容：导出时只带现在这个账号的，名字换成记号，导入时再换成当时登录的账号
   const BY_ACCOUNT = { spiderTradeLists: 'lists', spiderGemHoldV1: 'all' };
   // 精灵编号只对同一个账号有用
-  const SAME_ACCOUNT = new Set(['mineManualExcludedUids', 'mineManualReservedTeam', 'spiderFriendPinnedUids', 'spiderTradeLists', 'spiderGemHoldV1']);
+  const SAME_ACCOUNT = new Set(['mineManualExcludedUids', 'mineManualReservedTeam', 'spiderFriendPinnedUids', 'spiderTradeLists', 'spiderGemHoldV1', 'spiderTrainPicksV1']);
   // 会自己跑、会花钱、有封号风险的，导入后一律先关着，由玩家自己打开
   const REST = {
     spiderTaskQueueV1: ['战斗任务', v => v.on, v => ({ ...v, on: false, account: '', doing: '' })],
     spiderMineAuto: ['地下通道自动派出', v => v.on, () => ({ on: false })],
     spiderEggKeepV1: ['孵蛋托管', v => v.on, v => ({ ...v, on: false, account: null })],
+    spiderTeamTrainV1: ['队伍自动练级', v => v.on, v => ({ ...v, on: false, account: null })],
+    spiderEggNurseV1: ['收蛋带上差不多娃娃', v => v.on, () => ({ on: false, account: null })],
+    spiderPenTrainV1: ['培育屋自动练级', v => v.on, v => ({ ...v, on: false, account: null })],
     spiderTradeAuto: ['自动重挂和自动交换清单', v => v.on || v.list, v => ({ ...v, on: false, list: false, account: '' })],
     spiderBerryKeepV1: ['树果保持', v => v.on, v => ({ ...v, on: false })],
     spiderFastPage: ['不看战斗打得快', v => v.on, v => ({ ...v, on: false })],

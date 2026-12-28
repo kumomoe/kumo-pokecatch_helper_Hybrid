@@ -201,7 +201,7 @@
         "predict-check.js",
         "boss-tasks.js",
         "task-queue.js",
-        "egg-keeper.js", "page-data.js",
+        "egg-keeper.js", "team-train.js", "page-data.js",
         "offline-legend.js",
         "gem-plan.js",
         "home-tasks.js",

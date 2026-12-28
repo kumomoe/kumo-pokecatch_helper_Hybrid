@@ -203,6 +203,7 @@
     hold:floating?null:lease=>{try{return chrome.tabs.connect(tab.id,{name:'spider-sweep:'+lease,frameId:0});}catch{return null;}}});
   const storyPanel=window.SpiderStoryPanel.setup(send);
   const dexPanel=window.SpiderDexPanel.setup(send);
+  const trainPanel=window.SpiderTrainPanel.setup(send);
   const stopTasks=byId('total-plan-stop');
   const planStatus=byId('total-plan-status');
   const stopKey='spiderStopAllTasksAt';
@@ -245,6 +246,7 @@
     {key:'ban',el:banModule,button:byId('toggle-ban')},
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
     {key:'dex',el:byId('dex-module'),button:byId('toggle-dex')},
+    {key:'train',el:byId('train-module'),button:byId('toggle-train')},
     {key:'coyote',el:coyoteModule,button:byId('toggle-coyote')},
     {key:'settings',el:settingsModule,button:byId('toggle-settings')},
     {key:'totalPlan',el:byId('total-plan-module'),button:byId('toggle-total-plan')},
@@ -280,6 +282,7 @@
     if(name==='ban')void banPanel.refresh();
     if(name==='story')storyPanel.refresh();
     if(name==='dex')void dexPanel.refresh();
+    if(name==='train')void trainPanel.refresh();
     if(name==='egg'){void refreshSpiky();void eggPanel.refresh();void roadPanel.refresh();}
     if(name==='totalPlan')void home.refresh(true);
     if(name==='settings')void settings.refresh();

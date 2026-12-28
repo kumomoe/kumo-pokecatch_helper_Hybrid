@@ -57,7 +57,7 @@
     ['mine', '地下', 'ui/explorer-kit', [['ten', '十次排班', 'mine'], ['slots', '空闲排班', 'mine'], ['manual', '手动排班', 'mine']]],
     ['battle', '战斗', 'ui/vs-recorder', [['elite', '配队模拟', 'elite', '.elite-mode-tab:not(.elite-mode-sweep)'], ['sweep', '一键扫荡', 'elite', '.elite-mode-sweep'], ['story', '主线', 'story'], ['ban', '禁用技能', 'ban']]],
     ['shiny', '异色', 'ui/shiny-charm', [['egg', '蛋闪', 'egg'], ['road', '路闪', 'egg'], ['dex', '闪光图鉴', 'dex'], ['special', '特殊预测', 'egg']]],
-    ['raise', '培养', 'items/rare-candy', [['candy', '喂糖', 'candy'], ['craft', '宝石', 'craft'], ['pokeblock', '方块口味', 'pokeblock']]],
+    ['raise', '培养', 'items/rare-candy', [['candy', '喂糖', 'candy'], ['train', '自动练级', 'train'], ['craft', '宝石', 'craft'], ['pokeblock', '方块口味', 'pokeblock']]],
     ['bag', '背包', 'ui/coin-case', [['sell', '卖道具', 'sell'], ['casino', '游戏城', 'casino']]],
     ['page', '页面', 'items/up-grade', [['filter', '页面优化', 'filter']]],
     ['coyote', '郊狼', 'local:icons/coyote-gold.png', [['coyote', '郊狼联动', 'coyote']]],
@@ -66,7 +66,7 @@
     ['settings', '设置', svg('<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.88 1.2V21a2 2 0 0 1-4 0v-.09a1.7 1.7 0 0 0-2.9-1.2l-.05.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.1 14H3a2 2 0 0 1 0-4h.09a1.7 1.7 0 0 0 1.2-2.9l-.06-.05a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 10 3.1V3a2 2 0 0 1 4 0v.09a1.7 1.7 0 0 0 2.9 1.2l.05-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 20.9 10H21a2 2 0 0 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>'), [['settings', '设置', 'settings']]],
   ].map(([key, name, icon, pages]) => ({ key, name, icon, pages: pages.map(([id, label, module, press]) => ({ id, label, module, press })) }));
   // 总览里每一页自己的图标；没写的用所在分组的图标
-  const PAGE_ICONS = { slots: 'items/friend-ball', manual: 'ui/box-link', loop: 'ui/tallgrass-icon', quest: 'items/adamant-orb', rotom: 'items/rotom-fan', sweep: 'ui/medal-gold', story: 'ui/medal-silver', ban: 'ui/calcium', egg: 'items/mystery-egg', dex: 'ui/pokedex', special: 'items/silph-scope', craft: 'items/gem-dragon', pokeblock: 'items/mystery-candy', sell: 'ui/pokemart' };
+  const PAGE_ICONS = { train: 'items/exp-candy-xl', slots: 'items/friend-ball', manual: 'ui/box-link', loop: 'ui/tallgrass-icon', quest: 'items/adamant-orb', rotom: 'items/rotom-fan', sweep: 'ui/medal-gold', story: 'ui/medal-silver', ban: 'ui/calcium', egg: 'items/mystery-egg', dex: 'ui/pokedex', special: 'items/silph-scope', craft: 'items/gem-dragon', pokeblock: 'items/mystery-candy', sell: 'ui/pokemart' };
   const FIXED = new Set(['home', 'help', 'update', 'settings']);
   const pageOf = new Map(GROUPS.flatMap(group => group.pages.map(page => [page.id, { group, page }])));
   const HIDDEN_KEY = 'spiderDockHiddenV2', ORDER_KEY = 'spiderDockOrderV2', LAST_KEY = 'spiderDockLastV2', SKIN_KEY = 'spiderSkinV1';

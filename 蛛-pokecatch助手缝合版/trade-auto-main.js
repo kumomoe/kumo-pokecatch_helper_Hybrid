@@ -93,7 +93,7 @@
   // 要留意的理由：team 在队伍里，kept 留作别的队伍（含存好的预设队伍），only 只有这一只，best 同种里没有等级和阶数都不比它低的
   function flagger(game) {
     const save = game.S, team = new Set(save.team), presets = [save.teamSets, save.link?.stash?.teamSets].flatMap(sets => Array.isArray(sets?.list) ? sets.list.flat() : []);
-    const kept = new Set([...Object.values(save.eventTeams || {}).flat(), ...Object.values(save.teamAway || {}).flat().map(row => row?.[0]), ...presets, save.buddy?.uid, ...window.SpiderMineReservedUids?.() || []]);
+    const kept = new Set([...window.SpiderTrainHeld || [], ...Object.values(save.eventTeams || {}).flat(), ...Object.values(save.teamAway || {}).flat().map(row => row?.[0]), ...presets, save.buddy?.uid, ...window.SpiderMineReservedUids?.() || []]);
     const kin = {}, kinOf = mon => kin[mon.id + (mon.shiny ? 's' : '')] ||= [];
     for (const mon of game.ownedMons()) if (mon) kinOf(mon).push(mon);
     return mon => {
@@ -226,6 +226,8 @@
     const self = uid && whereIs(game, uid);
     return {
       open: ns.App?.current === 'trade',
+      // 战斗里有选择等着处理，这时不去换页
+      choosing: !!save.adv?.pending,
       orders: orders.map(order => readOrder(ns, order, results.find(result => result.id === String(order.id)))),
       self: self && { where: self.where, twins: self.twins || [] },
       present: track.filter(item => whereIs(game, item).where !== 'gone'),

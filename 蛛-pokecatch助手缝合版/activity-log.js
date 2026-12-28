@@ -9,7 +9,7 @@
     [/^mega-(casino|slot)/, 'casino'], [/^mega-mine-/, 'mine'], [/^mega-pokeblock/, 'pokeblock'],
     [/^mega-(elite|sweep|zone)/, 'elite'], [/^mega-craft/, 'craft'], [/^mega-sell/, 'sell'], [/^mega-loop/, 'loop'],
     [/^mega-home-gem/, 'craft'], [/^mega-home-candy/, 'candy'], [/^mega-home-/, 'home'],
-    [/^mega-candy/, 'candy'], [/^mega-ban/, 'ban'], [/^mega-(egg|spiky|road)/, 'egg'], [/^mega-coyote/, 'coyote'], [/^mega-/, 'mega'],
+    [/^mega-candy/, 'candy'], [/^mega-ban/, 'ban'], [/^mega-(egg|spiky|road|train)/, 'egg'], [/^mega-coyote/, 'coyote'], [/^mega-/, 'mega'],
   ];
   // 玩家点出来的操作逐条记录；其余是面板定时查询，只在提示变化时记录
   const ACTION = /-(start|stop|apply|feed|edit|cycle|resume|verify|action|open|clear-all|stun-spore|enter|bans|catch|battle|berry|plan|plan-ten|plan-next|recommend|preset|schedule|check|make|rank-up|release|go|save)$/;
