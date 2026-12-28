@@ -13,20 +13,10 @@
   const SHINY_RATE = 1 / 16;
   const SHINY_BERRY_RATE = 1 / 8;
 
-  const DITTO_ID = 132;
   // 刺刺耳皮丘：皮卡丘、雷丘下的蛋有 1% 会是它；它自己不能当亲代
   const SPIKY_ID = 17201;
   const SPIKY_RATE = 0.01;
   const SPIKY_PARENTS = new Set([25, 26]);
-  const ALWAYS_NO_EGG = new Set([137, 556, 707]);
-  const QUEST_EGG_IDS = new Set([442, 479, 47901, 47902, 47903, 47904, 47905]);
-  const LEGEND_IDS = new Set([
-    144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 251,
-    377, 378, 379, 380, 381, 382, 383, 384, 385, 386,
-    480, 481, 482, 483, 484, 485, 486, 487, 488, 491, 492, 493, 494,
-    638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 649,
-    716, 717, 718, 719, 720, 721,
-  ]);
 
   let enabled = false;
   let colPrefs = { c1: true, c2: true, c3: true, c4: true };
@@ -90,82 +80,69 @@
 
   function isIncubatorEggShiny(save, egg) {
     if (!egg) return false;
-    if (Number.isInteger(egg.so)) return egg.so === 1;
+    // 玛纳霏的蛋只有任务给的那颗会闪，那颗自带标记
+    const locked = Number(egg.id) === 490;
+    if (Number.isInteger(egg.so) && !locked) return egg.so === 1;
     if ('shiny' in egg) return !!egg.shiny;
+    if (locked) return false;
     const baseRate = egg.sp ? (+egg.sp === 2 ? SHINY_RATE : 0.1) : NORMAL_RATE;
     const rate = baseRate * (egg.bx ? 2 : 1);
     const r = Number.isInteger(egg.k) ? roll(save, egg.k, 0) : hashStr(String(egg.uid ?? egg.laidAt ?? ''));
     return r < rate;
   }
 
-  function readPenDomInfo() {
-    const offUids = new Set();
-    const domNames = new Map();
-    const screen = document.getElementById('screen-pension');
-    if (!screen) return { offUids, domNames };
-    const cards = screen.querySelectorAll('[data-uid], .pen-card, .pen-slot');
-    for (const card of cards) {
+  function readPenNames() {
+    const names = new Map();
+    for (const card of document.querySelectorAll('#screen-pension [data-uid], #screen-pension .pen-card, #screen-pension .pen-slot')) {
       const uid = card.dataset?.uid || card.querySelector?.('[data-uid]')?.dataset?.uid;
-      if (!uid) continue;
-      if (card.querySelector('.pen-row.off')) offUids.add(uid);
-      const nameEl = card.querySelector('.pen-name, strong, .name');
-      const txt = nameEl?.textContent?.replace(/[✨★✦]/g, '').trim();
-      if (txt) domNames.set(uid, txt);
+      const txt = card.querySelector('.pen-name, strong, .name')?.textContent?.replace(/[✨★✦]/g, '').trim();
+      if (uid && txt) names.set(uid, txt);
     }
-    return { offUids, domNames };
+    return names;
   }
 
-  function getLayers(save, offUids, domNames) {
-    const mons = Array.isArray(save?.pension?.mons) ? save.pension.mons : [];
-    const layers = [];
-    let dittoSeen = false;
-    for (let i = 0; i < mons.length; i++) {
-      const mon = mons[i]?.mon;
-      if (!mon) continue;
-      const id = Number(mon.id) || 0;
-      const base = baseIdOf(id);
-      // 第一只百变怪只负责配对，再放一只就会算作亲代
-      if (base === DITTO_ID && !dittoSeen) {
-        dittoSeen = true;
-        continue;
-      }
-      if (mon.noEgg || id === SPIKY_ID) continue;
-      if (ALWAYS_NO_EGG.has(base)) continue;
-      if (LEGEND_IDS.has(base)) continue;
-      if (offUids.has(mon.uid)) continue;
-      if (QUEST_EGG_IDS.has(id) || QUEST_EGG_IDS.has(base)) {
-        // 若 DOM 未标 off 且未明确禁用，则按可产蛋处理
-      }
-      layers.push({
-        slot: i + 1,
-        mon,
-        shiny: !!mon.shiny,
-        name: monNameOf(mon, domNames),
-      });
-    }
-    return layers;
+  // 哪几只会下蛋由游戏判断，不用等培育屋页面打开。游戏还没准备好时返回 null
+  function readLayers() {
+    const rid = 'egg-layers';
+    let list = null;
+    const receive = event => {
+      let reply;
+      try { reply = JSON.parse(String(event.detail)); } catch { return; }
+      if (reply?.rid === rid && reply.ok) list = reply.data;
+    };
+    document.addEventListener('spider-road-result', receive);
+    document.dispatchEvent(new CustomEvent('spider-road-request', {detail: JSON.stringify({rid, cmd: 'egg-layers'})}));
+    document.removeEventListener('spider-road-result', receive);
+    return Array.isArray(list) ? new Set(list) : null;
+  }
+
+  function getLayers(save, laying, names) {
+    return (save?.pension?.mons || []).flatMap(({mon} = {}, i) => laying.has(mon?.uid)
+      ? [{slot: i + 1, mon, shiny: !!mon.shiny, name: monNameOf(mon, names)}] : []);
   }
 
   function getLaid(save) {
     const pen = save?.pension || {};
-    if (Number.isFinite(pen.laid)) return Math.floor(pen.laid);
-    return Math.floor(Number(save?.stats?.hatched) || 0) + (Array.isArray(pen.eggs) ? pen.eggs.length : 0);
+    // 送的蛋在等空位时，会先占掉后面的编号
+    const wait = Array.isArray(pen.wait) ? pen.wait.length : 0;
+    if (Number.isFinite(pen.laid)) return Math.floor(pen.laid) + wait;
+    return Math.floor(Number(save?.stats?.hatched) || 0) + (Array.isArray(pen.eggs) ? pen.eggs.length : 0) + wait;
   }
 
-  // 往后找最近的普通刺刺耳、闪光刺刺耳，以及提前吃果就会闪的刺刺耳
+  // 往后找最近的一颗刺刺耳（亲代不闪、不吃果时就是普通的）、闪光刺刺耳，以及提前吃果就会闪的刺刺耳
   function findSpiky(save, laid) {
     const found = {};
     for (let offset = 0; offset < 10000 && !found.shiny; offset++) {
       if (roll(save, laid + offset, 2) >= SPIKY_RATE) continue;
       const r = roll(save, laid + offset, 0);
-      found[r < SHINY_RATE ? 'shiny' : r < SHINY_BERRY_RATE ? 'berry' : 'normal'] ??= offset;
+      found.normal ??= offset;
+      if (r < SHINY_BERRY_RATE) found[r < SHINY_RATE ? 'shiny' : 'berry'] ??= offset;
     }
     return found;
   }
 
-  function predictAll(save) {
-    const { offUids, domNames } = readPenDomInfo();
-    const layers = getLayers(save, offUids, domNames);
+  function predictAll(save, laying) {
+    const layers = getLayers(save, laying, readPenNames());
     const laid = getLaid(save);
     const bx = Math.max(0, Math.floor(Number(save?.pension?.bx) || 0));
 
@@ -241,20 +218,23 @@
     return tag;
   }
 
+  // 哪一颗、是什么，全部用同一句话说：再过 5 颗，第 6 颗是……
+  function aheadLine(offset, what, cls = 'segg-hl-gold') {
+    const line = el('div', 'segg-card-line');
+    if (offset === 0) line.append(el('span', 'segg-hl-red', '下一颗就是' + what + '！'));
+    else line.append('再过 ', el('span', cls, String(offset)), ' 颗，第 ', el('span', cls, String(offset + 1)), ' 颗是' + what);
+    return line;
+  }
+
   function buildSpikyCard(data) {
     const { normal, shiny, berry } = data.spiky;
     const card = el('div', 'segg-card segg-card-spiky');
     card.append(el('div', 'segg-card-title', '⚡ 刺刺耳'));
-    const line = (name, offset) => {
-      const row = el('div', 'segg-card-line');
-      row.append(document.createTextNode(name + ' '));
-      if (offset === 0) row.append(el('span', 'segg-hl-red', '下一颗！'));
-      else row.append(el('b', 'segg-hl-gold', '+' + offset));
-      card.append(row);
-    };
-    if (normal !== undefined) line('普刺', normal);
-    if (shiny !== undefined) line('闪刺', shiny);
-    if (berry !== undefined && (shiny === undefined || berry < shiny)) line('吃果闪刺', berry);
+    const line = (offset, what, tip) => { const row = aheadLine(offset, what); row.title = tip; card.append(row); };
+    // 最近那颗本身就能闪时，只写闪光的
+    if (normal !== undefined && normal !== shiny) line(normal, '普通刺刺耳', '由皮卡丘或雷丘来下');
+    if (berry !== undefined && (shiny === undefined || berry < shiny)) line(berry, '吃果的闪光刺刺耳', '由闪光皮卡丘或闪光雷丘来下，并且提前吃果');
+    if (shiny !== undefined) line(shiny, '闪光刺刺耳', '由闪光皮卡丘或闪光雷丘来下；亲代不是闪光的，就是普通刺刺耳');
     if (!data.layers.some(layer => SPIKY_PARENTS.has(Number(layer.mon.id)))) card.append(el('div', 'segg-card-line', '需放皮卡丘或雷丘'));
     return card;
   }
@@ -343,7 +323,7 @@
       const row = el('div', 'segg-50-row' + cls);
       const left = el('div', 'segg-50-left');
       left.append(
-        el('b', '', '+' + it.offset),
+        el('b', '', '第' + (it.offset + 1) + '颗'),
         el('span', 'segg-k', 'k' + it.k)
       );
       const tags = el('div', 'segg-50-tags');
@@ -373,13 +353,7 @@
       const card = el('div', 'segg-card' + (nextShinyAny.needBerry ? ' segg-card-gold' : ''));
       card.title = 'k=' + nextShinyAny.k + ' · ' + formatLayer(nextShinyAny.layer);
       card.append(el('div', 'segg-card-title', '✨ 闪光亲代'));
-      const line1 = el('div', 'segg-card-line');
-      if (nextShinyAny.offset === 0) {
-        line1.innerHTML = '<span class="segg-hl-red">下一颗就是闪！</span>';
-      } else {
-        line1.innerHTML = '再孵 <span class="segg-hl-gold">' + nextShinyAny.offset + '</span> 颗，下一颗是闪';
-      }
-      card.append(line1);
+      card.append(aheadLine(nextShinyAny.offset, '闪光'));
       if (nextShinyAny.needBerry) {
         card.append(el('div', 'segg-card-line segg-hl-red', data.bx > nextShinyAny.offset
           ? '提醒：必须吃果（已覆盖）'
@@ -395,13 +369,7 @@
       const card = el('div', 'segg-card' + (nextNormalAny.needBerry ? ' segg-card-berry' : ''));
       card.title = 'k=' + nextNormalAny.k + ' · ' + formatLayer(nextNormalAny.layer);
       card.append(el('div', 'segg-card-title', '🥚 普通亲代'));
-      const line1 = el('div', 'segg-card-line');
-      if (nextNormalAny.offset === 0) {
-        line1.innerHTML = '<span class="segg-hl-red">下一颗就是闪！</span>';
-      } else {
-        line1.innerHTML = '再孵 <span class="segg-hl-purple">' + nextNormalAny.offset + '</span> 颗，下一颗是闪';
-      }
-      card.append(line1);
+      card.append(aheadLine(nextNormalAny.offset, '闪光', 'segg-hl-purple'));
       if (nextNormalAny.needBerry) {
         card.append(el('div', 'segg-card-line segg-hl-red', data.bx > nextNormalAny.offset
           ? '提醒：必须吃果（已覆盖）'
@@ -424,7 +392,7 @@
         warnCard.append(el(
           'div',
           'segg-card-line',
-          '+' + p.a.offset + ' 与 +' + p.b.offset + ' 颗仅隔 ' + p.diff + ' 颗！'
+          '第 ' + (p.a.offset + 1) + ' 颗和第 ' + (p.b.offset + 1) + ' 颗都是闪光'
         ));
       }
       col4.append(warnCard);
@@ -592,14 +560,15 @@
     const scene = document.getElementById('pen-scene');
     if (!scene) return;
     const save = readSave();
-    if (!save?.trainer) return;
+    const laying = readLayers();
+    if (!save?.trainer || !laying) return;
 
     const laid = getLaid(save);
     const bx = Number(save?.pension?.bx) || 0;
     const monsSig = (save?.pension?.mons || []).map(x => x?.mon ? (x.mon.uid + ':' + x.mon.id + ':' + (x.mon.shiny ? 1 : 0)) : '').join(',');
     const eggsSig = (save?.pension?.eggs || []).map(e => e ? (e.uid + ':' + (e.k ?? '') + ':' + (e.sp ?? '') + ':' + (e.bx ?? '') + ':' + (e.so ?? '')) : '').join(',');
     const colsSig = [colPrefs.c1 !== false, colPrefs.c2 !== false, colPrefs.c3 !== false, colPrefs.c4 !== false].map(Number).join('');
-    const stamp = [save.trainer.since, save.trainer.id, laid, bx, monsSig, eggsSig, colsSig].join('|');
+    const stamp = [save.trainer.since, save.trainer.id, laid, bx, monsSig, [...laying], eggsSig, colsSig].join('|');
 
     let overlay = document.getElementById(OVERLAY_ID);
     if (!overlay || overlay.parentElement !== scene) {
@@ -617,7 +586,7 @@
       return;
     }
     lastStamp = stamp;
-    lastData = predictAll(save);
+    lastData = predictAll(save, laying);
     renderOverlay(overlay, lastData);
     updateSideHighlights(save, lastData);
   }
@@ -656,11 +625,12 @@
   globalThis.SpiderEggDock = () => {
     if (!enabled || !docked) return {html:''};
     const save = readSave();
-    if (!save?.trainer) return {html:'', waiting:true};
-    const stamp = JSON.stringify([save.trainer, getLaid(save), save.pension, colPrefs]);
+    const laying = readLayers();
+    if (!save?.trainer || !laying) return {html:'', waiting:true};
+    const stamp = JSON.stringify([save.trainer, getLaid(save), save.pension, [...laying], colPrefs]);
     if (dockCache?.stamp === stamp) return dockCache;
     const container = document.createElement('div');
-    renderOverlay(container, predictAll(save));
+    renderOverlay(container, predictAll(save, laying));
     dockCache = {stamp, html:container.innerHTML};
     return dockCache;
   };

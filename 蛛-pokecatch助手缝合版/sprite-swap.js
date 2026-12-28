@@ -1,19 +1,28 @@
-// 圣诞皮卡丘换成戴帽子的皮卡丘。两张图都是游戏自己的，这里只改自己看到的画面，不动存档。
+// 圣诞皮卡丘换成戴圣诞帽的黄色皮卡丘（图在 santa-pikachu.js）。只改自己看到的画面，不动存档。
 // 战斗画面由游戏的取图函数出图，在函数返回处替换；其余直接写在页面里的图片，由观察器替换。
 // 游戏用后台缓存程序打包返回小图，网络请求层看不到这些图，所以不能用请求重定向。
 (() => {
   'use strict';
 
-  const FROM = 90125, TO = 90025;
+  const FROM = 90125;
   const FLAG = 'spiderPikachuCapEnabled';
-  const URL_RE = /(assets\/pokemon\/(?:art\/)?(?:shiny\/)?(?:still\/)?)90125(\.(?:png|gif))/;
-  const BACK_RE = /(assets\/pokemon\/(?:art\/)?(?:shiny\/)?(?:still\/)?)90025(\.(?:png|gif))/;
+  const URL_RE = /assets\/pokemon\/(art\/)?(?:shiny\/)?(still\/)?90125\.(?:png|gif)/;
+  const ours = {};
   const swapped = new Set();
 
   function enabled() {
     try { return localStorage.getItem(FLAG) !== '0'; } catch { return true; }
   }
-  const swap = url => typeof url === 'string' && enabled() ? url.replace(URL_RE, '$1' + TO + '$2') : url;
+  // 用 blob 地址，游戏把图画进画布量尺寸时才读得到。原地址跟在 # 后面：游戏靠结尾的 .gif 分辨动图，关掉开关时也靠它换回来
+  function urlOf(kind) {
+    if (ours[kind]) return ours[kind];
+    const [type, data] = window.__SPIDER_SANTA__[kind].split(';');
+    return ours[kind] = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type }));
+  }
+  function swap(url) {
+    const [found, art, still] = typeof url === 'string' && !url.startsWith('blob:') && URL_RE.exec(url) || [];
+    return found && enabled() ? urlOf(!art ? 'small' : still ? 'still' : 'art') + '#' + url : url;
+  }
 
   // 供 pc-base-sort.js 在游戏锁定界面函数之前包住取图函数
   window.__SPIDER_SPRITE_WRAPS__ = {
@@ -45,7 +54,7 @@
     if (!enabled()) {
       for (const img of swapped) {
         const src = img.getAttribute('src') || '';
-        if (BACK_RE.test(src)) img.setAttribute('src', src.replace(BACK_RE, '$1' + FROM + '$2'));
+        if (src.startsWith('blob:') && URL_RE.test(src)) img.setAttribute('src', src.slice(src.indexOf('#') + 1));
       }
       swapped.clear();
       return;

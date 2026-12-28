@@ -35,7 +35,29 @@
     return entry;
   }
 
-  function unpack(save) {
+  // 进行中的探险，奖励可能写成一段压缩文字（游戏 v0.6.34 起，由游戏决定用不用）
+  function openLoot([count, text, items]) {
+    if (!count) return [];
+    return text.split('/').map(floor => floor ? floor.split(',').map(entry => {
+      const guard = entry.endsWith('!'), body = guard ? entry.slice(1, -1) : entry.slice(1), part = body.split('.');
+      const loot = { m: () => ({ k: 'money', n: +body }), s: () => ({ k: 'shards', n: +body }), g: () => ({ k: 'geode', t: +body }),
+        i: () => ({ k: 'item', id: items[+body] }), p: () => ({ k: 'plate', type: part[0], t: +part[1] }),
+        f: () => ({ k: 'fossil', id: +part[0], lv: +part[1], reg: part[2] }) }[entry[0]]?.() || {};
+      return guard ? { ...loot, guard: true } : loot;
+    }) : []);
+  }
+  function openSlots(save) {
+    const packed = slot => { const lz = slot?.res?.lz; return Array.isArray(lz) && lz.length === 3 && typeof lz[1] === 'string' && Array.isArray(lz[2]); };
+    if (!Array.isArray(save?.under?.slots) || !save.under.slots.some(packed)) return save;
+    return { ...save, under: { ...save.under, slots: save.under.slots.map(slot => {
+      if (!packed(slot)) return slot;
+      const { lz, ...res } = slot.res;
+      return { ...slot, res: { ...res, loot: openLoot(lz) } };
+    }) } };
+  }
+
+  function unpack(packed) {
+    const save = isObject(packed) ? openSlots(packed) : packed;
     if (!isObject(save) || save.fmt !== 2 || !isObject(save.mz)) return save;
     const { mz, fmt, ...open } = save;
     const regions = Array.isArray(mz.r) ? mz.r : [], places = Array.isArray(mz.w) ? mz.w : [];

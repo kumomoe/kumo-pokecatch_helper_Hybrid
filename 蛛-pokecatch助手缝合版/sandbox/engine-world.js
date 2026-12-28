@@ -212,7 +212,7 @@
           if (s.kind === 'egg' && s.id) for (const id of [].concat(s.id)) add(id, Object.assign({ kind: 'egg' }, base));
           if (s.kind === 'trade' && s.offers) for (const [item, id] of s.offers) add(id, Object.assign({ kind: 'fossil', item }, base));
           // 路线上偶尔捡到的蛋
-          if (s.kind === 'route' && s.loot) for (const k of Object.keys(s.loot)) if (k.indexOf('egg:') === 0 && +k.slice(4) > 0) add(+k.slice(4), Object.assign({ kind: 'routeEgg' }, base, { once: null }));
+          if (s.kind === 'route' && s.loot) for (const k of Object.keys(s.loot)) if (/^egg:\d+$/.test(k)) add(+k.slice(4), Object.assign({ kind: 'routeEgg' }, base, { once: null }));
           // 城镇里的 NPC 交换：用一只换一只
           if (s.kind === 'heal' && S.TOWN_TRADES && S.TOWN_TRADES[s.name]) for (const [give, get] of S.TOWN_TRADES[s.name]) add(get, Object.assign({ kind: 'npc', give }, base, { once: null }));
         }
@@ -1047,8 +1047,8 @@
         const adv = G.S.adv || {}, gifts = adv.gifts || {}, out = [], byItem = new Map();
         const chance = C.ITEM_EVENT_CHANCE || 1;
         // 路上捡到的蛋（燃烧虫的蛋等）键是 egg:<种类>：捡到放进培育屋孵化器，孵化器满时排队等待空位
-        const eggOf = (k) => (/^egg:\d+$/.test(k) ? +k.slice(4) : 0);
-        const label = (k) => (eggOf(k) ? name(eggOf(k)) + '的蛋' : itemLabel(k));
+        const eggOf = (k) => +(/^egg:(\d+)(?::shiny)?$/.exec(k)?.[1] || 0);
+        const label = (k) => (eggOf(k) ? name(eggOf(k)) + (k.endsWith(':shiny') ? '的异色蛋' : '的蛋') : itemLabel(k));
         const at = now();
         // 要看天气的：此刻那条路线的天气对不对、下一次对是几点（游戏自己的逐小时预报，最多看 48 小时）
         const skiesAt = (ch, st, skies) => {
@@ -1106,8 +1106,9 @@
               const noMon = team.filter((id) => !safe(() => G.owns(id), false) && lack.indexOf(id) < 0);
               if (noMon.length) need.push('要先有' + noMon.map(name).join('、'));
               if (o.badge && (adv.badges || []).indexOf(o.badge) < 0) need.push('要先拿到「' + t(o.badge) + '」');
+              if (o.after && !(G.S.dex || {})[o.after]) need.push('要先有' + name(o.after));
               if(o.eggs){
-                const n=G.questEggs?G.questEggs(k,o.badge):Math.max(0,(G.S.stats?.hatched||0)-(adv.questFrom?.[k]??G.S.stats?.hatched??0));
+                const n=G.questEggs?G.questEggs(k,o.badge,o.after):Math.max(0,(G.S.stats?.hatched||0)-(adv.questFrom?.[k]??G.S.stats?.hatched??0));
                 if(n<o.eggs)need.push('解锁后还需孵 '+(o.eggs-n)+' 颗蛋');
               }
               if (o.day) {cond.push('白天');if(!D.matches('day'))need.push('等待白天');}
@@ -1307,8 +1308,8 @@
       if(trade&&!W?.delayMin)return stop('当前游戏未提供交换需求规则。');
       const eligible=new Set(S.REGIONS.filter(x=>x.open&&x.dex).map(x=>G.regionOfDex(x.dex[0])));
       const targetOK=m=>m&&!m.legendary&&!m.mythical&&!m.unique&&!m.mega&&eligible.has(G.regionOfDex(m.id))&&
-        G.normalCaught(m.id)&&G.shinyTradeOk(m.id)&&G.questTrade(m.id,true)&&(!state.link||G.onSideWild(m.id,state.link.side));
-      if(want&&!targetOK(G.DEX[want]))return stop('想换回的物种须已收集普通形态，并符合当前交换条件。');
+        G.shinyTradeOk(m.id)&&G.questTrade(m.id,true)&&(!state.link||G.onSideWild(m.id,state.link.side));
+      if(want&&!targetOK(G.DEX[want]))return stop('想换回的物种不符合当前交换条件。');
       const missing=[[],[],[]],all=[[],[],[]];
       if(trade&&!want)for(const m of ns.POKEDEX){
         if(m.id>=10000||!targetOK(m))continue;

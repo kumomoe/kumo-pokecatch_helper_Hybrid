@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  function createEngineRuntime() {
+  function createEngineRuntime(swiftKit) {
     const noop = () => {};
     const ctor = function () {};
     const BUILTINS = [
@@ -289,12 +289,14 @@
     function bootGame(src) {
       const env = makeEnv(globalThis, 'zh-Hans');
       const slot = { ns: null };
-      let code = hookFast(String(src || ''));
+      let code = hookFast(swiftKit ? swiftKit.expose(String(src || ''), '__ugSlot') : String(src || ''));
       let hooked = 0;
       code = code.replace(/__seal\s*:\s*function\s*\(\s*\)\s*\{/, () => {
         hooked++;
         return '__seal:function(){__ugSlot.ns=this;return;';
       });
+      const opened = !hooked && swiftKit?.openTable(code, '__ugSlot');
+      if (opened && opened !== code) { code = opened; hooked++; }
       const anchor = code.indexOf('get Adventure(){') >= 0 ? code.indexOf('get Adventure(){') : code.indexOf('get Game(){');
       if (anchor >= 0) {
         const head = code.slice(Math.max(0, anchor - 16384), anchor);
@@ -318,7 +320,9 @@
       if (!ns || !ns.Game || !ns.Underground || !ns.Adventure || !ns.CONFIG) {
         throw new Error('游戏副本启动失败' + (err ? '：' + (err.message || err) : ''));
       }
-      return { ns, env, fast: makeFast(ns, slot) };
+      let swift = null;
+      try { if (slot.inner) swift = swiftKit.create(ns, slot.inner); } catch {}
+      return { ns, env, swift, fast: makeFast(ns, slot) };
     }
 
     let booted = null;
@@ -343,63 +347,84 @@
       if (!booted) throw new Error('沙盒未启动');
       const { ns, env } = booted;
       useLent(ns, lent);
+      // 游戏读存档时会逐只整理仓库，上千只要几百毫秒。页面里的存档早已整理过，先空着仓库读入，再把精灵放回去
+      const { mons, team, ...rest } = typeof saveJson === 'string' ? JSON.parse(saveJson) : saveJson;
       env.store.clear();
-      env.store.set(ns.CONFIG.SAVE_KEY, typeof saveJson === 'string' ? saveJson : JSON.stringify(saveJson));
+      env.store.set(ns.CONFIG.SAVE_KEY, JSON.stringify({ ...rest, mons: [], team: [] }));
       ns.Game.load();
+      Object.assign(ns.Game.S, { mons, team });
       booted.fast.reset();
+      booted.swift?.reset();
       loaded = true;
       return { ok: true };
     }
 
+    // 2 直接推演，1 游戏原本的算法（记住算过的数值），0 完全原样
+    const level = () => (booted.swift ? 2 : booted.fast.dead ? 0 : 1);
+
     async function runSim(...args) {
       if (!booted || !loaded) throw new Error('沙盒未就绪');
-      return simulate(!booted.fast.dead, ...args);
+      return simulate(level(), ...args);
     }
 
-    // 开始计算前的自检：用存档里的精灵从第 1 层打起，加速和原版的结果必须完全相同。
-    // 同一场最多比两次，两次都有出入才算不合格
+    async function runList(list) {
+      const out = [];
+      for (const m of list) {
+        try {
+          const res = await runSim(m.uids, m.themeKey, m.start, m.seed, m.withLoot, m.depthCap, m.sky, m.bans);
+          out.push({ ...typeof res === 'object' && res !== null ? res : { floors: res }, id: m.id, ok: true });
+        } catch (e) { out.push({ id: m.id, ok: false, error: String(e?.message || e) }); }
+      }
+      return out;
+    }
+
+    // 开始计算前的自检：用存档里的精灵打几场，结果必须和游戏原本的算法完全相同，否则降一档再比。
+    // 同一场最多比两次，两次都有出入才算不合格。返回可用的档位
     async function check(from, count) {
-      if (!booted || !loaded || booted.fast.dead) return true;
-      const startedAt = Date.now();
-      const { ns } = booted, G = ns.Game;
+      if (!booted || !loaded) return 0;
+      const startedAt = Date.now(), { ns } = booted, G = ns.Game;
       const power = (m) => G.statTotal(m);
       const own = [...(G.S.mons || [])].sort((a, b) => power(b) - power(a)).map((m) => m.uid);
       const lent = [...lentMons.keys()], themes = ns.CONFIG.UNDERGROUND.THEMES;
-      if (own.length < 3) return true;
-      for (let k = from; k < from + count; k++) {
+      if (own.length < 3) return level();
+      for (let k = from; level() && k < from + count; k++) {
         const team = [0, 1, 2].map((i) => own[(k * 3 + i) % Math.min(own.length, 30)]);
         if (lent.length && k % 2) team[2] = lent[k % lent.length];
         if (new Set(team).size < 3) continue;
         if (k > from && Date.now() - startedAt > 1500) break;
-        const args = [team, themes[k % themes.length].key, 1, 'check:' + k, 'detail', 0, k % 4 < 2 ? 'night' : 'day'];
-        let same = false;
-        for (let round = 0; round < 2 && !same; round++) {
-          const native = await simulate(false, ...args);
-          try { same = JSON.stringify(await simulate(true, ...args)) === JSON.stringify(native); } catch {}
+        const args = [team, themes[k % themes.length].key, k % 3 ? 1 : 100, 'check:' + k, 'detail', 0, k % 4 < 2 ? 'night' : 'day'];
+        for (let round = 0, same = false; level() && !same;) {
+          const native = await simulate(0, ...args);
+          try { same = JSON.stringify(await simulate(level(), ...args)) === JSON.stringify(native); } catch {}
+          if (!same && ++round > 1) { round = 0; lower(level() - 1); }
         }
-        if (!same) return false;
       }
-      return true;
+      return level();
     }
 
-    function plain() {
-      booted?.fast.off();
+    function lower(to) {
+      if (!booted) return;
+      if (to < 2) booted.swift = null;
+      if (to < 1) booted.fast.off();
     }
 
-    async function simulate(quick, uids, themeKey, start, seed, withLoot = false, depthCap = 0, sky = null) {
-      const { ns, env, fast } = booted;
+    async function simulate(quick, uids, themeKey, start, seed, withLoot = false, depthCap = 0, sky = null, bans = null) {
+      const { ns, env, fast, swift } = booted;
       const G = ns.Game, UG = ns.Underground;
       // 借来的精灵每场都用全新的一份：战斗会在精灵身上留下痕迹，沿用同一份会影响下一场
       if (lentMons.size) lentMons = new Map([...lentMons].map(([uid, { hp, status, ...mon }]) => [uid, mon]));
       const mons = uids.map((u) => G.getMon(u)).filter(Boolean);
       if (mons.length !== uids.length) throw new Error('队伍成员未找到');
+      // bans：这一场临时用的禁招，打完换回
+      const usual = bans ? mons.filter((m) => bans[m.uid]).map((m) => [m, m.ban]) : [];
+      for (const [m] of usual) m.ban = bans[m.uid];
       env.state.timers = true;
-      fast.on = quick;
+      fast.on = quick > 0;
       fast.begin();
       // 昼夜会影响幽灵、恶系招式的伤害：按预计派出的时段模拟，不受计算时刻影响
       if (sky) ns.DAYTIME?.force?.(sky);
       try {
-        const r = await UG.simulate(mons, UG.themeOf(themeKey), start, seed);
+        const r = quick === 2 ? swift.run(mons, UG.themeOf(themeKey), start, seed) : await UG.simulate(mons, UG.themeOf(themeKey), start, seed);
         const rawFloors = Math.max(0, Math.floor(+r?.floors || 0));
         const cap = Math.max(0, Math.floor(Number(depthCap) || 0));
         const floors = cap > 0 ? Math.min(rawFloors, cap) : rawFloors;
@@ -407,7 +432,8 @@
         let legend = 0, supreme = 0;
         const detail = withLoot === 'detail';
         const rewards = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        const items = {};
+        const items = {}, fossils = {};
+        let plates = 0;
         const supremeFloors = [];
         const U = G.S?.under || {};
         const megaOpen = !!ns.Mega?.open?.();
@@ -427,6 +453,7 @@
               addGeode(e.t, index + 1);
             } else if (e.k === 'plate' && e.type) {
               const owned = !!(U.plates?.[e.type] || (ns.FORMS?.plateForm && G.owns?.(ns.FORMS.plateForm(e.type))));
+              if (!owned) plates++;
               if (owned) {
                 if (e.t === 4 && megaOpen) { supreme++; if (detail) supremeFloors.push(index + 1); }
                 else if (e.t === 3) legend++;
@@ -437,7 +464,7 @@
                 if (e.id === 'rare-candy') rewards[5]++;
                 else { rewards[8]++; items[e.id] = (items[e.id] || 0) + 1; }
               }
-              else if (e.k === 'fossil') rewards[6]++;
+              else if (e.k === 'fossil') { rewards[6]++; fossils[e.id] = (fossils[e.id] || 0) + 1; }
               else if (e.k === 'shards') rewards[7] += Number(e.n) || 0;
               else if (e.k === 'money') rewards[9] += Number(e.n) || 0;
             }
@@ -447,8 +474,9 @@
         rewards[0] = supreme;
         rewards[1] = legend;
         const steps = Math.max(r.end ?? 0, r.at?.[r.at.length - 1] ?? r.steps ?? 0) + 1;
-        return { floors, supreme, legend, rewards, items, supremeFloors, duration: steps * ns.CONFIG.UNDERGROUND.STEP_MS };
+        return { floors, supreme, legend, rewards, items, fossils, plates, supremeFloors, duration: steps * ns.CONFIG.UNDERGROUND.STEP_MS };
       } finally {
+        for (const [m, was] of usual) if (was === undefined) delete m.ban; else m.ban = was;
         env.state.timers = false;
         fast.on = false;
         if (sky) ns.DAYTIME?.force?.(null);
@@ -464,13 +492,14 @@
       return { bundle: bootedBundle };
     }
 
-    return { bootGame, boot, loadSave, runSim, check, plain, fast: () => booted?.fast };
+    return { bootGame, boot, loadSave, runSim, runList, check, lower, level: () => booted && level(), simulate };
   }
 
-  function workerEntry(factorySource) {
+  function workerEntry(factorySource, swiftSource) {
     'use strict';
-    const runtime = (0, eval)('(' + factorySource + ')()');
+    const runtime = (0, eval)('(' + factorySource + ')')(swiftSource && (0, eval)(swiftSource));
     self.addEventListener('unhandledrejection', (e) => { try { e.preventDefault(); } catch {} });
+    let kit = '', search = null;
     self.onmessage = async (event) => {
       const msg = event.data || {};
       const { id, type } = msg;
@@ -483,13 +512,14 @@
           self.postMessage({ id, ok: true, data });
         } else if (type === 'check') {
           self.postMessage({ id, ok: true, data: await runtime.check(msg.from, msg.count) });
-        } else if (type === 'plain') {
-          runtime.plain();
+        } else if (type === 'lower') {
+          runtime.lower(msg.level);
           self.postMessage({ id, ok: true });
-        } else if (type === 'sim') {
-          const res = await runtime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot, msg.depthCap, msg.sky);
-          const data = typeof res === 'object' && res !== null ? res : { floors: res };
-          self.postMessage({ id, ok: true, data });
+        } else if (type === 'search') {
+          if (kit !== msg.kit) { kit = msg.kit; search = new Function(kit)(); }
+          self.postMessage({ id, ok: true, data: await search(msg.input, msg.how) });
+        } else if (type === 'sims') {
+          self.postMessage({ id, ok: true, data: await runtime.runList(msg.list) });
         } else {
           self.postMessage({ id, ok: false, error: 'unknown type' });
         }
@@ -500,13 +530,14 @@
   }
 
   // ---- Multi-core Web Worker pool with graceful single-thread fallback ----
-  const localRuntime = createEngineRuntime();
+  const swiftKit = globalThis.SpiderSwift || (typeof module === 'object' && typeof require === 'function' ? require('./ug-swift.js') : null);
+  const localRuntime = createEngineRuntime(swiftKit);
   let workers = [];
   let workerBlobUrl = '';
   let poolBundle = '';
   let usePool = false;
   let workerSeq = 0;
-  let lastBoot = null, lastSync = null, plainOnly = false;
+  let lastBoot = null, lastSync = null, poolLevel = 2;
   // 供测试版的调试日志读取
   const stats = { sims: 0, busyMs: 0, maxMs: 0, failed: 0, renewed: [], checks: [] };
   const taskQueue = [];
@@ -514,6 +545,8 @@
 
   function targetWorkerCount(corePct) {
     const cores = Math.max(1, Number(globalThis.navigator?.hardwareConcurrency) || 4);
+    // 0 是手机上的「自动」
+    if (corePct === 0) return Math.min(2, cores);
     const pct = [100, 75, 50, 25].includes(Number(corePct)) ? Number(corePct) : 100;
     return Math.max(1, Math.min(cores, Math.round((cores * pct) / 100)));
   }
@@ -550,6 +583,7 @@
       for (const cb of slot.pending.values()) cb.reject(new Error('pool reset'));
       slot.pending.clear();
     }
+    for (const { reply } of searchQueue.splice(0)) reply(false, null, 'pool reset');
     workers = [];
     usePool = false;
     if (workerBlobUrl) {
@@ -584,12 +618,12 @@
       attachWorker(slot);
       await callWorker(slot, { type: 'boot', ...lastBoot }, 60000);
       await callWorker(slot, { type: 'sync', ...lastSync }, 60000);
-      if (plainOnly) await callWorker(slot, { type: 'plain' }, 60000);
+      if (poolLevel < 2) await callWorker(slot, { type: 'lower', level: poolLevel }, 60000);
       slot.scene = null;
     } catch {
       try { slot.worker.terminate(); } catch {}
       workers = workers.filter((other) => other !== slot);
-      if (!workers.length) for (const task of taskQueue.splice(0)) task.reject(new Error('no worker'));
+      if (!workers.length) for (const task of taskQueue.splice(0)) task.port.postMessage({ type: 'sims', list: failed([task], 'no worker') });
     }
   }
 
@@ -599,7 +633,7 @@
     }
     destroyPool();
     const factorySrc = createEngineRuntime.toString();
-    const code = '(' + workerEntry.toString() + ')(' + JSON.stringify(factorySrc) + ');';
+    const code = '(' + workerEntry.toString() + ')(' + JSON.stringify(factorySrc) + ',' + JSON.stringify(swiftKit?.source || '') + ');';
     const blob = new Blob([code], { type: 'application/javascript' });
     workerBlobUrl = URL.createObjectURL(blob);
     const count = targetWorkerCount(corePct);
@@ -616,49 +650,69 @@
     }
   }
 
-  // 同一趟、同一主题、同一起步层遇到的对手相同，尽量交给同一个线程，省去重复计算
-  function nextTask(slot) {
+  // 同一趟、同一主题、同一起步层遇到的对手相同，尽量交给同一个线程，省去重复计算。
+  // 一场只要一两毫秒，来回传话反而更费时间，所以一次交给线程一批，算完一起送回
+  function nextTasks(slot) {
+    const most = Math.max(1, Math.min(poolLevel === 2 ? 24 : 2, Math.ceil(taskQueue.length / workers.length / 2)));
     let at = taskQueue.findIndex((task) => task.scene === slot.scene);
     if (at < 0) at = taskQueue.findIndex((task) => !workers.some((other) => other.scene === task.scene));
-    return taskQueue.splice(Math.max(0, at), 1)[0];
+    const list = taskQueue.splice(Math.max(0, at), 1), { scene } = list[0];
+    for (let i = 0; i < taskQueue.length && list.length < most;) {
+      if (taskQueue[i].scene === scene) list.push(...taskQueue.splice(i, 1));
+      else i++;
+    }
+    if (list.length < most) list.push(...taskQueue.splice(0, most - list.length));
+    slot.scene = list.at(-1).scene;
+    return list;
+  }
+
+  const failed = (list, error) => list.map(({ payload }) => ({ id: payload.id, ok: false, error: String(error?.message || error) }));
+
+  // 排班搜索：一个线程搜一种走法
+  const searchQueue = [];
+  function pumpSearches() {
+    for (const slot of workers) {
+      if (slot.busy || !searchQueue.length) continue;
+      const { payload, reply } = searchQueue.shift();
+      slot.busy = true;
+      callWorker(slot, payload, 600000).then((data) => reply(true, data), (error) => {
+        reply(false, null, String(error?.message || error));
+        return error?.broken && workers.includes(slot) ? renewWorker(slot) : null;
+      }).finally(() => { slot.busy = false; pumpQueue(); });
+    }
   }
 
   function pumpQueue() {
-    if (!usePool || !taskQueue.length) return;
+    if (!usePool) return;
+    pumpSearches();
+    if (!taskQueue.length) return;
     for (const slot of workers) {
       if (slot.busy || !taskQueue.length) continue;
-      const task = nextTask(slot);
-      slot.scene = task.scene;
+      const list = nextTasks(slot), { port } = list[0], startedAt = Date.now();
       slot.busy = true;
-      const startedAt = Date.now();
-      callWorker(slot, task.payload, 60000)
+      callWorker(slot, { type: 'sims', list: list.map((task) => task.payload) }, 60000)
         .then((data) => {
           const ms = Date.now() - startedAt;
-          stats.sims++;
+          stats.sims += list.length;
           stats.busyMs += ms;
           stats.maxMs = Math.max(stats.maxMs, ms);
-          task.resolve(data);
+          port.postMessage({ type: 'sims', list: data });
         }, async (error) => {
           stats.failed++;
-          if (!error?.broken || !workers.includes(slot)) return task.reject(error);
+          if (!error?.broken || !workers.includes(slot)) return port.postMessage({ type: 'sims', list: failed(list, error) });
           if (stats.renewed.length < 40) stats.renewed.push({ at: Date.now(), ms: Date.now() - startedAt, error: error.message });
           await renewWorker(slot);
-          if (task.retried || !workers.length) return task.reject(error);
-          task.retried = true;
-          taskQueue.unshift(task);
+          const again = workers.length ? list.filter((task) => !task.retried) : [];
+          for (const task of again) task.retried = true;
+          taskQueue.unshift(...again);
+          const lost = list.filter((task) => !again.includes(task));
+          if (lost.length) port.postMessage({ type: 'sims', list: failed(lost, error) });
         })
         .finally(() => {
           slot.busy = false;
           pumpQueue();
         });
     }
-  }
-
-  function dispatchSim(payload) {
-    return new Promise((resolve, reject) => {
-      taskQueue.push({ payload, resolve, reject, scene: [payload.seed, payload.themeKey, payload.start, payload.sky].join('|') });
-      pumpQueue();
-    });
   }
 
   const perfNow = () => (globalThis.performance && typeof performance.now === 'function' ? performance.now() : Date.now());
@@ -682,18 +736,23 @@
     });
   };
 
-  // 有一个线程自检不合格，就全部改用原版，免得同一次计算里两种结果混在一起
-  let checked = false;
-  async function checkPool() {
-    const count = checked ? 1 : Math.max(1, Math.ceil(4 / workers.length));
-    const results = await Promise.all(workers.map((slot, i) => callWorker(slot, { type: 'check', from: i * count, count }, 60000).catch(() => false)));
-    if (!results.every(Boolean)) {
-      plainOnly = true;
-      await Promise.all(workers.map((slot) => callWorker(slot, { type: 'plain' }, 60000)));
-    }
-    checked = true;
-    stats.checks.push({ at: Date.now(), ok: results.every(Boolean), workers: workers.length });
-    if (stats.checks.length > 20) stats.checks.shift();
+  // 自检只占一个线程，其他线程先开始算；算完时再问一次结果（verdict）。
+  // 不合格就全部降档，已经算出来的作废，由页面那边重算一遍
+  let checked = false, checking = null;
+  function checkPool() {
+    const slot = workers[0], count = checked ? 1 : 4, startedAt = Date.now();
+    slot.busy = true;
+    const mine = checking = callWorker(slot, { type: 'check', from: checked ? stats.checks.length % 6 : 0, count }, 60000).catch(() => 0).then(async (level) => {
+      if (level < poolLevel) {
+        await Promise.all(workers.map((other) => callWorker(other, { type: 'lower', level }, 60000).catch(() => {})));
+        poolLevel = level;
+      } else level = poolLevel;
+      checked = true;
+      stats.checks.push({ at: Date.now(), ms: Date.now() - startedAt, level, workers: workers.length });
+      if (stats.checks.length > 20) stats.checks.shift();
+      return level;
+    }).finally(() => { if (workers.includes(slot)) { slot.busy = false; pumpQueue(); } });
+    return mine;
   }
 
   async function handleMessage(port, msg) {
@@ -709,7 +768,7 @@
         if (spawnPool(msg.corePct)) {
           try {
             lastBoot = { src: msg.src, bundle: msg.bundle };
-            plainOnly = false;
+            poolLevel = 2;
             await Promise.all(workers.map((slot) => callWorker(slot, { type: 'boot', ...lastBoot }, 60000)));
             poolBundle = msg.bundle || '';
             usePool = true;
@@ -729,8 +788,17 @@
       }
       return;
     }
+    if (type === 'search') {
+      if (!usePool || !workers.length) return reply(false, null, 'no worker');
+      searchQueue.push({ payload: { type, kit: msg.kit, input: msg.input, how: msg.how }, reply });
+      return pumpQueue();
+    }
+    if (type === 'verdict') {
+      reply(true, { level: checking ? await checking : poolLevel });
+      return;
+    }
     if (type === 'stats') {
-      reply(true, { ...stats, cores: globalThis.navigator?.hardwareConcurrency, pool: usePool, workers: workers.length, busy: workers.filter((slot) => slot.busy).length, queued: taskQueue.length, original: plainOnly });
+      reply(true, { ...stats, cores: globalThis.navigator?.hardwareConcurrency, pool: usePool, workers: workers.length, busy: workers.filter((slot) => slot.busy).length, queued: taskQueue.length, level: poolLevel });
       return;
     }
     if (type === 'sync') {
@@ -738,8 +806,10 @@
         try {
           lastSync = { saveJson: msg.saveJson, lent: msg.lent };
           await Promise.all(workers.map((slot) => callWorker(slot, { type: 'sync', ...lastSync }, 60000)));
-          await checkPool();
-          reply(true, { ok: true, workers: workers.length });
+          // 线程很少时先检查完再开始，免得白算
+          const level = poolLevel, verdict = checkPool();
+          if (workers.length < 3) await verdict;
+          reply(true, { ok: true, workers: workers.length, level: workers.length < 3 ? poolLevel : level });
         } catch (e) {
           reply(false, null, String(e?.message || e));
         }
@@ -748,7 +818,7 @@
       localQueue = localQueue.then(async () => {
         try {
           const res = localRuntime.loadSave(msg.saveJson, msg.lent);
-          if (!await localRuntime.check(0, 2).catch(() => false)) localRuntime.plain();
+          await localRuntime.check(0, 2).catch(() => localRuntime.lower(0));
           reply(true, { ...res, workers: 1 });
         } catch (e) {
           reply(false, null, String(e?.message || e));
@@ -756,20 +826,16 @@
       });
       return;
     }
-    if (type === 'sim') {
+    if (type === 'sims') {
       if (usePool && workers.length) {
-        dispatchSim({ type: 'sim', uids: msg.uids, themeKey: msg.themeKey, start: msg.start, seed: msg.seed, withLoot: msg.withLoot, depthCap: msg.depthCap, sky: msg.sky })
-          .then((data) => reply(true, data))
-          .catch((e) => reply(false, null, String(e?.message || e)));
+        for (const m of msg.list) taskQueue.push({ payload: m, port, scene: [m.seed, m.themeKey, m.start, m.sky].join('|') });
+        pumpQueue();
         return;
       }
       localQueue = localQueue.then(async () => {
-        try {
+        for (const m of msg.list) {
           await breathe();
-          const res = await localRuntime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot, msg.depthCap, msg.sky);
-          reply(true, typeof res === 'object' && res !== null ? res : { floors: res });
-        } catch (e) {
-          reply(false, null, String(e?.message || e));
+          port.postMessage({ type: 'sims', list: await localRuntime.runList([m]) });
         }
       });
     }
@@ -786,6 +852,6 @@
     });
   }
   if (typeof module === 'object' && module.exports) {
-    module.exports = { bootGame: localRuntime.bootGame, boot: localRuntime.boot, loadSave: localRuntime.loadSave, runSim: localRuntime.runSim, check: localRuntime.check, plain: localRuntime.plain, fast: localRuntime.fast };
+    module.exports = { bootGame: localRuntime.bootGame, boot: localRuntime.boot, loadSave: localRuntime.loadSave, runSim: localRuntime.runSim, runList: localRuntime.runList, check: localRuntime.check, lower: localRuntime.lower, level: localRuntime.level, simulate: localRuntime.simulate };
   }
 })();

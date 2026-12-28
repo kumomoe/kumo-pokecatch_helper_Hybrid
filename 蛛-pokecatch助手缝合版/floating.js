@@ -5,66 +5,82 @@
   const style=document.createElement('style');
   style.textContent=`
     :host{all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483646}
-    button.dock-btn{position:absolute;z-index:2;font:700 14px system-ui;color:#292929;pointer-events:auto;
-      background:linear-gradient(145deg,#e9e9e9f5,#d2d2d2dc);border:1px solid #eeeeeeae;box-shadow:inset 0 1px #f5f5f585;
-      padding:10px 6px;touch-action:none;user-select:none;cursor:grab}
+    button.dock-btn{position:absolute;z-index:2;display:grid;place-items:center;width:46px;height:46px;padding:0;pointer-events:auto;
+      color:#e3ee4e;font:700 15px system-ui;background:#14161ce8;border:1px solid #ffffff33;box-shadow:0 4px 14px #0006;
+      touch-action:none;user-select:none;cursor:grab}
+    button.dock-btn img{display:block;width:33px;height:auto;image-rendering:pixelated;pointer-events:none;transition:transform .16s}
+    button.dock-btn:hover img{transform:scale(1.12)}
     :host([data-edge=right]) button.dock-btn{border-radius:12px 0 0 12px}
     :host([data-edge=left]) button.dock-btn{border-radius:0 12px 12px 0}
     :host([data-edge=top]) button.dock-btn{border-radius:0 0 12px 12px}
     :host([data-edge=bottom]) button.dock-btn{border-radius:12px 12px 0 0}
     :host([data-dragging]) button.dock-btn{border-radius:10px;cursor:grabbing}
     button.dock-btn:focus-visible{outline:2px solid white;outline-offset:-4px}
-    .panel-shell{position:absolute;z-index:1;box-sizing:border-box;width:min(600px,calc(100% - 38px));
-      height:calc(100% - 28px);pointer-events:auto;border-radius:22px;overflow:hidden;
-      border:1px solid #ebebeba8;background:transparent;box-shadow:0 10px 22px #0003;backdrop-filter:blur(9px)}
-    :host([data-edge=right]) .panel-shell:not([data-custom]){right:29px;top:14px}
-    :host([data-edge=left]) .panel-shell:not([data-custom]){left:29px;top:14px}
+    .panel-shell{position:absolute;z-index:1;box-sizing:border-box;width:min(560px,calc(100% - 56px));
+      height:calc(100% - 28px);pointer-events:auto;border-radius:14px;overflow:hidden;
+      border:1px solid #ffffff2e;background:transparent;box-shadow:0 14px 34px #0007}
+    .panel-shell[data-skin=light]{border-color:#c9cfda;box-shadow:0 14px 34px #0004}
+    :host([data-edge=right]) .panel-shell:not([data-custom]){right:48px;top:14px}
+    :host([data-edge=left]) .panel-shell:not([data-custom]){left:48px;top:14px}
     :host(:is([data-edge=top],[data-edge=bottom])) .panel-shell:not([data-custom]){left:var(--frame-left);height:calc(100% - 56px)}
-    :host([data-edge=top]) .panel-shell:not([data-custom]){top:46px}
-    :host([data-edge=bottom]) .panel-shell:not([data-custom]){bottom:46px}
+    :host([data-edge=top]) .panel-shell:not([data-custom]){top:48px}
+    :host([data-edge=bottom]) .panel-shell:not([data-custom]){bottom:48px}
     .panel-shell[hidden]{display:block;opacity:0;pointer-events:none;backdrop-filter:none;transform:translate3d(200vw,0,0)}
-    .panel-shell iframe{display:block;width:100%;height:100%;border:0;background:transparent}
+    .veil{position:absolute;border-radius:9px;pointer-events:none}.veil[hidden]{display:none}
+    .panel-shell iframe{position:relative;display:block;width:100%;height:100%;border:0;background:transparent}
     .panel-shell.interacting iframe{pointer-events:none}
-    .top-controls{position:absolute;top:15px;right:15px;z-index:3;display:inline-flex;align-items:center;gap:5px}
-    .lock-btn{display:inline-flex;align-items:center;gap:3px;height:21px;padding:0 7px;border-radius:7px;
-      border:1px solid #0000001f;background:linear-gradient(145deg,#f4f4f4d8,#dadadab8);
-      box-shadow:inset 0 1px #ffffff99,0 1px 2px #0001;color:#3d3d3d;
-      font:600 11px/1 system-ui,"Microsoft YaHei UI",sans-serif;cursor:pointer;user-select:none}
-    .lock-btn:hover{background:linear-gradient(145deg,#ffffffef,#e5e5e5d8);color:#1f1f1f}
-    .lock-btn[aria-pressed="true"]{background:linear-gradient(145deg,#2a8a60,#1d6947);color:#fff;border-color:#18583b;box-shadow:inset 0 1px #ffffff44,0 1px 3px #1d694744}
-    .lock-btn svg{width:11px;height:11px;flex:none}
-    .drag-handle{display:inline-flex;align-items:center;gap:3px;
-      height:21px;padding:0 7px;border-radius:7px;border:1px solid #0000001f;
-      background:linear-gradient(145deg,#f4f4f4d8,#dadadab8);box-shadow:inset 0 1px #ffffff99,0 1px 2px #0001;
-      color:#3d3d3d;font:600 11px/1 system-ui,"Microsoft YaHei UI",sans-serif;
-      cursor:grab;user-select:none;touch-action:none}
-    .drag-handle:hover{background:linear-gradient(145deg,#ffffffef,#e5e5e5d8);color:#1f1f1f}
-    .drag-handle.active{cursor:grabbing;background:linear-gradient(145deg,#666,#4a4a4a);color:#fff;border-color:#444}
-    .drag-handle svg{width:11px;height:11px;flex:none}
+    .top-controls{position:absolute;top:9px;right:8px;z-index:3;display:inline-flex;gap:2px}
+    .win-btn{display:grid;place-items:center;width:27px;height:26px;padding:0;border:0;border-radius:6px;background:none;
+      color:#c4cbda;cursor:pointer;user-select:none;touch-action:none}
+    .win-btn:hover{background:#ffffff22;color:#fff}
+    .win-btn[aria-pressed=true]{color:#e3ee4e}
+    .drag-handle{cursor:grab}.drag-handle.active{cursor:grabbing;background:#ffffff33}
+    .win-btn svg{width:15px;height:15px;pointer-events:none}
+    [data-skin=game] .win-btn[aria-pressed=true]{color:#ffcb05}
+    [data-skin=light] .win-btn{color:#5c6473}[data-skin=light] .win-btn:hover{background:#0000000f;color:#16181d}
+    [data-skin=light] .win-btn[aria-pressed=true]{color:#16181d}
     .resize-handle{position:absolute;right:2px;bottom:2px;z-index:3;width:24px;height:24px;
       display:grid;place-items:end;padding:4px;box-sizing:border-box;border-radius:8px 0 18px 0;
-      cursor:nwse-resize;user-select:none;touch-action:none;color:#4a4a4a}
+      cursor:nwse-resize;user-select:none;touch-action:none;color:#8c94a6}
     .resize-handle.is-left{right:auto;left:2px;place-items:end start;border-radius:0 8px 0 18px;cursor:nesw-resize}
-    .resize-handle:hover,.resize-handle.active{color:#1d1d1d;background:#00000012}
+    .resize-handle:hover,.resize-handle.active{color:#e3ee4e}
     .resize-handle svg{width:14px;height:14px;display:block}
-    @media(max-width:440px){.top-controls{top:11px;right:11px;gap:4px}.drag-handle,.lock-btn{height:20px;padding:0 6px;font-size:10.5px}}
-    @media(prefers-reduced-transparency:reduce){.panel-shell{background:#dedede;backdrop-filter:none}}
+    /* 手机：竖屏铺满宽度、从下往上盖，横屏靠边占满高度；打开时收起圆钮，免得挡住面板 */
+    :host(:is([data-form=sheet],[data-form=side])[data-open]) button.dock-btn{display:none}
+    :host(:is([data-form=sheet],[data-form=side])) .resize-handle,:host([data-form=side]) .drag-handle,:host([data-form=sheet]) .lock-btn{display:none}
+    :host([data-form=sheet]) .panel-shell{inset:var(--sheet-top,max(8px,env(safe-area-inset-top))) 0 0 0!important;width:auto!important;height:auto!important;
+      border-width:1px 0 0;border-radius:14px 14px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+    :host([data-form=side]) .panel-shell{inset:0 0 0 auto!important;width:min(560px,68%)!important;height:auto!important;border-width:0 0 0 1px;border-radius:0;
+      padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) 0}
+    :host([data-form=side][data-edge=left]) .panel-shell{inset:0 auto 0 0!important;border-width:0 1px 0 0;padding:0 0 env(safe-area-inset-bottom) env(safe-area-inset-left)}
+    :host([data-typing]) .panel-shell{--sheet-top:0px;padding-bottom:0}
+    @media(pointer:coarse){.top-controls{top:6px;right:6px}.win-btn{width:36px;height:34px}.win-btn svg{width:18px;height:18px}.resize-handle{width:34px;height:34px}}
+    .blocked{position:absolute;inset:0;z-index:2;display:grid;place-content:center;gap:12px;padding:24px;font:15px/1.6 system-ui;text-align:center;color:#fafbfe;background:#141824}
+    .blocked button{justify-self:center;min-height:38px;padding:4px 18px;border:0;border-radius:8px;font:700 15px system-ui;color:#1a1d08;background:#e3ee4e}
   `;
   const toggle=document.createElement('button');
   toggle.className='dock-btn';
   toggle.type='button';
-  toggle.textContent='蛛';
+  const face=document.createElement('img');
+  face.alt='';
+  face.draggable=false;
+  face.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACkAAAAgCAYAAACPb1E+AAADf0lEQVR42s1YIXvqMBQ92TcRGcnkJHPDbbKSucUVWbn9AyrLPwBZ2bpKcFTyHHOr2yRPxr24PNF3S9omDDbe3rumtIHk5Oacc28BzhxRxE0UcSOEML5x/KsgcG+7R/O2e+yBFEI046cCvTwXwGkybu7fXzeQUqMohKmvHNsqaMaLggPQR89/8RVgLoAAkOcK02SMbRX0ABJIHx3Olsk9sFUPIADQs1m8wrbqj1/f3AMo/34mASAMxcFx1wYotlXwocgo2Ff5d44YDUsopdiXQQpRi+C7AR593FHEDYnAjlm8Oqt9nUU42yrALF5hmoyb62hY9tTri/fXDfJctThLvx0NS68tHZVJVwZJNFL6/W4Wr/4sXn8ma5om49acZ+GkEMLY2Tome3amXVymOSi7aarZpzhJpcx17B8FgToE0LayQ5xkh6qJq1pQTG45ggeFKOGfUjRlkUJK7T3yCxfAMBQIQ4Gi4A2n7EhjjWyzQLkUTvBpfJinpzqDV92kQin3wMqlQPZSX2+w84BPMbl/QpRorwhtRRcFBzUheV6fYJefl64sSqlbNTeNNaJphmgKTG6fEDwozJcJggcFYH/cBJ6eT27rsexF9/hMAPcOwa0yq4wN9KIL0Pa0XqZkheDqGUG4Rfaie3wk8FHCgV8pss0CwdVzA9bmpG1d3R6gKySnuqXUPf9LZYXFe53dMh+5K0fCkb3oZoOprLxFYZqMkeeqZe5HW5CUutkZLRaE25PUG0+C1qYO2dQ0GTsLgp3NhpNpqllR6Ma0txVZRd3/lbs5nq4/V6u73HUfPfe0gsow27iLgv9pSN3G6xKC10Ovnmtq7ObO79MrBs1NlmTzkyoRI9H4jJtAUr3ubuIQUN+GyHt969V2pFAUHEopxiiD/fa+vVuqsacA9YFznZitASk1FnKDp+K+BklH7ep2bDEBgFKKHdNs2F0SdT7dLLmaZwJpZ7FRt1KKDXmtsq4l5LmCUoq56qqrtI2GZQugnUH7WRdc15ft9VoWtJCbVhVwWYNSihE42m0XLPlfmmqWppoppRgBpUoyGpZOcCQe78vZ3SA0WfRqhBAmi17N3SD0/lViTyKEcP5rcUyful4PTBRxs14PzHo9MPTsQ5AE9NQFTxWSEMJQz0rAXMlhvsU+eoM7Z9wNQvP8EDf382WCHz/zb1v/pKweoth/BdRFm99+I4Avcpyh6QAAAABJRU5ErkJggg==';
+  toggle.append(face);
   toggle.title='点击打开，拖动吸附到屏幕四边';
-  toggle.setAttribute('aria-label','展开 Mega 石助手');
+  toggle.setAttribute('aria-label','展开 助手面板');
   toggle.setAttribute('aria-expanded','false');
   root.append(style,toggle);
 
-  let shell,frame,dragHandle,lockBtn,resizeHandle,resizeHandleLeft;
+  let shell,veil,frame,dragHandle,lockBtn,resizeHandle,resizeHandleLeft;
   const edges=['left','right','top','bottom'];
   const arrows={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'top',ArrowDown:'bottom'};
   const clamp=(n,low,high)=>Math.min(Math.max(n,low),Math.max(low,high));
   let dock={edge:'right',fraction:.48};
+  let skin={skin:'clear',lens:true,veil:60}, lens=null, lensTimer;
+  // 折射图和面板一样大，拖动缩放停下来再重算
+  const lensSoon=()=>{clearTimeout(lensTimer);lensTimer=setTimeout(()=>lens?.refresh(),160);};
   let panelRect=null;
+  let shownRect=null;
   let panelLocked=true;
   let lockChangedLocally=false;
   let gesture;
@@ -72,6 +88,18 @@
   let suppressClick=false;
   let movedLocally=false;
   let rectMovedLocally=false;
+  const compat=window.SpiderCompat;
+  // 手机竖屏时面板上边缘的位置，占屏幕高度的比例；空着就是铺满
+  let sheetTop=null, lastTap=0;
+  function applyForm(){
+    const w=host.clientWidth,h=host.clientHeight;
+    const form=!compat.touch?'':w<=600?'sheet':window.innerHeight<=500?'side':'';
+    host.toggleAttribute('data-open',!!shell&&!shell.hidden);
+    if(form)host.dataset.form=form;else delete host.dataset.form;
+    if(form==='sheet'&&sheetTop!==null)host.style.setProperty('--sheet-top',Math.round(clamp(sheetTop,0,.6)*h)+'px');
+    else host.style.removeProperty('--sheet-top');
+    return form;
+  }
 
   function position(x,y){
     const width=host.clientWidth,height=host.clientHeight;
@@ -80,8 +108,9 @@
     toggle.style.top=clamp(y-h/2,0,height-h)+'px';
   }
   function applyPanelRect(){
+    const form=applyForm();
     if(!shell)return;
-    if(!panelRect){
+    if(!panelRect||form){
       shell.removeAttribute('data-custom');
       shell.style.left='';
       shell.style.top='';
@@ -98,7 +127,7 @@
     const h=clamp(Math.round(panelRect.h),minH,Math.max(minH,vh-16));
     const x=clamp(Math.round(panelRect.x),8,Math.max(8,vw-w-8));
     const y=clamp(Math.round(panelRect.y),8,Math.max(8,vh-h-8));
-    panelRect={x,y,w,h};
+    shownRect={x,y,w,h};
     shell.setAttribute('data-custom','');
     shell.style.right='auto';
     shell.style.bottom='auto';
@@ -106,6 +135,7 @@
     shell.style.top=y+'px';
     shell.style.width=w+'px';
     shell.style.height=h+'px';
+    lensSoon();
   }
   function place(){
     const width=host.clientWidth,height=host.clientHeight;
@@ -167,6 +197,7 @@
   });
 
   function beginPanelGesture(mode,handle,event){
+    if(host.dataset.form==='sheet')mode='sheet';
     if(!shell||!event.isPrimary||event.button!==0)return;
     event.preventDefault();
     const box=shell.getBoundingClientRect();
@@ -182,7 +213,9 @@
     const dy=event.clientY-panelGesture.startY;
     if(!panelGesture.moved&&Math.hypot(dx,dy)<3)return;
     panelGesture.moved=true;
-    if(panelGesture.mode==='move'){
+    if(panelGesture.mode==='sheet'){
+      sheetTop=clamp((panelGesture.y+dy)/host.clientHeight,0,.6);
+    }else if(panelGesture.mode==='move'){
       panelRect={x:panelGesture.x+dx,y:panelGesture.y+dy,w:panelGesture.w,h:panelGesture.h};
     }else if(panelGesture.mode==='resize-left'){
       const vw=host.clientWidth;
@@ -197,27 +230,45 @@
   }
   function endPanelGesture(event){
     if(!panelGesture||panelGesture.id!==event.pointerId)return;
-    const {handle,moved}=panelGesture;
+    const {handle,moved,mode}=panelGesture;
     panelGesture=null;
     handle.classList.remove('active');
     shell?.classList.remove('interacting');
-    if(moved)savePanelRect();
+    // 手机上没有双击事件，连点两下也算恢复默认
+    if(!moved&&event.type==='pointerup'&&handle===dragHandle){
+      if(event.timeStamp-lastTap<400)resetPanel();
+      lastTap=event.timeStamp;
+    }
+    if(moved&&mode==='sheet'){
+      if(sheetTop<.04)sheetTop=null;
+      applyForm();lensSoon();
+      void chrome.storage.local.set({megaFloatingSheet:sheetTop});
+    }else if(moved){
+      if(panelRect&&shownRect)panelRect=shownRect;
+      savePanelRect();
+    }
+  }
+
+  function resetPanel(){
+    if(host.dataset.form==='sheet'){sheetTop=null;void chrome.storage.local.remove('megaFloatingSheet');}
+    else{panelRect=null;savePanelRect();}
+    applyPanelRect();
   }
 
   function updateLockButton(){
     if(!lockBtn)return;
     lockBtn.setAttribute('aria-pressed',String(panelLocked));
     lockBtn.title=panelLocked?'悬浮窗已锁定：点击外部不会自动收起（点击切换为自动收起）':'悬浮窗未锁定：点击外部区域自动收起（点击锁定）';
-    lockBtn.innerHTML=(panelLocked
-      ?'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg><span>锁定</span>'
-      :'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1"/></svg><span>未锁</span>');
+    lockBtn.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="'
+      +(panelLocked?'M5.5 7V5a2.5 2.5 0 0 1 5 0v2':'M5.5 7V4.6a2.5 2.5 0 0 1 4.8-1')+'"/></svg>';
   }
   function collapsePanel(){
     if(!shell||shell.hidden)return;
-    frame?.contentWindow?.postMessage({type:'mega-frame-collapsed'},extensionOrigin);
+    tellFrame({type:'mega-frame-collapsed'});
     shell.hidden=true;
+    applyForm();
     toggle.setAttribute('aria-expanded','false');
-    toggle.setAttribute('aria-label','展开 Mega 石助手');
+    toggle.setAttribute('aria-label','展开 助手面板');
   }
   document.addEventListener('pointerdown',event=>{
     if(panelLocked||!shell||shell.hidden||panelGesture||gesture)return;
@@ -226,24 +277,57 @@
     collapsePanel();
   },true);
 
+  // 外观由面板里的设置决定。磨砂和全透明两种能看到背后的游戏画面，底色画在面板下面的一层上
+  function wearSkin(){
+    if(!shell)return;
+    shell.dataset.skin=skin.skin;
+    const frost=skin.skin==='frost', seeThrough=frost||skin.skin==='clear';
+    const glass=seeThrough&&skin.lens!==false&&!host.dataset.form&&!!window.SpiderFloatLens?.supported;
+    if(glass&&!lens)lens=window.SpiderFloatLens.attach(shell);
+    else if(!glass&&lens){lens.remove();lens=null;}
+    const tint=Math.min(Math.max(Number(skin.veil)||0,0),90)/100;
+    veil.hidden=!seeThrough;
+    veil.style.inset=glass&&frost?'9px':'0';
+    veil.style.background=`rgb(${frost?'16 19 30':'10 12 18'} / ${tint})`;
+    veil.style.backdropFilter=veil.style.webkitBackdropFilter=frost?'blur(16px) saturate(1.25)':'';
+  }
+
+  // 有的浏览器不让插件的页面嵌进游戏页。等不到面板报到，就告诉玩家换个地方打开
+  let blockedNote;
+  function frameAlive(){compat.frame='ok';blockedNote?.remove();blockedNote=null;}
+  function watchFrame(){
+    setTimeout(()=>{
+      if(compat.frame==='ok'||blockedNote)return;
+      compat.frame='blocked';
+      blockedNote=document.createElement('div');
+      blockedNote.className='blocked';
+      const text=document.createElement('span'),retry=document.createElement('button');
+      text.textContent='浏览器没有让悬浮窗打开。请点浏览器菜单里的「扩展」，再点「蛛」，从那里打开，功能一样。';
+      retry.type='button';retry.textContent='再试一次';
+      retry.onclick=()=>{blockedNote.remove();blockedNote=null;compat.frame='';frame.src=frame.src;watchFrame();};
+      blockedNote.append(text,retry);
+      shell.append(blockedNote);
+    },9000);
+  }
+
+  // 战斗任务要模拟配队、面板还没打开过时，在后台悄悄打开
+  globalThis.SpiderPanelWake=()=>{if(!shell)createPanel(true);};
   function createPanel(hidden=false){
     shell=document.createElement('div');
     shell.hidden=hidden;
     shell.className='panel-shell';
     frame=document.createElement('iframe');
-    frame.title='蛛-缝合版';
+    frame.title='蛛-重构版';
     frame.allow='bluetooth; clipboard-write';
     frame.src=chrome.runtime.getURL('panel.html?floating=1');
-    if(hidden)frame.addEventListener('load',()=>frame.contentWindow.postMessage({
-      type:'mega-sweep-resume-ready'
-    },chrome.runtime.getURL('').replace(/\/$/,'')),{once:true});
+    if(hidden)frame.addEventListener('load',()=>tellFrame({type:'mega-sweep-resume-ready'}),{once:true});
 
     const topControls=document.createElement('div');
     topControls.className='top-controls';
 
     lockBtn=document.createElement('button');
     lockBtn.type='button';
-    lockBtn.className='lock-btn';
+    lockBtn.className='win-btn lock-btn';
     updateLockButton();
     lockBtn.addEventListener('click',()=>{
       panelLocked=!panelLocked;
@@ -253,20 +337,22 @@
     });
 
     dragHandle=document.createElement('div');
-    dragHandle.className='drag-handle';
-    dragHandle.title='按住拖动移动面板，双击恢复默认位置与大小';
+    dragHandle.className='win-btn drag-handle';
+    dragHandle.title='按住拖动移动面板（手机上是改高度），连点两下恢复默认';
     dragHandle.setAttribute('role','button');
     dragHandle.setAttribute('aria-label','拖动移动面板');
-    dragHandle.innerHTML='<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg><span>移动</span>';
+    dragHandle.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v12M2 8h12M8 2 6.3 3.8M8 2l1.7 1.8M8 14l-1.7-1.8M8 14l1.7-1.8M2 8l1.8-1.7M2 8l1.8 1.7M14 8l-1.8-1.7M14 8l-1.8 1.7"/></svg>';
     dragHandle.addEventListener('pointerdown',e=>beginPanelGesture('move',dragHandle,e));
     dragHandle.addEventListener('pointermove',movePanelGesture);
     for(const t of ['pointerup','pointercancel','lostpointercapture'])dragHandle.addEventListener(t,endPanelGesture);
-    dragHandle.addEventListener('dblclick',()=>{
-      panelRect=null;
-      applyPanelRect();
-      savePanelRect();
-    });
-    topControls.append(lockBtn,dragHandle);
+    const closeBtn=document.createElement('button');
+    closeBtn.type='button';
+    closeBtn.className='win-btn';
+    closeBtn.title='收起（任务继续在后台运行）';
+    closeBtn.setAttribute('aria-label','收起面板');
+    closeBtn.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg>';
+    closeBtn.onclick=collapsePanel;
+    topControls.append(lockBtn,dragHandle,closeBtn);
 
     resizeHandle=document.createElement('div');
     resizeHandle.className='resize-handle';
@@ -288,18 +374,34 @@
     resizeHandleLeft.addEventListener('pointermove',movePanelGesture);
     for(const t of ['pointerup','pointercancel','lostpointercapture'])resizeHandleLeft.addEventListener(t,endPanelGesture);
 
-    shell.append(frame,topControls,resizeHandleLeft,resizeHandle);
+    veil=document.createElement('div');
+    veil.className='veil';
+    shell.append(veil,frame,topControls,resizeHandleLeft,resizeHandle);
     root.prepend(shell);
     applyPanelRect();
+    wearSkin();
+    watchFrame();
   }
 
-  window.addEventListener('resize',()=>{if(!gesture?.moved&&!panelGesture?.moved)place();},{passive:true});
-  const extensionOrigin=chrome.runtime.getURL('').replace(/\/$/,'');
+  window.addEventListener('resize',()=>{if(!gesture?.moved&&!panelGesture?.moved)place();lensSoon();},{passive:true});
+  // 手机键盘弹出时只有「看得见的区域」变小，面板要跟着缩，不然正在填的格子会被键盘盖住
+  window.visualViewport?.addEventListener('resize',()=>{
+    if(!compat.touch)return;
+    const view=window.visualViewport,typing=!!shell&&!shell.hidden&&view.scale<1.05&&window.innerHeight-view.height>120;
+    host.toggleAttribute('data-typing',typing);
+    host.style.height=typing?view.height+'px':'';
+    host.style.top=typing?view.offsetTop+'px':'';
+    host.style.bottom=typing?'auto':'';
+    if(!gesture?.moved&&!panelGesture?.moved)place();
+  },{passive:true});
+  function tellFrame(data){if(frame?.contentWindow)compat.post(frame.contentWindow,data);}
   window.addEventListener('message',event=>{
-    if(!frame||event.origin!==extensionOrigin||event.source!==frame.contentWindow)return;
+    if(!frame||!compat.isOwn(event.origin)||event.source!==frame.contentWindow)return;
+    if(compat.frame!=='ok')frameAlive();
     const {type,id,request}=event.data||{};
+    if(type==='mega-frame-skin'&&event.data.skin){skin=event.data.skin;wearSkin();return;}
     if(type!=='mega-frame-request'||typeof id!=='number'||!request?.type?.startsWith('mega-'))return;
-    const reply=state=>event.source.postMessage({type:'mega-frame-response',id,state},extensionOrigin);
+    const reply=state=>compat.post(event.source,{type:'mega-frame-response',id,state});
     const result=window.MegaFarmHandle(request);
     if(result?.then)result.then(reply,()=>reply({error:'本地读取失败，请重试。'}));
     else reply(result);
@@ -309,22 +411,24 @@
     if(!shell){
       createPanel();
     }else{
-      if(!shell.hidden)frame.contentWindow.postMessage({type:'mega-frame-collapsed'},extensionOrigin);
+      if(!shell.hidden)tellFrame({type:'mega-frame-collapsed'});
       shell.hidden=!shell.hidden;
       if(!shell.hidden){
         applyPanelRect();
-        frame.contentWindow.postMessage({type:'mega-frame-opened'},extensionOrigin);
+        tellFrame({type:'mega-frame-opened'});
       }
     }
+    applyForm();
     toggle.setAttribute('aria-expanded',String(!shell.hidden));
-    toggle.setAttribute('aria-label',shell.hidden?'展开 Mega 石助手':'收起 Mega 石助手');
+    toggle.setAttribute('aria-label',shell.hidden?'展开 助手面板':'收起 助手面板');
   };
   document.body.append(host);
   void window.SpiderSweepPending?.().then(pending=>{
     if(pending&&!shell)createPanel(true);
   });
   place();
-  void chrome.storage.local.get(['megaFloatingDock','megaFloatingRect','megaFloatingLocked']).then(({megaFloatingDock:value,megaFloatingRect:rect,megaFloatingLocked:locked})=>{
+  void chrome.storage.local.get(['megaFloatingDock','megaFloatingRect','megaFloatingLocked','megaFloatingSheet']).then(({megaFloatingDock:value,megaFloatingRect:rect,megaFloatingLocked:locked,megaFloatingSheet:sheet})=>{
+    if(sheetTop===null&&Number.isFinite(sheet))sheetTop=clamp(sheet,0,.6);
     if(!movedLocally&&!gesture?.moved&&edges.includes(value?.edge)&&Number.isFinite(value.fraction)){
       dock={edge:value.edge,fraction:clamp(value.fraction,0,1)};
     }

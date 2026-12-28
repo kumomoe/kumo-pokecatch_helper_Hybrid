@@ -2,47 +2,9 @@
  * 自定义模拟数据模型、油猴 Markdown BOX 解析、地区异色图鉴加成与本地持久化模块。
  */
 
-import { ALL_TYPES } from "./modes.js";
 import { clampInt } from "./utils.js";
 
-export const CUSTOM_STORAGE_KEY = "pkc_sim_custom_v1";
-export const GREASYFORK_HELPER_URL =
-  "https://greasyfork.org/zh-CN/scripts/609205-poke-catch%E8%BE%85%E5%8A%A9%E5%B7%A5%E5%85%B7";
-
 export const TASTE_STAT_KEYS = ["atk", "def", "spa", "spd", "spe"];
-export const TASTE_STAT_LABELS = {
-  atk: "物攻",
-  def: "物防",
-  spa: "特攻",
-  spd: "特防",
-  spe: "速度",
-};
-
-// 周二传说超级团体战直捕的 8 只永久超级/原始传说与幻之形态（不可卸石还原普通形态）
-export const PERMANENT_MEGA_IDS = new Set([
-  71501, 71502, 73801, 73811, 73821, 73831, 73841, 77191,
-]);
-
-export function canUnequipMegaMon(monOrId, gameData) {
-  if (!gameData?.pokemonById) return false;
-  const rawId =
-    typeof monOrId === "object" && monOrId !== null ? Number(monOrId.id) : Number(monOrId);
-  const sp = gameData.pokemonById.get(rawId);
-  if (!sp || !sp.is_mega) return false;
-  if (PERMANENT_MEGA_IDS.has(Number(sp.id)) || sp.legendary || sp.mythical) return false;
-  const baseId = Number(sp.base_id || sp.num || 0);
-  return baseId > 0 && baseId !== Number(sp.id) && gameData.pokemonById.has(baseId);
-}
-
-export function getUnequippedBaseId(monOrId, gameData) {
-  if (!canUnequipMegaMon(monOrId, gameData)) return null;
-  const rawId =
-    typeof monOrId === "object" && monOrId !== null ? Number(monOrId.id) : Number(monOrId);
-  const sp = gameData.pokemonById.get(rawId);
-  const baseId = Number(sp?.base_id || sp?.num || 0);
-  return baseId > 0 && gameData?.pokemonById?.has(baseId) ? baseId : null;
-}
-
 export const SHINY_DEX_REGIONS = [
   { key: "kanto", label: "关都", min: 1, max: 151 },
   { key: "johto", label: "城都", min: 152, max: 251 },
@@ -66,48 +28,6 @@ const SHINY_REGION_ALIASES = {
   kalos: "kalos",
   卡洛斯: "kalos",
 };
-
-const BOX_TASTE_STAT_ALIASES = {
-  攻击: "atk",
-  物攻: "atk",
-  防御: "def",
-  物防: "def",
-  特攻: "spa",
-  特防: "spd",
-  速度: "spe",
-};
-
-const ROMAN_RANK_MAP = {
-  I: 1,
-  II: 2,
-  III: 3,
-  IV: 4,
-  V: 5,
-  "Ⅰ": 1,
-  "Ⅱ": 2,
-  "Ⅲ": 3,
-  "Ⅳ": 4,
-  "Ⅴ": 5,
-};
-
-export const ROMAN_RANKS = ["0", "I", "II", "III", "IV", "V"];
-
-export const TIER_KEY_LABELS = {
-  common: "常见",
-  uncommon: "少见",
-  rare: "稀有",
-  legendary: "传说",
-  mega: "超级",
-  unique: "独特",
-};
-
-export const BOX_SORT_OPTIONS = [
-  { value: "box_order", label: "按导入顺序" },
-  { value: "level_desc", label: "等级从高到低" },
-  { value: "rank_desc", label: "等阶从高到低" },
-  { value: "bst_desc", label: "种族值从高到低" },
-  { value: "dex_asc", label: "图鉴编号升序" },
-];
 
 function clampShinyBonus(val, fallback = 0.2) {
   const n = Number(val);
@@ -144,59 +64,9 @@ export function resolveMonShinyBonus(mon, customState, gameData) {
   return regKey in byReg ? clampShinyBonus(byReg[regKey], fallback) : fallback;
 }
 
-export function formatShinyBonusSummary(customState) {
-  const fallback = clampShinyBonus(customState?.allyShinyBonus ?? 0.2, 0.2);
-  const byReg = normalizeShinyBonusByRegion(customState?.allyShinyBonusByRegion, fallback);
-  const vals = SHINY_DEX_REGIONS.map((r) => Math.round(byReg[r.key] * 100));
-  if (vals.every((v) => v === vals[0])) {
-    return `异色图鉴 +${vals[0]}%`;
-  }
-  return `地区异色加成 ${SHINY_DEX_REGIONS.map((r, i) => `${r.label[0]}${vals[i]}%`).join("/")}`;
-}
-
 let uidSeq = 1;
 function nextCustomUid(prefix = "cm") {
   return `${prefix}_${uidSeq++}_${Math.random().toString(36).slice(2, 6)}`;
-}
-
-export function createDefaultBoxFilter() {
-  return {
-    q: "",
-    type: "",
-    rarity: "",
-    minRank: 0,
-    sort: "box_order",
-    onlyShiny: false,
-    onlyMega: false,
-    onlyLegend: false,
-    onlyTaste: false,
-    onlySelected: false,
-    onlyUnselected: false,
-    pageSize: 60,
-    page: 1,
-  };
-}
-
-export function normalizeBoxFilter(raw) {
-  const def = createDefaultBoxFilter();
-  if (!raw || typeof raw !== "object") return def;
-  const sortValid = BOX_SORT_OPTIONS.some((o) => o.value === raw.sort) ? raw.sort : def.sort;
-  const pageSize = Number(raw.pageSize) === 120 ? 120 : 60;
-  return {
-    q: typeof raw.q === "string" ? raw.q : "",
-    type: typeof raw.type === "string" && ALL_TYPES.includes(raw.type) ? raw.type : "",
-    rarity: typeof raw.rarity === "string" && raw.rarity in TIER_KEY_LABELS ? raw.rarity : "",
-    minRank: clampInt(raw.minRank ?? 0, 0, 5, 0),
-    sort: sortValid,
-    onlyShiny: Boolean(raw.onlyShiny),
-    onlyMega: Boolean(raw.onlyMega),
-    onlyLegend: Boolean(raw.onlyLegend),
-    onlyTaste: Boolean(raw.onlyTaste),
-    onlySelected: Boolean(raw.onlySelected),
-    onlyUnselected: Boolean(raw.onlyUnselected) && !raw.onlySelected,
-    pageSize,
-    page: Math.max(1, clampInt(raw.page ?? 1, 1, 9999, 1)),
-  };
 }
 
 export function normalizeCustomTaste(rawTaste) {
@@ -237,9 +107,6 @@ export function createCustomMonEntry(id, overrides = {}) {
 }
 
 const statusMoveCache = new WeakMap();
-const damagingMoveCache = new WeakMap();
-const lookupMapCache = new WeakMap();
-
 export function getLearnableStatusMoves(sp, level, gameData) {
   if (!sp || !gameData?.moves) return [];
   const lvCap = clampInt(level, 1, 100, 100);
@@ -278,416 +145,12 @@ export function getLearnableStatusMoves(sp, level, gameData) {
   return list;
 }
 
-export function hasEffectiveDamagingMove(sp, level, bans, gameData) {
-  if (!sp || !gameData?.moves) return true;
-  const lvCap = clampInt(level, 1, 100, 100);
-  const banArr = Array.isArray(bans) && bans.length ? [...new Set(bans.map(String))].sort() : [];
-  let gdMap = damagingMoveCache.get(gameData);
-  if (!gdMap) {
-    gdMap = new Map();
-    damagingMoveCache.set(gameData, gdMap);
-  }
-  const cacheKey = `${sp.id}:${lvCap}:${banArr.join(",")}`;
-  if (gdMap.has(cacheKey)) return gdMap.get(cacheKey);
-
-  const banSet = new Set(banArr);
-  let ok = false;
-  for (const row of sp.learnAll || sp.learn_all || []) {
-    if (!Array.isArray(row) || row.length < 2) continue;
-    const reqLv = Math.trunc(Number(row[0]) || 1);
-    const key = String(row[1] || "");
-    if (reqLv > lvCap || banSet.has(key)) continue;
-    const mv = gameData.moves[key];
-    if (mv && !mv.blacklisted && Number(mv.power || 0) > 0) {
-      ok = true;
-      break;
-    }
-  }
-  gdMap.set(cacheKey, ok);
-  return ok;
-}
-
 export function pruneInvalidBansForLevel(mon, gameData) {
   if (!mon || !Array.isArray(mon.ban) || !mon.ban.length || !gameData?.pokemonById) return;
   const sp = gameData.pokemonById.get(Number(mon.id));
   if (!sp) return;
   const validKeys = new Set(getLearnableStatusMoves(sp, mon.level, gameData).map((m) => m.key));
   mon.ban = mon.ban.filter((k) => validKeys.has(k));
-}
-
-/**
- * 将油猴脚本输出的百分比增益（`0..20%`）反解回方块点数（`0..25`）。
- * 原公式：pct = 20 * (0.6 * (1 - (1 - m)^2) + 0.4 * m), m = v / 25。
- */
-function invertTastePctToPoints(pct) {
-  const y = Math.min(1, Math.max(0, Number(pct) / 20));
-  if (y <= 0) return 0;
-  if (y >= 1) return 25;
-  const disc = Math.max(0, 2.56 - 2.4 * y);
-  const m = (1.6 - Math.sqrt(disc)) / 1.2;
-  return Math.min(25, Math.max(0.1, Number((25 * m).toFixed(1))));
-}
-
-function buildPokemonLookupMaps(gameData) {
-  if (gameData && lookupMapCache.has(gameData)) {
-    return lookupMapCache.get(gameData);
-  }
-  const byName = new Map();
-  const megaByBaseAndTag = new Map();
-  for (const sp of gameData?.pokemon || []) {
-    const names = [sp.name_zh, sp.raw_name_zh, sp.name_en, sp.name_fr, sp.name, sp.key];
-    for (const raw of names) {
-      if (typeof raw === "string" && raw.trim()) {
-        const clean = raw.replace(/\s+/g, "").toLowerCase();
-        if (!byName.has(clean)) byName.set(clean, sp.id);
-        const noPunct = raw.replace(/[#\s·()（）.\-_]+/g, "").toLowerCase();
-        if (noPunct && !byName.has(noPunct)) byName.set(noPunct, sp.id);
-      }
-    }
-    if (sp.is_mega && sp.base_id) {
-      const id = Number(sp.id);
-      const tag =
-        id === 73821 || id === 73831
-          ? "P"
-          : id === 70061 || id === 71501
-            ? "MX"
-            : id === 70062 || id === 71502 || id % 10 === 2
-              ? "MY"
-              : "M";
-      megaByBaseAndTag.set(`${sp.base_id}:${tag}`, id);
-      if (sp.name_zh) {
-        const cleanZh = sp.name_zh.replace(/[#\s·()（）]+/g, "").toLowerCase();
-        if (!byName.has(cleanZh)) byName.set(cleanZh, id);
-      }
-    }
-  }
-  const result = { byName, megaByBaseAndTag };
-  if (gameData) lookupMapCache.set(gameData, result);
-  return result;
-}
-
-function resolveSpeciesIdFromCells(codeCell, nameCell, gameData, maps) {
-  const code = String(codeCell || "").trim().replace(/\s+/g, "");
-  if (code) {
-    const specialPika = /^#?25-(\d{5})$/.exec(code);
-    if (specialPika) {
-      const id = Number(specialPika[1]);
-      if (gameData.pokemonById.has(id)) return id;
-    }
-    const megaMatch = /^#?(\d+)-(MX|MY|M|P)$/i.exec(code);
-    if (megaMatch) {
-      const base = Number(megaMatch[1]);
-      const tag = megaMatch[2].toUpperCase();
-      const found = maps.megaByBaseAndTag.get(`${base}:${tag}`);
-      if (found) return found;
-    }
-    const formMatch = /^#?(\d+)-(\d{1,2})$/.exec(code);
-    if (formMatch) {
-      const base = Number(formMatch[1]);
-      const sub = Number(formMatch[2]);
-      const id = base * 100 + sub;
-      if (gameData.pokemonById.has(id)) return id;
-    }
-    const unownMatch = /^#?201-([A-Z!?])$/i.exec(code);
-    if (unownMatch) {
-      const ch = unownMatch[1].toUpperCase();
-      const idx = "ABCDEFGHIJKLMNOPQRSTUVWXYZ!?".indexOf(ch);
-      if (idx === 0 && gameData.pokemonById.has(201)) return 201;
-      if (idx > 0 && gameData.pokemonById.has(20100 + idx)) return 20100 + idx;
-    }
-    const direct = /^#?(\d+)$/.exec(code);
-    if (direct) {
-      const id = Number(direct[1]);
-      if (gameData.pokemonById.has(id)) return id;
-    }
-  }
-
-  const rawName = String(nameCell || "").trim();
-  if (rawName) {
-    const clean = rawName.replace(/\s+/g, "").toLowerCase();
-    if (maps.byName.has(clean)) return maps.byName.get(clean);
-    const noPunct = rawName.replace(/[#\s·()（）.\-_]+/g, "").toLowerCase();
-    if (maps.byName.has(noPunct)) return maps.byName.get(noPunct);
-  }
-  return null;
-}
-
-function parseRankValue(rawRank) {
-  const s = String(rawRank ?? "").trim().replace(/阶$/u, "");
-  if (s in ROMAN_RANK_MAP) return ROMAN_RANK_MAP[s];
-  const m = /\d+/.exec(s);
-  return m ? clampInt(Number(m[0]), 0, 5, 0) : 0;
-}
-
-function parseTasteCells(hasTasteCell, incCell, decCell) {
-  const incStr = String(incCell || "").trim();
-  const decStr = String(decCell || "").trim();
-  if (!incStr && !decStr) return null;
-  if (hasTasteCell && /^(否|false|0|-|无)$/i.test(String(hasTasteCell).trim())) return null;
-
-  let h = "";
-  for (const [alias, key] of Object.entries(BOX_TASTE_STAT_ALIASES)) {
-    if (decStr.includes(alias)) {
-      h = key;
-      break;
-    }
-  }
-  if (!h) {
-    const lowDec = decStr.toLowerCase();
-    h = TASTE_STAT_KEYS.find((k) => lowDec.includes(k)) || "";
-  }
-  const up = {};
-  for (const seg of incStr.split(/[\/,，]+/)) {
-    const s = seg.trim();
-    if (!s) continue;
-    let statKey = "";
-    for (const [alias, key] of Object.entries(BOX_TASTE_STAT_ALIASES)) {
-      if (s.includes(alias)) {
-        statKey = key;
-        break;
-      }
-    }
-    if (!statKey) {
-      const lowS = s.toLowerCase();
-      statKey = TASTE_STAT_KEYS.find((k) => lowS.includes(k)) || "";
-    }
-    if (!statKey || statKey === h) continue;
-    const pctMatch = /([0-9]+(?:\.[0-9]+)?)\s*%/.exec(s);
-    up[statKey] = pctMatch ? invertTastePctToPoints(Number(pctMatch[1])) : 25;
-  }
-  if (!h || !Object.keys(up).length) return null;
-  return { h, up, n: 0 };
-}
-
-export function normalizeOwnedMegaStones(raw) {
-  if (!raw || typeof raw !== "object" || !raw.known) return null;
-  const toIdArr = (arr) =>
-    Array.isArray(arr)
-      ? [...new Set(arr.map((x) => Math.trunc(Number(x))).filter((n) => Number.isFinite(n) && n > 0))]
-      : [];
-  return {
-    known: true,
-    knownIds: toIdArr(raw.knownIds),
-    normal: toIdArr(raw.normal),
-    shiny: toIdArr(raw.shiny),
-  };
-}
-
-export function hasMegaStoneForMon(mon, customState, gameData) {
-  if (!mon || !gameData?.pokemonById) return true;
-  const sp = gameData.pokemonById.get(Number(mon.id));
-  if (!sp || !sp.is_mega) return true;
-  const stones = customState?.known ? customState : customState?.ownedMegaStones;
-  if (!stones?.known) return true;
-  const knownSet = new Set(stones.knownIds || []);
-  if (knownSet.size > 0 && !knownSet.has(Number(sp.id))) return true;
-  const ownedList = mon.shiny ? stones.shiny : stones.normal;
-  return Array.isArray(ownedList) && ownedList.includes(Number(sp.id));
-}
-
-function makeTableColReader(headers, cells) {
-  return (name, fallbackIdx) => {
-    if (headers) {
-      const idx = headers.indexOf(name);
-      if (idx >= 0) return cells[idx] ?? "";
-    }
-    return fallbackIdx < cells.length ? cells[fallbackIdx] : "";
-  };
-}
-
-/**
- * 解析油猴脚本剪贴板 `# 练度信息` / `## BOX` Markdown 表格，
- * 并同步解析 `### 超级石` / `### 超级进化石` 与 `### 异色图鉴加成` 表格（若存在）。
- */
-export function parseUserscriptBoxMarkdown(rawText, gameData) {
-  if (!rawText || !gameData?.pokemonById) {
-    return {
-      items: [],
-      skipped: 0,
-      error: "请粘贴油猴脚本导出的 Markdown 文本",
-      ownedMegaStones: null,
-      shinyBonusByRegion: null,
-    };
-  }
-  const lines = String(rawText).replace(/\r\n/g, "\n").split("\n");
-  const maps = buildPokemonLookupMaps(gameData);
-
-  const hasHeadings = lines.some((l) => /^##\s+/i.test(l.trim()));
-  let section = hasHeadings && lines.some((l) => /^##\s*BOX\b/i.test(l.trim())) ? "" : "box";
-
-  let boxHeaders = null;
-  let megaHeaders = null;
-  let shinyDexHeaders = null;
-  const items = [];
-  let skipped = 0;
-
-  let sawMegaSection = false;
-  const megaKnownIds = new Set();
-  const megaNormalOwned = new Set();
-  const megaShinyOwned = new Set();
-
-  let sawShinyDexSection = false;
-  const parsedShinyBonus = {};
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    if (/^###\s+/i.test(line)) {
-      if (/^###\s*超级(?:进化)?石/i.test(line)) {
-        section = "mega";
-        sawMegaSection = true;
-        megaHeaders = null;
-      } else if (/^###\s*异色图鉴加成/i.test(line)) {
-        section = "shiny_dex";
-        sawShinyDexSection = true;
-        shinyDexHeaders = null;
-      } else if (section === "mega" || section === "shiny_dex") {
-        section = "";
-      }
-      continue;
-    }
-    if (/^##\s+/i.test(line)) {
-      if (/^##\s*BOX\b/i.test(line)) {
-        section = "box";
-        boxHeaders = null;
-      } else {
-        section = "";
-      }
-      continue;
-    }
-    if (!line.startsWith("|")) continue;
-
-    const cells = line
-      .slice(1, line.endsWith("|") ? -1 : line.length)
-      .split(/(?<!\\)\|/)
-      .map((c) => c.replace(/\\\|/g, "|").trim());
-
-    if (cells.every((c) => /^:?-+:?$/.test(c))) continue;
-
-    if (section === "box") {
-      if (!boxHeaders && cells.some((c) => c.includes("编号") || c.includes("名称") || c.includes("等级"))) {
-        boxHeaders = cells;
-        continue;
-      }
-      const col = makeTableColReader(boxHeaders, cells);
-      const codeCell = col("编号", 0);
-      const nameCell = col("名称", 1);
-      const lvCell = col("等级", 2);
-      const rankCell = col("等阶", 3);
-      const shinyCell = boxHeaders
-        ? boxHeaders.indexOf("异色") >= 0
-          ? col("异色", 4)
-          : col("闪光", 4)
-        : col("闪光", 4);
-      const tasteFlagCell = col("宝可方块", 5);
-      const incCell = col("增益属性", 6);
-      const decCell = col("减益属性", 7);
-
-      const id = resolveSpeciesIdFromCells(codeCell, nameCell, gameData, maps);
-      if (!id || !gameData.pokemonById.has(id)) {
-        skipped++;
-        continue;
-      }
-      const lvMatch = /\d+/.exec(String(lvCell));
-      const level = lvMatch ? clampInt(Number(lvMatch[0]), 1, 100, 100) : 100;
-      const rank = parseRankValue(rankCell);
-      const shiny = /^(是|true|yes|y|1|✨)$/i.test(String(shinyCell).trim());
-      const taste = parseTasteCells(tasteFlagCell, incCell, decCell);
-
-      items.push(
-        createCustomMonEntry(id, {
-          uid: `box_${items.length + 1}_${id}_${shiny ? 1 : 0}`,
-          level,
-          rank,
-          shiny,
-          taste,
-          ban: [],
-          enabled: true,
-        })
-      );
-    } else if (section === "mega") {
-      if (!megaHeaders && cells.some((c) => c.includes("超级宝可梦") || c.includes("普通石"))) {
-        megaHeaders = cells;
-        continue;
-      }
-      const mCol = makeTableColReader(megaHeaders, cells);
-      const monCell = mCol("超级宝可梦", 1);
-      const normCell = mCol("普通石", 3);
-      const shinyCell = mCol("异色石", 4);
-      const firstTok = monCell.split(/\s+/)[0] || "";
-      const restName = monCell.slice(firstTok.length).trim();
-      const megaId = resolveSpeciesIdFromCells(firstTok, restName || monCell, gameData, maps);
-      if (!megaId || !gameData.pokemonById.has(megaId)) continue;
-      megaKnownIds.add(megaId);
-      const isOwnedStone = (txt) => /已使用|已持有|已解锁|已有|是|true|1/i.test(String(txt || "").trim());
-      if (isOwnedStone(normCell)) megaNormalOwned.add(megaId);
-      if (isOwnedStone(shinyCell)) megaShinyOwned.add(megaId);
-    } else if (section === "shiny_dex") {
-      if (!shinyDexHeaders && cells.some((c) => c.includes("地区") || c.includes("加成"))) {
-        shinyDexHeaders = cells;
-        continue;
-      }
-      const sCol = makeTableColReader(shinyDexHeaders, cells);
-      const regRaw = String(sCol("地区", 0) || "").trim().toLowerCase();
-      const bonusRaw = String(sCol("属性加成", 2) || sCol("加成", 2) || "").trim();
-      const regKey = SHINY_REGION_ALIASES[regRaw] || SHINY_REGION_ALIASES[String(sCol("地区", 0) || "").trim()];
-      const pctMatch = /([0-9]+(?:\.[0-9]+)?)\s*%/.exec(bonusRaw);
-      if (regKey && pctMatch) {
-        parsedShinyBonus[regKey] = clampShinyBonus(Number(pctMatch[1]) / 100, 0);
-      }
-    }
-  }
-
-  const ownedMegaStones =
-    sawMegaSection && megaKnownIds.size > 0
-      ? {
-          known: true,
-          knownIds: [...megaKnownIds],
-          normal: [...megaNormalOwned],
-          shiny: [...megaShinyOwned],
-        }
-      : null;
-
-  const shinyBonusByRegion =
-    sawShinyDexSection && Object.keys(parsedShinyBonus).length > 0
-      ? normalizeShinyBonusByRegion(parsedShinyBonus, 0)
-      : null;
-
-  if (!items.length) {
-    return {
-      items: [],
-      skipped,
-      error: "未识别到有效的 BOX 宝可梦表格行（需包含编号、名称、等级等字段）",
-      ownedMegaStones,
-      shinyBonusByRegion,
-    };
-  }
-  return { items, skipped, error: "", ownedMegaStones, shinyBonusByRegion };
-}
-
-export function getDefaultCustomRoster(gameData) {
-  const candidates = [6, 130, 94, 445, 376, 248];
-  const list = [];
-  for (const id of candidates) {
-    if (gameData?.pokemonById?.has(id)) {
-      list.push(createCustomMonEntry(id, { level: 100, rank: 3, shiny: false }));
-    }
-  }
-  return list.length ? list : [createCustomMonEntry(gameData?.pokemon?.[0]?.id || 6, { level: 100 })];
-}
-
-function normalizeTowerBansMap(rawMap, validBoxUidSet = null) {
-  if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) return {};
-  const out = {};
-  for (const [uid, rawList] of Object.entries(rawMap)) {
-    const cleanUid = String(uid || "").trim();
-    if (!cleanUid) continue;
-    if (validBoxUidSet && !validBoxUidSet.has(cleanUid)) continue;
-    if (!Array.isArray(rawList)) continue;
-    const cleaned = [...new Set(rawList.map(String).filter(Boolean))];
-    if (cleaned.length > 0) out[cleanUid] = cleaned;
-  }
-  return out;
 }
 
 /**
@@ -745,33 +208,23 @@ export function calcTowerMonSixStatSum(mon, gameData, allyShinyBonus = 0.1) {
  * 对满足条件的精灵计算 6 项面板总和（按个体基础物种所属地区异色图鉴加成计算），按面板总和降序稳定排序并按 `single_group || id` 去重，
  * 同时汇总全部 `#493` 阿尔宙斯石板形态到对应出战位的 `forms` 数组。
  */
-export function buildTowerClimbRoster(customState, gameData, options = {}) {
-  const { lv100 = Boolean(customState?.autoTeamLv100), includeBans = true } = options;
-  const importedBox = Array.isArray(customState?.importedBox) ? customState.importedBox : [];
-  const fromImportedBox = importedBox.length > 0;
-  const sourceList = fromImportedBox
-    ? importedBox.filter((m) => hasMegaStoneForMon(m, customState, gameData))
-    : (customState?.roster || []).filter((m) => m.enabled !== false);
-  const towerBans = normalizeTowerBansMap(customState?.towerBans);
-
+export function buildTowerClimbRoster(customState, gameData) {
+  const sourceList = customState.importedBox;
   const arceusFormsSet = new Set();
   const entries = [];
   for (let i = 0; i < sourceList.length; i++) {
     const src = sourceList[i];
     const sp = gameData?.pokemonById?.get(Number(src?.id));
-    if (!sp) continue;
-    const effLv = fromImportedBox && lv100 ? 100 : clampInt(src.level, 1, 100, 100);
+    // 专属精灵（插画家皮卡丘这类）游戏不让进塔
+    if (!sp || sp.unique) continue;
+    const effLv = clampInt(src.level, 1, 100, 100);
     const uid = String(src.boxUid || src.uid || `tw_${i}`);
     const gkey = sp.single_group > 0 ? Number(sp.single_group) : Number(sp.id);
     if (gkey === 493) {
       arceusFormsSet.add(Number(sp.id));
       for (const fid of src.forms || []) arceusFormsSet.add(Number(fid));
     }
-    const rawBans = includeBans
-      ? fromImportedBox
-        ? towerBans[uid] || src.ban || []
-        : src.ban || []
-      : [];
+    const rawBans = src.ban || [];
     const mon = {
       ...createCustomMonEntry(sp.id, {
         uid: src.uid || uid,
@@ -814,159 +267,15 @@ export function buildTowerClimbRoster(customState, gameData, options = {}) {
     fullBox.push(outMon);
   }
 
-  return {
-    fullBox,
-    rawEligibleCount: entries.length,
-    fromImportedBox,
-  };
+  return fullBox;
 }
 
-export function normalizeCustomState(raw, gameData = null) {
-  const bonusRaw = Number(raw?.allyShinyBonus);
-  const allyShinyBonus = Number.isFinite(bonusRaw) ? clampShinyBonus(bonusRaw, 0.2) : 0.2;
-  const allyShinyBonusByRegion = normalizeShinyBonusByRegion(raw?.allyShinyBonusByRegion, allyShinyBonus);
-  const ignoreLegality = Boolean(raw?.ignoreLegality);
-  const simRuns = clampInt(raw?.simRuns ?? 200, 20, 1000, 200);
-  const autoTeamLv100 = Boolean(raw?.autoTeamLv100);
-  const autoTeamAllowUnequipMega = Boolean(raw?.autoTeamAllowUnequipMega);
-  const autoTeamSearchMode = raw?.autoTeamSearchMode === "deep" ? "deep" : "standard";
-
-  let importedBox = Array.isArray(raw?.importedBox)
-    ? raw.importedBox
-        .map((m) => createCustomMonEntry(m?.id, m))
-        .filter((m) => !gameData?.pokemonById || gameData.pokemonById.has(m.id))
-    : [];
-
-  let roster = Array.isArray(raw?.roster)
-    ? raw.roster
-        .map((m) => createCustomMonEntry(m?.id, m))
-        .filter((m) => !gameData?.pokemonById || gameData.pokemonById.has(m.id))
-    : [];
-
-  // 旧版缓存迁移：若曾整盒导入进 roster（>18 只）且尚无 importedBox，则迁入 importedBox 并默认 0 选
-  if (!importedBox.length && roster.length > 18) {
-    importedBox = roster.map((m, i) => ({ ...m, uid: m.uid || `box_${i + 1}_${m.id}`, boxUid: "" }));
-    roster = [];
-  }
-
-  // 仅当既没有 BOX 也没有已选阵容、且并非用户主动清空时，才回填默认示例队
-  if (!roster.length && !importedBox.length && !raw?.explicitEmpty && gameData?.pokemonById) {
-    roster = getDefaultCustomRoster(gameData);
-  }
-
-  const rawUgExcluded = Array.isArray(raw?.ugExcludedUids)
-    ? [...new Set(raw.ugExcludedUids.map((u) => String(u || "").trim()).filter(Boolean))]
-    : [];
-  const validBoxUidSet = new Set(importedBox.map((m) => m.uid).filter(Boolean));
-  const ugExcludedUids =
-    importedBox.length > 0 ? rawUgExcluded.filter((u) => validBoxUidSet.has(u)) : rawUgExcluded;
-  const towerBans = normalizeTowerBansMap(
-    raw?.towerBans,
-    importedBox.length > 0 ? validBoxUidSet : null
-  );
-
+// 仓库里核心认得的宝可梦，加上各地区的异色图鉴加成
+export function normalizeCustomState(raw, gameData) {
+  const allyShinyBonus = clampShinyBonus(Number(raw.allyShinyBonus) || 0, 0);
   return {
-    roster,
-    importedBox,
-    ownedMegaStones: normalizeOwnedMegaStones(raw?.ownedMegaStones),
-    ugExcludedUids,
-    towerBans,
-    boxFilter: normalizeBoxFilter(raw?.boxFilter),
+    importedBox: raw.importedBox.map((mon) => createCustomMonEntry(mon.id, mon)).filter((mon) => gameData.pokemonById.has(mon.id)),
     allyShinyBonus,
-    allyShinyBonusByRegion,
-    ignoreLegality,
-    simRuns,
-    autoTeamLv100,
-    autoTeamAllowUnequipMega,
-    autoTeamSearchMode,
-    pasteText: typeof raw?.pasteText === "string" ? raw.pasteText : "",
-    pickerQuery: typeof raw?.pickerQuery === "string" ? raw.pickerQuery : "",
+    allyShinyBonusByRegion: normalizeShinyBonusByRegion(raw.allyShinyBonusByRegion, allyShinyBonus),
   };
-}
-
-export function loadCustomSimState(gameData = null) {
-  try {
-    if (typeof localStorage === "undefined") return normalizeCustomState({}, gameData);
-    const rawStr = localStorage.getItem(CUSTOM_STORAGE_KEY);
-    if (!rawStr) return normalizeCustomState({}, gameData);
-    return normalizeCustomState(JSON.parse(rawStr), gameData);
-  } catch {
-    return normalizeCustomState({}, gameData);
-  }
-}
-
-let pendingSaveTimer = null;
-let pendingSaveState = null;
-
-function writeCustomSimStateNow(customState) {
-  try {
-    if (typeof localStorage === "undefined" || !customState) return;
-    localStorage.setItem(
-      CUSTOM_STORAGE_KEY,
-      JSON.stringify({
-        roster: customState.roster || [],
-        importedBox: customState.importedBox || [],
-        ownedMegaStones: customState.ownedMegaStones || null,
-        ugExcludedUids: Array.isArray(customState.ugExcludedUids) ? customState.ugExcludedUids : [],
-        towerBans: normalizeTowerBansMap(customState.towerBans),
-        allyShinyBonus: customState.allyShinyBonus ?? 0.2,
-        allyShinyBonusByRegion: normalizeShinyBonusByRegion(
-          customState.allyShinyBonusByRegion,
-          customState.allyShinyBonus ?? 0.2
-        ),
-        ignoreLegality: Boolean(customState.ignoreLegality),
-        simRuns: customState.simRuns ?? 200,
-        autoTeamLv100: Boolean(customState.autoTeamLv100),
-        autoTeamAllowUnequipMega: Boolean(customState.autoTeamAllowUnequipMega),
-        autoTeamSearchMode: customState.autoTeamSearchMode === "deep" ? "deep" : "standard",
-        explicitEmpty:
-          (customState.roster?.length || 0) === 0 && (customState.importedBox?.length || 0) === 0,
-      })
-    );
-  } catch {
-    // 忽略隐私模式或配额异常
-  }
-}
-
-export function saveCustomSimState(customState) {
-  if (!customState) return;
-  pendingSaveState = customState;
-  if (typeof setTimeout !== "function") {
-    writeCustomSimStateNow(customState);
-    pendingSaveState = null;
-    return;
-  }
-  if (pendingSaveTimer) clearTimeout(pendingSaveTimer);
-  pendingSaveTimer = setTimeout(() => {
-    pendingSaveTimer = null;
-    if (pendingSaveState) {
-      writeCustomSimStateNow(pendingSaveState);
-      pendingSaveState = null;
-    }
-  }, 250);
-}
-
-export function flushSaveCustomSimState(customState = null) {
-  if (pendingSaveTimer) {
-    clearTimeout(pendingSaveTimer);
-    pendingSaveTimer = null;
-  }
-  const target = customState || pendingSaveState;
-  pendingSaveState = null;
-  if (target) writeCustomSimStateNow(target);
-}
-
-export function resolveSpeciesInputText(rawInput, gameData) {
-  const txt = String(rawInput || "").trim();
-  if (!txt || !gameData?.pokemonById) return null;
-  const maps = buildPokemonLookupMaps(gameData);
-  // 优先完整串匹配，避免带空格物种名（如 Mr. Mime、未知图腾 A）被截断
-  const exactClean = txt.replace(/\s+/g, "").toLowerCase();
-  if (maps.byName.has(exactClean)) return maps.byName.get(exactClean);
-  const exactNoPunct = txt.replace(/[#\s·()（）.\-_]+/g, "").toLowerCase();
-  if (maps.byName.has(exactNoPunct)) return maps.byName.get(exactNoPunct);
-
-  const firstToken = txt.split(/\s+/)[0];
-  const restName = txt.slice(firstToken.length).trim();
-  return resolveSpeciesIdFromCells(firstToken, restName || txt, gameData, maps);
 }

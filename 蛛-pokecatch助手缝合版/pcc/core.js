@@ -52,55 +52,9 @@
     },
   };
 
-  /* ---------- 存档（游戏的 SaveWire.unpack / Game.load） ---------- */
-  const b36 = (uid) => (typeof uid === 'string' && /^[0-9a-z]{8}/.test(uid) ? parseInt(uid.slice(0, 8), 36) : NaN);
+  /* ---------- 存档：压缩写法由 save-reader.js 统一还原 ---------- */
   const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-
-  function unpackMon(v, regs, wheres) {
-    if (!Array.isArray(v)) return v;
-    const m = { shiny: false };
-    if (v[0] != null) m.uid = v[0];
-    if (v[1] != null) m.id = v[1];
-    if (v[2] != null) m.level = v[2];
-    if (v[3] != null) m.xp = v[3];
-    if (v[4] != null) m.reg = regs[v[4]];
-    if (v[5] != null) m.where = wheres[v[5]];
-    if (Number.isSafeInteger(v[6]) && Math.abs(v[6]) < 1e15 && Number.isSafeInteger(b36(v[0]))) m.caughtAt = b36(v[0]) + v[6];
-    if (isObj(v[7])) Object.assign(m, v[7]);
-    return m;
-  }
-  function unpackDex(v, regs) {
-    if (!Array.isArray(v)) return v;
-    const o = {};
-    if (Number.isSafeInteger(v[2]) && v[2] >= 0) {
-      o.regs = {};
-      for (let i = 0; i < regs.length; i++) if (v[2] & (1 << i)) o.regs[regs[i]] = 1;
-    }
-    if (v[0] != null) o.caught = v[0];
-    if (v[1] != null) o.firstAt = v[1];
-    if (v.length > 3 && v[3] !== null) o.shiny = v[3];
-    if (v.length > 4 && v[4] !== null) o.n = v[4];
-    return o;
-  }
-  /* 云同步刚拉下来的存档是压缩格式（fmt 2），游戏下次存盘才写回普通 JSON；两种都要能读。 */
-  function unpack(v) {
-    if (!isObj(v) || v.fmt !== 2 || !isObj(v.mz)) return v;
-    const z = v.mz, out = Object.assign({}, v);
-    const regs = arr(z.r), wheres = arr(z.w);
-    delete out.mz;
-    delete out.fmt;
-    out.mons = arr(z.m).map((m) => unpackMon(m, regs, wheres));
-    if (z.dx === 1 && isObj(v.dex)) {
-      out.dex = {};
-      for (const k of Object.keys(v.dex)) out.dex[k] = unpackDex(v.dex[k], regs);
-    }
-    if (Array.isArray(z.s)) {
-      out.seen = {};
-      for (const k of Object.keys(isObj(out.dex) ? out.dex : {}).concat(z.s)) out.seen[k] = true;
-    }
-    if (Array.isArray(z.o)) out.pcOrder = z.o.map((x) => (Number.isSafeInteger(x) ? (out.mons[x] || {}).uid : x));
-    return out;
-  }
+  const unpack = (v) => root.SpiderSave.unpack(v);
   function parseSave(raw) {
     if (typeof raw !== 'string' || !raw) return null;
     let v;

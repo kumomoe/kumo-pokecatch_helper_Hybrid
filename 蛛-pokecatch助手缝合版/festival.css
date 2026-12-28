@@ -1,0 +1,32 @@
+/* 节日顶栏（festival.js）。垫在顶栏自己的底色上面、按钮和数字下面 */
+#spider-festival { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--tint); }
+#spider-festival > i { position: absolute; display: block; image-rendering: pixelated; background-size: var(--w) var(--h); background-repeat: repeat-x; }
+#spider-festival > :is(.top, .one, .two) { inset: 0 0 auto; height: var(--h); }
+/* 名字和数字后面的淡一些，免得花 */
+#spider-festival > :is(.top, .one, .two, .fall), #spider-festival[data-look=halloween] > .base { mask-image: linear-gradient(90deg, #0005 calc(var(--from) - 16px), #000 var(--from)); }
+#spider-festival > .one { animation: spider-fest-lit 2.4s steps(1) infinite; }
+#spider-festival > .two { animation: spider-fest-lit 2.4s steps(1) -1.2s infinite; }
+#spider-festival > .fall { inset: calc(var(--h) * -1) 0 0; background-repeat: repeat; opacity: .6; animation: spider-fest-fall 7s linear infinite; }
+#spider-festival > .base { inset: auto 0 0; height: var(--h); }
+#spider-festival > :is(.left, .right) { top: 5px; width: var(--w); height: var(--h); background-repeat: no-repeat; filter: drop-shadow(0 0 1px #0009); }
+#spider-festival > .left { left: var(--from); }
+#spider-festival > .right { right: var(--to); }
+#spider-festival[data-look=christmas] { --tint: linear-gradient(#1d918738, transparent 45% 65%, #63aee333); }
+#spider-festival[data-look=newyear] { --tint: linear-gradient(#4b3fa83d, transparent 45% 65%, #e0a92e2e); }
+#spider-festival[data-look=spring] { --tint: linear-gradient(#c2253a45, transparent 50% 70%, #e0a92e2e); }
+#spider-festival[data-look=boat] { --tint: linear-gradient(#2f9e6e33, transparent 45% 60%, #3aa7d840); }
+#spider-festival[data-look=moon] { --tint: linear-gradient(#3b4aa84d, transparent 50% 65%, #e0b84a2b); }
+#spider-festival[data-look=halloween] { --tint: linear-gradient(#7a3fb84d, transparent 45% 65%, #e0762438); }
+#spider-festival:is([data-look=boat], [data-look=halloween]) > :is(.left, .right), #spider-festival[data-look=moon] > .right { top: auto; bottom: 7px; }
+#spider-festival[data-look=newyear] > :is(.left, .right) { top: 12px; animation: spider-fest-pop 2.8s ease-out infinite; }
+#spider-festival[data-look=newyear] > .right { animation-delay: -1.4s; }
+#spider-festival[data-look=boat] > .base { right: -40px; animation: spider-fest-wave 3s linear infinite; }
+#spider-festival[data-look=boat] > .right, #spider-festival[data-look=halloween] > .right { animation: spider-fest-bob 2.6s ease-in-out infinite; }
+:root[data-theme=light] #spider-festival > .fall { opacity: .9; filter: brightness(.82) saturate(1.6); }
+:root[data-theme=light] #spider-festival > .base { filter: brightness(.93) saturate(1.3); }
+@keyframes spider-fest-lit { 50% { opacity: .15; } }
+@keyframes spider-fest-fall { to { transform: translateY(var(--h)); } }
+@keyframes spider-fest-wave { to { transform: translateX(-40px); } }
+@keyframes spider-fest-bob { 50% { transform: translateY(-3px); } }
+@keyframes spider-fest-pop { 0% { transform: scale(.15); opacity: 1; } 45% { transform: scale(1); opacity: 1; } 80%, 100% { transform: scale(1.05); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #spider-festival > i { animation: none !important; } }

@@ -352,7 +352,7 @@
       const done = r.need === 0;
       h += '<div style="margin-top:9px;padding-top:7px;border-top:1px solid var(--line)">';
       h += '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px">' +
-        '<b>' + (i + 1) + '.</b>' + (r.id ? H.spr(r.id, r.shiny) : '') + (r.shiny ? '✨' : '') + esc(r.name) +
+        '<b>' + (i + 1) + '.</b>' + (r.id ? H.spr(r.id, r.shiny) : r.shiny ? '✨' : '') + esc(r.name) +
         '<small>Lv' + r.level + ' · ★' + r.rank + '</small>' + H.tag(TIERS[r.tier], r.tier >= 2 ? 'hot' : '') +
         (r.shiny ? H.tag('闪光', 'gold') : (r.legend ? H.tag('神兽', 'gold') : H.tag('非闪光', 'warn'))) +
         (r.where ? H.tag(r.where, '') : '') +
@@ -448,7 +448,7 @@
       const loc = idx.where.get(String(m.uid)) || '';
       const has = chosen.has(String(m.uid));
       h += '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:7px">' +
-        (m.id ? H.spr(m.id, m.shiny) : '') + (m.shiny ? '✨' : '') + esc(dex.name(m.id)) +
+        (m.id ? H.spr(m.id, m.shiny) : m.shiny ? '✨' : '') + esc(dex.name(m.id)) +
         '<small>Lv' + (+m.level || 1) + (rank ? ' · ★' + rank : '') + '</small>' + H.tag(TIERS[t], t >= 2 ? 'hot' : '') +
         (m.shiny ? H.tag('闪光', 'gold') : (dex.isLegend(m.id) ? H.tag('神兽', 'gold') : H.tag('非闪光', 'warn'))) +
         (loc ? H.tag(loc, '') : '') +

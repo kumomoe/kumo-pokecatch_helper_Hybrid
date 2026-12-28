@@ -2,31 +2,11 @@
   'use strict';
   const byId = id => document.getElementById(id);
   const extVer=(()=>{try{return chrome.runtime?.getManifest?.()?.version||'0';}catch{return '0';}})();
-  const riskWarning=byId('risk-warning');
-  const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaCommunityRulesConfirmed_'+extVer;
-  const riskGate=window.SpiderPanelNotices.setupRules(riskWarning,riskConfirm);
-  let riskConfirmed=false;
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
   const releaseNotesKey='megaReleaseNotesConfirmed_'+extVer;
   let releaseConfirmed=false;
-  riskWarning.addEventListener('cancel',event=>event.preventDefault());
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
-  riskConfirm.addEventListener('click',async()=>{
-    if(!riskGate.canConfirm())return;
-    riskGate.setSaving(true);
-    try{
-      await chrome.storage.local.set({[riskWarningKey]:true});
-      riskConfirmed=true;
-      riskWarning.close();
-      if(!releaseConfirmed&&!releaseNotes.open)releaseNotes.showModal();
-    }catch{
-      byId('risk-warning-error').hidden=false;
-    }finally{
-      riskGate.setSaving(false);
-    }
-  });
   releaseConfirm.addEventListener('click',async()=>{
     releaseConfirm.disabled=true;
     try{
@@ -62,19 +42,12 @@
   };
   const autoBerryBtn=byId('auto-eat-berry');
   let autoEatBerry=false;
-  const compactToggleBtn=byId('mega-compact-toggle');
-  let compactView=false;
-  if(compactToggleBtn){
-    compactToggleBtn.onclick=()=>{
-      compactView=!compactView;
-      compactToggleBtn.setAttribute('aria-pressed',String(compactView));
-      list.classList.toggle('is-compact',compactView);
-      fingerprint='';
-      cardsFingerprint='';
-      render();
-      void chrome.storage.local.set({megaCompactView:compactView}).catch(()=>{});
-    };
-  }
+  const moreButton=byId('mega-more');
+  moreButton.onclick=()=>{
+    const options=byId('mega-options');
+    options.hidden=!options.hidden;
+    moreButton.setAttribute('aria-expanded',String(!options.hidden));
+  };
   window.spiderConfirm=(title,message)=>new Promise(resolve=>{
     const dlg=document.getElementById('spider-confirm');
     const tEl=document.getElementById('spider-confirm-title');
@@ -96,10 +69,17 @@
     dlg.oncancel=e=>{e.preventDefault();done(false);};
     dlg.showModal();
   });
+  window.SpiderAskOffline=()=>new Promise(resolve=>{
+    const dialog=byId('offline-confirm'), end=ok=>{dialog.close();resolve(ok);};
+    byId('offline-confirm-cancel').onclick=()=>end(false);
+    byId('offline-confirm-go').onclick=()=>end(true);
+    dialog.oncancel=event=>{event.preventDefault();end(false);};
+    dialog.showModal();
+  });
   if(autoBerryBtn){
     autoBerryBtn.onclick=async()=>{
       const next=!autoEatBerry;
-      if(next&&!(await window.spiderConfirm('开启自动吃果', '此功能可能造成大量果子浪费，谨慎使用。')))return;
+      if(next&&!(await window.spiderConfirm('开启自动吃果', '刷石头时会消耗背包里的树果。不想用完的，可以在下面填每种至少留几个。')))return;
       autoEatBerry=next;
       autoBerryBtn.setAttribute('aria-pressed',String(next));
       try{await chrome.storage.local.set({megaAutoEatBerry:next});}
@@ -123,7 +103,7 @@
   const targetId=target=>target.key+':'+target.variant;
   const labels = {fixed:'获取固定奖励',raid:'一键挑战',wild:'一键刷取',spot:'一键刷取',geode:'开启至尊晶洞',nursery:'开始孵化',pusher:'开启自动投币',weekly:'挑战本周 Mega',tower:'挑战对战塔'};
   const floating=window.parent!==window;
-  const hostOrigin=floating?(location.ancestorOrigins?.[0]||new URL(document.referrer).origin):'';
+  const hostOrigin=floating?(location.ancestorOrigins?.[0]||(document.referrer&&new URL(document.referrer).origin)||'https://pokecatch-online.app'):'';
   const replies=new Map();
   let messageId=0;
   let tab;
@@ -137,6 +117,7 @@
   let queueSort={interleave:false,cycleInterleave:false,giant:false,weather:false,shiny:false,direction:''};
   let overviewSort={col:'default',dir:'asc'};
   let dragTarget='';
+  const openStones=new Set();
   let renderedEntries=[];
   let visibleTargets=[];
   let allTargets=[];
@@ -160,11 +141,9 @@
   const banModule=byId('ban-module');
   const eggModule=byId('egg-module');
   const settingsModule=byId('settings-module');
-  const railEditFold=byId('rail-edit-fold');
   const updatePanel=window.SpiderUpdatePanel.setup();
   const panelNotices=window.SpiderPanelNotices.setup({
-    isVisible:()=>panelExposed&&!document.hidden&&riskConfirmed&&releaseConfirmed,
-    mineIsOpen:()=>!mineModule.hidden,
+    isVisible:()=>panelExposed&&!document.hidden&&releaseConfirmed,
     getUpdate:updatePanel.getAvailableUpdate,
     showUpdates:()=>chooseModule('update')
   });
@@ -176,12 +155,11 @@
   const filterPanel=window.SpiderFilterPanel.setup();
   const banPanel=window.SpiderBanPanel.setup(send);
   const eggPanel=window.SpiderEggPanel.setup(send);
-  const roadPanel=window.SpiderRoadPanel.setup(send,()=>panelExposed&&!eggModule.hidden);
+  const roadPanel=window.SpiderRoadPanel.setup(send,()=>panelExposed);
   const spikyDetails=byId('spiky-predict-details'), spikyOutput=byId('spiky-result'), towerOutput=byId('tower-egg-result');
   const spikyOpenKey='spiderSpikyPredictOpen';
   const spikyVisible=()=>panelExposed&&!eggModule.hidden&&spikyDetails.open;
   let spikyBusy=false, spikyStamp='';
-  const serverNotice='最近孵出的蛋是由游戏服务器决定的，闪光预测可能不准。';
   function renderTowerEggs(data){
     const tower=data?.tower;
     if(!tower||tower.error){towerOutput.textContent=tower?.error||'暂未读取到对战塔，请刷新游戏页。';return;}
@@ -192,7 +170,7 @@
       row.append(node('span',(item.old?'以前 ':'本周 ')+item.floor+' 层'),node('strong',item.name?'✦ '+item.name:'—'),node('em',states[item.state]));
       list.append(row);
     }
-    towerOutput.replaceChildren(list,node('p',data.server?serverNotice:'按现在的收藏计算，开蛋前收到新的闪光，结果可能会变。',data.server?'special-warning':'special-note'));
+    towerOutput.replaceChildren(list,node('p',data.server?'现在由游戏服务器决定开出谁，这里的结果不准。':'按现在的收藏计算，开蛋前收到新的闪光，结果可能会变。',data.server?'special-warning':'special-note'));
   }
   async function refreshSpiky(){
     if(spikyBusy||!spikyVisible())return;
@@ -204,13 +182,14 @@
       spikyStamp=stamp;
       renderTowerEggs(data);
       if(!data||data.error){spikyOutput.textContent=data?.error||'暂未读取到培育屋，请刷新游戏页。';return;}
-      const rows=['一直下皮丘蛋，从下一颗算起，第 '+data.next+' 颗是刺刺耳。'];
-      if(data.shiny)rows.push('闪光刺刺耳：第 '+data.shiny+' 颗，要由闪光皮卡丘（或闪光雷丘）来下。');
-      if(data.berry&&data.berry!==data.shiny)rows.push('同样用闪光亲代，下蛋前再给百变怪喂「'+data.berryName+'」，第 '+data.berry+' 颗就是闪光刺刺耳。');
+      const ahead=(n,what)=>n===1?'下一颗就是'+what:'再过 '+(n-1)+' 颗，第 '+n+' 颗是'+what, rows=[];
+      if(data.next!==data.shiny)rows.push(ahead(data.next,'普通刺刺耳')+'。由皮卡丘（或雷丘）来下。');
+      if(data.berry&&data.berry!==data.shiny)rows.push(ahead(data.berry,'吃果的闪光刺刺耳')+'。由闪光皮卡丘（或闪光雷丘）来下，下蛋前还要给百变怪喂「'+data.berryName+'」。');
+      if(data.shiny)rows.push(ahead(data.shiny,'闪光刺刺耳')+'。由闪光皮卡丘（或闪光雷丘）来下'+(data.next===data.shiny?'；亲代不是闪光的，就是普通刺刺耳。':'。'));
       if(data.matches.length)rows.push('已经下出来了：培育屋第 '+data.matches.join('、')+' 格就是刺刺耳蛋。');
       if(data.mixed)rows.push('培育屋里还有别的亲代，那一颗可能下成别的蛋。快到时请只留皮卡丘（或雷丘）和百变怪。');
       if(data.owned)rows.push('已持有刺刺耳皮丘，再孵出会转成家族经验。');
-      if(data.server)rows.push(serverNotice);
+      if(data.server)rows.push('现在由游戏服务器决定蛋闪不闪，上面的闪光颗数不准；第几颗是刺刺耳不受影响。');
       spikyOutput.replaceChildren(...rows.filter(Boolean).map(line=>node('p',line)));
     }finally{spikyBusy=false;}
   }
@@ -219,26 +198,17 @@
     void refreshSpiky();
   });
   void chrome.storage.local.get(spikyOpenKey).then(values=>{if(values[spikyOpenKey]===true)spikyDetails.open=true;}).catch(()=>{});
-  const elitePanel=window.SpiderElitePanel.setup(send,{resume:floating});
-  const resumeTasks=byId('total-plan-resume');
+  const elitePanel=window.SpiderElitePanel.setup(send,{resume:floating,
+    // 小弹窗一关，里面的扫荡就没了；连着这条线，网页那边能马上知道并收尾
+    hold:floating?null:lease=>{try{return chrome.tabs.connect(tab.id,{name:'spider-sweep:'+lease,frameId:0});}catch{return null;}}});
+  const storyPanel=window.SpiderStoryPanel.setup(send);
+  const dexPanel=window.SpiderDexPanel.setup(send);
   const stopTasks=byId('total-plan-stop');
   const planStatus=byId('total-plan-status');
-  const resumeKey='spiderRefreshResume';
   const stopKey='spiderStopAllTasksAt';
   function showPlanStatus(text){
     planStatus.textContent=text;
   }
-  void chrome.storage.local.get(resumeKey).then(values=>{
-    resumeTasks.checked=values[resumeKey]===true;
-    resumeTasks.disabled=false;
-  }).catch(()=>showPlanStatus('暂时无法读取刷新接续设置'));
-  chrome.storage.onChanged.addListener((changes,area)=>{
-    if(area==='local'&&changes[resumeKey])resumeTasks.checked=changes[resumeKey].newValue===true;
-  });
-  resumeTasks.onchange=async()=>{
-    try{await chrome.storage.local.set({[resumeKey]:resumeTasks.checked});}
-    catch{resumeTasks.checked=!resumeTasks.checked;showPlanStatus('刷新接续设置未保存');}
-  };
   stopTasks.onclick=async()=>{
     stopTasks.animate(
       [{backgroundColor:'#f5c4bf'}, {backgroundColor:getComputedStyle(stopTasks).backgroundColor}],
@@ -253,16 +223,20 @@
     finally{stopTasks.disabled=false;}
   };
   const block=window.MegaPokeblockPanel.setup(send);
-  byId('panel-name').textContent=chrome.runtime.getManifest().name||document.title;
   const casino=window.MegaCasinoPanel.setup(send);
   const mine=window.MegaMinePanel.setup(send);
-  window.SpiderSettingsPanel.setup(send);
+  const home=window.SpiderHomePanel.setup(send);
+  const settings=window.SpiderSettingsPanel.setup(send);
+  window.SpiderTaskPanel.setup(send);
+  window.SpiderCompatPanel.setup(send);
+  const predictPanel=window.SpiderPredictPanel.setup(send);
   const modules=[
     {key:'mega',el:megaModule,button:byId('toggle-mega')},
     {key:'casino',el:casinoModule,button:byId('toggle-casino')},
     {key:'mine',el:mineModule,button:byId('toggle-mine')},
     {key:'pokeblock',el:blockModule,button:byId('toggle-pokeblock')},
     {key:'elite',el:eliteModule,button:byId('toggle-elite')},
+    {key:'story',el:byId('story-module'),button:byId('toggle-story')},
     {key:'craft',el:craftModule,button:byId('toggle-craft')},
     {key:'sell',el:sellModule,button:byId('toggle-sell')},
     {key:'loop',el:loopModule,button:byId('toggle-loop')},
@@ -270,16 +244,13 @@
     {key:'filter',el:filterModule,button:byId('toggle-filter')},
     {key:'ban',el:banModule,button:byId('toggle-ban')},
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
+    {key:'dex',el:byId('dex-module'),button:byId('toggle-dex')},
     {key:'coyote',el:coyoteModule,button:byId('toggle-coyote')},
     {key:'settings',el:settingsModule,button:byId('toggle-settings')},
     {key:'totalPlan',el:byId('total-plan-module'),button:byId('toggle-total-plan')},
     {key:'update',el:updateModule,button:byId('toggle-update')},
     {key:'help',el:helpModule,button:byId('toggle-help')},
   ];
-  const railCustom=window.SpiderRailCustom.setup(modules);
-  // 只有打开「设置」并展开「自定义侧边栏」时，才能拖动左侧图标
-  const syncRailEditing=()=>railCustom.setEditing(!settingsModule.hidden&&railEditFold.open);
-  railEditFold.ontoggle=syncRailEditing;
   let modulePosition;
   let moduleChanged=false;
   function openModule(name){
@@ -292,7 +263,6 @@
       el.hidden=key!==name;
       button.setAttribute('aria-expanded',String(!el.hidden));
     }
-    syncRailEditing();
     if(name==='mega'&&!megaWasOpen){
       fingerprint='';
       render();
@@ -308,7 +278,11 @@
     if(name==='candy')void candy.refresh();
     if(name==='filter')void filterPanel.refresh();
     if(name==='ban')void banPanel.refresh();
+    if(name==='story')storyPanel.refresh();
+    if(name==='dex')void dexPanel.refresh();
     if(name==='egg'){void refreshSpiky();void eggPanel.refresh();void roadPanel.refresh();}
+    if(name==='totalPlan')void home.refresh(true);
+    if(name==='settings')void settings.refresh();
     if(name==='update'){updatePanel.refresh();updatePanel.onView();}
     coyote.setVisible(name==='coyote'&&panelExposed);
   }
@@ -335,7 +309,7 @@
     const request={type,...data};
     if(floating)return new Promise(resolve=>{
       const id=++messageId;
-      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type.startsWith('mega-road-')?20000:type==='mega-verify'?5000:type==='mega-elite-apply'&&data.options?.lent!==true?8000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type==='mega-mine-calc-debug-log'?20000:type==='mega-mine-calc-lend'||data.options?.lent===true?46000:1800);
+      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},/^mega-(road|home|story|dex)-/.test(type)?20000:type==='mega-verify'?5000:type==='mega-daily-raid'?60000:type==='mega-elite-apply'&&data.options?.lent!==true?8000:type==='mega-candy-feed'||type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type==='mega-mine-calc-debug-log'?20000:type==='mega-mine-calc-lend'||data.options?.lent===true?46000:1800);
       replies.set(id,state=>{clearTimeout(deadline);replies.delete(id);resolve(state);});
       window.parent.postMessage({type:'mega-frame-request',id,request},hostOrigin);
     });
@@ -591,9 +565,80 @@
     }
     return table;
   }
+  const shortUnit=unit=>(unit||'次').replace('场有效击败','场').replace('场胜利','场').replace('次地点判定','次');
+  // 进化石一行：石头图标、名称和版本、地点、还差多少、操作。点名称展开其余说明
+  function stoneRow(stone,item,{activeKey,running}){
+    const plan=decision(item), variant=displayedVariant(item), active=stone.k===activeKey;
+    const pred=item.prediction, guide=window.MEGA_GUIDE[stone.k]||{}, route=stone.s.find(source=>source.t==='chapter');
+    const box=node('div','','stone'+(plan.ready?' ready':'')+(active?' is-running':'')+(openStones.has(stone.k)?' open':''));
+    box.dataset.key=stone.k;
+    const check=node('input');
+    check.type='checkbox';
+    const target={key:stone.k,variant};
+    check.checked=!!variant&&targets.some(entry=>targetId(entry)===targetId(target));
+    check.disabled=!variant||!!item[variant]||!canQueue(stone.k)||!state?.connected;
+    check.setAttribute('aria-label','加入列表 '+stone.z+(variant?' '+variantLabel[variant]:''));
+    if(!canQueue(stone.k))check.title='这颗要单独领取，不能加入列表';
+    check.onchange=()=>editTargets(check.checked?[...targets,target]:targets.filter(entry=>targetId(entry)!==targetId(target)));
+    const name=node('button','','stone-name');
+    name.type='button';
+    name.setAttribute('aria-expanded',String(openStones.has(stone.k)));
+    name.append(node('b',stone.z.replace(/进化石/,'')));
+    if(variant==='shiny')name.append(node('i','✦异色','ver shiny'));
+    name.onclick=()=>{if(!openStones.delete(stone.k))openStones.add(stone.k);render();};
+    window.SpiderItem?.(name,stone.k);
+    const where=(filter!=='fixed'&&item.location)||(route?[route.chapterZh,route.atz?.join('／')].filter(Boolean).join(' · '):guide.where||guide.way||stone.s[0]?.text||stone.h||'');
+    const place=node('span',plan.ready?where:plan.reason||where,'stone-place'+(plan.ready?'':' waiting'));
+    place.title=place.textContent;
+    let left='', small='';
+    if(active)left='刷取中';
+    else if(item.done)left='已集齐';
+    else if(plan.mode==='fixed')left='可直接领';
+    else if(item.hatchProgress&&variant){left=String(item.hatchProgress.goal-item.hatchProgress[variant]);small='颗蛋';}
+    else if(pred?.left===0)left='已出现';
+    else if(pred&&pred.left==null)left='很久不出';
+    else if(pred){left=String(pred.left);small=shortUnit(pred.unit);}
+    const count=node('span','','stone-left'+(small?' num':''));
+    if(small)count.append('还差 ',node('b',left),' '+small);else count.textContent=left;
+    const action=node('button',plan.mode==='fixed'?'领取':'刷','farm');
+    action.type='button';
+    action.disabled=!plan.ready||!!state?.job||running||busy;
+    action.title=action.disabled?(plan.reason||'等待可刷条件'):labels[plan.mode]||'开始后自动执行，拿到后停止';
+    action.onclick=async()=>{
+      busy=true;render();
+      const result=await send('mega-start',{key:stone.k,variant:variant||'both'});
+      busy=false;started(result);
+    };
+    box.append(check,name,place,count,action);
+    if(!openStones.has(stone.k))return box;
+    const more=node('div','','stone-more');
+    const line=(label,...parts)=>{
+      const text=parts.filter(Boolean).join(' · ');
+      if(text)more.append(node('span',label),node('div',text));
+    };
+    line('地点',where,route&&guide.cond);
+    if(!route)line('条件',guide.cond,guide.team);
+    if(item.mode!=='fixed'){
+      line('目标',guide.foe);
+      if(!(filter==='fixed'&&sources.fixed[stone.k]))line('说明',guide.note);
+      if(guide.emphasis)line('做法',guide.way);
+    }
+    line('现在',plan.reason);
+    if(item.next)line(item.nextLabel||'下次检查',new Date(item.next).toLocaleString());
+    if(state?.connected)line('已获得','普通 '+(item.normal||0),'异色 '+(item.shiny||0));
+    if(pred&&plan.mode!=='fixed'){
+      line('预测',pred.left==null?'未来 6000 次有效判定都不会出':(pred.left===0?'已出现在目标地点':'再 '+pred.left+' '+pred.unit),
+        (pred.shiny?'异色':'普通')+(pred.pick!==stone.k?' '+(names.get(pred.pick)||pred.pick):''));
+      if(pred.firstOther)line('会先出',(pred.firstOther.shiny?'异色':'普通')+(names.get(pred.firstOther.pick)||pred.firstOther.pick)+'（第 '+pred.firstOther.left+' 次）');
+      if(pred.cool>0)line('冷却','还剩 '+pred.cool+' 场战斗');
+    }
+    box.append(more);
+    if(item.hatchProgress)box.append(hatchBars(item.hatchProgress));
+    return box;
+  }
   function render(){
     const query=search.value.trim().toLowerCase();
-    const stamp=JSON.stringify([state,filter,variantFilter,query,busy,targets,queueSort,overviewSort,compactView]);
+    const stamp=JSON.stringify([refusal(),state,filter,variantFilter,query,busy,targets,queueSort,overviewSort,[...openStones]]);
     if(stamp===fingerprint)return;
     fingerprint=stamp;
     const statuses=new Map((state?.stones||[]).map(item=>[item.key,item]));
@@ -606,20 +651,22 @@
     const count=[...statuses.values()].filter(item=>passesVariant(item,item.key)&&decision(item).ready).length;
     byId('summary').textContent=!state?.connected?'打开游戏页。首次安装后刷新一次。'
       :!state.build?'等待游戏载入'
-      :overview?'总览 · 0 已取得或待领取，— 次数待确认'
+      :overview?'0 表示已拿到或待领取，— 表示次数待确认'
       :!state.gate?(count+' 个剧情目标可领取 · 其他途径通关后开放'):count+' 个目标当前可刷';
     renderBuildWarning();
-    byId('task').textContent=active?`${variantLabel[activeVariant]||'版本待确认'} ${active.p||active.z}刷取中`:state?.message||'待机';
+    byId('task').textContent=active?`${variantLabel[activeVariant]||'版本待确认'} ${active.p||active.z}刷取中`:state?.predictNote&&state.message===state.predictNote?'已暂停':state?.message||'待机';
     byId('task').dataset.variant=active?activeVariant||'':'';
     byId('task-step').textContent=active&&state.message&&!state.message.startsWith('开始刷取 ')?state.message:'';
     const running=!!state?.queue?.running;
     const cycle=state?.queue?.mode==='spot';
     byId('task-note').textContent=running?(cycle?'地点循环剩余 ':'队列剩余 ')+state.queue.remaining+' 项'+(state?.job?' · 操作 '+state.turns+' 次':'')
-      :state?.job?'保持游戏标签页可见 · 操作计数 '+state.turns:'';
-    byId('stop').hidden=!state?.job&&!running;
+      :state?.job?'保持游戏标签页可见 · 操作计数 '+state.turns:refusal();
+    if(state?.side&&!refusal())byId('task-note').append((byId('task-note').textContent?' · ':'')+state.side);
+    byId('stop').hidden=!state?.job&&!running&&!/轮到时|抓完接着|排着队/.test(state?.side||'');
+    predictPanel.update(state);
     if(megaModule.hidden)return;
     byId('queue-count').textContent=cycle?'地点循环 · '+state.queue.remaining+' 项待取得':
-      '已勾选 '+targets.length+' 项'+(targets.length?' · 限时事件优先异色，再按剩余次数':'');
+      '已勾选 '+targets.length+' 项';
     renderOrder(statuses);
     document.querySelector('.variants').hidden=overview;
     const matches=window.MEGA_STONES.map(stone=>({stone,item:statuses.get(stone.k)||{}}))
@@ -649,7 +696,7 @@
       button.disabled=busy||(cycle&&mode!=='giant');
       button.setAttribute('aria-pressed',String(mode==='asc'?mode===queueSort.direction:queueSort[mode]));
     }
-    const cardsStamp=JSON.stringify([filter,variantFilter,compactView,targets,activeKey,running,busy,state?.connected,
+    const cardsStamp=JSON.stringify([filter,variantFilter,[...openStones],targets,activeKey,running,busy,state?.connected,
       overview?overviewSort:null,renderedEntries.map(({stone,item})=>[stone.k,item])]);
     if(cardsStamp===cardsFingerprint)return;
     cardsFingerprint=cardsStamp;
@@ -658,108 +705,7 @@
     list.replaceChildren();
     if(!renderedEntries.length)list.append(node('p','当前筛选没有结果。'));
     if(overview&&renderedEntries.length)list.append(progressTable(renderedEntries));
-    for(const {stone,item} of overview?[]:renderedEntries){
-      const selectedDecision=decision(item);
-      const variant=displayedVariant(item);
-      const activeCard=stone.k===activeKey;
-      if(compactView){
-        const row=node('div','','compact-card'+(selectedDecision.ready?' ready':'')+(activeCard?' is-running':''));
-        row.dataset.key=stone.k;
-        const cb=document.createElement('input');
-        cb.type='checkbox';
-        cb.className='compact-check';
-        if(variant){
-          const target={key:stone.k,variant};
-          cb.checked=targets.some(entry=>targetId(entry)===targetId(target));
-          cb.disabled=!!item[variant]||!canQueue(stone.k)||!state?.connected;
-          cb.onchange=()=>editTargets(cb.checked?[...targets,target]:targets.filter(entry=>targetId(entry)!==targetId(target)));
-        }else cb.disabled=true;
-        const nameEl=node('strong',stone.z+(variant==='shiny'?' (异色)':''),'compact-name');
-        const pred=item.prediction;
-        let infoText='';
-        if(selectedDecision.mode==='fixed')infoText='固定奖励';
-        else if(item.hatchProgress&&variant)infoText='差 '+(item.hatchProgress.goal-item.hatchProgress[variant])+' 蛋';
-        else if(pred&&pred.left!=null)infoText=pred.left===0?'已生成':'差 '+pred.left+' '+pred.unit;
-        else if(item.done)infoText='已集齐';
-        else infoText=selectedDecision.reason||'待确认';
-        const infoEl=node('span',infoText,'compact-info');
-        const action=node('button','刷取','farm compact-farm');
-        action.disabled=!selectedDecision.ready||!!state?.job||running||busy;
-        action.onclick=async()=>{
-          busy=true;render();
-          const result=await send('mega-start',{key:stone.k,variant:variant||'both'});
-          busy=false;sync(result);
-        };
-        row.append(cb,nameEl,infoEl,action);
-        list.append(row);
-        continue;
-      }
-      const card=node('article','',selectedDecision.ready?'ready':'');
-      card.dataset.key=stone.k;
-      const portrait=node('img','','card-portrait');
-      portrait.alt='';
-      portrait.loading='lazy';
-      portrait.decoding='async';
-      portrait.src='portraits/'+stone.k+'.png';
-      card.append(portrait);
-      card.classList.toggle('is-running',activeCard);
-      const top=node('div','','top');
-      const guide=window.MEGA_GUIDE[stone.k]||{};
-      const route=stone.s.find(source=>source.t==='chapter');
-      top.append(node('strong',stone.z),node('span',activeCard?'刷取中':selectedDecision.ready?(selectedDecision.mode==='fixed'?'固定奖励':selectedDecision.mode==='wild'?'野外':'固定事件'):item.done?'已集齐':'未就绪','tag'));
-      card.append(top);
-      const selectors=node('div','','card-variants');
-      if(variant){
-        const target={key:stone.k,variant};
-        const label=node('label','','card-variant '+variant);
-        const input=node('input');input.type='checkbox';
-        input.checked=targets.some(entry=>targetId(entry)===targetId(target));
-        input.disabled=!!item[variant]||!canQueue(stone.k)||!state?.connected;
-        if(!canQueue(stone.k))label.title='此来源不加入一键刷取队列';
-        input.setAttribute('aria-label',stone.z+' '+variantLabel[variant]);
-        input.onchange=()=>editTargets(input.checked?[...targets,target]:targets.filter(entry=>targetId(entry)!==targetId(target)));
-        label.append(input,document.createTextNode('下一颗 · '+variantLabel[variant]));
-        selectors.append(label);
-      }else if(state?.connected)selectors.append(node('small','下一颗版本待确认'));
-      card.append(selectors);
-      const details=node('div','','stone-details');
-      const where=(filter!=='fixed'&&item.location)||(route?[route.chapterZh,route.atz?.join('／'),guide.cond].filter(Boolean).join(' · '):[guide.where||guide.way||stone.s[0]?.text||stone.h,guide.cond,guide.team].filter(Boolean).join(' · '));
-      if(guide.emphasis){
-        const [before,after]=guide.way.split(guide.emphasis);
-        const instruction=node('small');
-        instruction.append(before,node('strong',guide.emphasis),after);
-        details.append(instruction,node('small',guide.cond));
-      }else if(where)details.append(node('small',where));
-      if(guide.foe&&item.mode!=='fixed')details.append(node('small','目标 '+guide.foe));
-      if(guide.note&&item.mode!=='fixed'&&!(filter==='fixed'&&sources.fixed[stone.k]))details.append(node('small',guide.note));
-      if(selectedDecision.reason)details.append(node('small',selectedDecision.reason,'status-line'));
-      if(item.next)details.append(node('small',(item.nextLabel||'下次检查')+' '+new Date(item.next).toLocaleString()));
-      if(state?.connected)details.append(node('small','已获得  普通 '+(item.normal||0)+' · 异色 '+(item.shiny||0),'count'));
-      const prediction=item.prediction;
-      if(prediction&&selectedDecision.mode!=='fixed'){
-        const expected=prediction.left==null?'未来 6000 次有效判定未检出'
-          :(prediction.left===0?'已生成在目标地点':('再 '+prediction.left+' '+prediction.unit))
-            +' · '+(prediction.shiny?'异色':'普通')+(prediction.pick!==stone.k?' '+(names.get(prediction.pick)||prediction.pick):'');
-        details.append(node('small',expected,'prediction'));
-        if(prediction.firstOther){
-          const other=prediction.firstOther;
-          details.append(node('small','共用奖池会先出 '+(other.shiny?'异色':'普通')+(names.get(other.pick)||other.pick)+'（第 '+other.left+' 次）'));
-        }
-        if(prediction.cool>0)details.append(node('small','定点冷却剩 '+prediction.cool+' 场战斗'));
-      }
-      const action=node('button',labels[selectedDecision.mode]||'刷取','farm');
-      action.disabled=!selectedDecision.ready||!!state?.job||running||busy;
-      action.title=action.disabled?(selectedDecision.reason||'等待可刷条件'):'开始后自动执行，获得所选石头后停止';
-      action.addEventListener('click',async()=>{
-        busy=true;render();
-        const result=await send('mega-start',{key:stone.k,variant:variant||'both'});
-        busy=false;sync(result);
-      });
-      card.append(details);
-      if(item.hatchProgress)card.append(hatchBars(item.hatchProgress));
-      card.append(action);
-      list.append(card);
-    }
+    for(const {stone,item} of overview?[]:renderedEntries)list.append(stoneRow(stone,item,{activeKey,running}));
     list.scrollTop=scroll;
     if(floating&&state?.connected){
       if(!autoScroll)applyPosition(savedView||previous);
@@ -824,11 +770,17 @@
     if(!loopModule.hidden)void loop.refresh();
     if(!candyModule.hidden)void candy.refresh();
     if(!banModule.hidden)void banPanel.refresh();
+    if(!byId('total-plan-module').hidden)void home.refresh();
+    if(!settingsModule.hidden)void settings.refresh();
     const requestedOverview=filter==='overview';
     const result=await send(requestedOverview?'mega-overview':'mega-status');
     if(!busy&&requestedOverview===(filter==='overview'))sync(result);
   }
   function sync(result){state=result;render();}
+  // 没能开始的原因留 20 秒，不让下一次刷新马上盖成「待机」
+  var refused='',refusedAt=0;
+  function started(result){refused=result?.error||'';refusedAt=Date.now();sync(result);}
+  function refusal(){return refused&&Date.now()-refusedAt<20000?refused:'';}
   byId('stop').addEventListener('click',async()=>sync(await send('mega-stop')));
   byId('select-all').onclick=()=>{editTargets(addTargets(visibleTargets));byId('queue-details').open=true;};
   byId('select-both').onclick=()=>{editTargets(addTargets(allTargets));byId('queue-details').open=true;};
@@ -845,7 +797,7 @@
     if(!targets.length)return;
     busy=true;editTargets(targets);
     const result=await send('mega-queue-start',{targets,queueSort,weatherFirst:queueSort.weather});
-    busy=false;sync(result);
+    busy=false;started(result);
   };
   const order=byId('queue-order');
   order.addEventListener('dragstart',event=>{
@@ -884,11 +836,6 @@
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area!=='local')return;
-    if(changes[riskWarningKey]?.newValue===true){
-      riskConfirmed=true;
-      if(riskWarning.open)riskWarning.close();
-      if(!releaseConfirmed&&!releaseNotes.open)releaseNotes.showModal();
-    }
     if(changes[releaseNotesKey]?.newValue===true){
       releaseConfirmed=true;
       if(releaseNotes.open)releaseNotes.close();
@@ -912,21 +859,18 @@
     render();
   });
   async function init(){
-    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry','megaCompactView',verifiedBuildKey,riskWarningKey,releaseNotesKey]);
-    riskConfirmed=data[riskWarningKey]===true;
+    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry',verifiedBuildKey,releaseNotesKey]);
     releaseConfirmed=data[releaseNotesKey]===true;
-    if(!riskConfirmed)riskGate.open();
-    else if(!releaseConfirmed)releaseNotes.showModal();
+    if(!releaseConfirmed){
+      releaseNotes.showModal();
+      // 打开时会自动选中最下面的「确定」，公告要从第一条看起
+      releaseNotes.scrollTop=0;
+    }
     verifiedBuild=data[verifiedBuildKey]||null;
     rewardSwitch.checked=data.megaAutoConfirmReward!==false;
     if(autoBerryBtn){
       autoEatBerry=data.megaAutoEatBerry===true;
       autoBerryBtn.setAttribute('aria-pressed',String(autoEatBerry));
-    }
-    if(compactToggleBtn){
-      compactView=data.megaCompactView===true;
-      compactToggleBtn.setAttribute('aria-pressed',String(compactView));
-      list.classList.toggle('is-compact',compactView);
     }
     rewardSwitch.disabled=false;
     autoOptimizeRaid=data.megaAutoOptimizeRaid!==false;
@@ -951,8 +895,9 @@
       window.addEventListener('pagehide',saveView);
       byId('queue-details').addEventListener('toggle',rememberView);
     }else{
-      const tabs=await chrome.tabs.query({currentWindow:true});
-      tab=tabs.find(item=>item.active&&domain.test(item.url||''))||tabs.find(item=>domain.test(item.url||''));
+      const pick=tabs=>tabs.find(item=>item.active&&domain.test(item.url||''))||tabs.find(item=>domain.test(item.url||''));
+      // 手机浏览器会把这个页面开成单独的窗口或标签，本窗口里找不到游戏时再找全部
+      tab=pick(await chrome.tabs.query({currentWindow:true}))||pick(await chrome.tabs.query({}));
     }
     const savedModule=data.megaOpenModule==='spiky'?'egg':data.megaOpenModule;
     if(!moduleChanged&&modules.some(m=>m.key===savedModule))openModule(savedModule);

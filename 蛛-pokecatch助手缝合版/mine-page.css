@@ -1,0 +1,11 @@
+/* 游戏地下通道页：每栏右上角的归来时间。挂在栏位上，盖在画面和「领取」的遮罩上面，不接收点击 */
+.spider-ug-return{position:absolute;top:var(--s2,8px);right:var(--s2,8px);z-index:9;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:30px;max-width:calc(100% - 16px);padding:0 11px;overflow:hidden;border:2px solid #c99a1c;border-radius:15px;background:#0a0c14e0;color:#f3ead0;white-space:nowrap;pointer-events:none}
+.spider-ug-return>i{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,#8a640c,#b98a18);transition:width 1s linear}
+.spider-ug-return>:not(i){position:relative;font-family:system-ui,"Microsoft YaHei UI",sans-serif;line-height:1;text-shadow:0 1px 2px #000a}
+.spider-ug-return>small{font-size:12.5px}
+.spider-ug-return>time{color:#ffe066;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.spider-ug-return>time:empty{display:none}
+.spider-ug-return.is-back{border-color:#4fc470;background:#123a20;color:#d8ffe2}
+.spider-ug-return.is-back>i{background:linear-gradient(90deg,#1c6b38,#2b8a4b)}
+.spider-ug-return.is-back>small{font-size:14px;font-weight:800}
+@media(prefers-reduced-motion:reduce){.spider-ug-return>i{transition:none}}

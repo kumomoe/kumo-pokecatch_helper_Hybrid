@@ -1,9 +1,9 @@
-/* Read game snapshots and request the native chapter action at an exact encounter count. */
+/* 路闪在游戏页面里的部分：读状态、预测、进图并核对。
+ * 物种表、闪光率、天气都直接用游戏自己的，游戏更新后不用改表；全程不动队伍和队伍预设。 */
 (function (root) {
   'use strict';
   if (root.PCTravMain) return;
   var encode = JSON.stringify, decode = JSON.parse;
-  function copy(v) { return v == null ? v : decode(encode(v)); }
 
   function ctx() {
     var ns = root.__SPIDER_ROAD_NS__ || null;
@@ -23,523 +23,713 @@
     };
   }
 
-  /* Regions come from the game: a hardcoded list silently drops any region
-   * added later (kalos), which then never gets a duplicate/eligible entry. */
-  function regionKeys(c) {
-    var r = (c.ns.STORY.REGIONS || []).filter(function (x) { return !!x.key; }).map(function (x) { return x.key; });
-    return r.length ? r : ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'];
-  }
-
-  function phase(c, ch) {
-    var d = c.ns.DAYTIME, chapter = c.ns.STORY.CHAPTERS[ch];
-    if (d && d.forced) return d.forced;
-    if (chapter.day && !(c.a.unlocked > ch)) return 'day';
-    if (d && d.indexAt && d.PHASES) return d.PHASES[d.indexAt(new Date(c.now))].key;
-    return d && d.phase ? d.phase().key : 'day';
-  }
-
-  /* Cheap fingerprint of the state the predictor depends on. */
-  function proof(c) {
-    var keys = regionKeys(c);
-    var dex = 0;
-    Object.keys(c.s.dex || {}).forEach(function (k) {
-      var regs = c.s.dex[k]?.regs || {}, mask = 0;
-      keys.forEach(function (r, i) { if (regs[r]) mask |= 1 << i; });
-      dex = (dex + Math.imul(+k + 1, 31 + mask)) >>> 0;
-    });
-    return encode([c.account, dex, c.s.buffs || {}, c.s.adv.gifts || {},
-      ['rare', 'dex', 'shiny'].map(function (k) { return c.g.buffMult(k); })]);
-  }
-
-  function chapterAction(c, ch) {
-    const screen = c.ns.Screens?.adventure;
-    const method = c.a.chapter === ch ? 'restartChapter' : 'goChapter';
-    return typeof screen?.[method] === 'function' ? () => screen[method](ch) : null;
-  }
-
-  function routeContext(c, index, chapter) {
-    if (!Number.isSafeInteger(index) || index < 0 || !Number.isSafeInteger(chapter) || chapter < 0) return null;
-    const story = c.ns.STORY;
-    const steps = story.CHAPTERS[chapter]?.steps?.filter(node => node.kind === 'route');
-    if (!steps) return null;
-    let offset = 0;
-    for (let ch = 0; ch < chapter; ch++) {
-      offset += story.CHAPTERS[ch].steps.filter(node => node.kind === 'route').length;
-    }
-    const i = index - offset, route = steps[i];
-    if (!route) return null;
-    const node = {...route, ch:chapter, lv:route.lv || story.routeBand(chapter, i, steps.length)};
-    return {
-      name: String(route.name ?? ''),
-      phase: phase(c, chapter),
-      season: c.ns.DAYTIME.season().key,
-      tide: story.lowTide() ? 'low' : 'high',
-      weather: c.ns.WEATHER.current(node) || null,
-      open: !!story.regionOf(chapter)?.open
-    };
-  }
-
-  function sameEnvironment(current, expected) {
-    return !!(current?.open && expected &&
-      ['phase','season','weather','tide'].every(key => current[key] === expected[key]));
-  }
-
-  function checkGeneratedPath(c, req, context) {
-    const nodes = c.a.nodes.filter(node => node?.type === 'wild').slice(0, req.patch);
-    if (nodes.length !== req.patch) return '特殊节点改变了普通草丛数量';
-    if (nodes.some(node => node.phenom || node.roamer || node.event || node.way)) {
-      return '目标草丛前出现特殊遇怪';
-    }
-    const target = nodes[nodes.length - 1];
-    if (target.name !== context.name) return '实际草丛不在计划路线';
-    if ((c.ns.WEATHER.current(target) || null) !== context.weather) return '实际草丛的天气已变化';
-    return '';
-  }
-
-  const TRIAL_KEY = 'spiderRoadTrialTeamV1';
-  let trial = null;
-
-  function writeTrialBackup(saved) {
-    root.sessionStorage.setItem(TRIAL_KEY, encode(saved));
-  }
-
-  function readTrialBackup() {
-    try { return decode(root.sessionStorage.getItem(TRIAL_KEY) || 'null'); }
-    catch { return null; }
-  }
-
-  function restoreTrial(c) {
-    const saved = trial || readTrialBackup();
-    if (!saved) return false;
-    const sets = c.s.teamSets;
-    const sameSave = c.account === saved.account && (c.s.link?.side || null) === saved.side;
-    if (!sameSave || (sets && (sets.on !== 4 || c.s.team?.length || c.s.road?.length))) {
-      trial = null;
-      root.sessionStorage.removeItem(TRIAL_KEY);
-      return false;
-    }
-    if (!sets) return false;
-    const previous = saved.original;
-    const preset = Number.isInteger(previous) && previous >= 0 && previous < 4 ? sets.list[previous] : null;
-    const isOriginalTeam = members => Array.isArray(members) && members.length === saved.team.length &&
-      members.every((uid, index) => uid === saved.team[index]);
-    if (isOriginalTeam(preset)) {
-      const button = root.document.querySelector('#team-sets button[data-set="' + previous + '"]');
-      if (button && !button.disabled) {
-        try { button.click(); } catch {}
-      }
-    }
-    // An unsaved lineup or a missing button still needs the exact pre-trial lineup restored.
-    if (!isOriginalTeam(c.s.team)) c.s.team = saved.team.slice();
-    c.s.road = saved.road == null ? null : saved.road.slice();
-    sets.on = previous;
-    if (previous === 4) sets.list[4] = saved.team.slice();
-    c.g.save();
-    trial = null;
-    root.sessionStorage.removeItem(TRIAL_KEY);
-    return true;
-  }
-
-  function prepareEmptyTeam(req) {
-    const c = ctx();
-    if (trial || readTrialBackup() || c.account !== req.account || !Array.isArray(c.s.team) ||
-        typeof c.g.save !== 'function') return {ok:false,text:'当前队伍状态无法确认'};
-    const sets = c.s.teamSets ??= {list:[c.s.team.slice()],on:0};
-    if (!Array.isArray(sets.list)) return {ok:false,text:'五号队伍预设不可用'};
-    while (sets.list.length < 5) sets.list.push(null);
-    // Detach the active lineup before clearing its preset; leave active Pokémon in battle.
-    if (sets.on === 4) sets.on = null;
-    sets.list[4] = [];
-    c.g.save();
-    return {ok:true};
-  }
-
-  function beginTrial(c, req) {
-    if (trial || !Array.isArray(c.s.team) || !c.s.team.length || typeof c.g.save !== 'function') return false;
-    const sets = c.s.teamSets ??= {list:[c.s.team.slice()],on:0};
-    if (!Array.isArray(sets.list?.[4]) || sets.list[4].length) return false;
-    const saved = {
-      account:c.account, side:c.s.link?.side || null, chapter:req.chapter, route:req.route, patch:req.patch,
-      entryK:req.entryK, environment:req.environment, proof:req.proof,
-      original:sets.on ?? null, team:c.s.team.slice(), road:Array.isArray(c.s.road) ? c.s.road.slice() : null
-    };
-    writeTrialBackup(saved);
-    trial = saved;
-    sets.on = 4;
-    c.s.team = [];
-    c.s.road = [];
-    c.g.save();
-    return true;
-  }
-
-  function inspectTrial() {
-    const c = ctx();
-    if (!trial || c.account !== trial.account || (c.s.link?.side || null) !== trial.side) return {status:'stale'};
-    const entry = trial;
-    const env = routeContext(c, entry.route, entry.chapter);
-    if (c.s.teamSets?.on !== 4 || c.s.team?.length || c.s.road?.length || c.n !== entry.entryK ||
-        c.a.chapter !== entry.chapter || Number(c.a.node) !== 0 || c.a.battle || c.a.pending ||
-        c.a.event || c.a.zone || c.a.tower || c.a.league || !sameEnvironment(env, entry.environment) ||
-        proof(c) !== entry.proof) {
-      restoreTrial(c);
-      return {status:'conditions-changed'};
-    }
-    const reason = checkGeneratedPath(c, entry, env);
-    if (reason) return {status:'retry', reason};
-    const landed = live(c);
-    if (!restoreTrial(c)) return {status:'uncertain'};
-    return {status:'entered', landed};
-  }
-
-  function enterChapter(req) {
-    const c = ctx();
-    const chapter = req.chapter;
-    if (!Number.isSafeInteger(chapter) || chapter < 0 || !Number.isSafeInteger(c.a.unlocked) || chapter > c.a.unlocked ||
-        !c.ns.STORY?.CHAPTERS?.[chapter] || c.ns.STORY.CHAPTERS[chapter].league) {
-      return {status:'blocked'};
-    }
-    if (root.document.hidden || root.document.querySelector('#modal-root.open') ||
-        c.account !== req.account || c.a.chapter !== req.fromChapter || c.n !== req.entryK ||
-        c.a.battle || c.a.pending || c.a.event || c.a.zone || c.a.tower || c.a.league) {
-      return {status:'stale'};
-    }
-    const env = routeContext(c, req.route, chapter);
-    if (!Number.isSafeInteger(req.patch) || req.patch < 1 ||
-        !sameEnvironment(env, req.environment) || proof(c) !== req.proof) {
-      return {status:'conditions-changed'};
-    }
-    const enter = chapterAction(c, chapter);
-    if (!enter) return {status:'unavailable'};
-    try {
-      if (!beginTrial(c, req)) return {status:'team-changed'};
-      enter();
-      const context = ctx();
-      const landed = live(context);
-      const exact = landed.account === c.account && landed.chapter === chapter &&
-        Number(landed.node) === 0 && landed.wildN === req.entryK &&
-        !landed.battle && !landed.pending && !landed.special;
-      if (!exact) { restoreTrial(context); return {status:'misaligned', landed}; }
-      return inspectTrial();
-    } catch (error) {
-      try { restoreTrial(ctx()); } catch {}
-      return {status:'uncertain', message:String(error.message || error)};
-    }
-  }
-
-  function live(c) {
-    return {
-      account: c.account,
-      now: c.now,
-      wildN: c.n,
-      fallback: !Number.isFinite(c.s.wildN),
-      chapter: c.a.chapter,
-      node: c.a.node,
-      nativeChapter: !!chapterAction(c, c.a.chapter) && typeof c.ns.Screens?.adventure?.goChapter === 'function',
-      paused: !!c.a.paused,
-      battle: !!c.a.battle,
-      pending: c.a.pending ? c.a.pending.type || true : false,
-      special: !!(c.a.event || c.a.zone || c.a.tower || c.a.league),
-      /* 朋友狩猎每天只开放一个属性区，游戏自己算好了今天的属性 */
-      safariType: (function () { try { return String(c.ns.Adventure?.safariType?.() || ''); } catch (e) { return ''; } })(),
-      proof: proof(c)
-    };
-  }
-
-  /* Duplicate-keep and auto-capture eligibility per region, for the requested
-   * species only. The game itself owns these rules; we only ask it. */
-  function captureMeta(c, ids) {
-    var cfg = c.ns.CONFIG, species = {}, duplicates = {}, eligible = {};
-    Object.keys(c.g.DEX).forEach(function (id) {
-      var d = c.g.DEX[id];
-      species[id] = { rate: d.captureRate, legend: !!(d.legendary || d.mythical), tier: c.g.tierOf(+id)?.key || 'unknown' };
-    });
-    ids = Array.isArray(ids)
-      ? Array.from(new Set(ids.map(Number))).filter(function (id) { return Number.isSafeInteger(id) && !!c.g.DEX[id]; })
-      : [];
-    regionKeys(c).forEach(function (reg) {
-      duplicates[reg] = {}; eligible[reg] = {};
-      ids.forEach(function (id) {
-        if (!c.g.DEX[id]) return;
-        var mon = { id: id, shiny: true, reg: reg };
-        duplicates[reg][id] = !!c.g.isDup(mon, reg);
-        eligible[reg][id] = !!c.a.capture?.on && (
-          !!c.a.capture?.shiny ||
-          !['new', 'missing'].includes(c.a.capture?.target) ||
-          !c.s.dex?.[id]?.regs?.[reg] ||
-          c.g.fitsFamily(mon, reg)
-        );
-      });
-    });
-    return {
-      species: species,
-      config: { bonus: cfg.CAPTURE_BONUS, max: cfg.CAPTURE_MAX, legendary: cfg.LEGENDARY_CAPTURE_RATE },
-      berries: copy(cfg.BUFF_BERRIES),
-      duplicates: duplicates,
-      eligible: eligible,
-      room: c.g.hasRoom(),
-      auto: copy(c.a.capture || {})
-    };
-  }
-
-  /* The route context table: current phase / season / weather / tide / open
-   * flag for every chapter that has wild encounter routes. */
-  function contexts(c) {
-    var rows = [], ns = c.ns;
-    var season = ns.DAYTIME.season().key, tide = ns.STORY.lowTide() ? 'low' : 'high';
-    ns.STORY.CHAPTERS.forEach(function (ch, index) {
-      var routes = ch.steps.filter(function (n) { return n.kind === 'route'; });
-      routes.forEach(function (n, i) {
-        var row = Object.assign({}, n, { ch: index, lv: n.lv || ns.STORY.routeBand(index, i, routes.length) });
-        rows.push({
-          phase: phase(c, index),
-          season: season,
-          weather: ns.WEATHER.current(row) || null,
-          tide: tide,
-          open: !!ns.STORY.regionOf(index)?.open
+  /* ---------- 路线、时间、天气 ---------- */
+  let placeCache = null;
+  function places({ns}) {
+    const {CHAPTERS} = ns.STORY;
+    if (placeCache?.from === CHAPTERS) return placeCache.list;
+    const list = [];
+    CHAPTERS.forEach((chapter, ch) => {
+      if (chapter.league) return;
+      const routes = chapter.steps.filter(step => step.kind === 'route');
+      chapter.steps.forEach((step, at) => {
+        if (step.kind !== 'route' || !(step.wild > 0)) return;
+        const node = {
+          type: 'wild', ch, name: step.name, bg: step.bg, fallback: step.fallback, scene: step.scene,
+          indoor: step.indoor, climate: step.climate, habitat: step.habitat, areas: step.areas, species: step.species,
+          lv: step.lv || ns.STORY.routeBand(ch, routes.indexOf(step), routes.length)
+        };
+        // 游戏按玩家当前所在章认室内外，同名路段会认错，这里按路段自己的章定下来
+        node.indoor ??= ns.SCENES?.resolve(node, ch)?.indoor ?? ns.DAYTIME.indoorNode(node);
+        const earlier = chapter.steps.slice(0, at);
+        list.push({
+          index: list.length, ch, step, node, earlier, reg: ns.STORY.regionOf(ch).key,
+          indoor: node.indoor, habitat: ns.Adventure.habitatKey(node),
+          fights: (step.trainers || 0) + earlier.reduce((sum, x) => sum + (x.kind === 'route' ? x.trainers || 0 : /trainer|gym|static/.test(x.kind) ? 1 : 0), 0)
         });
       });
     });
-    return rows;
+    placeCache = {from: CHAPTERS, list};
+    return list;
   }
 
-  /* Structural fingerprint of the live game, used to decide whether the offline
-   * data table still describes this build. Counts and names, not a version
-   * string: a patch that only bumps VERSION must not be treated as a data break,
-   * and a patch that appends new chapters must not shift existing route indexes. */
-  function structure(c) {
-    var S = c.ns.STORY, routeSteps = [], routeNames = [];
-    (S.CHAPTERS || []).forEach(function (ch) {
-      var routes = (ch.steps || []).filter(function (n) { return n.kind === 'route'; });
-      routeSteps.push(routes.length);
-      routes.forEach(function (n) { routeNames.push(String(n.name == null ? '' : n.name)); });
-    });
-    var dex = 0;
-    try { dex = Object.keys(c.g.DEX || {}).length; } catch (e) { dex = 0; }
+  const parisDate = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit'});
+  function timeAt(c, at) {
+    const {DAYTIME, STORY, WEATHER, CONFIG} = c.ns;
+    const slot = Math.floor(at / CONFIG.WEATHER.SLOT_MS);
     return {
-      version: String(c.ns.CONFIG.VERSION),
-      chapters: routeSteps.length,
-      routeSteps: routeSteps,
-      routeNames: routeNames,
-      regions: regionKeys(c),
-      dex: dex
+      at, slot, current: slot === WEATHER.slot(),
+      phase: DAYTIME.forced || DAYTIME.PHASES[DAYTIME.indexAt(new Date(at))].key,
+      season: DAYTIME.season(at).key, low: STORY.lowTide(at),
+      day: Date.parse(parisDate.format(at)) / 864e5
     };
   }
+  // 还没打通的白天章节，游戏固定按白天算
+  const phaseIn = (c, place, time) => c.ns.STORY.CHAPTERS[place.ch].day && !(c.a.unlocked > place.ch) ? 'day' : time.phase;
+  function weatherIn(c, place, time) {
+    const {WEATHER, STORY, Roaming, MegaChapters, CONFIG} = c.ns, {node, ch} = place;
+    if (time.current) return WEATHER.current(node) || null;
+    if (place.indoor) return null;
+    const fixed = STORY.CHAPTERS[ch].weather;
+    if (fixed) return Array.isArray(fixed) ? fixed[time.slot % fixed.length] : fixed;
+    const roamer = Roaming?.here?.(ch);
+    if (roamer?.until > time.at && CONFIG.ROAMING.WEATHER[roamer.id]) return CONFIG.ROAMING.WEATHER[roamer.id];
+    const natural = WEATHER.roll(node, time.slot);
+    return MegaChapters?.weatherAt?.(node, time.slot) || (MegaChapters?.calm ? MegaChapters.calm(node, natural) : natural) || null;
+  }
+  // 涨潮退潮、昼夜会让一些路段不出现
+  const isOpenStep = (step, phase, low) => !(step.tide && (step.tide === 'low') !== low) &&
+    !((step.night || step.day) && (phase === 'night') !== !!step.night);
+  const isOpenPlace = (c, place) => place.ch <= c.a.unlocked && !!c.ns.STORY.regionOf(place.ch)?.open;
+  // 新地区旅程没结束时，两边的队伍、钱和背包是分开的
+  const isFarSide = (c, reg) => !!c.s.link && c.g.sideOf(reg) !== c.s.link.side;
 
-  function nodeLite(n) {
-    if (!n || typeof n !== 'object') return n;
-    var o = {};
-    ['type', 'kind', 'name', 'bg', 'areas', 'area', 'species', 'pool', 'spawns', 'mons', 'lv', 'level', 'phenom', 'roamer', 'event', 'way']
-      .forEach(function (k) { if (n[k] !== undefined) o[k] = copy(n[k]); });
-    return o;
-  }
+  /* ---------- 每条路线会遇到谁 ---------- */
+  const sum = list => list.reduce((total, x) => total + x, 0);
+  const covers = (zone, key) => zone === key || !!key?.startsWith(zone + '|');
+  const round2 = x => Math.round(x * 100) / 100;
 
-  function full(c, req) {
-    var a = c.a, s = c.s, ns = c.ns;
-    var save = {
-      trainer: { id: s.trainer.id, since: s.trainer.since },
-      wildN: c.n,
-      stats: { battles: +s.stats?.battles || 0, caught: +s.stats?.caught || 0 },
-      dex: s.dex || {},
-      buffs: s.buffs || {},
-      link: s.link ? { to: s.link.to, from: s.link.from, side: s.link.side } : null,
-      /* adv.nodes / adv.node are needed by the auto-switch verifier: after a
-       * restart it checks that the target shiny slot really landed on the
-       * expected wild node. Keep only read-only fields, not the whole save. */
-      adv: {
-        capture: a.capture || {},
-        chapter: a.chapter,
-        unlocked: a.unlocked,
-        gifts: a.gifts || {},
-        node: a.node,
-        nodes: Array.isArray(a.nodes) ? a.nodes.map(nodeLite) : []
-      }
-    };
-
-    var shinyMons = [].concat(
-      s.mons || [],
-      (s.pension?.mons || []).map(function (x) { return x.mon; }),
-      ...(s.under?.slots || []).map(function (x) { return x.mons || []; }),
-      s.link?.stash?.mons || [],
-      s.tradeOut?.mon || [],
-      s.tradeIn?.mon || [],
-      (s.mktOut || []).map(function (x) { return x.mon; })
-    ).filter(function (m) { return m && m.shiny && !m.lent; });
-
-    return {
-      live: live(c),
-      save: copy(save),
-      contexts: contexts(c),
-      /* 当前实际持有的闪光，用于“已持有”展示。 */
-      ownedShiny: Array.from(new Set(shinyMons.map(function (m) { return m.id; }))),
-      /* 存档闪光图鉴。筛选“只看还没有的闪光”以这里为准：
-       * 放生/交换后当前队伍里没有，但图鉴已经收录，仍算已有。 */
-      shinyDex: Object.keys(s.dex || {}).reduce(function (out, id) {
-        var n = Number(id);
-        if (s.dex[id] && s.dex[id].shiny && Number.isSafeInteger(n)) out.push(n);
-        return out;
-      }, []),
-      /* A wild shiny carries the counter value it was generated at. Recomputing
-       * the hash for that counter is a direct check that this build still uses
-       * the same formula the sequence prediction relies on. */
-      shinyWk: shinyMons
-        .filter(function (m) { return Number.isSafeInteger(m.wk); })
-        .map(function (m) { return { id: m.id, wk: m.wk }; }),
-      version: String(ns.CONFIG.VERSION),
-      structure: structure(c),
-      capture: captureMeta(c, req && req.targets)
-    };
-  }
-
-  /* 数据指纹：出没池表压成 {key: hash}，供助手自动比对新版是否改动过。
-   * 只读，不改任何东西。 */
-  function fnv(str) {
-    var h = 2166136261;
-    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-    return (h >>> 0).toString(36);
-  }
-  function cmpId(a, b) {
-    var na = +a, nb = +b;
-    if (!isNaN(na) && !isNaN(nb)) return na - nb;
-    return String(a) < String(b) ? -1 : (String(a) > String(b) ? 1 : 0);
-  }
-  function habitatDigest(h) {
-    var res = {};
-    Object.keys(h || {}).forEach(function (key) {
-      var mods = h[key] || {}, parts = [];
-      Object.keys(mods).sort().forEach(function (m) {
-        var v = mods[m];
-        if (v && typeof v === "object" && !Array.isArray(v)) {
-          parts.push(m + ":" + Object.keys(v).sort(cmpId).map(function (k) { return k + "=" + v[k]; }).join(","));
-        } else parts.push(m + ":" + JSON.stringify(v));
-      });
-      res[key] = fnv(parts.join("|"));
-    });
-    return res;
-  }
-  function kindsDigest(K) {
-    var res = {};
-    Object.keys(K || {}).forEach(function (k) {
-      var v = K[k] || {};
-      var bg = (v.bg || []).slice().sort().join(",");
-      var pool = Object.keys(v.pool || {}).sort().map(function (id) { return id + "=" + v.pool[id]; }).join(",");
-      res[k] = fnv(bg + "|" + pool);
-    });
-    return res;
-  }
-  function digest(c) {
-    var cfg = c.ns.CONFIG;
-    var ph = cfg.PHENOMENA || {};
-    return {
-      version: String(cfg.VERSION),
-      habitats: habitatDigest(c.ns.HABITATS || {}),
-      phenKinds: kindsDigest(ph.KINDS || {}),
-      climates: copy((cfg.WEATHER && cfg.WEATHER.CLIMATES) || null),
-      counts: { habitats: Object.keys(c.ns.HABITATS || {}).length, kinds: Object.keys(ph.KINDS || {}).length, climates: Object.keys((cfg.WEATHER && cfg.WEATHER.CLIMATES) || {}).length },
-      constants: {
-        STAGE_ODDS: copy(cfg.STAGE_ODDS || null),
-        PHEN_CHANCE: copy(ph.CHANCE || null),
-        PHEN_ITEM: ph.ITEM,
-        PHEN_REGIONS: copy(ph.REGIONS || null),
-        CAP_BONUS: cfg.CAPTURE_BONUS,
-        CAP_MAX: cfg.CAPTURE_MAX,
-        CAP_LEGEND: cfg.LEGENDARY_CAPTURE_RATE
-      }
-    };
-  }
-  /* ---------- 武装式 rAF 观察器（只读，未武装时零开销） ----------
-   * 预切换窗口（need≤2）由助手武装：之后每一帧直接读游戏活对象 g.S 的
-   * wildN / adv.battle / adv.chapter，到点（wildN≥entryK 且不在战斗中）
-   * 瞬间派发 spider-road-fire。没有定时器、没有快照拷贝——检测延迟就是一帧。
-   * 任何一路读到失败都只跳过本帧，下一帧再试。 */
-  var armed = null;
-  function armWatch(req) {
-    var entryK = Number(req && req.entryK);
-    if (!Number.isSafeInteger(entryK)) return { ok: false, text: 'entryK 无效' };
-    var ch = Number(req && req.ch);
-    armed = {
-      entryK: entryK,
-      ch: Number.isSafeInteger(ch) ? ch : null,
-      gen: (armed && armed.gen || 0) + 1
-    };
-    var gen = armed.gen;
-    (function loop() {
-      if (!armed || armed.gen !== gen) return;
-      var fire = false, wildN = -1, chapter = null;
-      try {
-        var g = root.__SPIDER_ROAD_GAME__ ? root.__SPIDER_ROAD_GAME__() : null;
-        var s = g && g.S;
-        if (s && s.trainer && s.trainer.id != null) {
-          var a = s.adv || {};
-          wildN = Number.isFinite(s.wildN) ? s.wildN : Math.max(0, Math.floor(+s.stats?.battles || 0));
-          if (wildN >= armed.entryK && !a.battle) {
-            chapter = a.chapter;
-            fire = armed.ch == null || Number(chapter) === armed.ch;
-          }
-        }
-      } catch (e) { /* 本帧读不到就下一帧再试 */ }
-      if (fire) {
-        var payload = encode({ ok: true, wildN: wildN, chapter: chapter, entryK: armed.entryK });
-        armed = null;
-        root.document.dispatchEvent(new CustomEvent('spider-road-fire', { detail: payload }));
-        return;
-      }
-      if (root.requestAnimationFrame) root.requestAnimationFrame(loop);
-      else setTimeout(loop, 16);
-    })();
-    return { ok: true };
-  }
-  function disarmWatch() { armed = null; return { ok: true }; }
-
-  /* 原始节点快照：不经过 nodeLite 的白名单，把游戏里每个节点的所有字段都拷出来，
-   * 包括助手不认识的新 type（例如临时的“摇晃草丛”）。只读。 */
-  function rawCopy(v, depth) {
-    depth = depth || 0;
-    if (v == null) return v;
-    var tv = typeof v;
-    if (tv === 'number' || tv === 'string' || tv === 'boolean') return v;
-    if (tv === 'function') return '[function]';
-    if (tv === 'symbol' || tv === 'bigint') return String(v);
-    if (depth > 3) return Array.isArray(v) ? '[array]' : '[object]';
-    if (Array.isArray(v)) {
-      return v.slice(0, 40).map(function (x) { try { return rawCopy(x, depth + 1); } catch (e) { return '[unreadable]'; } });
+  // 每日大量出现、朋友狩猎区这类按日期变的内容
+  function habitatOn(c, place, day) {
+    const {ns, g} = c, {CONFIG, Adventure} = ns, key = place.habitat;
+    let table = ns.HABITATS?.[key];
+    if (!table) return null;
+    if (Adventure.isSafari?.(place.node)) {
+      const type = Adventure.safariType(day);
+      table = Object.fromEntries(Object.entries(table).map(([name, list]) => [name,
+        list && typeof list === 'object' && !Array.isArray(list) && name !== 'lv'
+          ? Object.fromEntries(Object.entries(list).filter(([id]) => g.DEX[id]?.types?.includes(type))) : list]));
     }
-    if (tv === 'object') {
-      var o = {};
-      Object.keys(v).slice(0, 50).forEach(function (k) {
-        try { o[k] = rawCopy(v[k], depth + 1); } catch (e) { o[k] = '[unreadable]'; }
-      });
-      return o;
+    const extras = [
+      ...(CONFIG.DAILY_SPOTS || []).filter(spot => covers(Adventure.spotOn(spot, day), key)),
+      ...Object.entries(CONFIG.ZONE_EXTRAS || {}).filter(([zone]) => covers(zone, key)).map(([, extra]) => extra)
+    ];
+    if (!extras.length) return table;
+    const base = {...table.base}, total = sum(Object.values(table.base || {})), babies = [], added = {};
+    for (const extra of extras) {
+      const pool = extra.pool || {[extra.id]: 1}, share = total * extra.share / (1 - extra.share), all = sum(Object.values(pool));
+      for (const [id, weight] of Object.entries(pool)) {
+        const real = Adventure.capeOf(id, place.node);
+        base[real] = round2((base[real] || 0) + share * weight / all);
+        if (extra.babies) babies.push(+real);
+      }
+      for (const [when, list] of Object.entries(extra.when || {})) {
+        const target = added[when] ||= {...table[when]};
+        for (const [id, weight] of Object.entries(list)) target[id] = round2((target[id] || 0) + share * weight / all);
+      }
     }
-    return String(v);
+    return {...table, ...added, base, allow: babies};
   }
-  function rawNodes(c) {
-    var a = (c && c.a) || {};
-    var nodes = Array.isArray(a.nodes) ? a.nodes : [];
-    var steps = null;
-    try {
-      var st = c && c.ns && c.ns.STORY && (c.ns.STORY.CHAPTERS || [])[Number(a.chapter)];
-      steps = st && Array.isArray(st.steps) ? st.steps.length : null;
-    } catch (e) { steps = null; }
-    var snap = {
-      chapter: a.chapter,
-      node: a.node,
-      wildN: c && c.n,
-      count: nodes.length,
-      steps: steps,
-      nodes: nodes.map(function (n, i) {
-        var o = { i: i };
-        if (n && typeof n === 'object') {
-          Object.keys(n).forEach(function (k) {
-            try { o[k] = rawCopy(n[k], 1); } catch (e) { o[k] = '[unreadable]'; }
-          });
-        } else {
-          o.value = rawCopy(n, 1);
-        }
-        return o;
-      })
+
+  const pools = new Map();
+  function poolOf(c, place, phase, weather, time) {
+    const gifts = Object.keys(c.a.gifts || {}).length;
+    const key = [place.index, phase, weather, time.season, time.day, gifts, c.account].join('|');
+    if (pools.has(key)) return pools.get(key);
+    if (pools.size > 3000) pools.clear();
+    const pool = buildPool(c, place, phase, weather, time);
+    pools.set(key, pool);
+    return pool;
+  }
+  function buildPool(c, place, phase, weather, time) {
+    const {ns, g, a} = c, {FORMS, CONFIG, UNOWN} = ns;
+    const table = habitatOn(c, place, time.day);
+    if (!table) {
+      if (place.node.species) return listPool(c, place, phase, weather);
+      // 帆巴吊桥这样只写了地段的路，问游戏那里会遇到谁；只有一家时才说得准
+      const list = ns.Adventure.zonePool?.(place.node, place.ch) || [];
+      return list.length === 1 ? list : [];
+    }
+    const {base = {}} = table, active = new Set(place.indoor ? [] : [phase, weather, time.season]);
+    if (active.has('morning')) active.add('day');
+    const seasons = ns.DAYTIME.SEASONS.map(x => x.key), hour = phase === 'night' ? 'night' : 'day';
+    const seasonFor = id => FORMS.seasonOf(+id) ? time.season : null;
+    const applies = (when, id) => active.has(when) || seasons.includes(when) && when === seasonFor(id) ||
+      when === hour && !!FORMS.hourOf(+id);
+    const weights = {...base}, off = new Set(), hidden = new Set(), seasonal = {};
+    for (const [when, list] of Object.entries(table)) {
+      if (['base', 'lv', 'allow'].includes(when)) continue;
+      if (when.startsWith('quest:')) {
+        if (!a.gifts?.[when.slice(6)]) for (const id of Object.keys(list)) hidden.add(id);
+        continue;
+      }
+      for (const [id, weight] of Object.entries(list)) {
+        if (weight > 0 && seasons.includes(when)) (seasonal[id] ||= []).push(when);
+        if (!applies(when, id)) continue;
+        if (weight === 0) off.add(id);
+        weights[id] = base[id] > 0 ? weights[id] * weight / base[id] : weight;
+      }
+    }
+    const season = place.indoor ? null : time.season;
+    for (const [id, list] of Object.entries(seasonal)) {
+      const now = season || seasonFor(id);
+      if (now && !list.includes(now)) off.add(id);
+    }
+
+    const dexMax = ns.STORY.regionOf(place.ch)?.dex?.[1] ?? 151, {DEX, PREVO} = g;
+    const allowed = id => (id <= dexMax || UNOWN?.isUnown(id) && dexMax >= 201 || FORMS.isForm(id) && FORMS.baseOf(id) <= dexMax) &&
+      !g.isLegend(id) && (!DEX[id]?.baby || !!table.allow?.includes(id));
+    const range = id => {
+      let stage = 0;
+      for (let x = id; PREVO[x] && !DEX[PREVO[x].from]?.baby; x = PREVO[x].from) stage++;
+      const add = table.lv?.[id] ?? stage * (CONFIG.WILD_EVOLVED_LEVELS || 0);
+      return {min: Math.min(CONFIG.MAX_LEVEL, place.node.lv[0] + add), max: Math.min(CONFIG.MAX_LEVEL, place.node.lv[1] + add)};
     };
-    try { console.log('[PCT-RAWNODE-PAGE]', snap); } catch (e) { /* ignore */ }
-    return snap;
+    const pool = new Map();
+    for (const [key, w] of Object.entries(weights)) {
+      let id = +key;
+      if (!(w > 0) || off.has(key) || hidden.has(key) || !allowed(id)) continue;
+      // 等级还不够进化的，退回前一阶段
+      for (let from; (from = PREVO[id]) && from.level > 1 && DEX[from.from] && !DEX[from.from].baby && range(id).max < from.level;) id = from.from;
+      const found = pool.get(id), {min, max} = range(id);
+      if (found) Object.assign(found, {w: found.w + w, min: Math.min(found.min, min), max: Math.max(found.max, max)});
+      else pool.set(id, {id, min, max, w});
+    }
+    return [...pool.values()];
+  }
+
+  // 只有精灵名单、没有出没表的路段（白色森林）：每种机会相同，再按天气和时段加减，和游戏的做法一致
+  function listPool(c, place, phase, weather) {
+    const {ns, g} = c, {node, ch} = place, [min, max] = node.lv, {RULES = [], DROP = 1} = ns.CONFIG.CONDITIONAL_WILD || {};
+    const factor = weather && ns.WEATHER.info(weather)?.encounters || {};
+    let list = node.species.filter(id => !g.DEX[id]?.baby)
+      .map(id => ({id, min, max, w: g.DEX[id].types.reduce((w, type) => w * (factor[type] ?? 1), 1)}));
+    const total = sum(list.map(x => x.w)), added = new Set(RULES.flatMap(rule => (rule.add || []).map(([id]) => id)));
+    // 时段规则只会加进这一带出现过的精灵，拿一只无关的去问游戏，多出来的就是能加的
+    const probe = node.species.find(id => !added.has(id));
+    const known = new Set((ns.Adventure.zonePool({...node, species: [probe]}, ch, true) || []).map(x => x.id));
+    for (const rule of RULES) {
+      if (rule.area || rule.place || place.indoor || rule.bg && rule.bg !== node.bg || !rule.when.every(x => x === phase || x === weather)) continue;
+      if (rule.drop) list = list.map(x => rule.drop.includes(x.id) ? {...x, w: x.w * DROP} : x);
+      for (const [id, share] of rule.add || []) if (known.has(id)) list.push({id, min, max, w: total * share});
+    }
+    return list.filter(x => x.w > 0);
+  }
+
+  function familyAt(c, id, level, ch) {
+    const {EVOLUTIONS, FORMS, STORY} = c.ns, dexMax = STORY.regionOf(ch)?.dex?.[1] ?? 151, list = [id];
+    for (let next; list.length < 3 && (next = (EVOLUTIONS[id] || []).find(x => (FORMS.baseOf(x.to) ?? x.to) <= dexMax && x.level && x.level <= level));) list.push(id = next.to);
+    return list;
+  }
+  // 稀有果、谜芝果会改每种精灵的权重
+  function liking(c, reg, boost) {
+    const rare = c.ns.CONFIG.BUFF_BERRIES[boost.rare], dex = c.ns.CONFIG.BUFF_BERRIES[boost.dex]?.mult || 1;
+    if (!rare && dex === 1) return null;
+    return id => {
+      const tier = rare && c.g.tierOf(id).key;
+      return (!rare ? 1 : rare.only ? (tier === rare.only ? 1 : 0) : tier === rare.tier ? rare.mult : 1) *
+        (c.s.dex?.[id]?.regs?.[reg] ? 1 : dex);
+    };
+  }
+  function stagesOf(c, ids, like) {
+    const odds = c.ns.CONFIG.STAGE_ODDS.slice(0, ids.length), plain = ids.map((id, i) => ({id, p: odds[i] / sum(odds)}));
+    if (!like) return plain;
+    const weighted = plain.map(x => ({id: x.id, p: x.p * like(x.id)})), total = sum(weighted.map(x => x.p));
+    return total > 0 ? weighted.map(x => ({id: x.id, p: x.p / total})) : plain;
+  }
+  // 第 k 场在这条路线上会是谁。只有进化阶段是随机的，所以带概率
+  function drawAt(c, place, k, time, boost) {
+    const {ns, g} = c, phase = phaseIn(c, place, time);
+    const pool = poolOf(c, place, phase, weatherIn(c, place, time), time);
+    if (!pool.length) return [];
+    let step = 0;
+    const roll = () => g.fixedRoll('wildsp', k, step++);
+    const myth = ns.STORY.regionOf(place.ch).mythical;
+    if (myth && roll() < ns.STORY.MEW_CHANCE) return [{id: myth.id, p: 1}];
+    const like = liking(c, place.reg, boost);
+    let list = pool;
+    if (like) {
+      const changed = pool.map(x => ({...x, w: x.w * sum(stagesOf(c, familyAt(c, x.id, x.max, place.ch)).map(o => o.p * like(o.id)))}));
+      if (changed.some(x => x.w > 0)) list = changed;
+    }
+    let left = roll() * sum(list.map(x => x.w)), hit = list[0], level = hit.min;
+    const found = list.find(x => (left -= x.w) <= 0);
+    if (found) { hit = found; level = hit.min + Math.floor(roll() * (hit.max - hit.min + 1)); }
+    return stagesOf(c, familyAt(c, hit.id, level, place.ch), like).filter(x => x.p > 0).map(x => {
+      const id = ns.FORMS.vivillonHere?.(x.id, k) ?? x.id;
+      return {id: ns.FORMS.femaleHere?.(id, k) ?? id, p: x.p};
+    });
+  }
+  // 幽灵要先拿到西尔佛检视镜才能抓
+  const isVeiled = (c, place, id) => {
+    const veil = place.step.veil;
+    return !!veil && !c.a.gifts?.[veil.after] && (!!veil.types?.some(type => c.g.DEX[id]?.types.includes(type)) || !!veil.ids?.includes(id));
+  };
+
+  /* ---------- 闪光场次和捕获 ---------- */
+  const boostAt = (c, at) => ({rare: c.g.buff('rare', at)?.key, dex: c.g.buff('dex', at)?.key});
+  const berryMult = (c, family, at) => c.ns.CONFIG.BUFF_BERRIES[c.g.buff(family, at)?.key]?.mult || 1;
+  const shinyRolls = new Map();
+  function shinyRoll(c, k) {
+    const key = c.account + '|' + k;
+    if (!shinyRolls.has(key)) {
+      if (shinyRolls.size > 60000) shinyRolls.clear();
+      shinyRolls.set(key, c.g.fixedRoll('wild', k));
+    }
+    return shinyRolls.get(key);
+  }
+  function catchRoll(c, k) {
+    return Math.max(...[0, 1, 2, 3].map(i => c.g.fixedRoll('wildcatch', k, i))) ** 4;
+  }
+  function catchChance(c, id, mult) {
+    const {CONFIG} = c.ns, mon = c.g.DEX[id];
+    const base = mon.legendary || mon.mythical ? CONFIG.LEGENDARY_CAPTURE_RATE / 255 : mon.captureRate * CONFIG.CAPTURE_BONUS / 255;
+    return Math.min(CONFIG.CAPTURE_MAX * mult, base * mult);
+  }
+  // 交换是一进一出，总数不变，所以还要看手上有哪些异色
+  const boxOf = ({s}) => [Object.keys(s.dex || {}).length, s.stats?.caught, s.stats?.evolutions, s.stats?.hatched, s.mons?.length,
+    (s.mons || []).reduce((total, mon) => mon.shiny ? total + mon.id * mon.id : total, 0)].join();
+  // 游戏判断重复要翻遍整个仓库，仓库没变就记住答案
+  let dupCache = {};
+  function isDup(c, id, reg) {
+    const box = c.box ??= c.account + '|' + boxOf(c);
+    if (dupCache.box !== box) dupCache = {box, known: new Map()};
+    const key = id + reg;
+    if (!dupCache.known.has(key)) dupCache.known.set(key, c.g.isDup({id, shiny: true, reg}, reg));
+    return dupCache.known.get(key);
+  }
+  const CATCH_BERRIES = ['razz-berry', 'golden-razz-berry'], STARF = 'starf-berry';
+  // 库存要多于保底数才算有果可吃
+  const hasBerry = (c, key, keep) => c.g.itemCount(key) > (keep || 0);
+  // 换掉正在生效的果，游戏会弹窗问，也浪费，所以同类的别种果没过期就不吃
+  const canEat = (c, family, key) => { const on = c.g.buff(family); return !on || on.key === key; };
+  function captureAt(c, id, reg, k, at, keep) {
+    const {g, a} = c, set = a.capture || {};
+    const mult = berryMult(c, 'capture', at), need = catchRoll(c, k), prob = catchChance(c, id, mult);
+    let status = 'success', berry, short;
+    if (!set.on || !set.shiny && ['new', 'missing'].includes(set.target) && c.s.dex?.[id]?.regs?.[reg] && !g.fitsFamily({id, shiny: true, reg}, reg)) status = 'settings';
+    else if (isDup(c, id, reg)) status = 'duplicate';
+    else if (!g.hasRoom()) status = 'full';
+    else if (prob <= need) {
+      status = 'fail';
+      const enough = CATCH_BERRIES.filter(key => canEat(c, 'capture', key) && catchChance(c, id, c.ns.CONFIG.BUFF_BERRIES[key].mult) > need);
+      berry = enough.find(key => hasBerry(c, key, keep));
+      if (!berry) short = enough[0];
+    }
+    return {status, prob, berry, short};
+  }
+  const captureRank = ({status, berry}) => status === 'success' ? 4 : berry ? 3 : status === 'duplicate' ? 2 : status === 'fail' ? 0 : 1;
+
+  function wildBefore(place, phase, low) {
+    return sum(place.earlier.map(step => step.kind === 'route' && isOpenStep(step, phase, low) ? step.wild || 0 : 0));
+  }
+  // 查 24 小时时，天气和昼夜没变的路段不用重抽
+  function drawOnce(c, place, k, time, boost, draws) {
+    if (!draws) return drawAt(c, place, k, time, boost);
+    const key = [place.index, phaseIn(c, place, time), weatherIn(c, place, time), time.season, time.day, boost.rare, boost.dex].join('|');
+    if (!draws.has(key)) draws.set(key, drawAt(c, place, k, time, boost));
+    return draws.get(key);
+  }
+  // 第 k 场能出闪的全部路段。only 只看这几种
+  function sitesAt(c, k, time, {only, boost = boostAt(c, time.at), shinyMult = berryMult(c, 'shiny', time.at), draws} = {}) {
+    const roll = shinyRoll(c, k), rates = {}, sites = [], far = [];
+    for (const place of places(c)) {
+      if (!isOpenPlace(c, place)) continue;
+      const rate = rates[place.reg] ??= Math.min(1, c.g.shinyRate(place.reg) * shinyMult);
+      if (roll >= rate) continue;
+      const phase = phaseIn(c, place, time);
+      if (!isOpenStep(place.step, phase, time.low)) continue;
+      const outs = drawOnce(c, place, k, time, boost, draws).filter(x => (!only || only.includes(x.id)) && !isVeiled(c, place, x.id));
+      if (!outs.length) continue;
+      if (isFarSide(c, place.reg)) { far.push(...outs.map(x => x.id)); continue; }
+      sites.push({place, before: wildBefore(place, phase, time.low), wild: place.step.wild, outs});
+    }
+    return {sites, far};
+  }
+
+  const zh = (c, text) => c.ns._t?.(text) || text || '';
+  function placeText(c, place) {
+    return {chapter: zh(c, c.ns.STORY.CHAPTERS[place.ch].name), route: zh(c, place.step.name)};
+  }
+
+  const nextWild = c => {
+    const b = c.a.battle;
+    // 没打完就离开，这一场的序号会退回来
+    return b?.kind === 'wild' && Number.isInteger(b.wk) && c.n === b.wk + 1 ? b.wk : c.n;
+  };
+
+  const DAY_MS = 864e5;
+  const starfMult = c => c.ns.CONFIG.BUFF_BERRIES[STARF]?.mult || 1;
+  // 往后找会出闪的场次。pace 是平均每场毫秒数，用来估计到时的天气和昼夜。
+  // starf：'need' 要吃星桃果才会闪，'on' 靠正在生效的星桃果，空的不用吃
+  function points(c, {limit = 12, pace}) {
+    const w = nextWild(c), base = Math.max(0, ...c.ns.STORY.REGIONS
+      .filter(r => r.key && r.open && !isFarSide(c, r.key)).map(r => c.g.shinyRate(r.key)));
+    const list = [], last = w + Math.min(50000, Math.ceil(DAY_MS / pace)), top = Math.max(starfMult(c), berryMult(c, 'shiny', c.now));
+    for (let k = w; k < last && list.length < limit; k++) {
+      const roll = shinyRoll(c, k);
+      if (roll >= base * top) continue;
+      const at = c.now + (k - w) * pace;
+      list.push({k, at, starf: roll < base ? '' : roll < base * berryMult(c, 'shiny', at + pace) ? 'on' : 'need'});
+    }
+    return list;
+  }
+
+  const famOf = (c, id) => c.g.famRoot(id);
+  const megaIds = c => c.megas ??= new Set((c.ns.FORMS.LIST || []).filter(x => x.mega && c.g.DEX[x.id]).map(x => famOf(c, x.base)));
+  const dexReg = (c, id) => c.g.regionOfDex(c.ns.FORMS.baseOf(id) ?? id);
+  const hasShiny = (c, id) => !!c.s.dex?.[id]?.shiny || !!c.g.shinyGot?.(id);
+  function famShiny(c, id) {
+    const fam = famOf(c, id), known = c.famShiny ??= new Map();
+    if (!known.has(fam)) known.set(fam, c.g.familyOf(fam).some(x => hasShiny(c, x)));
+    return known.get(fam);
+  }
+  // 手里（仓库、培育屋、地下通道、交换挂着的）还留着异色的家族
+  const keptFams = c => c.keptFams ??= new Set([...c.g.ownedMons?.() || c.s.mons, ...c.g.tradingMons?.() || []].filter(mon => mon?.shiny && !mon.lent).map(mon => famOf(c, c.ns.FORMS?.baseOf?.(mon.id) ?? mon.id)));
+  // 挑选和筛选要用到的精灵资料。famGone：图鉴里有过这家族的异色，现在一只都没留
+  const describe = (c, id) => ({
+    id, fam: famOf(c, id), name: zh(c, c.g.DEX[id].name), reg: dexReg(c, id), tier: c.g.tierOf(id)?.key, types: c.g.DEX[id].types,
+    collected: hasShiny(c, id), famNew: !famShiny(c, id), famGone: famShiny(c, id) && !keptFams(c).has(famOf(c, id)), owned: c.s.dex?.[id]?.caught > 0, mega: megaIds(c).has(famOf(c, id))
+  });
+
+  // 从 from 起的 24 小时，按天气、昼夜、潮汐切成一段段
+  function spans(c, from) {
+    const step = 18e5, list = [];
+    for (let at = from; at < from + DAY_MS; at = (Math.floor(at / step) + 1) * step) {
+      const time = timeAt(c, at), key = [time.slot, time.phase, time.season, time.low, time.day].join();
+      if (list.at(-1)?.key === key) continue;
+      if (list.length) list.at(-1).until = at;
+      list.push({at, key, time, until: from + DAY_MS});
+    }
+    return list;
+  }
+  const spanText = (c, place, time) => {
+    const phase = c.ns.DAYTIME.PHASES.find(x => x.key === phaseIn(c, place, time)), weather = !place.indoor && weatherIn(c, place, time);
+    return [phase && zh(c, phase.name), weather && zh(c, c.ns.WEATHER.info(weather)?.name)].filter(Boolean).join('·');
+  };
+
+  /* 第 k 场能遇到谁。starf 为真时按吃了星桃果算；full 时多给时段、场次和遇不到的原因 */
+  function point(c, {k, at, starf, keep, full}) {
+    const time = timeAt(c, Math.max(at, c.now)), shinyMult = starf ? starfMult(c) : berryMult(c, 'shiny', time.at);
+    const rows = new Map(), draws = full && new Map(), {sites, far} = sitesAt(c, k, time, {shinyMult, draws});
+    const caps = new Map(), capture = (id, reg, when) => {
+      const key = id + reg + when;
+      if (!caps.has(key)) caps.set(key, captureAt(c, id, reg, k, when, keep));
+      return caps.get(key);
+    };
+    // 重进后走到那条路时已经过了第 k 场的，来不及；这一轮正好会走到的除外
+    const left = k - nextWild(c), here = left < 40 && landing(c, k);
+    const add = (site, when, span) => {
+      const {place, before, wild, outs} = site, late = before > left && !(here?.plain && here.place === place), caught = outs.map(x => ({...x, cap: capture(x.id, place.reg, when)}));
+      // 整个家族抓得住的机会：同一处会随机出现不同进化阶段
+      const pf = late ? 0 : sum(caught.filter(x => captureRank(x.cap) > 2).map(x => x.p));
+      for (const {id, p, cap} of caught) {
+        const rank = late ? -1 : captureRank(cap), row = rows.get(id);
+        if (span && row && (!row.wait || row.from !== span.at && row.until !== span.at)) continue;
+        if (row && span && row.until === span.at) { row.until = span.until; continue; }
+        const better = !row || rank > row.rank || rank === row.rank && (p > row.p || p === row.p && place.fights < row.place.fights);
+        // 同一只在不同地区可能一边算重复、一边能抓，只留最好的那种
+        const count = row && rank === row.rank ? row.places + 1 : row && rank < row.rank ? row.places : 1;
+        if (better) rows.set(id, {id, rank, p, pf, capture: cap, place, before, wild, places: count, ...late && {late}, ...span && {wait: true, from: span.at, until: span.until, time: span.time}});
+        else row.places = count;
+      }
+    };
+    for (const site of sites) add(site, time.at);
+    const steady = new Set(rows.keys());
+    if (full) {
+      for (const span of spans(c, time.at)) {
+        const next = sitesAt(c, k, span.time, {shinyMult, draws}).sites, here = new Set(next.flatMap(x => x.outs.map(o => o.id)));
+        // 现在就行的，记下到几点为止
+        for (const id of steady) if (!here.has(id)) { rows.get(id).until = span.at; steady.delete(id); }
+        if (span.at > time.at) for (const site of next) add({...site, outs: site.outs.filter(o => !rows.has(o.id) || rows.get(o.id).wait)}, span.at, span);
+      }
+    }
+    // 连最好抓的精灵吃最好的果都过不了，就谁也抓不到
+    const {BUFF_BERRIES, CAPTURE_MAX} = c.ns.CONFIG;
+    const best = Math.max(berryMult(c, 'capture', time.at), ...CATCH_BERRIES.map(key => hasBerry(c, key, keep) ? BUFF_BERRIES[key].mult : 1));
+    return {
+      k, hopeless: CAPTURE_MAX * best <= catchRoll(c, k), far: far.length > 0,
+      rows: [...rows.values()].map(({rank, place, before, wild, time: when, ...row}) => ({
+        ...row, ...describe(c, row.id), ...placeText(c, place),
+        ...full && {patch: [before + 1, before + wild], when: (row.wait || row.until) && spanText(c, place, when || time), here: place.ch === c.a.chapter, placeReg: place.reg}
+      })),
+      ...full && {misses: missesAt(c, time, rows)}
+    };
+  }
+  // 这一场遇不到的精灵，按原因分开
+  function missesAt(c, time, rows) {
+    const inPool = new Set(), inTable = new Set();
+    for (const place of places(c)) {
+      if (!isOpenPlace(c, place) || isFarSide(c, place.reg)) continue;
+      const phase = phaseIn(c, place, time), dexMax = c.ns.STORY.regionOf(place.ch).dex[1];
+      if (isOpenStep(place.step, phase, time.low)) for (const x of poolOf(c, place, phase, weatherIn(c, place, time), time)) inPool.add(x.id);
+      for (const [when, list] of Object.entries(c.ns.HABITATS?.[place.habitat] || {})) {
+        if (when === 'lv' || when.startsWith('quest:') || !list || typeof list !== 'object') continue;
+        for (const [id, weight] of Object.entries(list)) if (weight > 0 && c.g.DEX[id] && (c.ns.FORMS.baseOf(+id) ?? +id) <= dexMax && !c.g.isLegend(+id)) inTable.add(+id);
+      }
+    }
+    const names = list => [...new Set(list.sort((x, y) => x - y).map(id => zh(c, c.g.DEX[id].name)))];
+    const all = [...rows.values()];
+    return {
+      draw: names([...inPool].filter(id => !rows.has(id))),
+      none: names([...inTable].filter(id => !inPool.has(id) && !rows.has(id))),
+      time: names(all.filter(x => x.wait).map(x => x.id)),
+      ball: names(all.filter(x => x.capture.status === 'fail' && !x.capture.berry).map(x => x.id))
+    };
+  }
+  // 可以加进愿望单的精灵：野外遇得到的，加上培育屋下得出的
+  function catalog(c) {
+    const wild = new Set(), {g, ns} = c, open = new Set(ns.STORY.REGIONS.filter(r => r.open).map(r => r.key));
+    for (const table of Object.values(ns.HABITATS || {})) {
+      for (const [when, list] of Object.entries(table || {})) if (when !== 'lv' && list && typeof list === 'object') for (const id of Object.keys(list)) wild.add(+id);
+    }
+    for (const id of [...wild]) if (!ns.FORMS.isForm(id)) for (const x of g.familyOf(id)) if (!ns.FORMS.isMega(x)) wild.add(x);
+    const score = id => ns.WorldTrade?.shinyScore?.(id) || 0;
+    return Object.keys(g.DEX).map(Number).filter(id => !ns.FORMS.isMega(id) && !g.isLegend(id) && open.has(dexReg(c, id)))
+      .map(id => ({...describe(c, id), form: ns.FORMS.isForm(id), wild: wild.has(id), egg: !g.PREVO[id] && id !== g.DITTO && g.canLay({id}), score: score(id)}))
+      .filter(x => x.wild || x.egg);
+  }
+  const regions = c => c.ns.STORY.REGIONS.filter(r => r.key && r.open).map(r => {
+    const dex = c.g.shinyDex(r.key);
+    return {key: r.key, name: zh(c, r.name), got: dex.n, all: dex.all, need: dex.need, bonus: dex.bonus, per: dex.per};
+  });
+
+  /* ---------- 状态和进图 ---------- */
+  function busyReason(c) {
+    const {ns, g, a} = c;
+    if (ns.TabLock?.lost) return 'tab';
+    if ((ns.CatchUp?.held ?? ns.CatchUp?.pending) || ns.Adventure.simulating || g.inSandbox?.()) return 'catchup';
+    if (a.event || a.zone || a.tower || a.league) return 'special';
+    return a.pending ? 'pending' : '';
+  }
+  // 影响预测的东西合成一串，变了才需要重算
+  function stampOf(c) {
+    const {s, a, g} = c, time = timeAt(c, c.now);
+    // 抓到普通精灵不影响异色，不用跟着重算；只有这两种情况要看整个图鉴
+    const box = s.buffs?.dex || !a.capture?.shiny ? boxOf(c) : s.mons.reduce((total, mon) => mon.shiny ? total + mon.id + 1e6 : total, 0);
+    return encode([c.account, s.link?.side, a.unlocked, Object.keys(a.gifts || {}).length, s.buffs, a.capture, s.roam?.at,
+      box, g.hasRoom(), time.slot, time.phase, time.low, time.day]);
+  }
+  // 正在打的异色
+  function shinyFight(c) {
+    const b = c.a.battle, mon = b?.kind === 'wild' && Number.isInteger(b.wk) && b.enemies?.find(x => x.shiny);
+    if (!mon) return null;
+    const reg = c.ns.STORY.regionOf(c.a.chapter).key, node = c.a.nodes[c.a.node];
+    return {k: b.wk, id: mon.id, name: zh(c, c.g.DEX[mon.id].name), chapter: zh(c, c.ns.STORY.CHAPTERS[c.a.chapter].name),
+      route: zh(c, node?.name), status: captureAt(c, mon.id, reg, b.wk, c.now).status};
+  }
+  const BERRY_KEYS = [STARF, ...CATCH_BERRIES, 'cheri-berry', 'bluk-berry', 'nanab-berry'];
+  function live(c) {
+    return {
+      account: c.account, wildN: nextWild(c), stamp: stampOf(c), busy: busyReason(c), now: c.now,
+      chapter: c.a.chapter, league: !!c.ns.STORY.CHAPTERS[c.a.chapter]?.league, met: shinyFight(c), capture: !!c.a.capture?.on, reg: c.ns.STORY.regionOf(c.a.chapter).key,
+      stock: Object.fromEntries(BERRY_KEYS.map(key => [key, c.g.itemCount(key)])), starfUntil: c.g.buff('shiny')?.until || 0,
+      side: c.s.link ? zh(c, c.ns.STORY.REGIONS.find(r => r.key === c.s.link.to)?.name) : '',
+      onNew: c.s.link?.side === 'to'
+    };
+  }
+
+  // 按游戏实际生成的节点数，看第 k 场落在哪一格
+  function landing(c, k) {
+    const {a, ns} = c, b = a.battle;
+    let n = c.n;
+    for (let i = a.node + (b ? 1 : 0); i < a.nodes.length; i++) {
+      const node = a.nodes[i];
+      // 游走神兽不占序号
+      if (node.type !== 'wild' || node.roamer && ns.Roaming?.free(node.roamer)) continue;
+      if (n++ < k) continue;
+      const place = places(c).find(x => x.ch === a.chapter && x.step.name === node.name &&
+        String(x.step.areas) === String(node.areas) && String(x.node.lv) === String(node.lv));
+      return {place, plain: !node.phenom && !node.special && !node.way && !node.event};
+    }
+    return null;
+  }
+
+  // 章里有没领的礼物时，走到那里游戏会停下来等玩家选
+  function waitsForPlayer(c, ch) {
+    return c.ns.STORY.CHAPTERS[ch].steps.some(step =>
+      step.kind === 'gift' && !c.a.gifts?.[step.gift.key] && (!step.badge || c.a.badges?.includes(step.badge)) ||
+      step.kind === 'trade' && step.offers.some(([item]) => c.g.keyHeld(item) > 0));
+  }
+
+  let siteCache = {};
+  function targetSites(c, k, ids, time, shinyMult) {
+    const key = encode([k, ids, stampOf(c), time.slot, shinyMult]);
+    if (siteCache.key !== key) siteCache = {key, ...sitesAt(c, k, time, {only: ids, shinyMult})};
+    return siteCache;
+  }
+
+  // 该吃的树果：稀有度果子能提高出现率，捕获果才抓得住
+  function berryFor(c, k, ids, time, site, eat) {
+    if (eat.rare) {
+      const boost = boostAt(c, c.now);
+      const chance = rare => sum(drawAt(c, site.place, k, time, {...boost, rare}).filter(x => ids.includes(x.id)).map(x => x.p));
+      const now = chance(boost.rare);
+      const rare = now < 1 && !boost.rare && ['cheri-berry', 'bluk-berry', 'nanab-berry'].find(key => hasBerry(c, key, eat.keep) && chance(key) > now + 1e-9);
+      if (rare) return rare;
+    }
+    return eat.catch && site.outs.map(x => captureAt(c, x.id, site.place.reg, k, time.at, eat.keep).berry).find(Boolean) || null;
+  }
+
+  // 换到某一章，或重开这一章。返回空表示已经进去了
+  function enter(c, ch, go) {
+    const b = c.a.battle;
+    // 训练家战和游走神兽没有序号可退，等它打完；别的异色也不丢
+    if (b && (b.kind !== 'wild' || b.wk !== nextWild(c) || b.enemies.some(x => x.shiny))) return 'fight';
+    // 游戏在弹窗后面照常打，所以有弹窗也照样进图，不然会错过
+    if (typeof c.ns.Adventure?.setChapter !== 'function') return 'unavailable';
+    if (!go) return 'ready';
+    window.SpiderGo.chapter(c.ns, ch, c.a.chapter === ch);
+    return '';
+  }
+
+  // k 场要遇到 ids 里的任何一只，现在该留下、等着，还是进图。go 为真才真的进
+  function steer(c, {account, k, ids, go, pace, eat}) {
+    if (c.account !== account) return {state: 'account'};
+    const busy = busyReason(c);
+    if (busy === 'tab' || busy === 'catchup') return {state: 'busy', busy};
+    const w = nextWild(c), left = k - w, met = shinyFight(c);
+    if (met?.k === k) return {state: 'met', met};
+    if (left < 0) return {state: 'passed'};
+    if (busy) return {state: 'busy', busy};
+    // 遇到谁看打到第 k 场时的天气和昼夜；草丛怎么排看进图这一刻
+    const time = timeAt(c, c.now + left * pace), now = timeAt(c, c.now);
+    // 果子要管到开打那一刻，多算一场的时间
+    const eatTo = time.at + pace, mult = berryMult(c, 'shiny', eatTo);
+    let {sites, far} = targetSites(c, k, ids, time, mult), starf = null;
+    if (!sites.length && mult < starfMult(c) && eat.starf && hasBerry(c, STARF, eat.keep) && canEat(c, 'shiny', STARF)) {
+      ({sites, far} = targetSites(c, k, ids, time, starfMult(c)));
+      if (sites.length) starf = STARF;
+    }
+    if (!sites.length) return {state: 'none', left, far: far.length > 0};
+
+    const caps = new Map();
+    const holds = (id, reg) => {
+      if (!caps.has(id + reg)) { const cap = captureAt(c, id, reg, k, time.at, eat.keep); caps.set(id + reg, cap.status === 'success' || !!cap.berry && eat.catch); }
+      return caps.get(id + reg);
+    };
+    const sure = site => sum(site.outs.filter(x => holds(x.id, site.place.reg)).map(x => x.p));
+    // 自己选了抓不住或重复的，就按出现率挑路
+    const chance = sites.some(x => sure(x) > 0) ? sure : site => sum(site.outs.map(x => x.p));
+    const best = Math.max(...sites.map(chance));
+    const land = landing(c, k), here = land?.plain && sites.find(x => x.place === land.place);
+    if (here && chance(here) > best - 0.05) return {state: 'stay', left, eatTo, eat: starf || berryFor(c, k, ids, time, here, eat), ...placeText(c, here.place)};
+
+    const options = sites.filter(x => chance(x) > best - 0.05).map(site => {
+      const phase = phaseIn(c, site.place, now), before = wildBefore(site.place, phase, now.low);
+      // 留一格余量：落在路段第 2 片，进图后万一多打掉一场还来得及
+      const patch = Math.min(left + 1, before + Math.min(2, site.wild));
+      return {site, before, patch, wait: left + 1 - patch,
+        open: isOpenStep(site.place.step, phase, now.low), stops: waitsForPlayer(c, site.place.ch)};
+    }).filter(x => left >= x.before && (x.open || x.wait > 0)).sort((x, y) => x.stops - y.stops ||
+      x.site.place.fights - y.site.place.fights || x.patch - y.patch || (y.site.place.ch === c.a.chapter) - (x.site.place.ch === c.a.chapter));
+    const pick = options[0];
+    if (!pick) return {state: 'late', left};
+    const {place} = pick.site, info = {left, wait: pick.wait, eatTo, eat: starf || berryFor(c, k, ids, time, pick.site, eat), ...placeText(c, place)};
+    if (pick.wait > 0) return {state: 'wait', ...info};
+    const stop = enter(c, place.ch, go);
+    if (stop) return {state: stop, ...info};
+    const after = ctx(), result = landing(after, k);
+    return {
+      state: 'entered', ...info,
+      fits: nextWild(after) === w && !!result?.plain && result.place === place
+    };
+  }
+
+  // 联盟里只有训练家，不会用掉场次，适合等时段
+  function park(c, {account, go}) {
+    if (c.account !== account) return {state: 'account'};
+    const busy = busyReason(c), {CHAPTERS} = c.ns.STORY;
+    if (busy) return {state: 'busy', busy};
+    if (CHAPTERS[c.a.chapter]?.league) return {state: 'parked', place: zh(c, CHAPTERS[c.a.chapter].name)};
+    const ch = CHAPTERS.findIndex((x, i) => x.league && i <= c.a.unlocked && c.ns.STORY.regionOf(i)?.open && !isFarSide(c, c.ns.STORY.regionOf(i).key));
+    if (ch < 0) return {state: 'nowhere'};
+    const stop = enter(c, ch, go);
+    return {state: stop || 'entered', place: zh(c, CHAPTERS[ch].name)};
+  }
+
+  // 刷场次用的章：野外战占比越高，每场越快
+  function grounds(c) {
+    const now = timeAt(c, c.now), byCh = new Map();
+    for (const place of places(c)) {
+      if (!isOpenPlace(c, place) || isFarSide(c, place.reg) || !isOpenStep(place.step, phaseIn(c, place, now), now.low) || waitsForPlayer(c, place.ch)) continue;
+      const row = byCh.get(place.ch) || {ch: place.ch, name: placeText(c, place).chapter, wild: 0, other: 0};
+      row.wild += place.step.wild;
+      row.other = Math.max(row.other, place.fights);
+      byCh.set(place.ch, row);
+    }
+    return [...byCh.values()].filter(x => x.wild >= 6).sort((x, y) => x.other / x.wild - y.other / y.wild || x.ch - y.ch).slice(0, 8);
+  }
+  // 在 ch 这一章刷场次：野外战打完就重开，不去打后面的道馆
+  function grind(c, {account, ch, go}) {
+    if (c.account !== account) return {state: 'account'};
+    const busy = busyReason(c);
+    if (busy) return {state: 'busy', busy};
+    const more = c.a.nodes.some((node, i) => node.type === 'wild' && i >= c.a.node);
+    if (c.a.chapter === ch && more) return {state: 'stay'};
+    return {state: enter(c, ch, go) || 'entered'};
+  }
+
+  // 吃一颗，和背包里点一下是同一个功能。成不成看库存和生效时间。
+  // eatTo 是要管到的时刻：上一颗已经管得到就不吃，同一条命令重复来也只会吃一颗
+  function eatBerry(c, {account, key, keep, eatTo}) {
+    const {g, ns} = c, family = ns.CONFIG.BUFF_BERRIES[key]?.family;
+    if (c.account !== account || !BERRY_KEYS.includes(key) || busyReason(c) === 'tab' || busyReason(c) === 'catchup') return {ok: false};
+    if (!hasBerry(c, key, keep) || !canEat(c, family, key)) return {ok: false};
+    const before = g.itemCount(key), until = g.buff(family)?.until || 0;
+    if (!(eatTo > until)) return {ok: false, enough: true, before, left: before, was: until};
+    const used = g.useBuffBerry(key);
+    if (!used) return {ok: false};
+    g.save();
+    try { ns.App?.refresh?.(); } catch {}
+    return {ok: g.itemCount(key) === before - 1 && g.buff(family)?.until > until, before, left: g.itemCount(key), was: until};
+  }
+  const caughtAt = (c, {k}) => ({got: c.s.mons.find(m => m.shiny && m.wk === k)?.id ?? null});
+
+  /* ---------- 旧版留下的队伍备份 ----------
+   * 旧版会先清空队伍再进图。更新后备份还在就还原一次，之后再也不动队伍。 */
+  const TRIAL_KEY = 'spiderRoadTrialTeamV1';
+  function restoreOldTeam() {
+    let saved;
+    try { saved = decode(root.sessionStorage.getItem(TRIAL_KEY)); } catch { return true; }
+    if (!saved) return true;
+    let c;
+    try { c = ctx(); } catch { return false; }
+    root.sessionStorage.removeItem(TRIAL_KEY);
+    const {s, g} = c, sets = s.teamSets, team = (saved.team || []).filter(uid => g.getMon(uid));
+    // 队里已经有原来的队员，说明玩家自己换回来了
+    if (saved.account !== c.account || (s.link?.side || null) !== saved.side || sets?.on !== 4 || !team.length ||
+        s.team.some(uid => team.includes(uid))) return true;
+    s.team = team;
+    s.road = null;
+    sets.on = saved.original;
+    if (saved.original === 4) sets.list[4] = team.slice();
+    g.save();
+    return true;
+  }
+  if (!restoreOldTeam()) {
+    const timer = setInterval(() => { if (restoreOldTeam()) clearInterval(timer); }, 1000);
+  }
+
+  /* 「神秘异色」挂单（游戏 v0.6.34 起）：什么时候、换来哪只，由游戏自己的函数往后抽，这里拿复制品抽到底，不动存档。
+   * 和现在还缺哪些异色有关，中途收到新的异色，结果可能会变 */
+  function mysteryPool({Game: g, STORY, FORMS}, mon) {
+    const base = id => FORMS?.baseOf?.(id) ?? id, had = new Set();
+    for (const own of [...g.S.mons, ...g.pension().mons.map(x => x.mon), ...g.underMons(), mon]) if (own?.shiny) had.add(own.id).add(base(own.id));
+    // 同一条进化线上的都算有了，往后分支的不算
+    for (const id of [...had]) {
+      for (let from = id; (from = g.PREVO[from]?.from) != null;) had.add(from);
+      for (let kids = g.familyKids(id); kids.length === 1; kids = g.familyKids(kids[0])) had.add(kids[0]);
+    }
+    const open = new Set(STORY.REGIONS.filter(r => r.open && r.dex).map(r => g.regionOfDex(r.dex[0]))), tier = g.tierIndex(mon.id);
+    const pool = Object.values(g.DEX).filter(d => d.id < 1e4 && d.id !== mon.id && base(d.id) === d.id && g.tierIndex(d.id) === tier && open.has(g.regionOfDex(d.id)) &&
+      !d.legendary && !d.mythical && !d.unique && !d.mega && g.questTrade(d.id, true)).map(d => d.id).sort((a, b) => a - b);
+    const lack = pool.filter(id => !had.has(id));
+    return lack.length ? lack : pool;
+  }
+  const mysteries = new Map();
+  function predictMystery(order, ns) {
+    const market = ns?.WorldTrade, {ready, no, expires, id} = order;
+    if (ready > 0 || no != null) return {no, ready, gets: order.anyId};
+    if (typeof market?.mystTick !== 'function' || !id || !(expires > 0)) return {};
+    const key = [order.mk, ns.Game.S.mons.length, Object.keys(ns.Game.S.dex).length].join('|');
+    if (mysteries.get(id)?.key !== key) {
+      const copy = {...order}, pool = mysteryPool(ns, order.mon);
+      market.mystTick(copy, expires, () => pool);
+      if (mysteries.size > 20) mysteries.clear();
+      mysteries.set(id, {key, result: copy.ready > 0 ? {no: false, ready: copy.ready, gets: copy.anyId} : copy.no === true ? {no: true} : {}});
+    }
+    return mysteries.get(id).result;
   }
 
   // Replay the NPC scheduler from the saved order without changing game state.
@@ -571,6 +761,8 @@
     return {};
   }
 
+  const withName = (result, ns) => result.gets ? {...result, getsName: zh({ns}, ns.Game.DEX[result.gets]?.name)} : result;
+
   function tradeVerdicts() {
     const ns = root.__SPIDER_ROAD_NS__;
     const save = (ns?.Game || root.__SPIDER_ROAD_GAME__?.())?.S;
@@ -581,7 +773,7 @@
       return {
         id: order.id == null ? null : String(order.id), world,
         expires: order.expires, sending: order.sending === true,
-        ...(world ? predictTrade(order, ns?.WorldTrade) : {}),
+        ...(!world ? {} : order.myst ? withName(predictMystery(order, ns), ns) : predictTrade(order, ns?.WorldTrade)),
       };
     }
     return {
@@ -616,39 +808,131 @@
     return {day:selected, today, current:selected === today ? Math.floor((now - start) / hourMs) : null, hours};
   }
 
+  // 培育屋里真正会下蛋的，由游戏自己判断（任务蛋的精灵要做完任务才会下）
+  function eggLayers() {
+    const g = root.__SPIDER_ROAD_NS__?.Game;
+    return g?.S?.trainer && typeof g.pensionLayers === 'function' ? g.pensionLayers().map(x => x.mon.uid) : null;
+  }
+
+  /* 异色在交换市场的抢手程度写在游戏脚本里，读它不用联网。
+   * 每档稀有度各列最抢手的几种，only 限定野外遇得到或能孵的 */
+  const market = (c, {only, limit = 8}) => {
+    const rows = catalog(c).filter(x => x[only] && !x.form && x.id !== c.g.DITTO && !c.g.PREVO[x.id]).sort((x, y) => y.score - x.score);
+    return ['common', 'uncommon', 'rare'].map(tier => ({tier, list: rows.filter(x => x.tier === tier).slice(0, limit)}));
+  };
+  const hot = c => catalog(c).filter(x => x.wild && !x.form && x.id !== c.g.DITTO).sort((x, y) => y.score - x.score).map(x => x.fam)
+    .filter((fam, i, all) => all.indexOf(fam) === i).slice(0, 30);
+
+  /* ---------- 培育屋 ----------
+   * 第几颗蛋由谁下、会不会闪，点数都早就定了；亲代和靛莓果决定闪不闪得成 */
+  const isRegionOpen = (c, id) => c.ns.STORY.REGIONS.some(r => r.open && r.dex && id >= r.dex[0] && id <= r.dex[1]);
+  function eggOf(c, id) {
+    const {FORMS, CONFIG} = c.ns, own = CONFIG.PENSION.LAYS?.[id] ?? FORMS.eggOf?.(id);
+    if (own != null) return own;
+    let base = FORMS.baseOf(id) ?? id;
+    for (let from; (from = c.g.PREVO[base]?.from) && isRegionOpen(c, c.g.DEX[from]?.num ?? from);) base = from;
+    return base;
+  }
+  let parentCache = {};
+  // 每种蛋、普通和异色各留一只最合适当亲代的。在队伍、预设、神兽等专属队伍、冒险队里的，和今天排班还要用的，都不动
+  function keptOf({s}) {
+    const sets = [s.teamSets, s.link?.stash?.teamSets].flatMap(x => x?.list || []).flat();
+    return new Set([...s.team, ...sets, ...Object.values(s.eventTeams || {}).flat(), ...Object.values(s.teamAway || {}).flat().map(row => row?.[0]), ...(s.road || []), ...(s.link?.stash?.team || []), s.buddy?.uid, ...window.SpiderMineReservedUids?.() || []].filter(Boolean));
+  }
+  function parentsOf(c) {
+    const {g, s} = c, pen = g.pension(), inPen = new Set(pen.mons.map(x => x.mon.uid)), kept = keptOf(c);
+    const key = [c.account, boxOf(c), [...inPen], [...kept]].join('|');
+    if (parentCache.key === key) return parentCache.list;
+    const best = new Map(), rank = mon => Number(inPen.has(mon.uid)) * 1e6 - (mon.fav ? 1e4 : 0) - (mon.level || 0) - g.rankOf(mon) * 100;
+    for (const mon of [...pen.mons.map(x => x.mon), ...s.mons]) {
+      if (kept.has(mon.uid) || mon.id === g.DITTO || !g.onSide(mon) || !g.canLay(mon)) continue;
+      const egg = eggOf(c, mon.id), slot = egg + (mon.shiny ? 's' : 'n');
+      if (!best.has(slot) || rank(mon) > rank(best.get(slot).mon)) best.set(slot, {egg, mon});
+    }
+    const list = [...best.values()].map(({egg, mon}) => ({
+      ...describe(c, egg), uid: mon.uid, mon: mon.id, monName: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, inPen: inPen.has(mon.uid),
+      dup: isDup(c, egg, g.regOf(mon))
+    }));
+    parentCache = {key, list};
+    return list;
+  }
+  function eggState(c, {count = 24, parents}) {
+    const {g, s, ns} = c, P = ns.CONFIG.PENSION, pen = g.pension(), kept = parents ? keptOf(c) : null, lays = new Set(g.pensionLayers().map(x => x.mon.uid)), now = c.now;
+    const laid = Number.isFinite(pen.laid) ? pen.laid : (+s.stats?.hatched || 0) + pen.eggs.length, first = laid + g.eggsWaitingN();
+    return {
+      account: c.account, busy: busyReason(c) === 'tab' ? 'tab' : busyReason(c) === 'catchup' ? 'catchup' : '',
+      // 以后要是又改回由服务器抽，这里就停手
+      server: !ns.CONFIG.SOLO && !!ns.Cloud?.eggServer, first, bx: Math.max(0, Math.floor(+pen.bx || 0)), berries: g.itemCount(P.SHINY_BERRY),
+      // 喂了马上缩短下蛋时间的几种树果
+      speed: Object.entries(P.BERRIES || {}).map(([key, {minutes}]) => ({key, minutes, have: g.itemCount(key)})),
+      ditto: g.pensionHasDitto(), slots: g.penOpen('slots'),
+      // 培育屋里没有百变怪时，仓库里能拿来用的
+      dittos: parents ? s.mons.filter(mon => mon.id === g.DITTO && !kept.has(mon.uid) && g.onSide(mon)).sort((x, y) => Number(!!x.fav) - Number(!!y.fav) || x.level - y.level).slice(0, 1).map(mon => mon.uid) : [],
+      room: pen.mons.length < g.penOpen('slots'), full: pen.eggs.length >= g.penOpen('eggs'), left: Math.max(0, g.pensionEggGoal() - (pen.egg || 0)), each: P.EGG_MIN * 6e4,
+      eggs: pen.eggs.map(egg => ({uid: egg.uid, ready: g.eggReady(egg, now), at: egg.hatchAt, fam: famOf(c, egg.id),
+        shiny: 'shiny' in egg ? !!egg.shiny : !P.SHINY_LOCK?.includes(+egg.id) && Number.isInteger(egg.k) && g.fixedRoll('egg', egg.k, 0) < g.eggRate(egg)})),
+      mons: pen.mons.map(({mon}) => ({uid: mon.uid, id: mon.id, egg: eggOf(c, mon.id), name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, lays: lays.has(mon.uid), level: g.lvl?.(mon) ?? mon.level, top: !!g.capped?.(mon),
+        dup: lays.has(mon.uid) && isDup(c, eggOf(c, mon.id), g.regOf(mon))})),
+      rates: {plain: P.SHINY_RATE, parent: P.SHINY_PARENT_RATE, berry: P.SHINY_BERRY_MULT},
+      next: Array.from({length: count}, (_, i) => ({k: first + i, roll: g.fixedRoll('egg', first + i, 0), turn: g.fixedRoll('egg', first + i, 1)})),
+      ...parents && {parents: parentsOf(c)}
+    };
+  }
+  // 一次只做一步，用的都是培育屋页面里同样的功能。first 对不上说明情况变了，不做
+  function eggDo(c, {account, first, act, uid, out, at, berries}) {
+    const {g, ns} = c, state = eggState(c, {count: 0});
+    if (c.account !== account || state.busy || act !== 'hatch' && state.first !== first) return {ok: false, text: '培育屋有变化，重新看过再做'};
+    let result;
+    if (act === 'put') result = g.toPension(uid);
+    else if (act === 'swap') result = g.swapPension(uid, out);
+    else if (act === 'take') result = g.fromPension(uid);
+    else if (act === 'order') { g.reorderPension(uid, at); result = {}; }
+    else if (act === 'feed') result = g.feedDittoBerry() ? {} : {error: '靛莓果没喂成'};
+    else if (act === 'speed') {
+      // 一口气喂完这一颗要的；蛋一下来就停手，下一颗要不要换亲代得重新看
+      let fed = 0, laid = false;
+      for (const key of berries || []) {
+        const got = g.usePensionBerry(key);
+        if (!got) break;
+        fed++;
+        if (got.eggs?.length) { laid = true; break; }
+      }
+      result = fed ? {fed, laid} : {error: '加速果没喂成'};
+      if (fed) g.save?.();
+    }
+    else if (act === 'hatch') {
+      if (!state.eggs.some(egg => egg.uid === uid && egg.ready)) return {ok: false, text: '这颗蛋还没孵好'};
+      void Promise.resolve(g.openEgg(uid)).then(opened => { if (opened?.ok) g.hatchEgg(uid); ns.App?.refresh?.(); }).catch(() => {});
+      return {ok: true};
+    } else return {ok: false, text: '未知操作'};
+    try { ns.App?.refresh?.(); } catch {}
+    return result?.error ? {ok: false, text: result.error} : {ok: true, fed: result?.fed, laid: result?.laid};
+  }
+
+  const FARM_PROGRESS = c => ({
+    account:encode([c.s.trainer.id,c.s.trainer.since]),chapter:c.a.chapter,node:c.a.node,pending:!!c.a.pending,
+    zone:!!c.a.zone,league:!!c.a.league,tower:!!c.a.tower,
+    battle:c.a.battle ? {kind:c.a.battle.kind,trainer:!!c.a.battle.trainer} : null,
+    nodes:c.a.nodes.map(node => ({name:node?.name,type:node?.type}))
+  });
+
   function command(req) {
     try {
       if (req.cmd === 'trade-market-schedule') return {ok:true,data:tradeMarketSchedule(req.day)};
       if (req.cmd === 'trade-verdicts') return {ok:true,data:tradeVerdicts()};
-      if (req.cmd === 'mega-farm-progress') {
-        var c = ctx(), a = c.a;
-        return {ok:true,data:{
-          account:encode([c.s.trainer.id,c.s.trainer.since]),chapter:a.chapter,node:a.node,pending:!!a.pending,
-          zone:!!a.zone,league:!!a.league,tower:!!a.tower,
-          battle:a.battle ? {kind:a.battle.kind,trainer:!!a.battle.trainer} : null,
-          nodes:a.nodes.map(function(node){return {name:node?.name,type:node?.type};})
-        }};
-      }
-      if (req.cmd === 'arm') return armWatch(req);
-      if (req.cmd === 'disarm') return disarmWatch();
-      if (req.cmd === 'prepare-empty-team') return {ok:true,data:prepareEmptyTeam(req)};
-      if (req.cmd === 'inspect-trial') return {ok:true,data:inspectTrial()};
-      if (req.cmd === 'cancel-trial') return {ok:true,data:{restored:restoreTrial(ctx())}};
-      if (req.cmd === 'enter-exact') return {ok:true,data:enterChapter(req)};
-      if (req.cmd === 'route-context') return {ok:true,data:routeContext(ctx(),req.route,req.chapter)};
-      if (req.cmd === 'live') return {ok:true,data:live(ctx())};
-      if (req.cmd === 'nodes') { var nc = ctx(); return { ok: true, data: rawNodes(nc) }; }
-      if (req.cmd === 'digest') { var dc = ctx(); return { ok: true, data: digest(dc) }; }
-      if (req.cmd !== 'read') throw Error('未知读取命令');
-      var c = ctx();
-      if (!trial && readTrialBackup()) restoreTrial(c);
-      return { ok: true, data: full(ctx(), req) };
+      if (req.cmd === 'mega-farm-progress') return {ok:true,data:FARM_PROGRESS(ctx())};
+      if (req.cmd === 'egg-layers') return {ok:true,data:eggLayers()};
+      const run = {live, points, point, steer, park, grounds, grind, catalog, regions, eat: eatBerry, caught: caughtAt,
+        hot, market, 'egg-state': eggState, 'egg-do': eggDo}[req.cmd] || root.PCTravMain.more?.[req.cmd];
+      if (run) return {ok:true,data:run(ctx(),req)};
+      throw Error('未知读取命令');
     } catch (e) {
       return { ok: false, text: e.message };
     }
   }
 
-  root.PCTravMain = { command: command };
+  // core 给 predict-core.js 用
+  root.PCTravMain = { command: command, core: { ctx, places, timeAt, phaseIn, weatherIn, poolOf, drawAt, boostAt, berryMult, shinyRoll, isOpenStep, isOpenPlace, isFarSide, nextWild, liking, familyAt, stagesOf, busyReason, zh, habitatOn, isDup, placeText } };
 
   root.document.addEventListener('spider-road-request', function (e) {
     var req;

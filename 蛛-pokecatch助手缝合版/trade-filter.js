@@ -2,13 +2,7 @@
   'use strict';
 
   const FAV_PREFIX = 'shiny-favorite:';
-  const PC_FILTER_KEY = 'spiderPcFilter';
-  const PEN_FILTER_KEY = 'spiderPenFilter';
-  const PC_ENABLED_KEY = 'spiderPcFilterEnabled';
-  const PEN_ENABLED_KEY = 'spiderPenFilterEnabled';
   const PEN_XP_ETA_KEY = 'spiderPenXpEtaPerVisitEnabled';
-  const PC_ITEMS_KEY = 'spiderPcFilterItems';
-  const PEN_ITEMS_KEY = 'spiderPenFilterItems';
   const TRADE_ENABLED_KEY = 'spiderTradeFilterEnabled';
   const TRADE_REGION_EN_KEY = 'spiderTradeRegionEnabled';
   const TRADE_FAV_EN_KEY = 'spiderTradeFavEnabled';
@@ -23,11 +17,9 @@
   const BERRY_EFFECT_KEY = 'spiderBerryEffectEnabled';
   const BATTLE_OPT_KEY = 'spiderBattleOptEnabled';
   const FAMILY_CAUGHT_KEY = 'spiderFamilyCaughtEnabled';
-  const PC_TASTE_KEY = 'spiderPcTasteEnabled';
-  const PC_NO_SINGLE_KEY = 'spiderPcNoSingleEnabled';
-  const PC_MERGE_KEY = 'spiderPcMergeEnabled';
   const MEGA_TEAM_SCALE_KEY = 'spiderMegaTeamScale';
   const MEGA_PC_SCALE_KEY = 'spiderMegaPcScale';
+  const MEGA_PEN_SCALE_KEY = 'spiderMegaPenScale';
   const MEGA_ALLY_SCALE_KEY = 'spiderMegaAllyScale';
   const MEGA_ENEMY_SCALE_KEY = 'spiderMegaEnemyScale';
   const MEGA_BOX_SCALE_KEY = 'spiderMegaBoxScale';
@@ -56,16 +48,13 @@
   let tradeMarketData;
   let tradeMarketHour;
   let tradeMarketDay;
-  let pcEnabled = true;
-  let penEnabled = true;
   let penXpEtaEnabled = true;
-  let pcFilterItems = {};
-  let penFilterItems = {};
   let berryEffectEnabled = true;
   let battleOptEnabled = true;
   let familyCaughtEnabled = true;
   let megaTeamScale = 1;
   let megaPcScale = 1;
+  let megaPenScale = null;   // 没单独设过时跟着电脑图标
   let megaAllyScale = 1;
   let megaEnemyScale = 1;
   let tradeWantedUncollectedOnly = false;
@@ -75,8 +64,6 @@
   let tradeWantedRegion = '';
   let lastPickDlg = null;
   let tradeRegion = '';
-  let pcFilter = '';
-  let penFilter = '';
   let tradeRoot = null;
   let scheduled = false;
   let showMissing = false;
@@ -86,15 +73,19 @@
   let missingPanel = null;
   let missingKey = null;
   let editingSearch = false;
+  // 快捷筛选和排序：收进搜索栏里的「蛛筛」、在搜索栏下面排成一排，或者都不显示
   let pcBar = null;
-  // 「整合按钮」：队伍页的快捷筛选收进搜索栏里的「蛛筛」
-  let pcMerge = true;
   let pcMenu = null;
   const receiveSearchSelector = '#ot-q';
 
+  // 7 万开头的大多是 Mega，但大小不同的南瓜精、南瓜怪人和解放胡帕也在里面；9 万开头的是活动皮卡丘
+  const isSizedForm = n => [710, 711, 720].includes(Math.floor(n / 100));
+  const isMegaId = id => id >= 70000 && id < 80000 && !isSizedForm(id);
   function baseDexId(rawId) {
     const n = Number(rawId);
     if (!Number.isFinite(n) || n <= 0) return 0;
+    if (n >= 90000) return n % 100; // 活动皮卡丘
+    if (isSizedForm(n)) return Math.floor(n / 100);
     if (n >= 70000) return Math.floor((n - 70000) / 10);
     if (n >= 10000) return Math.floor(n / 100);
     return n;
@@ -116,91 +107,198 @@
     return id >= reg[2] && id <= reg[3];
   }
 
+  const DUP_TIP = '按进化家族统计：筛选出您持有 2 只及以上异色个体的整个进化家族（自动隐藏已收藏个体，同家族未收藏个体仍会显示）';
   const PC_FILTERS = [
+    ['shiny-dup-family', '异色重复精灵', DUP_TIP],
     ['rank5-no-block', '五阶无性格'],
     ['shiny-mega', '闪光mega'],
     ['ranked-under-100', '已升阶未满级'],
     ['has-nature', '已有性格'],
     ['rankable', '可升阶精灵'],
     ['ranked-no-nature', '已升阶无性格'],
-    ['ignore-max-lv', '忽略满级'],
+    ['ignore-max-lv', '只看没满级的'],
     ['unfav-only', '只看未收藏'],
   ];
   const PC_FILTER_KEYS = new Set(PC_FILTERS.map(f => f[0]));
+  // 队伍页和培育屋用同一套按钮，开关、选中的筛选和排序方式各存各的
+  const pageOf = (name, tasteOn) => ({
+    name, tasteOn,
+    filterKey: `spider${name}Filter`, sortKey: `spider${name}StatSort`,
+    keys: {
+      enabled: `spider${name}FilterEnabled`, items: `spider${name}FilterItems`, merge: `spider${name}MergeEnabled`,
+      sort: `spider${name}BaseSortEnabled`, taste: `spider${name}TasteEnabled`,
+      mega: `spider${name}MegaMarkEnabled`, noSingle: `spider${name}NoSingleEnabled`,
+    },
+    enabled: true, items: {}, merge: true, off: false, sortOn: true, filter: '', sort: {},
+  });
+  const PC = pageOf('Pc', true), PEN = pageOf('Pen', false), PAGES = [PC, PEN];
+  const pagePrefs = {};
   let pcCounts = {};
 
-  function syncPcFilterToPage(next) {
-    pcFilter = PC_FILTER_KEYS.has(next) ? next : '';
-    try { localStorage.setItem(PC_FILTER_KEY, pcFilter); } catch {}
-    document.dispatchEvent(new CustomEvent('spider-pc-filter-change'));
+  const pageRedraw = () => document.dispatchEvent(new CustomEvent('spider-pc-filter-change'));
+  function syncFilterToPage(page, next) {
+    page.filter = PC_FILTER_KEYS.has(next) ? next : '';
+    try { localStorage.setItem(page.filterKey, page.filter); } catch {}
+    pageRedraw();
     updatePcBarButtons();
   }
 
   // 游戏页脚本读不到扩展存储，开关经由 localStorage 传过去，再让格子重画
-  function syncPcSwitchToPage(key, value, initial) {
-    const flag = on => on ? '1' : '0';
-    const next = flag(value ?? initial);
+  function syncToPage(key, value, initial) {
     try {
-      if ((localStorage.getItem(key) ?? flag(initial)) === next) return;
-      localStorage.setItem(key, next);
+      if ((localStorage.getItem(key) ?? initial) === value) return;
+      localStorage.setItem(key, value);
     } catch {}
-    document.dispatchEvent(new CustomEvent('spider-pc-filter-change'));
+    pageRedraw();
   }
 
-  function syncPenFilterToPage(next) {
-    penFilter = next === 'shiny-dup-family' || PC_FILTER_KEYS.has(next) ? next : '';
-    try { localStorage.setItem(PEN_FILTER_KEY, penFilter); } catch {}
-    document.dispatchEvent(new CustomEvent('spider-pc-filter-change'));
+  function applyPagePrefs() {
+    for (const page of PAGES) {
+      const on = (name, initial) => pagePrefs[page.keys[name]] == null ? initial : pagePrefs[page.keys[name]] !== false;
+      // 培育屋的总开关和显示方式没单独设过时，跟着队伍页
+      page.enabled = on('enabled', page === PEN ? PC.enabled : true);
+      page.merge = on('merge', page === PEN ? PC.merge : true);
+      page.off = (pagePrefs[page.keys.merge] ?? (page === PEN ? pagePrefs[PC.keys.merge] : null)) === 'off';
+      page.sortOn = on('sort', true);
+      const items = pagePrefs[page.keys.items];
+      page.items = items && typeof items === 'object' ? items : {};
+      syncToPage(page.keys.taste, on('taste', page.tasteOn) ? '1' : '0', page.tasteOn ? '1' : '0');
+      syncToPage(page.keys.mega, on('mega', true) ? '1' : '0', '1');
+      syncToPage(page.keys.noSingle, on('noSingle', false) ? '1' : '0', '0');
+    }
+  }
+
+  function chooseFilter(page, key) {
+    const next = page.filter === key ? '' : key;
+    syncFilterToPage(page, next);
+    void chrome.storage.local.set({ [page.filterKey]: next }).catch(() => {});
+  }
+
+  // 能力值排序：按钮在这里，排序在 pc-base-sort.js
+  const PC_STATS = [['all', '总和'], ['hp', 'HP'], ['atk', '攻击'], ['def', '防御'], ['spa', '特攻'], ['spd', '特防'], ['spe', '速度']];
+  function readSorts() {
+    for (const page of PAGES) try { page.sort = JSON.parse(localStorage.getItem(page.sortKey)) || {}; } catch { page.sort = {}; }
+  }
+  function saveSort(page, next) {
+    page.sort = next;
+    try { localStorage.setItem(page.sortKey, JSON.stringify(next)); } catch {}
+    document.dispatchEvent(new CustomEvent('spider-pc-base-sort-change'));
     updatePcBarButtons();
   }
-
-  function updatePcBarButtons() {
-    updatePcMenu();
-    if (!pcBar) return;
-    const isPen = pcBar.dataset.context === 'pension';
-    const current = isPen ? penFilter : pcFilter;
-    const itemsMap = isPen ? penFilterItems : pcFilterItems;
-    let visibleCount = 0;
-    for (const btn of pcBar.querySelectorAll('.spider-pc-filter-btn')) {
-      const key = btn.dataset.filter;
-      const hidden = itemsMap[key] === false || (isPen && key === 'ignore-max-lv');
-      btn.hidden = hidden;
-      if (!hidden) visibleCount++;
-      btn.setAttribute('aria-pressed', String(key === current));
-      const badge = btn.querySelector('.spider-pc-count');
-      if (badge && Object.prototype.hasOwnProperty.call(pcCounts, key)) {
-        badge.textContent = String(pcCounts[key]);
-      }
+  function buildSort(page, className) {
+    const row = document.createElement('div');
+    row.className = 'spider-pc-sort';
+    const add = (label, click) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = className;
+      btn.textContent = label;
+      btn.addEventListener('click', () => saveSort(page, click(page.sort)));
+      row.append(btn);
+      return btn;
+    };
+    for (const [key, label] of PC_STATS) {
+      add(label, sort => sort.key !== key ? { ...sort, key, up: false } : sort.up ? { ...sort, key: '', up: false } : { ...sort, up: true }).dataset.stat = key;
     }
-    pcBar.hidden = visibleCount === 0;
+    add('算上加成', sort => ({ ...sort, plain: !sort.plain })).dataset.stat = 'bonus';
+    return row;
+  }
+  function updateSort(page, root) {
+    const row = root.querySelector('.spider-pc-sort');
+    row.hidden = !page.sortOn;
+    for (const btn of row.children) {
+      const stat = btn.dataset.stat, on = stat === 'bonus' ? !page.sort.plain : stat === page.sort.key;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', String(on));
+      const name = PC_STATS.find(([key]) => key === stat)?.[1];
+      if (name) btn.textContent = on ? name + (page.sort.up ? ' ↑' : ' ↓') : name;
+    }
+  }
+  const sorting = page => page.sortOn && !!page.sort.key;
+
+  function buildFilters(page, className) {
+    return PC_FILTERS.map(([key, label, tip]) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = className;
+      btn.dataset.spiderFilter = key;
+      const count = document.createElement('span');
+      count.className = 'spider-pc-count';
+      btn.append(label);
+      if (tip) {
+        btn.classList.add('spider-pc-has-tip');
+        const mark = document.createElement('span');
+        mark.className = 'spider-pc-tip';
+        mark.textContent = 'ⓘ';
+        mark.setAttribute('aria-hidden', 'true');
+        mark.dataset.tip = tip;
+        btn.append(mark);
+      }
+      btn.append(count);
+      btn.addEventListener('click', () => chooseFilter(page, key));
+      return btn;
+    });
+  }
+  // 返回还显示着几个
+  function updateFilters(page, root) {
+    const counts = pcCounts[page.name.toLowerCase()] || {};
+    let shown = 0;
+    for (const btn of root.querySelectorAll('[data-spider-filter]')) {
+      const key = btn.dataset.spiderFilter, on = key === page.filter;
+      btn.hidden = page.items[key] === false;
+      if (!btn.hidden) shown++;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.querySelector('.spider-pc-count').textContent = String(counts[key] ?? 0);
+    }
+    return shown;
   }
 
-  function choosePcFilter(key) {
-    const next = pcFilter === key ? '' : key;
-    syncPcFilterToPage(next);
-    void chrome.storage.local.set({ [PC_FILTER_KEY]: next }).catch(() => {});
+  // 有精灵被藏着时，在格子上面写明藏了几只，点一下全部显示
+  function updateHiddenNote() {
+    const sticky = document.querySelector('.pc-sticky'), old = document.querySelector('.spider-pc-hidden');
+    const page = sticky && pageOfSticky(sticky), { single = 0, cut = 0 } = page && pcCounts[page.name.toLowerCase()] || {};
+    if (!single && !cut) { old?.remove(); return; }
+    const label = PC_FILTERS.find(([key]) => key === page.filter)?.[1];
+    const text = '藏起了 ' + (single + cut) + ' 只：' + [cut && '不符合「' + label + '」的 ' + cut + ' 只', single && '没有进化的 ' + single + ' 只'].filter(Boolean).join('；');
+    if (old?.parentElement === sticky && old.firstChild.textContent === text) return;
+    old?.remove();
+    const note = document.createElement('div'), words = document.createElement('span'), all = document.createElement('button');
+    note.className = 'spider-pc-hidden';
+    note.setAttribute('role', 'status');
+    words.textContent = text;
+    all.type = 'button';
+    all.textContent = '全部显示';
+    all.onclick = () => {
+      if (page.filter) chooseFilter(page, page.filter);
+      if (single) void chrome.storage.local.set({ [page.keys.noSingle]: false }).catch(() => {});
+    };
+    note.append(words, all);
+    sticky.append(note);
+  }
+  function updatePcBarButtons() {
+    updateHiddenNote();
+    updatePcMenu();
+    if (!pcBar) return;
+    const { page, bar } = pcBar;
+    updateSort(page, bar);
+    bar.hidden = !updateFilters(page, bar) && !page.sortOn;
   }
 
   // 沿用游戏自带「筛选」的类名，外观跟随游戏主题
   function updatePcMenu() {
     if (!pcMenu) return;
-    const { button, panel, open } = pcMenu;
-    const items = PC_FILTERS.filter(([key]) => pcFilterItems[key] !== false);
-    button.hidden = !items.length;
-    button.classList.toggle('on', open || !!pcFilter);
+    const { page, button, panel, open } = pcMenu;
+    const active = button.querySelector('.sf-n'), used = (page.filter ? 1 : 0) + (sorting(page) ? 1 : 0);
+    button.hidden = !updateFilters(page, panel) && !page.sortOn;
+    button.classList.toggle('on', open || used > 0);
     button.setAttribute('aria-expanded', String(open));
-    const active = button.querySelector('.sf-n');
-    active.hidden = !pcFilter;
-    active.textContent = pcFilter ? '1' : '';
-    panel.hidden = !open || !items.length;
-    for (const btn of panel.querySelectorAll('.sf-t')) {
-      const key = btn.dataset.spiderFilter;
-      btn.hidden = pcFilterItems[key] === false;
-      btn.classList.toggle('on', key === pcFilter);
-      btn.setAttribute('aria-pressed', String(key === pcFilter));
-      btn.querySelector('.spider-pc-count').textContent = String(pcCounts[key] ?? 0);
-    }
-    panel.querySelector('.sf-clr').disabled = !pcFilter;
+    active.hidden = !used;
+    active.textContent = used || '';
+    panel.hidden = !open || button.hidden;
+    updateSort(page, panel);
+    panel.querySelector('.spider-pc-sort-title').hidden = !page.sortOn;
+    panel.querySelector('.sf-clr').disabled = !used;
   }
 
   function closePcMenu() {
@@ -215,10 +313,15 @@
     pcMenu = null;
   }
 
-  function ensurePcMenu(sticky) {
+  function removePcBar() {
+    pcBar?.bar.remove();
+    pcBar = null;
+  }
+
+  function ensurePcMenu(sticky, page) {
     const shiny = sticky.querySelector('#pc-shiny');
     if (!shiny) return false;
-    if (pcMenu?.button.nextElementSibling === shiny && pcMenu.panel.isConnected) {
+    if (pcMenu?.page === page && pcMenu.button.nextElementSibling === shiny && pcMenu.panel.isConnected) {
       updatePcMenu();
       return true;
     }
@@ -235,19 +338,14 @@
     const panel = document.createElement('div');
     panel.className = 'sf-pan spider-pc-menu';
     panel.innerHTML = '<div class="sf-h"><span>快捷筛选</span></div><div class="sf-tog"></div>' +
-      '<div class="sf-foot"><button type="button" class="sf-clr">清除筛选</button><button type="button" class="sf-ok">关闭</button></div>';
-    for (const [key, label] of PC_FILTERS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'sf-t';
-      btn.dataset.spiderFilter = key;
-      const count = document.createElement('span');
-      count.className = 'spider-pc-count';
-      btn.append(label, count);
-      btn.addEventListener('click', () => choosePcFilter(key));
-      panel.querySelector('.sf-tog').append(btn);
-    }
-    panel.querySelector('.sf-clr').addEventListener('click', () => { if (pcFilter) choosePcFilter(pcFilter); });
+      '<div class="sf-h spider-pc-sort-title"><span>按能力值排序</span></div>' +
+      '<div class="sf-foot"><button type="button" class="sf-clr">全部清除</button><button type="button" class="sf-ok">关闭</button></div>';
+    panel.querySelector('.sf-foot').before(buildSort(page, 'sf-t'));
+    panel.querySelector('.sf-tog').append(...buildFilters(page, 'sf-t'));
+    panel.querySelector('.sf-clr').addEventListener('click', () => {
+      if (page.filter) chooseFilter(page, page.filter);
+      if (page.sort.key) saveSort(page, { ...page.sort, key: '', up: false });
+    });
     panel.querySelector('.sf-ok').addEventListener('click', closePcMenu);
     button.addEventListener('click', () => {
       pcMenu.open = !pcMenu.open;
@@ -255,7 +353,7 @@
     });
     shiny.before(button);
     shiny.parentElement.append(panel);
-    pcMenu = { button, panel, open: false };
+    pcMenu = { page, button, panel, open: false };
     updatePcMenu();
     document.dispatchEvent(new CustomEvent('spider-pc-filter-counts-request'));
     return true;
@@ -267,76 +365,32 @@
   }, true);
   document.addEventListener('keydown', event => { if (event.key === 'Escape') closePcMenu(); });
 
+  const pageOfSticky = sticky => sticky.nextElementSibling?.id === 'pen-grid' || sticky.closest('#screen-pension') ? PEN : PC;
   function ensurePcFilterBar() {
     const sticky = document.querySelector('.pc-sticky');
     if (!sticky) return;
-    const isPen = sticky.nextElementSibling?.id === 'pen-grid' || !!sticky.closest('#screen-pension');
-    if (!isPen && pcEnabled && pcMerge && ensurePcMenu(sticky)) {
-      pcBar?.remove();
-      pcBar = null;
+    const page = pageOfSticky(sticky);
+    updateHiddenNote();
+    const shown = page.enabled && !page.off;
+    if (shown && page.merge && ensurePcMenu(sticky, page)) {
+      removePcBar();
       return;
     }
     removePcMenu();
-    if (isPen ? !penEnabled : !pcEnabled) {
-      pcBar?.remove();
-      pcBar = null;
-      if (!pcEnabled && pcFilter) syncPcFilterToPage('');
-      if (!penEnabled && penFilter) syncPenFilterToPage('');
+    if (!shown) {
+      removePcBar();
       return;
     }
-    const context = isPen ? 'pension' : 'pc';
-    if (pcBar?.isConnected && pcBar.parentElement === sticky && pcBar.dataset.context === context) {
+    if (pcBar?.page === page && pcBar.bar.parentElement === sticky) {
       updatePcBarButtons();
       return;
     }
-    pcBar?.remove();
+    removePcBar();
     const bar = document.createElement('div');
     bar.className = 'spider-pc-filter-bar';
-    bar.dataset.context = context;
-    if (isPen) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'spider-pc-filter-btn spider-pc-has-tip';
-      btn.dataset.filter = 'shiny-dup-family';
-      const txt = document.createElement('span');
-      txt.textContent = '异色重复精灵';
-      const tip = document.createElement('span');
-      tip.className = 'spider-pc-tip';
-      tip.textContent = 'ⓘ';
-      tip.setAttribute('aria-hidden', 'true');
-      tip.dataset.tip = '按进化家族统计：筛选出你持有 2 只及以上异色个体的整个进化家族（自动隐藏已收藏个体，同家族未收藏个体仍会显示）';
-      btn.append(txt, tip);
-      btn.addEventListener('click', () => {
-        const next = penFilter === 'shiny-dup-family' ? '' : 'shiny-dup-family';
-        syncPenFilterToPage(next);
-        void chrome.storage.local.set({ [PEN_FILTER_KEY]: next }).catch(() => {});
-      });
-      bar.append(btn);
-    }
-    for (const [key, label] of PC_FILTERS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'spider-pc-filter-btn';
-      btn.dataset.filter = key;
-      const txt = document.createElement('span');
-      txt.textContent = label;
-      const badge = document.createElement('span');
-      badge.className = 'spider-pc-count';
-      badge.textContent = Object.prototype.hasOwnProperty.call(pcCounts, key) ? String(pcCounts[key]) : '0';
-      btn.append(txt, badge);
-      btn.addEventListener('click', () => {
-        if (isPen) {
-          const next = penFilter === key ? '' : key;
-          syncPenFilterToPage(next);
-          void chrome.storage.local.set({ [PEN_FILTER_KEY]: next }).catch(() => {});
-        } else {
-          choosePcFilter(key);
-        }
-      });
-      bar.append(btn);
-    }
+    bar.append(...buildFilters(page, 'spider-pc-filter-btn'), buildSort(page, 'spider-pc-filter-btn'));
     sticky.append(bar);
-    pcBar = bar;
+    pcBar = { page, bar };
     updatePcBarButtons();
     document.dispatchEvent(new CustomEvent('spider-pc-filter-counts-request'));
   }
@@ -564,25 +618,25 @@
     root.dataset.spiderMegaEnemy = effEnemy > 1 ? String(effEnemy) : '1';
     root.style.setProperty('--spider-mega-team-scale', String(megaTeamScale));
     root.style.setProperty('--spider-mega-pc-scale', String(megaPcScale));
+    root.style.setProperty('--spider-mega-pen-scale', String(megaPenScale ?? megaPcScale));
     root.style.setProperty('--spider-mega-ally-scale', String(effAlly));
     root.style.setProperty('--spider-mega-enemy-scale', String(effEnemy));
   }
 
   function tagMegaSprites() {
-    if (megaTeamScale <= 1 && megaPcScale <= 1 && megaAllyScale <= 1 && megaEnemyScale <= 1) return;
-    const isMegaId = id => Number(id) >= 70000;
-    const isMegaSrc = src => /\/(7\d{4})[._-]|-mega\b|-primal\b/i.test(src || '');
+    if (megaTeamScale <= 1 && megaPcScale <= 1 && !(megaPenScale > 1) && megaAllyScale <= 1 && megaEnemyScale <= 1) return;
+    const isMegaSrc = src => { const id = /\/(7\d{4})[._-]/.exec(src || '')?.[1]; return id ? isMegaId(Number(id)) : /-mega\b|-primal\b/i.test(src || ''); };
     for (const box of document.querySelectorAll('.sprbox')) {
       const img = box.querySelector('img');
       if (!img) continue;
-      const mega = isMegaId(img.dataset.id) || isMegaSrc(img.src);
+      const mega = isMegaId(Number(img.dataset.id)) || isMegaSrc(img.src);
       box.classList.toggle('spider-mega-box', mega);
     }
     for (const unit of document.querySelectorAll('#screen-adventure .ally, #screen-adventure .enemy')) {
       const img = unit.querySelector('.wrap > img');
       if (!img) continue;
       const mega = !!unit.querySelector('img[src*="mega-symbol"], .mega-mk, [class*="mega-ico"]') ||
-        isMegaId(img.dataset.id) || isMegaSrc(img.src);
+        isMegaId(Number(img.dataset.id)) || isMegaSrc(img.src);
       img.classList.toggle('spider-mega-battle-img', mega);
     }
   }
@@ -624,12 +678,12 @@
     if (!searchRow) return;
     const titleText = dlg.querySelector('.dc-head h2')?.textContent || '';
     const firstTier = searchRow.querySelector('[data-tier]');
-    const isWantedShiny = !!firstTier && !dlg.classList.contains('ot-wishdlg') &&
-      !searchRow.querySelector('[data-shiny]') &&
-      (/异色|shiny|chromatique/i.test(titleText) ||
-        !!dlg.querySelector('.ot-grid img[src*="/shiny/"]'));
-    const isWantedModal = isWantedShiny || dlg.classList.contains('ot-wishdlg') ||
+    const isWantedModal = dlg.classList.contains('ot-wishdlg') || !!dlg.querySelector('.ot-grid .ot-box.get') ||
       /想要|心愿|许愿|cherché|souhait|wanted|wish/i.test(titleText);
+    // 「我的交换」里的选择窗口自带普通／异色切换；选自己精灵的那一步不算
+    const kind = searchRow.querySelector('[data-shiny]');
+    const isWantedShiny = !!firstTier && isWantedModal && !dlg.classList.contains('ot-wishdlg') &&
+      (kind ? kind.classList.contains('on') : /异色|shiny|chromatique/i.test(titleText) || !!dlg.querySelector('.ot-grid img[src*="/shiny/"]'));
 
     const showUncollected = isWantedShiny && tradeEnabled && tradeWantedUncollectedEnabled;
     const showFirstStage = isWantedShiny && tradeEnabled && tradeWantedFirstStageEnabled && evolvedSpecies.size > 0;
@@ -699,6 +753,13 @@
       );
       cell.classList.toggle('spider-wanted-filtered-out', hide);
     }
+    // 游戏按需求分了段，整段都被筛掉时连标题一起收起
+    let shown = false;
+    for (const item of [...grid.children].reverse()) {
+      if (!item.matches('.ot-dem-sep')) { shown ||= item.matches('.ot-cell:not(.spider-wanted-filtered-out)'); continue; }
+      item.classList.toggle('spider-wanted-filtered-out', !shown);
+      shown = false;
+    }
   }
 
   function updateFamilyCaughtBadges() {
@@ -708,6 +769,8 @@
       modal.querySelectorAll('.spider-fam-caught').forEach(el => el.remove());
       return;
     }
+    const cards = modal.querySelectorAll('.evo[data-evo]');
+    if (!cards.length) return;
     const save = SpiderSave.read();
     if (!save) return;
     const dex = save.dex || {};
@@ -715,7 +778,7 @@
     for (const m of save.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
     for (const p of save.pension?.mons || []) if (p?.mon?.shiny) ownedShiny.add(Number(p.mon.id));
     for (const s of save.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny && !m.lent) ownedShiny.add(Number(m.id));
-    for (const card of modal.querySelectorAll('.evo[data-evo]')) {
+    for (const card of cards) {
       const id = Number(card.dataset.evo);
       if (!id) continue;
       // 仅按闪光图鉴/拥有过的闪光判断：未收录闪光的不标，收录过/拥有过的标发光闪光精灵球
@@ -820,7 +883,8 @@
       const state = tradeVerdict(order);
       updateTradeCountdown(button, order, state);
       const presentation = {
-        passed: ['预计成交', '已通过接受判定，是否成交以游戏实际结算为准。'],
+        passed: order?.getsName ? ['预计换来异色' + order.getsName, '按您现在还缺的异色推算，中途得到新的异色后可能会变。']
+          : ['预计成交', '已通过接受判定，是否成交以游戏实际结算为准。'],
         failed: ['预计到期退回', '当前挂单参数下没有可成交的时点，以游戏结算为准。'],
         pending: ['等待判定', '挂单已读到，游戏还没有记录接受结果。'],
         sending: ['正在挂单', '游戏还在提交这笔挂单。'],
@@ -1019,7 +1083,8 @@
       const grid = dlg.querySelector('.ot-grid');
       if (!searchBar || !grid) continue;
       let btn = searchBar.querySelector('.spider-trade-heat-btn');
-      const hasHeat = !!grid.querySelector('.ot-dem');
+      // 选想要的种类时，游戏自己已经按需求排好并分段
+      const hasHeat = !!grid.querySelector('.ot-dem') && !grid.querySelector('.ot-dem-sep');
       if (!tradeEnabled || !tradeHeatEnabled || !hasHeat) {
         if (btn) {
           if (btn.getAttribute('aria-pressed') === 'true') applyTradeHeatSort(grid, false);
@@ -1077,38 +1142,32 @@
       // 热度时间表统一重新打开一次，之后按各人的开关记住
       if (saved[TRADE_MARKET_RESET_KEY] === true) tradeMarketEnabled = saved[TRADE_MARKET_EN_KEY] !== false;
       else await chrome.storage.local.set({ [TRADE_MARKET_EN_KEY]: true, [TRADE_MARKET_RESET_KEY]: true });
-      if (saved[PC_ENABLED_KEY] === false) pcEnabled = false;
-      penEnabled = saved[PEN_ENABLED_KEY] != null ? saved[PEN_ENABLED_KEY] !== false : pcEnabled;
+      for (const page of PAGES) for (const key of Object.values(page.keys)) pagePrefs[key] = saved[key];
+      applyPagePrefs();
+      readSorts();
       penXpEtaEnabled = saved[PEN_XP_ETA_KEY] !== false;
       document.documentElement.dataset.spiderPenXpEta = penXpEtaEnabled ? '1' : '0';
       window.dispatchEvent(new CustomEvent('spider-pen-eta-toggle'));
-      if (saved[PC_ITEMS_KEY] && typeof saved[PC_ITEMS_KEY] === 'object') pcFilterItems = saved[PC_ITEMS_KEY];
-      if (saved[PEN_ITEMS_KEY] && typeof saved[PEN_ITEMS_KEY] === 'object') penFilterItems = saved[PEN_ITEMS_KEY];
       if (saved[BERRY_EFFECT_KEY] === false) berryEffectEnabled = false;
       if (saved[BATTLE_OPT_KEY] === false) battleOptEnabled = false;
       if (saved[FAMILY_CAUGHT_KEY] === false) familyCaughtEnabled = false;
-      syncPcSwitchToPage(PC_TASTE_KEY, saved[PC_TASTE_KEY], true);
-      syncPcSwitchToPage(PC_NO_SINGLE_KEY, saved[PC_NO_SINGLE_KEY], false);
-      pcMerge = saved[PC_MERGE_KEY] !== false;
       const clampS = v => [1, 2, 3, 4, 5].includes(Number(v)) ? Number(v) : 1;
       const legacyBox = clampS(saved[MEGA_BOX_SCALE_KEY]);
       const legacyBattle = clampS(saved[MEGA_BATTLE_SCALE_KEY]);
       megaTeamScale = saved[MEGA_TEAM_SCALE_KEY] != null ? clampS(saved[MEGA_TEAM_SCALE_KEY]) : legacyBox;
       megaPcScale = saved[MEGA_PC_SCALE_KEY] != null ? clampS(saved[MEGA_PC_SCALE_KEY]) : legacyBox;
+      megaPenScale = saved[MEGA_PEN_SCALE_KEY] != null ? clampS(saved[MEGA_PEN_SCALE_KEY]) : null;
       megaAllyScale = saved[MEGA_ALLY_SCALE_KEY] != null ? clampS(saved[MEGA_ALLY_SCALE_KEY]) : legacyBattle;
       megaEnemyScale = saved[MEGA_ENEMY_SCALE_KEY] != null ? clampS(saved[MEGA_ENEMY_SCALE_KEY]) : legacyBattle;
       applyVisualSettings();
       if (typeof saved[TRADE_REGION_KEY] === 'string' && REGION_BY_KEY[saved[TRADE_REGION_KEY]]) {
         tradeRegion = saved[TRADE_REGION_KEY];
       }
-      if (!pcEnabled) {
-        syncPcFilterToPage('');
-        syncPenFilterToPage('');
-      } else {
-        if (typeof saved[PC_FILTER_KEY] === 'string') syncPcFilterToPage(saved[PC_FILTER_KEY]);
-        else { try { syncPcFilterToPage(localStorage.getItem(PC_FILTER_KEY) || ''); } catch {} }
-        if (typeof saved[PEN_FILTER_KEY] === 'string') syncPenFilterToPage(saved[PEN_FILTER_KEY]);
-        else { try { syncPenFilterToPage(localStorage.getItem(PEN_FILTER_KEY) || ''); } catch {} }
+      // 各看各的开关，关掉其中一页不影响另一页
+      for (const page of PAGES) {
+        let value = '';
+        try { value = page.enabled && !page.off ? saved[page.filterKey] ?? localStorage.getItem(page.filterKey) ?? '' : ''; } catch {}
+        syncFilterToPage(page, String(value));
       }
       for (const [key, value] of Object.entries(saved)) {
         if (key.startsWith(FAV_PREFIX) && value === true) starred.add(key.slice(FAV_PREFIX.length));
@@ -1118,6 +1177,17 @@
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       let dirty = false;
+      const pageKeys = Object.keys(changes).filter(key => PAGES.some(page => Object.values(page.keys).includes(key)));
+      if (pageKeys.length) {
+        for (const key of pageKeys) pagePrefs[key] = changes[key].newValue;
+        applyPagePrefs();
+        // 这一页关掉了，或者正用着的筛选按钮被隐藏了，就取消筛选
+        for (const page of PAGES) {
+          if (page.filter && (!page.enabled || page.off || page.items[page.filter] === false)) chooseFilter(page, page.filter);
+          if (page.off && page.sort.key) saveSort(page, { ...page.sort, key: '', up: false });
+        }
+        dirty = true;
+      }
       for (const [key, change] of Object.entries(changes)) {
         if (key === TRADE_ENABLED_KEY) { tradeEnabled = change.newValue !== false; dirty = true; }
         else if (key === TRADE_REGION_EN_KEY) { tradeRegionEnabled = change.newValue !== false; dirty = true; }
@@ -1138,10 +1208,6 @@
         else if (key === BERRY_EFFECT_KEY) { berryEffectEnabled = change.newValue !== false; applyVisualSettings(); }
         else if (key === BATTLE_OPT_KEY) { battleOptEnabled = change.newValue !== false; applyVisualSettings(); dirty = true; }
         else if (key === FAMILY_CAUGHT_KEY) { familyCaughtEnabled = change.newValue !== false; dirty = true; }
-        else if (key === PC_TASTE_KEY) syncPcSwitchToPage(key, change.newValue, true);
-        else if (key === PC_NO_SINGLE_KEY) syncPcSwitchToPage(key, change.newValue, false);
-        else if (key === PC_MERGE_KEY) { pcMerge = change.newValue !== false; dirty = true; }
-        else if (key === PEN_ENABLED_KEY) { penEnabled = change.newValue !== false; dirty = true; }
         else if (key === PEN_XP_ETA_KEY) {
           penXpEtaEnabled = change.newValue !== false;
           document.documentElement.dataset.spiderPenXpEta = penXpEtaEnabled ? '1' : '0';
@@ -1149,28 +1215,11 @@
         }
         else if (key === MEGA_TEAM_SCALE_KEY) { megaTeamScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
         else if (key === MEGA_PC_SCALE_KEY) { megaPcScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
+        else if (key === MEGA_PEN_SCALE_KEY) { megaPenScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : null; applyVisualSettings(); dirty = true; }
         else if (key === MEGA_ALLY_SCALE_KEY) { megaAllyScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
         else if (key === MEGA_ENEMY_SCALE_KEY) { megaEnemyScale = [1, 2, 3, 4, 5].includes(Number(change.newValue)) ? Number(change.newValue) : 1; applyVisualSettings(); dirty = true; }
-        else if (key === PC_ENABLED_KEY) { pcEnabled = change.newValue !== false; if (!pcEnabled) { syncPcFilterToPage(''); syncPenFilterToPage(''); } dirty = true; }
-        else if (key === PC_ITEMS_KEY) {
-          pcFilterItems = change.newValue && typeof change.newValue === 'object' ? change.newValue : {};
-          if (pcFilter && pcFilterItems[pcFilter] === false) {
-            syncPcFilterToPage('');
-            void chrome.storage.local.set({ [PC_FILTER_KEY]: '' }).catch(() => {});
-          }
-          updatePcBarButtons();
-        }
-        else if (key === PEN_ITEMS_KEY) {
-          penFilterItems = change.newValue && typeof change.newValue === 'object' ? change.newValue : {};
-          if (penFilter && penFilterItems[penFilter] === false) {
-            syncPenFilterToPage('');
-            void chrome.storage.local.set({ [PEN_FILTER_KEY]: '' }).catch(() => {});
-          }
-          updatePcBarButtons();
-        }
         else if (key === TRADE_REGION_KEY) { tradeRegion = REGION_BY_KEY[change.newValue] ? change.newValue : ''; dirty = true; }
-        else if (key === PC_FILTER_KEY) { syncPcFilterToPage(change.newValue || ''); }
-        else if (key === PEN_FILTER_KEY) { syncPenFilterToPage(change.newValue || ''); }
+        else if (PAGES.some(page => page.filterKey === key)) syncFilterToPage(PAGES.find(page => page.filterKey === key), change.newValue || '');
         else if (key.startsWith(FAV_PREFIX)) {
           const id = key.slice(FAV_PREFIX.length);
           if (change.newValue === true) starred.add(id);
@@ -1198,6 +1247,8 @@
     window.addEventListener('storage', event => {
       if (event.key === 'gachamon-save-v1' && tradeRoot?.querySelector('.ot-mine')) schedule();
     });
+    // 游戏页里改用了自带的排序
+    document.addEventListener('spider-pc-stat-sort', () => { readSorts(); updatePcBarButtons(); });
     document.addEventListener('spider-pc-filter-counts', event => {
       if (event.detail && typeof event.detail === 'object') {
         pcCounts = event.detail;

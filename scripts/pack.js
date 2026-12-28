@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const collectReleaseHistory = require('./release-history.cjs');
+const { signManifest } = require('./update-sign.js');
 
 // Standard IEEE 802.3 CRC32 table
 const crcTable = new Uint32Array(256);
@@ -35,7 +36,7 @@ function walkFiles(rootDir, prefix) {
   const entries = fs.readdirSync(rootDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
   for (const e of entries) {
     const full = path.join(rootDir, e.name);
-    const zipPath = prefix + '/' + e.name; // Always POSIX forward slashes for PC + mobile browsers
+    const zipPath = prefix ? prefix + '/' + e.name : e.name; // Always POSIX forward slashes for PC + mobile browsers
     if (e.isDirectory()) {
       out.push(...walkFiles(full, zipPath));
     } else if (e.isFile()) {
@@ -45,19 +46,48 @@ function walkFiles(rootDir, prefix) {
   return out;
 }
 
+// 在页面里运行的脚本也列为可访问：老浏览器不认「在页面里运行」的写法时，compat.js 要靠它们的网址补插
+function openMainFiles(manifest) {
+  const main = manifest.content_scripts.filter(item => item.world === 'MAIN').flatMap(item => item.js);
+  const open = manifest.web_accessible_resources[0];
+  open.resources = [...new Set([...open.resources, ...main])];
+  return manifest;
+}
+
+// 苹果（Orion）和火狐单独出包。两边的后台都可能不是 Service Worker，所以同时写上普通脚本的写法
+const TARGETS = {
+  orion: { label: '苹果', ext: 'zip', change() {} },
+  firefox: {
+    label: '火狐', ext: 'xpi',
+    change(manifest) {
+      delete manifest.background.service_worker;
+      delete manifest.version_name;
+      manifest.browser_specific_settings = {
+        gecko: { id: 'kumo-pokecatch@addon.local', strict_min_version: '128.0' }, gecko_android: { strict_min_version: '128.0' },
+      };
+    },
+  },
+};
+function targetManifest(manifest, target) {
+  manifest.background = { scripts: ['update-mirrors.js', 'backup-store.js', manifest.background.service_worker], service_worker: manifest.background.service_worker };
+  target.change(manifest);
+  return manifest;
+}
+
 function packZip(srcDir, topFolderName, destZip, tag, releasedAt, manifestOverride) {
   fs.mkdirSync(path.dirname(destZip), { recursive: true });
   const files = walkFiles(srcDir, topFolderName);
   const localParts = [];
   const centralParts = [];
   let offset = 0;
+  const top = topFolderName ? topFolderName + '/' : '';
 
   for (const f of files) {
     let raw = fs.readFileSync(f.full);
-    if (manifestOverride && f.zipPath === topFolderName + '/manifest.json') {
+    if (manifestOverride && f.zipPath === top + 'manifest.json') {
       raw = Buffer.from(JSON.stringify(manifestOverride, null, 2) + '\n', 'utf8');
     }
-    if (f.zipPath === topFolderName + '/release-history.json') {
+    if (f.zipPath === top + 'release-history.json') {
       const entries = collectReleaseHistory(repoRoot, JSON.parse(raw));
       const notes = extractReleaseNotes(srcDir);
       const history = new Map(entries.map(entry => [entry.tag, entry]));
@@ -147,6 +177,8 @@ function extractReleaseNotes(srcDir) {
 }
 
 const repoRoot = path.resolve(__dirname, '..');
+// 重构版从 1.0 重新计数：内部编号都加 100（1.0 记成 101.0），旧版 13.x 才认得出这是新版本。文件名和标签用内部编号，给人看的用 1.0
+const shown = version => version.replace(/^\d+/, major => major > 100 ? major - 100 : major);
 const releasedAt = new Date().toISOString();
 // --beta：测试包，只能在 beta 分支打，会更新 update.json
 // --dev：开发包。在 dev 分支上同样更新 update.json；在别的分支只生成本地 ZIP，不碰发布文件
@@ -157,7 +189,7 @@ if (process.argv[2] === '--beta' || process.argv[2] === '--dev') {
   if (args.length !== 1 || !/^\d+\.\d+\.\d+\.\d+$/.test(version) ||
       version.split('.').some(part => Number(part) > 65535 || String(Number(part)) !== part) ||
       version === '0.0.0.0') {
-    throw new Error('用法：node scripts/pack.js --' + channel + ' 12.45.0.1');
+    throw new Error('用法：node scripts/pack.js --' + channel + ' 101.0.0.1');
   }
   const branch = require('node:child_process').execFileSync('git', ['branch', '--show-current'], {
     cwd: repoRoot, encoding: 'utf8'
@@ -167,12 +199,13 @@ if (process.argv[2] === '--beta' || process.argv[2] === '--dev') {
   const srcDir = path.join(repoRoot, topName);
   const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
   manifest.version = version;
-  manifest.version_name = version + ' ' + label;
-  manifest.name = '蛛-v' + version + '-缝合版（' + label + '）';
+  manifest.version_name = shown(version) + ' ' + label;
+  manifest.name = '蛛-重构版-v' + shown(version) + '（' + label + '）';
   manifest.action.default_title = manifest.name;
+  openMainFiles(manifest);
   const tag = 'v' + version + '-' + channel;
   const zipPath = 'releases/kumo-pokecatch-' + tag + '.zip';
-  const zipName = '蛛-v' + version + '-缝合版-' + label + '.zip';
+  const zipName = '蛛-重构版-v' + shown(version) + '-' + label + '.zip';
   const zip = packZip(srcDir, topName, path.join(repoRoot, 'outputs', 'Mega石发布', zipName), tag, releasedAt, manifest);
   if (channel === 'dev' && branch !== 'dev') return;
   fs.mkdirSync(path.join(repoRoot, 'releases'), { recursive: true });
@@ -183,19 +216,32 @@ if (process.argv[2] === '--beta' || process.argv[2] === '--dev') {
     releasedAt,
     changelog: extractReleaseNotes(srcDir)
   };
-  fs.writeFileSync(path.join(repoRoot, 'update.json'), JSON.stringify(update, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(path.join(repoRoot, 'update.json'), JSON.stringify(signManifest(update), null, 2) + '\n', 'utf8');
   console.log('Updated ' + channel + ' update.json and ' + zipPath);
+  return;
+}
+
+// 手机专用包：node scripts/pack.js --for orion|firefox [输出文件]。只写一个压缩包，不动发布目录和 update.json。
+// 清单放在压缩包最外层：这两种浏览器装的是压缩包本身，不解压
+if (process.argv[2] === '--for') {
+  const target = TARGETS[process.argv[3]];
+  if (!target) throw new Error('用法：node scripts/pack.js --for orion|firefox [输出文件]');
+  const srcDir = path.join(repoRoot, '蛛-pokecatch助手缝合版');
+  const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
+  const version = manifest.version_name || manifest.version;
+  const dest = process.argv[4] || path.join(repoRoot, 'outputs', 'Mega石发布', `蛛-重构版-v${version}-${target.label}.${target.ext}`);
+  packZip(srcDir, '', dest, 'v' + version, releasedAt, targetManifest(openMainFiles(manifest), target));
   return;
 }
 
 const srcDir = process.argv[2] || path.join(repoRoot, '蛛-pokecatch助手缝合版');
 const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
-const version = manifest.version_name || manifest.version;
+const version = manifest.version;
 const topName = process.argv[3] || '蛛-pokecatch助手缝合版';
-const zipName = `蛛-v${version}-缝合版.zip`;
+const zipName = `蛛-重构版-v${shown(version)}.zip`;
 const destZip = process.argv[4] || path.join(repoRoot, 'outputs', 'Mega石发布', zipName);
 
-const zipBuf = packZip(srcDir, topName, destZip, 'v' + version, releasedAt);
+const zipBuf = packZip(srcDir, topName, destZip, 'v' + version, releasedAt, openMainFiles(manifest));
 
 if (!process.argv[4]) {
   const relDir = path.join(repoRoot, 'releases');
@@ -211,7 +257,7 @@ if (!process.argv[4]) {
 
   const sha256 = crypto.createHash('sha256').update(zipBuf).digest('hex');
   const updateManifest = {
-    name: '蛛-pokecatch助手缝合版',
+    name: '蛛-重构版',
     version: String(version),
     tag: `v${version}`,
     zipPath: `releases/${relZipName}`,
@@ -221,6 +267,6 @@ if (!process.argv[4]) {
     changelog: extractReleaseNotes(srcDir),
   };
   const updateJsonPath = path.join(repoRoot, 'update.json');
-  fs.writeFileSync(updateJsonPath, JSON.stringify(updateManifest, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(updateJsonPath, JSON.stringify(signManifest(updateManifest), null, 2) + '\n', 'utf8');
   console.log(`Updated ${updateJsonPath} & ${relZipFull} (sha256: ${sha256.slice(0, 16)}...)`);
 }

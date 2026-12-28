@@ -417,10 +417,12 @@
     const link=save.link;
     const regionOf=mon=>mon.reg==='kanto2'?'johto':mon.reg||'kanto';
     const used=new Set(team);
+    const spare=conflicting.length?roster.filter(mon=>mon.id<1000).sort((a,b)=>(b.level||0)-(a.level||0)):[];
     const replacementIds=[...missing,...Array(Math.max(0,conflicting.length-missing.length)).fill(null)];
     const swaps=replacementIds.map((id,index)=>{
-      const mon=roster.find(mon=>mon.uid&&!used.has(mon.uid)&&
-        (id===null?!excluded.has(species(mon))&&!required.has(species(mon)):mon.id===id)&&
+      // 只是换下会抢判定的那只时，补等级最高、队里还没有的普通宝可梦
+      const mon=(id===null?spare:roster).find(mon=>mon.uid&&!used.has(mon.uid)&&
+        (id===null?!excluded.has(species(mon))&&!present.has(species(mon))&&!required.has(species(mon)):mon.id===id)&&
         (!link||(regionOf(mon)===link.to)===(link.side!=='from')));
       if(!mon||slots[index]==null)return null;
       used.add(mon.uid);
@@ -430,7 +432,7 @@
     const road=save.road;
     const roadNeedsHeal=Array.isArray(road)&&road.length>0&&
       (rule.team.some(id=>!road.some(uid=>species(members.get(uid))===id))||road.some(uid=>excluded.has(species(members.get(uid)))));
-    return {swaps,roadNeedsHeal};
+    return {swaps,roadNeedsHeal,missing:missing.length};
   }
   const weatherForecastCache=new Map();
   let weatherForecastSlot=-1;
@@ -453,12 +455,12 @@
     weatherForecastCache.set(cacheKey,found);
     return found;
   }
-  function decide(save,key,now,dom={},variant=null,{skipFixed=false,autoSpotTeam=false,cycleSpot=false}={}) {
+  function decide(save,key,now,dom={},variant=null,{skipFixed=false,autoSpotTeam=false}={}) {
     if (!save?.adv) return {reason:'等待游戏存档'};
     const done=variant?!!R.found(save,key,variant==='shiny'):complete(save,key);
     if (done) return {done,reason:'对应版本已集齐'};
     const fixed=skipFixed||variant==='shiny'&&raids[key]?.shiny?null:fixedSource(save,key);
-    if(fixed) return {ready:true,mode:'fixed',priority:0,target:fixed,location:'卡洛斯 · '+fixed.n,
+    if(fixed) return {ready:true,mode:'fixed',priority:0,target:fixed,location:'卡洛斯 · '+D.placeName(fixed.n),
       reason:variant==='shiny'?'先领取一次性普通石，再继续刷异色':fixed.id?'首次击败固定 Boss · 必得普通版':'一次性剧情赠礼 · 普通版'};
     if (wild[key]||spots[key]||raids[key]) {
       const mode=raids[key]?'raid':spots[key]?'spot':'wild';
@@ -468,7 +470,7 @@
       if (!candidates.length) return {reason:'目标章节尚未解锁'};
       if(mode==='spot'&&predict(save,key)?.left===0){
         const target=candidates[0];
-        return {ready:true,mode,target,location:region[D.chapters[target.i].r]+' · '+target.n,reason:'地点奖励等待拾取'};
+        return {ready:true,mode,target,location:region[D.chapters[target.i].r]+' · '+D.placeName(target.n),reason:'地点奖励等待拾取'};
       }
       let allowed;
       if(mode==='raid') {
@@ -492,15 +494,20 @@
         }
       }
       const target=[...allowed].sort((a,b)=>(b.efficiency||0)-(a.efficiency||0)||a.i-b.i)[0];
-      const location=region[D.chapters[target.i].r]+' · '+target.n;
+      const location=region[D.chapters[target.i].r]+' · '+D.placeName(target.n);
       if(mode==='spot'){
-        const earlier=cycleSpot?D.spots.slice(0,D.spots.indexOf(rule)).find(other=>other.at===rule.at&&
-          matchConditions(target,other,save,now)&&!complete(save,other.gem)&&predict(save,other.gem)?.left!==0):null;
+        // 同一地点有两条判定时，游戏只算排在前面的那条，哪怕它还在冷却，所以要把那只宝可梦换下
+        const earlier=D.spots.slice(0,D.spots.indexOf(rule)).find(other=>other.at===rule.at&&
+          matchConditions(target,other,save,now)&&!complete(save,other.gem)&&predict(save,other.gem)?.left!==0);
+        const rival=earlier&&window.MEGA_GUIDE[earlier.gem].team;
         const plan=spotTeamPlan(save,rule,dom.forms,earlier?.team);
-        if(!plan)return {reason:earlier?'队伍无法避开同地点的另一条判定条件':
-          '仓库缺少当前可上场的定点宝可梦 · '+window.MEGA_GUIDE[key].team};
+        if(!plan){
+          const lead=(save.mons||[]).find(mon=>mon.uid===save.team?.[0]);
+          return {reason:earlier?.team.includes(baseSpecies(lead?.id))?rival+'在队伍第 1 位，会抢走这里的判定，请先换下它':
+            '仓库缺少当前可上场的定点宝可梦 · '+window.MEGA_GUIDE[key].team};
+        }
         const {swaps:teamPlan,roadNeedsHeal}=plan;
-        if(teamPlan.length&&!autoSpotTeam)return {reason:'当前队伍未配齐 · '+window.MEGA_GUIDE[key].team};
+        if(teamPlan.length&&!autoSpotTeam)return {reason:plan.missing?'当前队伍未配齐 · '+window.MEGA_GUIDE[key].team:'队里的'+rival+'会抢走这里的判定，请先换下它'};
         return {ready:true,mode,target,location,teamPlan,roadNeedsHeal,reason:teamPlan.length?'轮到时自动配队':'定点条件满足'};
       }
       return {ready:true,mode,priority:mode==='wild'?2:1,target,location,reason:mode==='wild'?'当前较优路线 · 每个野怪节点约 '+(target.odds*100).toFixed(1)+'% 属于目标家族':'固定事件条件满足'};

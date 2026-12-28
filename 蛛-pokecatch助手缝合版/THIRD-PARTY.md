@@ -4,8 +4,8 @@
 
 | 内容 | 所在文件 | 作者与来源 | 许可 |
 | :--- | :--- | :--- | :--- |
-| 地下通道计算 | `mine-engine.js`、`mine-legacy-engine.js`（含本项目的修改） | SeaL773，[pokecatch-tools](https://github.com/SeaL773/pokecatch-tools) | MIT，全文在 `mine-engine.js` 开头 |
-| 模拟配队引擎 | `elite-engine/` | Shiao Quranni0225，[Ranni 模拟站](https://quranni0225.github.io/pokecatch-battle-simulator/) | 原作者未声明开源许可，权利归原作者；使用前请联系原作者 |
+| 地下通道计算 | `mine-engine.js`（含本项目的修改） | SeaL773，[pokecatch-tools](https://github.com/SeaL773/pokecatch-tools) | MIT，全文在 `mine-engine.js` 开头 |
+| 模拟配队引擎 | `elite-engine/wasm/`（2026-12-27 从模拟站取得，没有改动计算核心）、`elite-engine/js/`（含本项目的删改；`squad-polish.js` 是本项目自己写的） | Shiao Quranni0225（ranni0225），[Ranni 模拟站](https://ranni0225.github.io/some-random-bugs/) | 模拟站没有写明许可，权利归原作者。作者另有[配套脚本](https://greasyfork.org/zh-CN/scripts/609205)以 MIT 发布，其中不含这个引擎 |
 | 脚本解析库 acorn | `acorn.js` | acorn 贡献者 | MIT，全文见 `acorn-LICENSE.txt` |
 | 二维码生成 | `coyote-qrcode.js` | Kazuhiko Arase | MIT，声明在文件开头 |
 | 旧版小图标 | `data/old-sprites.bin` | [msikma/pokesprite](https://github.com/msikma/pokesprite) | 整理工作为 MIT；图案版权归任天堂等权利人 |

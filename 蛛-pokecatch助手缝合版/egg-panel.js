@@ -5,6 +5,7 @@
   const COLS_KEY = 'spiderEggPredictCols';
 
   const DOCK_KEY = 'spiderEggPredictDocked';
+  const TOWER_KEY = 'spiderTowerEggArtEnabled';
 
   function setup(send) {
     const dock = document.getElementById('egg-predict-dock-toggle');
@@ -60,11 +61,107 @@
     dock.addEventListener('change', () => {
       void chrome.storage.local.set({[DOCK_KEY]:dock.checked});
     });
-    details.addEventListener('toggle', () => void refreshDock());
+    details.addEventListener('toggle', () => { void refreshDock(); void refreshKeeper(); });
 
     const toggle = document.getElementById('egg-predict-toggle');
     const subWrap = document.getElementById('egg-predict-sub');
     const colToggles = [...document.querySelectorAll('[data-egg-col]')];
+    /* ---------- 孵蛋托管 ---------- */
+    const $ = id => document.getElementById(id), make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text != null) el.textContent = text; return el; };
+    const keepOn = $('egg-keep-on'), keepNote = $('egg-keep-note'), chips = [...document.querySelectorAll('[data-egg-set]')], keepLeft = $('egg-keep-left'), speedLeft = $('egg-speed-left'), within = $('egg-within');
+    let keeper = null, drawn = {}, marketAt = 0;
+    const changed = (name, value) => { const key = JSON.stringify(value); if (drawn[name] === key) return false; drawn[name] = key; return true; };
+    const change = async patch => { await send('mega-egg-action', {patch}); await refreshKeeper(); };
+    // 弹窗开着时页面照常刷新，会把开关改回原样，所以先记下玩家点的是开还是关
+    keepOn.onchange = async () => {
+      const on = keepOn.checked;
+      if (on && !await window.SpiderShinyConsent('孵蛋托管')) { keepOn.checked = false; return; }
+      await change({on});
+    };
+    for (const input of chips) input.onchange = () => void change({[input.dataset.eggSet]:input.checked});
+    keepLeft.onchange = () => void change({keep:Number(keepLeft.value)});
+    speedLeft.onchange = () => void change({speedKeep:Number(speedLeft.value)});
+    within.onchange = () => void change({within:Number(within.value)});
+    const wish = SpiderWish.create($('egg-wish'), {
+      kind:'egg', catalog:async () => (await send('mega-egg-catalog'))?.list,
+      empty:'还没有愿望。搜名字加入，或在下面的市场热门里点一只。',
+      quick:[{text:'全部未收集', title:'所有还没有异色的，先孵稀有的', wish:{t:'rule', need:'dex'}}],
+      note(item) {
+        if (!keeper?.plan) return null;
+        const next = keeper.plan.find(row => row.wish === SpiderWish.label(item));
+        if (next) return {text:next.index ? '再过 ' + next.index + ' 颗，第 ' + (next.index + 1) + ' 颗就是' : '下一颗就是', good:true};
+        if (item.t === 'rule') return null;
+        return {text:keeper.full.includes(item.fam) ? '异色已集齐' : keeper.shinyParents.includes(item.fam) ? '有异色亲代，等合适的蛋' : keeper.have.includes(item.fam) ? '缺异色亲代，很少能闪' : '仓库里没有能当亲代的'};
+      }
+    });
+    const RESULT = {none:['不闪', ''], berry:['喂果才闪', 'is-berry'], yes:['会闪', 'is-sure']};
+    // 每颗蛋约 4 小时，用小时说清楚就够了
+    const later = at => { const hours = (at - Date.now()) / 3600000; return hours < 1 ? '不到 1 小时' : hours < 48 ? '约 ' + Math.round(hours) + ' 小时后' : '约 ' + Math.round(hours / 24) + ' 天后'; };
+    function todo(row) {
+      if (row.result === 'none') return '不动亲代';
+      if (!row.name) return row.why || '不动亲代';
+      const {move} = row;
+      return [move && (move.inPen ? '把' + move.name + '排到这一颗' : '换上' + (move.shiny ? '异色' : '') + move.name), row.feed && '喂 1 个靛莓果'].filter(Boolean).join('，') || '现在的亲代正好';
+    }
+    function drawKeeper() {
+      const {settings, plan, state, error, note, log} = keeper;
+      keepOn.checked = settings.on;
+      for (const input of chips) input.checked = settings[input.dataset.eggSet];
+      if (document.activeElement !== keepLeft) keepLeft.value = settings.keep;
+      if (document.activeElement !== speedLeft) speedLeft.value = settings.speedKeep;
+      if (document.activeElement !== within) within.value = settings.within;
+      keepNote.textContent = error || (settings.on ? note || '正在看下一颗蛋' : '打开后，只在会闪的蛋之前换亲代、喂靛莓果，让它落到愿望单上。不用打开培育屋，不影响战斗。');
+      wish.refresh();
+      const stock = $('egg-stock');
+      if (state && changed('stock', state.berries)) { stock.replaceChildren('靛莓果 ×' + state.berries); window.SpiderItem?.(stock, 'belue-berry'); }
+      if (state?.speed && changed('speed', state.speed)) $('egg-speed-stock').replaceChildren(...state.speed.map(({key, minutes, have}) => {
+        const el = make('span', 'egg-speed', '−' + minutes + ' 分 ×' + have);
+        window.SpiderItem?.(el, '../ui/' + key); // 这三种树果的图在 ui 目录
+        return el;
+      }));
+      if (!plan) return;
+      // 近的 6 颗都列出来，后面的只列能闪的
+      const rows = [...plan.slice(0, 6), ...plan.slice(6).filter(row => row.result !== 'none').slice(0, 4)];
+      if (changed('plan', rows.map(row => [row.k, row.index, row.result, row.name, row.id, todo(row), later(row.at)]))) {
+        $('egg-plan').replaceChildren(...rows.map(row => {
+          const el = make('div', 'row egg-row'), [text, tone] = RESULT[row.result], who = make('span', 'egg-who');
+          if (row.name) { who.append(row.name); window.SpiderSprite?.(who, row.id, true); }
+          el.append(make('span', 'egg-no', row.index ? '再过 ' + row.index + ' 颗' : '下一颗'), make('small', '', later(row.at)), make('span', 'road-tag ' + tone, text), who, make('small', 'egg-todo', todo(row)));
+          return el;
+        }));
+      }
+      if (changed('log', log)) $('egg-log').replaceChildren(...log.slice(0, 5).map(x => make('p', 'quiet', new Date(x.at).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit', hour12:false}) + ' ' + x.text)));
+    }
+    // 需求排名跟着游戏版本走，最新地区的加成每天才变一次，4 小时重算一次足够
+    async function drawMarket() {
+      if (Date.now() - marketAt < 4 * 3600000) return;
+      const {at, tiers} = await send('mega-egg-market') || {};
+      if (!tiers) return;
+      marketAt = Date.now();
+      $('egg-market-hot').replaceChildren(...tiers.flatMap(({tier, list}) => {
+        const box = make('div', 'chips');
+        box.append(...list.map(row => {
+          const el = make('button', 'wish-hit', row.name);
+          el.type = 'button';
+          el.title = '加入孵蛋愿望单' + (row.collected ? '。您已有它的异色' : '');
+          el.onclick = () => void wish.add([{t:'fam', id:row.fam, fam:row.fam, name:row.name}]);
+          window.SpiderSprite?.(el, row.id, true);
+          return el;
+        }));
+        return [make('span', 'opt-name', SpiderWish.TIERS[tier]), box];
+      }));
+      $('egg-market-time').textContent = new Date(at).toLocaleString('zh-CN', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}) + ' 更新';
+    }
+    let asking = false;
+    async function refreshKeeper() {
+      if (asking || !details.open) return;
+      asking = true;
+      try {
+        const reply = await send('mega-egg-read');
+        if (reply?.settings) { keeper = reply; drawKeeper(); void drawMarket(); }
+        else keepNote.textContent = reply?.error || '请打开并刷新 PokeCatch 游戏页。';
+      } finally { asking = false; }
+    }
 
     function render(on, cols, docked = false) {
       dock.checked = docked;
@@ -98,6 +195,7 @@
     }
 
     async function refresh() {
+      void refreshKeeper();
       try {
         const data = await chrome.storage.local.get([KEY, COLS_KEY, DOCK_KEY]);
         render(data?.[KEY] === true, data?.[COLS_KEY], data?.[DOCK_KEY] === true);
@@ -130,7 +228,15 @@
       void refresh();
     });
 
+    // 对战塔页面的立绘，由 game-opt-bridge.js 转告游戏页
+    const towerArt = $('tower-egg-art-toggle');
+    towerArt.onchange = () => { void chrome.storage.local.set({[TOWER_KEY]:towerArt.checked}).catch(() => {}); };
+    chrome.storage.local.get(TOWER_KEY).then(saved => { towerArt.checked = saved?.[TOWER_KEY] !== false; }).catch(() => {});
+
     void refresh();
+    // 蛋页打开时每 3 秒看一次；在别的页面时慢一些，只为总览里的「正在运行」
+    let turns = 0;
+    setInterval(() => { if (!document.hidden && (!details.closest('section').hidden && document.body.dataset.page !== 'road' || keeper?.settings.on && ++turns % 5 === 0)) void refreshKeeper(); }, 3000);
     return { refresh, refreshDock };
   }
 

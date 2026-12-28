@@ -5,6 +5,7 @@
     friend: 'spiderFriendPageEnabled',
     friendPin: 'spiderFriendPinEnabled',
     friendShow: 'spiderFriendShowEnabled',
+    friendRaid: 'spiderFriendRaidEnabled',
     trade: 'spiderTradeFilterEnabled',
     tradeRegion: 'spiderTradeRegionEnabled',
     tradeFav: 'spiderTradeFavEnabled',
@@ -13,25 +14,44 @@
     tradeFirstStage: 'spiderTradeFirstStageEnabled',
     tradeVerdict: 'spiderTradeVerdictEnabled',
     tradeMarket: 'spiderTradeMarketEnabled',
+    tradeEstimate: 'spiderTradeEstimateEnabled',
     battle: 'spiderBattleOptEnabled',
     pc: 'spiderPcFilterEnabled',
     pcBaseSort: 'spiderPcBaseSortEnabled',
     pcTaste: 'spiderPcTasteEnabled',
+    pcMegaMark: 'spiderPcMegaMarkEnabled',
     pcNoSingle: 'spiderPcNoSingleEnabled',
     pcOldSprites: 'spiderPcRestoreOldSpritesEnabled',
     pcOldSpritesCustom: 'spiderPcOldSpritesCustomEnabled',
     pcOldSpritesExclude: 'spiderPcOldSpritesExcludeIds',
     pikachuCap: 'spiderPikachuCapEnabled',
     pcMerge: 'spiderPcMergeEnabled',
+    familyJump: 'spiderFamilyJumpEnabled',
+    tradeKeep: 'spiderTradeKeepEnabled',
+    geodeNext: 'spiderGeodeNextEnabled',
+    friendGift: 'spiderFriendGiftEnabled',
     pen: 'spiderPenFilterEnabled',
+    penBaseSort: 'spiderPenBaseSortEnabled',
+    penTaste: 'spiderPenTasteEnabled',
+    penMegaMark: 'spiderPenMegaMarkEnabled',
+    penNoSingle: 'spiderPenNoSingleEnabled',
+    penMerge: 'spiderPenMergeEnabled',
     penXpEta: 'spiderPenXpEtaPerVisitEnabled',
     penSkipFeed: 'spiderPenSkipFeedAnimEnabled',
+    towerPen: 'spiderTowerPenEnabled',
+    skipHeal: 'spiderSkipHealFxEnabled',
+    skipGeode: 'spiderSkipGeodeFxEnabled',
+    skipRank: 'spiderSkipRankFxEnabled',
     pcItems: 'spiderPcFilterItems',
     penItems: 'spiderPenFilterItems',
     berry: 'spiderBerryEffectEnabled',
+    timeline: 'spiderTimelineSpritesEnabled',
+    farmStrip: 'spiderFarmStripEnabled',
+    festival: 'spiderFestivalEnabled',
     familyCaught: 'spiderFamilyCaughtEnabled',
     megaTeamScale: 'spiderMegaTeamScale',
     megaPcScale: 'spiderMegaPcScale',
+    megaPenScale: 'spiderMegaPenScale',
     megaAllyScale: 'spiderMegaAllyScale',
     megaEnemyScale: 'spiderMegaEnemyScale',
     legacyMegaBoxScale: 'spiderMegaBoxScale',
@@ -45,6 +65,7 @@
     const friendSub = byId('filter-friend-sub');
     const friendPinToggle = byId('filter-friend-pin');
     const friendShowToggle = byId('filter-friend-show');
+    const friendRaidToggle = byId('filter-friend-raid');
     const tradeToggle = byId('filter-trade-toggle');
     const tradeSub = byId('filter-trade-sub');
     const tradeRegion = byId('filter-trade-region');
@@ -52,6 +73,7 @@
     const tradeHeat = byId('filter-trade-heat');
     const tradeVerdict = byId('filter-trade-verdict');
     const tradeMarket = byId('filter-trade-market');
+    const tradeEstimate = byId('filter-trade-estimate');
     const wantedFilters = [
       [byId('filter-trade-uncollected'), KEYS.tradeUncollected, '「想要的异色」里的「未收集」'],
       [byId('filter-trade-first-stage'), KEYS.tradeFirstStage, '交换页和「想要的异色」里的「初始形态」'],
@@ -60,15 +82,38 @@
     const battleSub = byId('filter-battle-sub');
     const pcToggle = byId('filter-pc-toggle');
     const pcSubCard = byId('filter-pc-subcard');
-    const pcBaseSortToggle = byId('filter-pc-base-sort');
-    const pcTasteToggle = byId('filter-pc-taste');
-    const pcNoSingleToggle = byId('filter-pc-no-single');
+    // [开关, 存储键, 默认, 名称]
+    const pageSwitches = [
+      [byId('filter-pc-base-sort'), KEYS.pcBaseSort, true, '电脑的能力值排序'],
+      [byId('filter-pen-base-sort'), KEYS.penBaseSort, true, '培育屋的能力值排序'],
+      [byId('filter-pc-taste'), KEYS.pcTaste, true, '电脑的当前口味数据'],
+      [byId('filter-pen-taste'), KEYS.penTaste, false, '培育屋的当前口味数据'],
+      [byId('filter-family-jump'), KEYS.familyJump, true, '点家族跳到那只精灵'],
+      [byId('filter-trade-keep'), KEYS.tradeKeep, true, '交换时写明存几限几'],
+      [byId('filter-geode-next'), KEYS.geodeNext, true, '晶洞接下来开出什么'],
+      [byId('filter-friend-gift'), KEYS.friendGift, true, '好友今天谁没送礼'],
+      [byId('filter-pc-mega-mark'), KEYS.pcMegaMark, true, '电脑的「标出能 Mega 的」'],
+      [byId('filter-pen-mega-mark'), KEYS.penMegaMark, true, '培育屋的「标出能 Mega 的」'],
+      [byId('filter-pc-no-single'), KEYS.pcNoSingle, false, '电脑的「藏起没有进化的」'],
+      [byId('filter-pen-no-single'), KEYS.penNoSingle, false, '培育屋的「藏起没有进化的」'],
+      [byId('filter-tower-pen'), KEYS.towerPen, true, '开塔前提醒培育屋里的强将'],
+      [byId('filter-skip-heal'), KEYS.skipHeal, false, '跳过治疗动画'],
+      [byId('filter-skip-geode'), KEYS.skipGeode, false, '跳过开晶洞动画'],
+      [byId('filter-skip-rank'), KEYS.skipRank, false, '跳过升阶动画'],
+    ];
     const pcOldSpritesToggle = byId('filter-pc-old-sprites');
     const pikachuCapToggle = byId('filter-pikachu-cap');
     const pcOldSpritesCustomToggle = byId('filter-pc-old-sprites-custom');
     const pcOldSpritesCustomBox = byId('filter-pc-old-sprites-custom-box');
     const pcOldSpritesExcludeInput = byId('filter-pc-old-sprites-exclude');
-    const pcMergeToggle = byId('filter-pc-merge');
+    // 快捷筛选和排序怎么显示：收进「蛛筛」、整排、不显示。存成 true / false / 'off'
+    const mergeSegs = [[byId('filter-pc-merge'), KEYS.pcMerge, '电脑', byId('filter-scope-pc')], [byId('filter-pen-merge'), KEYS.penMerge, '培育屋', byId('filter-scope-pen')]];
+    const MERGE = { menu: true, row: false, off: 'off' };
+    const drawMerge = (seg, grid, value) => {
+      const now = value === 'off' ? 'off' : value === false ? 'row' : 'menu';
+      for (const button of seg.children) button.setAttribute('aria-pressed', String(button.dataset.merge === now));
+      grid.hidden = now === 'off';
+    };
     const penToggle = byId('filter-pen-toggle');
     const penSubCard = byId('filter-pen-subcard');
     const penXpEtaToggle = byId('filter-pen-xp-eta');
@@ -77,9 +122,14 @@
     const pcItemToggles = [...document.querySelectorAll('[data-pc-item]')];
     const penItemToggles = [...document.querySelectorAll('[data-pen-item]')];
     const berryToggle = byId('filter-berry-toggle');
+    const timelineToggle = byId('filter-timeline-toggle');
+    const farmStripToggle = byId('filter-farm-strip');
+    const festivalToggle = byId('filter-festival');
+    const festivalLook = byId('filter-festival-look');
     const familyToggle = byId('filter-family-caught-toggle');
     const megaTeamSel = byId('filter-mega-team-scale');
     const megaPcSel = byId('filter-mega-pc-scale');
+    const megaPenSel = byId('filter-mega-pen-scale');
     const megaAllySel = byId('filter-mega-ally-scale');
     const megaEnemySel = byId('filter-mega-enemy-scale');
     const note = byId('filter-status');
@@ -108,6 +158,7 @@
       if (friendSub) friendSub.hidden = !friendOn;
       if (friendPinToggle) friendPinToggle.checked = data?.[KEYS.friendPin] !== false;
       if (friendShowToggle) friendShowToggle.checked = data?.[KEYS.friendShow] !== false;
+      friendRaidToggle.checked = data?.[KEYS.friendRaid] !== false;
 
       const tradeOn = data?.[KEYS.trade] !== false;
       tradeToggle.checked = tradeOn;
@@ -117,6 +168,7 @@
       if (tradeHeat) tradeHeat.checked = data?.[KEYS.tradeHeat] !== false;
       tradeVerdict.checked = data?.[KEYS.tradeVerdict] !== false;
       tradeMarket.checked = data?.[KEYS.tradeMarket] !== false;
+      tradeEstimate.checked = data?.[KEYS.tradeEstimate] !== false;
       for (const [toggle, key] of wantedFilters) toggle.checked = data?.[key] !== false;
 
       const battleOn = data?.[KEYS.battle] !== false;
@@ -126,9 +178,7 @@
       const pcOn = data?.[KEYS.pc] !== false;
       pcToggle.checked = pcOn;
       if (pcSubCard) pcSubCard.hidden = !pcOn;
-      if (pcBaseSortToggle) pcBaseSortToggle.checked = data?.[KEYS.pcBaseSort] !== false;
-      pcTasteToggle.checked = data?.[KEYS.pcTaste] !== false;
-      pcNoSingleToggle.checked = data?.[KEYS.pcNoSingle] === true;
+      for (const [toggle, key, initial] of pageSwitches) toggle.checked = data?.[key] ?? initial;
       if (pcOldSpritesToggle) pcOldSpritesToggle.checked = data?.[KEYS.pcOldSprites] === true;
       if (pikachuCapToggle) pikachuCapToggle.checked = data?.[KEYS.pikachuCap] !== false;
       const customOn = data?.[KEYS.pcOldSpritesCustom] === true;
@@ -137,7 +187,8 @@
       if (pcOldSpritesExcludeInput && document.activeElement !== pcOldSpritesExcludeInput) {
         pcOldSpritesExcludeInput.value = typeof data?.[KEYS.pcOldSpritesExclude] === 'string' ? data[KEYS.pcOldSpritesExclude] : '';
       }
-      pcMergeToggle.checked = data?.[KEYS.pcMerge] !== false;
+      // 培育屋没单独设过时跟着电脑
+      for (const [seg, key, , grid] of mergeSegs) drawMerge(seg, grid, data?.[key] ?? data?.[KEYS.pcMerge]);
 
       const penOn = data?.[KEYS.pen] != null ? data[KEYS.pen] !== false : pcOn;
       if (penToggle) penToggle.checked = penOn;
@@ -152,11 +203,15 @@
       for (const el of penItemToggles) el.checked = penMap[el.dataset.penItem] !== false;
 
       berryToggle.checked = data?.[KEYS.berry] !== false;
+      timelineToggle.checked = data?.[KEYS.timeline] !== false;
+      farmStripToggle.checked = data?.[KEYS.farmStrip] !== false;
+      festivalToggle.checked = data?.[KEYS.festival] !== false;
       familyToggle.checked = data?.[KEYS.familyCaught] !== false;
       const legacyBox = clampScale(data?.[KEYS.legacyMegaBoxScale]);
       const legacyBattle = clampScale(data?.[KEYS.legacyMegaBattleScale]);
       megaTeamSel.value = String(data?.[KEYS.megaTeamScale] != null ? clampScale(data[KEYS.megaTeamScale]) : legacyBox);
       megaPcSel.value = String(data?.[KEYS.megaPcScale] != null ? clampScale(data[KEYS.megaPcScale]) : legacyBox);
+      megaPenSel.value = data?.[KEYS.megaPenScale] != null ? String(clampScale(data[KEYS.megaPenScale])) : megaPcSel.value;
       megaAllySel.value = String(data?.[KEYS.megaAllyScale] != null ? clampScale(data[KEYS.megaAllyScale]) : legacyBattle);
       megaEnemySel.value = String(data?.[KEYS.megaEnemyScale] != null ? clampScale(data[KEYS.megaEnemyScale]) : legacyBattle);
 
@@ -205,6 +260,11 @@
       };
     }
 
+    friendRaidToggle.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.friendRaid]: friendRaidToggle.checked }).catch(() => {});
+      note.textContent = (friendRaidToggle.checked ? '已开启' : '已关闭') + '异色团体战「亲友优化」。';
+    };
+
     tradeToggle.onchange = async () => {
       const val = tradeToggle.checked;
       if (tradeSub) tradeSub.hidden = !val;
@@ -231,6 +291,11 @@
 
     tradeMarket.onchange = async () => {
       await chrome.storage.local.set({ [KEYS.tradeMarket]: tradeMarket.checked }).catch(() => {});
+    };
+
+    tradeEstimate.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.tradeEstimate]: tradeEstimate.checked }).catch(() => {});
+      note.textContent = (tradeEstimate.checked ? '已开启' : '已关闭') + '挂单前预估。';
     };
 
     tradeVerdict.onchange = async () => {
@@ -261,27 +326,21 @@
       note.textContent = val ? '已开启电脑快捷筛选。' : '已关闭电脑快捷筛选。';
     };
 
-    if (pcBaseSortToggle) {
-      pcBaseSortToggle.onchange = async () => {
-        await chrome.storage.local.set({ [KEYS.pcBaseSort]: pcBaseSortToggle.checked }).catch(() => {});
-        note.textContent = (pcBaseSortToggle.checked ? '已开启' : '已关闭') + '能力值排序。';
+    for (const [toggle, key, , name] of pageSwitches) {
+      toggle.onchange = async () => {
+        await chrome.storage.local.set({ [key]: toggle.checked }).catch(() => {});
+        note.textContent = (toggle.checked ? '已开启' : '已关闭') + name + '。';
       };
     }
 
-    pcTasteToggle.onchange = async () => {
-      await chrome.storage.local.set({ [KEYS.pcTaste]: pcTasteToggle.checked }).catch(() => {});
-      note.textContent = (pcTasteToggle.checked ? '已开启' : '已关闭') + '显示当前口味数据。';
-    };
-
-    pcMergeToggle.onchange = async () => {
-      await chrome.storage.local.set({ [KEYS.pcMerge]: pcMergeToggle.checked }).catch(() => {});
-      note.textContent = pcMergeToggle.checked ? '已把电脑快捷筛选整合进「蛛筛」。' : '电脑快捷筛选已恢复为整排按钮。';
-    };
-
-    pcNoSingleToggle.onchange = async () => {
-      await chrome.storage.local.set({ [KEYS.pcNoSingle]: pcNoSingleToggle.checked }).catch(() => {});
-      note.textContent = (pcNoSingleToggle.checked ? '已开启' : '已关闭') + '排除单段进化。';
-    };
+    for (const [seg, key, name, grid] of mergeSegs) {
+      for (const button of seg.children) button.onclick = async () => {
+        const value = MERGE[button.dataset.merge];
+        drawMerge(seg, grid, value);
+        await chrome.storage.local.set({ [key]: value }).catch(() => {});
+        note.textContent = name + '的快捷筛选和排序' + (value === 'off' ? '不显示了。' : value ? '已收进「蛛筛」。' : '已改成整排显示。');
+      };
+    }
 
     if (pcOldSpritesToggle) {
       pcOldSpritesToggle.onchange = async () => {
@@ -293,7 +352,7 @@
     if (pikachuCapToggle) {
       pikachuCapToggle.onchange = async () => {
         await chrome.storage.local.set({ [KEYS.pikachuCap]: pikachuCapToggle.checked }).catch(() => {});
-        note.textContent = pikachuCapToggle.checked ? '圣诞皮卡丘已换成帽子皮卡丘。' : '已恢复圣诞皮卡丘原来的样子。';
+        note.textContent = pikachuCapToggle.checked ? '圣诞皮卡丘已换成戴圣诞帽的黄色皮卡丘。' : '已恢复圣诞皮卡丘原来的样子。';
       };
     }
     if (pcOldSpritesCustomToggle) {
@@ -368,6 +427,25 @@
       note.textContent = (berryToggle.checked ? '已开启' : '已关闭') + '树果效果显示。';
     };
 
+    festivalToggle.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.festival]: festivalToggle.checked }).catch(() => {});
+      note.textContent = (festivalToggle.checked ? '已开启' : '已关闭') + '节日顶栏。';
+    };
+    byId('filter-festival-preview').onclick = async () => {
+      await chrome.storage.local.set({ spiderFestivalPreview: { look: festivalLook.value, until: Date.now() + 20000 } }).catch(() => {});
+      note.textContent = '游戏顶栏换成' + festivalLook.selectedOptions[0].textContent + '的样子，20 秒后变回来。';
+    };
+
+    farmStripToggle.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.farmStrip]: farmStripToggle.checked }).catch(() => {});
+      note.textContent = (farmStripToggle.checked ? '已开启' : '已关闭') + '刷取进度条。';
+    };
+
+    timelineToggle.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.timeline]: timelineToggle.checked }).catch(() => {});
+      note.textContent = (timelineToggle.checked ? '已开启' : '已关闭') + '进度条画精灵。';
+    };
+
     familyToggle.onchange = async () => {
       await chrome.storage.local.set({ [KEYS.familyCaught]: familyToggle.checked }).catch(() => {});
       note.textContent = (familyToggle.checked ? '已开启' : '已关闭') + '精灵页面家族获得标记。';
@@ -382,6 +460,7 @@
     };
     bindMegaScale(megaTeamSel, KEYS.megaTeamScale, 'box队伍图标');
     bindMegaScale(megaPcSel, KEYS.megaPcScale, 'box下方图标');
+    bindMegaScale(megaPenSel, KEYS.megaPenScale, '培育屋图标');
     bindMegaScale(megaAllySel, KEYS.megaAllyScale, '对战页面队友模型');
     bindMegaScale(megaEnemySel, KEYS.megaEnemyScale, '对战页面敌人模型');
 

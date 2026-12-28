@@ -8,7 +8,7 @@
     'charizardite-x': { sec: 'wild', where: '关都 · 3号道路 / 9号道路', cond: '夜晚', foe: '小火龙 / 火恐龙 / 喷火龙', note: 'X / Y 共用一次判定，掉落时只出其中一颗；选小火龙时两颗任选一颗' },
     'charizardite-y': { sec: 'wild', where: '关都 · 3号道路 / 9号道路', cond: '夜晚', foe: '小火龙 / 火恐龙 / 喷火龙', note: 'X / Y 共用一次判定，掉落时只出其中一颗；选小火龙时两颗任选一颗' },
     beedrillite: { sec: 'wild', where: '关都 · 常青森林', cond: '白天', foe: '独角虫 / 铁壳蛹 / 大针蜂' },
-    pinsirite: { sec: 'wild', where: '城都 · 自然公园 / 狩猎地带', cond: '白天', foe: '凯罗斯' },
+    pinsirite: { sec: 'wild', where: '城都 · 自然公园；关都、丰缘 · 狩猎地带', cond: '白天', foe: '凯罗斯' },
     scizorite: { sec: 'wild', where: '城都 · 自然公园', cond: '白天', foe: '飞天螳螂 / 巨钳螳螂' },
     heracronite: { sec: 'wild', where: '城都 · 33号道路 / 42号道路', cond: '白天', foe: '赫拉克罗斯' },
     houndoominite: { sec: 'wild', where: '不限地点', cond: '夜晚（室内也可以）', foe: '戴鲁比 / 黑鲁加' },

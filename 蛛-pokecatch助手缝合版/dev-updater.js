@@ -1,7 +1,8 @@
 // 开发版安装页：和正式版、测试版的安装页分开打开，装的时候一样是覆盖现在的插件文件夹
 (() => {
   'use strict';
-  const $ = id => document.getElementById(id);
+  const $ = id => document.getElementById(id), show = window.SpiderUpdateMirrors.showVersion;
+  const nameOf = manifest => show(window.SpiderUpdateMirrors.installedVersion(manifest));
   // 文件夹和普通安装页共用同一个记录，选过一次就不用再选
   const core = window.SpiderInstaller, HANDLE_KEY = 'pluginDirHandle', DEV = ' 开发版';
   let dir = null, from = 'cloud', cloud = null, local = null, busy = false;
@@ -11,7 +12,7 @@
   const paint = () => {
     const source = from === 'cloud' ? cloud : local;
     $('install').disabled = busy || !dir || !source;
-    $('install').textContent = source ? '覆盖安装 v' + source.version : '覆盖安装';
+    $('install').textContent = source ? '覆盖安装 ' + show('v' + source.version) : '覆盖安装';
     $('pick').textContent = dir ? '换一个文件夹' : '选择插件文件夹';
     $('pick').disabled = $('check').disabled = $('zip').disabled = busy;
     $('cloud-row').hidden = from !== 'cloud';
@@ -23,7 +24,7 @@
   };
   const showSource = () => {
     const source = from === 'cloud' ? cloud : local;
-    found(source ? '找到开发版 v' + source.version + (source.label ? '（' + source.label + '）' : '') : from === 'cloud' ? '云端现在没有开发版。' : '');
+    found(source ? '找到开发版 ' + show('v' + source.version) + (source.label ? '（' + source.label + '）' : '') : from === 'cloud' ? '云端现在没有开发版。' : '');
     paint();
   };
 
@@ -32,7 +33,7 @@
     try { manifest = JSON.parse(await (await (await handle.getFileHandle('manifest.json')).getFile()).text()); } catch {}
     if (!/^蛛-/.test(manifest?.name || '')) throw Error('「' + handle.name + '」不是插件文件夹，请选里面有 manifest.json 的那一层。');
     dir = handle;
-    $('dir').textContent = '「' + handle.name + '」，里面是 v' + (manifest.version_name || manifest.version);
+    $('dir').textContent = '「' + handle.name + '」，里面是 v' + nameOf(manifest);
     if (remember) await core.idbSet(HANDLE_KEY, handle);
   }
   // 往文件夹写一个临时文件，再从插件自己的地址读：读得到，说明选的就是正在运行的这一份
@@ -102,7 +103,7 @@
     try {
       const pack = await core.openPackage(await file.arrayBuffer());
       if (!/^蛛-/.test(pack.manifest.name || '')) throw Error('这不是「蛛」的安装包。');
-      if (!String(pack.manifest.version_name).endsWith(DEV)) throw Error('这是 v' + (pack.manifest.version_name || pack.manifest.version) + '，不是开发版安装包。');
+      if (!String(pack.manifest.version_name).endsWith(DEV)) throw Error('这是 v' + nameOf(pack.manifest) + '，不是开发版安装包。');
       local = { version: pack.manifest.version, label: file.name, pack };
       showSource();
     } catch (error) { found(error.message, 'err'); paint(); }
@@ -110,7 +111,7 @@
 
   (async () => {
     const manifest = chrome.runtime.getManifest();
-    $('cur').textContent = 'v' + (manifest.version_name || manifest.version);
+    $('cur').textContent = 'v' + nameOf(manifest);
     if (typeof showDirectoryPicker !== 'function') {
       say('这个浏览器不能直接写文件夹。请在电脑版 Chrome 或 Edge 里安装开发版。', 'warn');
       $('pick').disabled = true;

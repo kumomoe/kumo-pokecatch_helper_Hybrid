@@ -56,11 +56,13 @@
   function getCurVer() {
     try {
       var m = chrome.runtime.getManifest();
-      return String(m.version_name || m.version || '');
+      return window.SpiderUpdateMirrors.installedVersion(m);
     } catch (e) {
       return '';
     }
   }
+
+  var show = window.SpiderUpdateMirrors.showVersion;
 
   function canOneClick() {
     return typeof window.showDirectoryPicker === 'function';
@@ -70,7 +72,8 @@
     var fh = await handle.getFileHandle('manifest.json');
     var file = await fh.getFile();
     var m = JSON.parse(await file.text());
-    return { name: String(m.name || ''), ver: String(m.version_name || m.version || '') };
+    if (!/^蛛-/.test(m.name || '')) throw new Error('「' + handle.name + '」里装的不是这个插件，请选插件自己的文件夹');
+    return { name: String(m.name || ''), ver: window.SpiderUpdateMirrors.showVersion(window.SpiderUpdateMirrors.installedVersion(m)) };
   }
 
   function showPickedDir(text, bad) {
@@ -84,7 +87,7 @@
   /* ---------------- UI Paint ---------------- */
   function paint() {
     var cur = getCurVer();
-    $('cur-ver').textContent = cur ? ('v' + cur) : '—';
+    $('cur-ver').textContent = cur ? show('v' + cur) : '—';
 
     var latest = state && state.latest ? String(state.latest) : '';
     var installedBeta = cur.endsWith(' 测试版');
@@ -95,13 +98,13 @@
     $('btn-download-zip').classList.toggle('primary', hasNew);
     var verEl = $('new-ver');
     if (rollback !== null) {
-      verEl.textContent = latest ? '回退目标 v' + latest : (busy ? '正在读取回退版本…' : '暂未获取到回退版本');
+      verEl.textContent = latest ? '回退目标 ' + show('v' + latest) : (busy ? '正在读取回退版本…' : '暂未获取到回退版本');
       verEl.className = 'ver-to';
     } else if (hasNew) {
-      verEl.textContent = '发现新版本 v' + latest;
+      verEl.textContent = '发现新版本 ' + show('v' + latest);
       verEl.className = 'ver-to is-new';
     } else if (latest) {
-      verEl.textContent = matchesChannel ? '已是最新 v' + latest : (channel === 'beta' ? '测试版 v' : '正式版 v') + latest;
+      verEl.textContent = (matchesChannel ? '已是最新 ' : channel === 'beta' ? '测试版 ' : '正式版 ') + show('v' + latest);
       verEl.className = 'ver-to';
     } else {
       verEl.textContent = '暂未检测到云端版本';
@@ -135,10 +138,10 @@
     var hasZip = !!(state && state.zipPath);
     $('btn-pick').disabled = busy || !fsaOk;
     $('btn-apply').disabled = busy || !fsaOk || !dirHandle || !hasZip;
-    $('btn-apply').textContent = latest && !matchesChannel ? (channel === 'beta' ? '覆盖安装测试版 v' : '切回正式版 v') + latest : hasNew ? ('一键覆盖安装 v' + latest) : (latest ? ('重新覆盖安装 v' + latest) : '一键覆盖安装');
+    $('btn-apply').textContent = !latest ? '一键覆盖安装' : (!matchesChannel ? (channel === 'beta' ? '覆盖安装测试版 ' : '切回正式版 ') : hasNew ? '一键覆盖安装 ' : '重新覆盖安装 ') + show('v' + latest);
     if (rollback !== null) {
-      $('btn-apply').textContent = latest ? '确认回退 v' + latest : '确认回退';
-      $('btn-download-zip').textContent = latest ? '下载 v' + latest + ' ZIP' : '下载回退 ZIP';
+      $('btn-apply').textContent = latest ? '确认回退 ' + show('v' + latest) : '确认回退';
+      $('btn-download-zip').textContent = latest ? '下载 ' + show('v' + latest) + ' ZIP' : '下载回退 ZIP';
       $('btn-recheck').textContent = '重新读取回退版本';
     }
     $('btn-download-zip').disabled = busy || !hasZip;
@@ -160,7 +163,7 @@
     try {
       if (rollback !== null) {
         var current = getCurVer();
-        if (!/^v\d+(?:\.\d+){1,3}$/.test(rollback) ||
+        if (!window.SpiderUpdateMirrors.canRollback(rollback) ||
             (!current.endsWith(' 测试版') && window.SpiderUpdateMirrors.cmpVersion(rollback, current) >= 0)) {
           state = {error:'请选择低于当前版本的正式版'};
           return;
@@ -202,7 +205,7 @@
       setMsg('插件文件夹已记住，以后每次更新直接点「一键覆盖安装」即可。', 'ok');
     } catch (e) {
       if (e && e.name === 'AbortError') return;
-      showPickedDir('所选目录缺少 manifest.json，请选 蛛-pokecatch助手缝合版 文件夹本身', true);
+      showPickedDir('这不是插件文件夹，请选里面有 manifest.json 的那一层', true);
       setMsg('选择失败：' + (e && e.message ? e.message : String(e)), 'err');
     }
     paint();
@@ -220,6 +223,7 @@
       var perm = await core.queryPerm(dirHandle);
       if (perm !== 'granted') perm = await core.requestPerm(dirHandle);
       if (perm !== 'granted') throw new Error('未获得文件夹写入权限，请重新点击并允许修改文件');
+      await verifyPluginDir(dirHandle);
 
       var ref = state.tag || window.SpiderUpdateMirrors.DEFAULT_BRANCH;
       logLine('开始多节点测速下载 ' + state.zipPath + '（ref: ' + ref + '）…');
@@ -284,7 +288,7 @@
       var objUrl = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = objUrl;
-      a.download = state.zipName || ('蛛-v' + (state.latest || 'latest') + '-缝合版.zip');
+      a.download = state.zipName || ('蛛-重构版-' + show('v' + state.latest) + '.zip');
       document.body.appendChild(a);
       a.click();
       a.remove();

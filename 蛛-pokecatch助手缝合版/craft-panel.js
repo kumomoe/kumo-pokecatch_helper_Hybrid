@@ -31,8 +31,7 @@
     const rankRefreshBtn = byId('craft-rank-refresh');
     const rankStatusEl = byId('craft-rank-status');
     const rankListEl = byId('craft-rank-list');
-    const TIER_ALL = ['常见', '少见', '稀有', '传说', '至尊'];
-    const TYPE_ZH = { normal:'一般',fire:'火',water:'水',grass:'草',electric:'电',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精' };
+    const Plan = window.SpiderGemPlan, { TIER_NAMES: TIER_ALL, TYPE_NAMES: TYPE_ZH } = Plan;
     let rankData = null;
     let rankFilters = { shiny: false, legend: false, fav: false };
     const dialog = byId('craft-confirm');
@@ -172,7 +171,7 @@
         sec.append(el('h4', `${TIER_LABELS[tier]}宝石（${rows.length} 种）`));
         const chips = el('div', '', 'craft-chips');
         for (const g of rows) {
-          const chip = el('span', `${g.typeName} ×${g.have}${g.maxCraft > 0 ? `（可合${g.maxCraft}）` : ''}`, 'craft-chip' + (g.maxCraft > 0 ? ' ready' : ''));
+          const chip = el('span', `${g.typeName} ×${g.have}${g.held ? `（留 ${g.held}）` : ''}${g.maxCraft > 0 ? `（可合${g.maxCraft}）` : ''}`, 'craft-chip' + (g.maxCraft > 0 ? ' ready' : ''));
           chips.append(chip);
         }
         sec.append(chips);
@@ -246,140 +245,139 @@
       schedulePoll();
     };
 
-    function needBetween(fromRank, toRank) {
-      let sum = 0;
-      for (let r = fromRank + 1; r <= toRank; r++) sum += r;
-      return sum;
+    /* ---------- 升阶还差多少宝石 ---------- */
+    let rankBusy = false, rankNote = '', gemsSeen = '';
+    const rankOf = uid => rankData.mons.find(mon => mon.uid === uid)?.rank ?? null;
+    // 留给别的精灵的宝石不能动
+    const freeFor = uid => Plan.minus(rankData.gems, Plan.reserved(rankData.holds, rankOf, uid));
+    const listOf = gems => Object.entries(gems).map(([key, n]) => `${n} 颗${Plan.nameOf(key)}`).join('、');
+    const tierOf = mon => TIER_ALL[Number(mon.keys[0].split(':')[1])];
+
+    function planFor(mon, target) {
+      const fusable = new Set(rankData.fusable);
+      return Plan.plan(mon.keys, Plan.need(mon.rank, target), freeFor(mon.uid), key => fusable.has(key));
+    }
+    function changes(plan) {
+      const after = { ...rankData.gems }, touched = new Set();
+      const move = (key, n) => { after[key] = (after[key] || 0) + n; touched.add(key); };
+      for (const { key, to, n } of plan.make) { move(key, -n * Plan.COST); move(to, n); }
+      return [...touched].map(key => `${Plan.nameOf(key)}　${rankData.gems[key] || 0} → ${after[key]} 颗`).join('\n');
+    }
+
+    // 同一时间只做一件事；做完重新读一次仓库
+    async function act(op, options, working, finished) {
+      rankBusy = true;
+      rankNote = working;
+      renderRankCheck();
+      const reply = await send('mega-home-' + op, { options });
+      rankNote = reply?.error || !reply ? '没有完成：' + (reply?.error || '游戏页没有回应') : finished(reply);
+      rankBusy = false;
+      await refreshRankCheck();
+      void refresh();
+    }
+    async function makeFor(mon, target, plan) {
+      const text = `要合成的：\n${plan.make.map(({ key, to, n }) => `${n * Plan.COST} 颗${Plan.nameOf(key)} → ${n} 颗${Plan.nameOf(to)}`).join('\n')}\n\n合成后的数量：\n${changes(plan)}\n\n升到 ${target} 阶一共要用 ${listOf(plan.use)}。合好后会替它留着，别的合成不会用到。`;
+      if (!await window.spiderConfirm(`给${mon.name}合成宝石？`, text)) return;
+      await act('gem-make', { uid: mon.uid, target, make: plan.make.map(({ key, n }) => ({ key, n })) }, `正在给${mon.name}合成宝石…`, reply => `已给${mon.name}合成 ${reply.made} 颗，够升到 ${target} 阶了。`);
+    }
+    async function rankUp(mon, plan) {
+      const next = mon.rank + 1, after = { ...rankData.gems };
+      for (const [key, n] of Object.entries(plan.use)) after[key] -= n;
+      const text = `用掉：${listOf(plan.use)}\n用完还剩：${Object.keys(plan.use).map(key => `${Plan.nameOf(key)} ${after[key]} 颗`).join('、')}\n\n升阶后同等级的能力是现在的 ${rankData.stat} 倍，等级从 ${mon.level} 回到 5。${mon.evolves ? '\n它还能进化，升阶后就不能再进化了。' : ''}`;
+      if (!await window.spiderConfirm(`${mon.name}升到 ${next} 阶？`, text)) return;
+      await act('gem-rank-up', { uid: mon.uid, rank: mon.rank, use: plan.use }, `正在给${mon.name}升阶…`, reply => `${mon.name}升到了 ${reply.rank} 阶。`);
+    }
+
+    function smallButton(text, className, click) {
+      const button = el('button', text, 'craft-rank-go ' + className);
+      button.type = 'button';
+      button.disabled = rankBusy || !!latest?.execution?.running || !click;
+      button.onclick = click;
+      return button;
+    }
+    function rankRow(mon, target) {
+      const row = el('div', '', 'craft-rank-row'), left = el('div', '', 'craft-rank-left'), right = el('div', '', 'craft-rank-right');
+      left.append(el('strong', (mon.fav ? '★ ' : '') + mon.name, mon.shiny ? 'is-shiny' : ''),
+        el('small', `${mon.rank} 阶 · Lv.${mon.level} · ${tierOf(mon)} ${mon.types.map(type => TYPE_ZH[type] || type).join('／')}`));
+      window.SpiderSprite?.(row, mon.id, mon.shiny);
+      row.append(left, right);
+      const hold = rankData.holds[mon.uid];
+      if (mon.rank >= target) {
+        right.append(el('span', `已达 ${target} 阶`, 'craft-rank-badge is-done'));
+        return row;
+      }
+      const plan = planFor(mon, target);
+      right.append(el('span', plan.lack ? `还差 ${plan.lack} 颗` : plan.make.length ? '合成后够用' : '够用', 'craft-rank-badge ' + (plan.lack ? 'is-lack' : 'is-ok')));
+      // 不够升到目标时，改看最多能升到几阶
+      let reach = target, best = plan;
+      while (best.lack && reach > mon.rank + 1) best = planFor(mon, --reach);
+      const say = [];
+      if (!best.lack) {
+        if (reach < target) say.push(`现在最多够升到 ${reach} 阶`);
+        say.push(best.make.length ? '用 ' + best.make.filter(({ key }) => best.spend[key]).map(({ key }) => `${best.spend[key]} 颗${Plan.nameOf(key)}`).join('、') + ' 合成'
+          : '用 ' + listOf(best.use));
+        if (best.make.length) right.append(smallButton(reach < target ? `合成到 ${reach} 阶` : '合成', 'primary', () => void makeFor(mon, reach, best)));
+      }
+      if (hold) say.push(`已替它留 ${Object.values(Plan.holdNow(hold, mon.rank)).reduce((sum, n) => sum + n, 0)} 颗`);
+      if (say.length) left.append(el('small', say.join('；'), 'craft-rank-plan'));
+      const next = planFor(mon, mon.rank + 1);
+      if (!next.lack && !next.make.length) {
+        const why = mon.away ? '不在电脑或队伍里' : mon.level < rankData.maxLevel ? '满级后可升阶' : '';
+        right.append(smallButton(why || '升阶', why ? '' : 'primary', why ? null : () => void rankUp(mon, next)));
+      }
+      if (hold) right.append(smallButton('不留了', 'ghost', () => void act('gem-release', { uid: mon.uid }, '正在取消…', () => `不再替${mon.name}留宝石。`)));
+      return row;
     }
 
     function renderRankCheck() {
       if (!rankListEl) return;
-      if (!rankData) {
-        rankStatusEl.textContent = '点击「刷新」或打开本模块后自动加载升阶宝石查询。';
+      if (!rankData || rankData.error) {
+        rankStatusEl.textContent = rankData?.error || '正在读取仓库…';
         rankListEl.replaceChildren();
         return;
       }
-      if (rankData.error) {
-        rankStatusEl.textContent = rankData.error;
-        rankListEl.replaceChildren();
-        return;
-      }
-      const target = Math.max(1, Math.min(5, Number(rankTargetEl.value) || 5));
-      const q = (rankSearchEl.value || '').trim().toLowerCase();
-      const typeFilter = (rankTypeEl && rankTypeEl.value) || '';
-      const filtered = (rankData.mons || []).filter(m => {
-        if ((Number(m.rank) || 0) >= 5) return false;
-        if (typeFilter && (!Array.isArray(m.types) || !m.types.includes(typeFilter))) return false;
-        if (rankFilters.shiny && !m.shiny) return false;
-        if (rankFilters.legend && !m.legend) return false;
-        if (rankFilters.fav && !m.fav) return false;
-        if (q && !(m.name + ' #' + m.id).toLowerCase().includes(q)) return false;
-        return true;
-      });
-      const shown = filtered.slice(0, 80);
-      const enoughCnt = filtered.filter(m => m.rank >= target || m.total >= needBetween(m.rank, target)).length;
-      rankStatusEl.textContent = `匹配 ${filtered.length} 只（可升至 ${target} 阶：${enoughCnt} 只）` + (filtered.length > 80 ? ' · 仅显示前 80 只，可输入关键字筛选' : '');
-      function buildGemPlan(mon, need) {
-        const tierName = TIER_ALL[mon.tier] || '';
-        const list = Array.isArray(mon.byType) ? mon.byType : [];
-        if (!list.length) return '';
-        let rem = need;
-        const parts = [];
-        for (const item of list) {
-          if (rem <= 0) break;
-          const tp = TYPE_ZH[item.type] || item.type;
-          const useDirect = Math.min(rem, item.direct);
-          rem -= useDirect;
-          const sub = [];
-          if (useDirect > 0) sub.push(`${useDirect} 颗${tierName}`);
-          if (rem > 0 && mon.tier === 1 && item.g0 >= 3) {
-            const c1 = Math.min(rem, Math.floor(item.g0 / 3));
-            if (c1 > 0) { rem -= c1; sub.push(`${c1 * 3} 颗常见(合${c1}少见)`); }
-          } else if (rem > 0 && mon.tier === 2) {
-            const direct1 = Math.min(rem, Math.floor(item.g1 / 3));
-            let rem1 = item.g1 - direct1 * 3;
-            let rem0 = item.g0;
-            if (direct1 > 0) { rem -= direct1; sub.push(`${direct1 * 3} 颗少见(合${direct1}稀有)`); }
-            if (rem > 0 && rem0 >= 3) {
-              const from0to1 = Math.floor(rem0 / 3);
-              const extra2 = Math.min(rem, Math.floor((rem1 + from0to1) / 3));
-              if (extra2 > 0) {
-                const need1Total = extra2 * 3;
-                const useRem1 = Math.min(rem1, need1Total);
-                const use0 = (need1Total - useRem1) * 3;
-                rem -= extra2;
-                const mix = [];
-                if (useRem1 > 0) mix.push(`${useRem1}少见`);
-                if (use0 > 0) mix.push(`${use0}常见`);
-                sub.push(`${mix.join('+')}(合${extra2}稀有)`);
-              }
-            }
-          }
-          if (sub.length) parts.push(`${tp}：${sub.join(' + ')}`);
-        }
-        if (rem <= 0) return '方案：' + parts.join('；') + ' → 可升阶';
-        return (parts.length ? '可用：' + parts.join('；') + ' · ' : '') + `还差 ${rem} 颗${tierName}`;
-      }
-
-      const frag = document.createDocumentFragment();
-      for (const m of shown) {
-        const row = el('div', '', 'craft-rank-row');
-        const need = needBetween(m.rank, target);
-        const already = m.rank >= target;
-        const ok = already || m.total >= need;
-        const left = el('div', '', 'craft-rank-left');
-        const title = el('strong', (m.fav ? '★ ' : '') + (m.shiny ? '✦ ' : '') + m.name, m.shiny ? 'is-shiny' : '');
-        const sub = el('small', `Lv.${m.level} · 当前 ${m.rank} 阶 · ${TIER_ALL[m.tier] || ''}（${m.types.map(t => TYPE_ZH[t] || t).join('／')}）`);
-        left.append(title, sub);
-        if (!already) {
-          const planText = buildGemPlan(m, need);
-          if (planText) left.append(el('small', planText, 'craft-rank-plan' + (ok ? ' is-ok' : '')));
-        }
-        const right = el('div', '', 'craft-rank-right');
-        if (already) {
-          right.append(el('span', `已达 ${target} 阶`, 'craft-rank-badge is-done'));
-        } else {
-          const badge = el('span', ok ? `足够（${m.total}/${need}）` : `差 ${need - m.total} 颗（${m.total}/${need}）`, 'craft-rank-badge ' + (ok ? 'is-ok' : 'is-lack'));
-          right.append(badge);
-          if (m.craftable > 0) right.append(el('small', `现${m.direct}+可合${m.craftable}`));
-        }
-        row.append(left, right);
-        frag.append(row);
-      }
-      if (!shown.length) frag.append(el('p', '没有符合筛选条件的精灵。', 'craft-rank-empty'));
-      rankListEl.replaceChildren(frag);
+      const target = Math.max(1, Math.min(rankData.maxRank, Number(rankTargetEl.value) || 5));
+      const q = rankSearchEl.value.trim().toLowerCase(), type = rankTypeEl.value;
+      const filtered = rankData.mons.filter(mon => mon.rank < rankData.maxRank && (!type || mon.types.includes(type))
+        && (!rankFilters.shiny || mon.shiny) && (!rankFilters.legend || mon.legend) && (!rankFilters.fav || mon.fav)
+        && (!q || (mon.name + ' #' + mon.id).toLowerCase().includes(q)));
+      const enough = filtered.filter(mon => mon.rank >= target || !planFor(mon, target).lack).length;
+      rankStatusEl.textContent = rankNote || `匹配 ${filtered.length} 只，${enough} 只够升到 ${target} 阶` + (filtered.length > 80 ? '。只显示前 80 只，可以输入名字找' : '');
+      const rows = filtered.slice(0, 80).map(mon => rankRow(mon, target));
+      rankListEl.replaceChildren(...rows.length ? rows : [el('p', '没有符合条件的精灵。', 'craft-rank-empty')]);
     }
 
     async function refreshRankCheck() {
-      if (!rankRefreshBtn) return;
       rankRefreshBtn.disabled = true;
       try {
-        rankData = await send('mega-craft-rank-check');
+        rankData = await send('mega-home-gem-list') || { error: '游戏页没有回应，请刷新。' };
         renderRankCheck();
       } finally {
-        rankRefreshBtn.disabled = false;
+        rankRefreshBtn.disabled = rankBusy;
       }
     }
 
-    if (rankTargetEl) rankTargetEl.onchange = () => renderRankCheck();
-    if (rankSearchEl) rankSearchEl.oninput = () => renderRankCheck();
-    if (rankTypeEl) rankTypeEl.onchange = () => renderRankCheck();
+    // 换了筛选条件，上一次操作的提示就不留了
+    const redraw = () => { if (!rankBusy) rankNote = ''; renderRankCheck(); };
+    rankTargetEl.onchange = rankSearchEl.oninput = rankTypeEl.onchange = redraw;
     for (const [btn, key] of [[rankShinyBtn, 'shiny'], [rankLegendBtn, 'legend'], [rankFavBtn, 'fav']]) {
       if (!btn) continue;
       btn.onclick = () => {
         rankFilters[key] = !rankFilters[key];
         btn.setAttribute('aria-pressed', String(rankFilters[key]));
-        renderRankCheck();
+        redraw();
       };
     }
-    if (rankRefreshBtn) rankRefreshBtn.onclick = () => void refreshRankCheck();
+    rankRefreshBtn.onclick = () => { rankNote = ''; void refreshRankCheck(); };
 
     async function refresh() {
       const res = await send('mega-craft-status');
       if (res) latest = res;
       render();
       schedulePoll();
-      if (!rankData || rankData.error) void refreshRankCheck();
+      // 宝石数量变了，下面的升阶列表跟着更新
+      const seen = JSON.stringify((latest?.gems || []).map(({ key, have }) => [key, have]));
+      if (!rankBusy && (!rankData || rankData.error || seen !== gemsSeen)) { gemsSeen = seen; void refreshRankCheck(); }
     }
 
     return { refresh };

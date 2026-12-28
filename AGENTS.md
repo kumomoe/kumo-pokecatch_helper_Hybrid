@@ -63,8 +63,10 @@
 1. **命名与发布**：
    - **发布前必须经用户确认（绝对红线）**：所有开发、修复、样式调整一律**先在本地开发分支完成并做好语法校验/预览**，**严禁未经用户明确确认就擅自升级版本号、运行 `pack.js`、合并 `main`、打 tag 或 `git push` 到 GitHub**；每次开发完成后，先向用户汇报改动并询问「发不发」。**只有在用户明确说“发”或明确要求打包上传后，才能执行该版本的打包与推送发布**。
    - 项目与源码目录名称：**`蛛-pokecatch助手缝合版`**。
-   - 扩展名称（`manifest.json` 的 `name` / `default_title`）与发布压缩包名统一沿用原格式：**`蛛-v<版本号>-缝合版`** / **`蛛-v<版本号>-缝合版.zip`**，**不加额外后缀**。
-   - 打包命令固定执行 `node scripts/pack.js`（自动读取 `蛛-pokecatch助手缝合版/manifest.json` 的版本号并输出到 `outputs/Mega石发布/蛛-v<版本号>-缝合版.zip`）。
+   - 扩展名称（`manifest.json` 的 `name` / `default_title`）：**`蛛-重构版-v<版本号>`**，测试版在后面加「（测试版）」；压缩包名同理。**源码目录名和压缩包里的文件夹名不改**，否则手动覆盖安装的玩家会丢设置。
+   - 版本号从 1.0 重新计数。`manifest.json` 的 `version` 写内部编号，主版本号加 100（1.0 写 `101.0`，1.0.0.1 写 `101.0.0.1`），`version_name` 写给人看的 1.0。这样装着 13.x 的玩家才收得到更新。
+   - 更新记录和「回退版本」只列重构版（内部编号 101 起），旧缝合版 13.x 不再提供回退。
+   - 打包命令固定执行 `node scripts/pack.js`；测试包 `node scripts/pack.js --beta 101.0.0.1`。
    - **禁止使用 Windows PowerShell `Compress-Archive` 打包**（它会写入 Windows 反斜杠 `\` 路径，导致手机浏览器导入扩展静默失败）。
 2. **游戏防检测与安全红线**：
    - **禁止改写游戏主页面的 `window.setTimeout` / `setInterval` / `requestAnimationFrame`**（游戏会检测 `[native code]` 完整性并记录到 `S.patched`）。

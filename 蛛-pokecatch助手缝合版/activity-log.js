@@ -8,10 +8,11 @@
   const OWNERS = [
     [/^mega-(casino|slot)/, 'casino'], [/^mega-mine-/, 'mine'], [/^mega-pokeblock/, 'pokeblock'],
     [/^mega-(elite|sweep|zone)/, 'elite'], [/^mega-craft/, 'craft'], [/^mega-sell/, 'sell'], [/^mega-loop/, 'loop'],
+    [/^mega-home-gem/, 'craft'], [/^mega-home-candy/, 'candy'], [/^mega-home-/, 'home'],
     [/^mega-candy/, 'candy'], [/^mega-ban/, 'ban'], [/^mega-(egg|spiky|road)/, 'egg'], [/^mega-coyote/, 'coyote'], [/^mega-/, 'mega'],
   ];
   // 玩家点出来的操作逐条记录；其余是面板定时查询，只在提示变化时记录
-  const ACTION = /-(start|stop|apply|feed|edit|cycle|resume|verify|action|open|clear-all|stun-spore|enter|bans|catch|battle|berry|plan|plan-ten|plan-next|recommend|preset|schedule|check)$/;
+  const ACTION = /-(start|stop|apply|feed|edit|cycle|resume|verify|action|open|clear-all|stun-spore|enter|bans|catch|battle|berry|plan|plan-ten|plan-next|recommend|preset|schedule|check|make|rank-up|release|go|save)$/;
   // 导出时附带的存档内容。不含昵称、好友和交换记录
   const SAVE_PARTS = {
     mega: ['mega', 'wildN', 'buffs', 'team', 'link', 'roam'], casino: ['casino', 'money'], pokeblock: ['tastes', 'bloc'],
