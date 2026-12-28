@@ -59,14 +59,14 @@
     return { gift: next.gift === true, badge: next.badge === true, hoursOn: next.hoursOn === true, daysOn: next.daysOn === true, all: next.all !== false, hours: whole(next.hours, 50), days: whole(next.days, 7) };
   }
   // 名片：游戏时间和徽章光泽在好友自己的名片里，一位一位读，游戏会记住半小时
-  const cards = new Map();
+  const cards = new Map(), known = friend => { const card = cards.get(friend.uid); return card && now() - card.at < (card.data ? 30 : 2) * 60000; };
   async function loadCards(friends, step, alive) {
     let done = 0;
     for (const friend of friends) {
       if (!alive()) return;
-      if (!cards.get(friend.uid)?.data) {
+      if (!known(friend)) {
         const reply = await names().Cloud.friends.card(friend.uid).catch(() => null);
-        cards.set(friend.uid, { data: !reply?.error && reply?.data || null });
+        cards.set(friend.uid, { at: now(), data: !reply?.error && reply?.data || null });
         await new Promise(resolve => setTimeout(resolve, 120));
       }
       step(++done);
@@ -92,6 +92,32 @@
     return { hit: checks.length > 0 && (cond.all ? checks.every(check => check === true) : checks.includes(true)), hours, badge, seen, card };
   }
   const needCards = cond => cond.badge || cond.hoursOn;
+  const chosen = cond => [cond.gift, cond.badge, cond.hoursOn, cond.daysOn].filter(Boolean).length;
+  let cond = readCond(), loading = '';
+  function rowsOf(ns, state) {
+    const pinned = hearts();
+    return state.friends.map(friend => ({ friend, lock: lockedFor(ns, friend), pin: pinned.has(friend.uid), ...judge(ns, friend, cond) }));
+  }
+  // 每位好友下面写的几样：送礼总写，别的在点了那个条件时才写
+  function factsOf(book, row, all) {
+    const { friend, hours, badge, seen } = row, days = Number.isFinite(seen) ? Math.floor((now() - seen) / 24 / HOUR) : null, list = [friend.gsoon ? '今天送了' : '今天没送 · ' + lastText(book, friend)];
+    if ((all || cond.hoursOn) && hours != null) list.push('玩了 ' + (hours >= 10 ? Math.round(hours) : hours.toFixed(1).replace(/\.0$/, '')) + ' 小时');
+    if ((all || cond.badge) && badge) list.push(badge.can ? badge.rubbed ? '徽章擦过' : '徽章没擦过' : '还没到能擦徽章的地区');
+    if (needCards(cond) && !loading && !row.card) list.push('名片读不到');
+    if (all && days != null) list.push(days ? days + ' 天没上线' : '今天上过线');
+    return list.join(' · ');
+  }
+  // 点了徽章或游戏时间，就把还没看过的名片读一遍
+  let reading = false;
+  async function readCards(state) {
+    if (reading || !needCards(cond) || state.friends.every(known)) return;
+    reading = true;
+    loading = `正在看每位好友的名片 0 / ${state.friends.length}…`;
+    draw();
+    try { await loadCards(state.friends, done => { loading = `正在看每位好友的名片 ${done} / ${state.friends.length}…`; const small = bar?.querySelector('.spider-fg-note'); if (small) small.textContent = loading; }, () => !!document.querySelector('#friends-root')?.offsetParent && enabled()); }
+    finally { reading = false; loading = ''; }
+    draw();
+  }
 
   async function removeAll(uids, cond) {
     const ns = names(), C = ns.Cloud.friends;
@@ -112,90 +138,70 @@
     draw();
   }
 
+  /* ---------- 删之前的名单 ---------- */
   async function choose() {
     const ns = names(), state = watch();
-    if (!state || working) return;
-    const pinned = hearts(), cond = readCond(), kept = new Set(), forced = new Set();
-    const answer = ns.UI.modal({ className: 'dexcard-modal spider-fg-modal', body: '<div class="dc-head"><h2>清理好友</h2></div><div data-fg-body></div>', actions: [{ label: '取消', cls: 'ghost', value: false }, { label: '删除', cls: 'danger', value: true }] });
+    if (!state || working || loading) return;
+    const hits = rowsOf(ns, state).filter(row => row.hit).sort((a, b) => (state.book.last[a.friend.uid] || '').localeCompare(state.book.last[b.friend.uid] || '') || (a.seen || 0) - (b.seen || 0));
+    if (!hits.length) return;
+    // 默认全勾；绿心的要自己勾，刚加的游戏不让删
+    const picked = new Set(hits.filter(row => !row.lock && !row.pin).map(row => row.friend.uid)), used = { ...cond };
+    const answer = ns.UI.modal({ className: 'dexcard-modal spider-fg-modal', body: '<div class="dc-head"><h2>删除这些好友？</h2></div><div data-fg-body></div>', actions: [{ label: '取消', cls: 'ghost', value: false }, { label: '删除', cls: 'danger', value: true }] });
     // 窗口要等上一个收起来才画出来
     let host = null;
     for (let i = 0; i < 40 && !(host = document.querySelector('#modal-root [data-fg-body]')); i++) await new Promise(resolve => setTimeout(resolve, 50));
     if (!host) return;
-    const go = host.closest('#modal-root').querySelector('.modal-actions .danger'), alive = () => host.isConnected;
-    const chips = make('div', 'spider-fg-conds'), note = make('p', 'fr-confirm'), list = make('div', 'spider-fg-pick');
-    let picked = new Set(), loading = '', asking = false;
-    const save = () => { try { localStorage.setItem(COND, JSON.stringify(cond)); } catch {} };
+    const go = host.closest('#modal-root').querySelector('.modal-actions .danger'), list = make('div', 'spider-fg-pick'), free = hits.filter(row => !row.lock), boxes = [];
+    host.append(make('p', 'fr-confirm', '点灭想留下的。删掉后要重新加，好感度也会重新算。' + (used.gift ? `今天还剩 ${leftText()}，没送礼的之后还可能送。` : '')), list);
+    const all = make('label', 'spider-fg-all'), allBox = make('input');
+    const show = () => { if (go) { go.textContent = `删除这 ${picked.size} 位`; go.disabled = !picked.size; } allBox.checked = free.length > 0 && picked.size === free.length; for (const box of boxes) box.checked = picked.has(box.dataset.uid); };
+    allBox.type = 'checkbox';
+    allBox.onchange = () => { for (const { friend } of free) if (allBox.checked) picked.add(friend.uid); else picked.delete(friend.uid); show(); };
+    all.append(allBox, make('span', '', '全选'));
+    list.append(all, ...hits.map(row => {
+      const node = make('label'), box = make('input'), info = make('span');
+      box.type = 'checkbox'; box.dataset.uid = row.friend.uid; box.disabled = row.lock > 0;
+      box.onchange = () => { if (box.checked) picked.add(row.friend.uid); else picked.delete(row.friend.uid); show(); };
+      boxes.push(box);
+      info.append(make('b', '', nameOf(row.friend)), ...row.pin ? [make('i', '', '绿心')] : [], make('small', '', row.lock ? '刚加的，' + Math.ceil(row.lock / HOUR) + ' 小时后才能删' : factsOf(state.book, row, true)));
+      node.append(box, info);
+      return node;
+    }));
+    show();
+    if (await answer === true && picked.size) await removeAll([...picked], used);
+  }
+
+  /* ---------- 好友页上的那一栏 ---------- */
+  // 游戏一刷新名单就把整页重画，这一栏自己留着，画完再放回去，正在填的数字才不会丢
+  let bar = null;
+  function buildBar() {
+    bar = make('div', 'fr-gifts spider-fg');
+    const art = make('img'), info = make('span', 't'), side = make('span', 'fr-gifts-btns'), conds = make('div', 'spider-fg-conds'), mode = make('div', 'spider-fg-mode');
+    art.src = 'assets/items/heart-mail.png'; art.alt = '';
+    info.append(make('b', '', '清理好友'), make('small', 'spider-fg-note'));
+    side.append(button('只看符合的', 'btn small outline spider-fg-only-btn', () => { only = !only; draw(); }), button('删除', 'btn small danger spider-fg-del', () => void choose()));
+    const change = () => { try { localStorage.setItem(COND, JSON.stringify(cond)); } catch {} draw(); };
     const toggle = (key, before, field, after) => {
       const node = make('label', 'spider-fg-cond'), box = make('input');
       box.type = 'checkbox'; box.checked = cond[key];
-      box.onchange = () => { cond[key] = box.checked; save(); void update(); };
+      box.onchange = () => { cond[key] = box.checked; change(); };
       node.append(box, make('span', '', before));
       if (field) {
         const input = make('input');
         input.type = 'number'; input.min = 1; input.step = 1; input.inputMode = 'numeric'; input.value = cond[field]; input.setAttribute('aria-label', before + '多少' + after);
         // 填数字时顺手把这一条点亮
-        input.onchange = () => { cond[field] = whole(input.value, DEFAULTS[field]); input.value = cond[field]; cond[key] = box.checked = true; save(); void update(); };
+        input.onchange = () => { cond[field] = whole(input.value, DEFAULTS[field]); input.value = cond[field]; cond[key] = box.checked = true; change(); };
         node.append(input, make('span', '', after));
       }
       return node;
     };
-    const mode = make('div', 'spider-fg-mode');
-    const modes = [['全部符合才列出', true], ['符合一条就列出', false]].map(([text, value]) => { const node = button(text, '', () => { cond.all = value; save(); void update(); }); mode.append(node); return [node, value]; });
-    chips.append(toggle('gift', '今天没送礼'), toggle('badge', '徽章没擦过'), toggle('hoursOn', '游戏时间少于', 'hours', '小时'), toggle('daysOn', '超过', 'days', '天没上线'), mode);
-    host.append(chips, note, list);
-
-    const hoursText = hours => hours == null ? '' : '玩了 ' + (hours >= 10 ? Math.round(hours) : hours.toFixed(1).replace(/\.0$/, '')) + ' 小时';
-    function paint() {
-      for (const [node, value] of modes) node.setAttribute('aria-pressed', String(cond.all === value));
-      mode.hidden = [cond.gift, cond.badge, cond.hoursOn, cond.daysOn].filter(Boolean).length < 2;
-      const friends = state.C.list.filter(friend => friend.status === 'accepted'), rows = friends.map(friend => ({ friend, lock: lockedFor(ns, friend), pin: pinned.has(friend.uid), ...judge(ns, friend, cond) }));
-      const hits = rows.filter(row => row.hit).sort((a, b) => (state.book.last[a.friend.uid] || '').localeCompare(state.book.last[b.friend.uid] || '') || (a.seen || 0) - (b.seen || 0));
-      // 默认全勾；绿心的要自己勾，刚加的游戏不让删
-      picked = new Set(hits.filter(row => !row.lock && !kept.has(row.friend.uid) && (!row.pin || forced.has(row.friend.uid))).map(row => row.friend.uid));
-      const unread = needCards(cond) && !loading ? rows.filter(row => !row.card).length : 0;
-      note.textContent = loading || ([cond.gift, cond.badge, cond.hoursOn, cond.daysOn].some(Boolean)
-        ? `符合的有 ${hits.length} 位，点灭想留下的。删掉后要重新加，好感度也会重新算。` + (cond.gift ? `今天还剩 ${leftText()}，没送礼的之后还可能送。` : '') + (unread ? `有 ${unread} 位的名片读不到，没列进来。` : '')
-        : '先选至少一个条件。');
-      const all = make('label', 'spider-fg-all'), allBox = make('input');
-      allBox.type = 'checkbox';
-      const free = hits.filter(row => !row.lock);
-      allBox.checked = free.length > 0 && free.every(row => picked.has(row.friend.uid));
-      allBox.onchange = () => { for (const { friend } of free) { if (allBox.checked) { kept.delete(friend.uid); forced.add(friend.uid); } else { kept.add(friend.uid); forced.delete(friend.uid); } } paint(); };
-      all.append(allBox, make('span', '', '全选'));
-      list.hidden = !hits.length;
-      const top = list.scrollTop;
-      list.replaceChildren(...hits.length ? [all] : [], ...hits.map(({ friend, lock, pin, hours, badge, seen }) => {
-        const node = make('label'), box = make('input'), info = make('span'), name = make('b', '', nameOf(friend));
-        box.type = 'checkbox'; box.dataset.uid = friend.uid; box.disabled = lock > 0; box.checked = picked.has(friend.uid);
-        box.onchange = () => { if (box.checked) { kept.delete(friend.uid); forced.add(friend.uid); } else { kept.add(friend.uid); forced.delete(friend.uid); } paint(); };
-        info.append(name, ...pin ? [make('i', '', '绿心')] : []);
-        const days = Number.isFinite(seen) ? Math.floor((now() - seen) / 24 / HOUR) : null;
-        const facts = [friend.gsoon ? '今天送了' : '今天没送，' + lastText(state.book, friend), hoursText(hours), badge && (badge.can ? badge.rubbed ? '徽章擦过' : '徽章没擦过' : '还没到能擦徽章的地区'), days == null ? '' : days ? days + ' 天没上线' : '今天上过线'].filter(Boolean);
-        info.append(make('small', '', lock ? '刚加的，' + Math.ceil(lock / HOUR) + ' 小时后才能删' : facts.join(' · ')));
-        node.append(box, info);
-        return node;
-      }));
-      list.scrollTop = top;
-      if (go) { go.textContent = `删除这 ${picked.size} 位`; go.disabled = !picked.size || !!loading; }
-    }
-    async function update() {
-      paint();
-      if (!needCards(cond) || asking) return;
-      const friends = state.C.list.filter(friend => friend.status === 'accepted');
-      if (friends.every(friend => cards.get(friend.uid)?.data)) return;
-      asking = true;
-      loading = `正在看每位好友的名片 0 / ${friends.length}…`;
-      paint();
-      await loadCards(friends, done => { loading = `正在看每位好友的名片 ${done} / ${friends.length}…`; note.textContent = loading; }, alive);
-      asking = false; loading = '';
-      if (alive()) paint();
-    }
-    void update();
-    if (await answer === true && picked.size && !loading) await removeAll([...picked], { ...cond });
+    mode.append(...[['全部符合才算', true], ['符合一条就算', false]].map(([text, value]) => { const node = button(text, '', () => { cond.all = value; change(); }); node.dataset.all = value; return node; }));
+    conds.append(toggle('gift', '今天没送礼'), toggle('badge', '徽章没擦过'), toggle('hoursOn', '游戏时间少于', 'hours', '小时'), toggle('daysOn', '超过', 'days', '天没上线'), mode);
+    bar.append(art, info, side, conds);
   }
 
   function clear(root) {
-    root.querySelector('.spider-fg')?.remove();
+    bar?.remove();
     root.querySelectorAll('.spider-fg-mark').forEach(node => node.remove());
     root.classList.remove('spider-fg-only');
   }
@@ -206,35 +212,30 @@
     if (!state || !gifts || !state.friends.length || !root.offsetParent) { if (!state || !gifts) clear(root); return; }
     // 隔了一天没刷新的名单不能当今天的看，请游戏重新读一次
     if (!state.fresh && Date.now() - asked > 60000) { asked = Date.now(); void Promise.resolve(state.C.refresh()).catch(() => {}); }
-    const missing = state.fresh ? state.friends.filter(friend => !friend.gsoon) : [], byId = new Map(state.friends.map(friend => [friend.uid, friend]));
-    const text = working || (!state.fresh ? '正在重新读取今天的名单…' : (missing.length ? `没送 ${missing.length} 人 · 送了 ${state.friends.length - missing.length} 人` : `${state.friends.length} 人都送了`) + ` · 今天还剩 ${leftText()}`);
-    let bar = root.querySelector('.spider-fg');
-    if (!bar) {
-      bar = make('div', 'fr-gifts spider-fg');
-      const art = make('img'), info = make('span', 't');
-      art.src = 'assets/items/heart-mail.png'; art.alt = '';
-      info.append(make('b', '', '今天谁没送礼'), make('small'));
-      const side = make('span', 'fr-gifts-btns');
-      side.append(button('只看没送的', 'btn small outline spider-fg-only-btn', () => { only = !only; draw(); }), button('清理好友', 'btn small danger spider-fg-del', () => void choose()));
-      bar.append(art, info, side);
-      gifts.after(bar);
-    }
-    const small = bar.querySelector('small'), onlyButton = bar.querySelector('.spider-fg-only-btn'), del = bar.querySelector('.spider-fg-del');
-    if (small.textContent !== text) small.textContent = text;
-    onlyButton.textContent = only ? '显示全部' : '只看没送的';
-    onlyButton.disabled = !!working || !missing.length;
-    del.disabled = !!working || !state.fresh;
-    root.classList.toggle('spider-fg-only', only && missing.length > 0);
-    for (const row of root.querySelectorAll(ROW)) {
-      const friend = byId.get(row.dataset.frOpen), meta = row.querySelector('.fr-meta');
-      let mark = row.querySelector('.spider-fg-mark');
-      if (!friend || !meta || !state.fresh) { mark?.remove(); continue; }
+    if (!bar) buildBar();
+    if (bar.previousElementSibling !== gifts) { const focus = bar.contains(document.activeElement) ? document.activeElement : null; gifts.after(bar); focus?.focus?.({ preventScroll: true }); }
+    const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+    const sent = state.friends.filter(friend => friend.gsoon).length, rows = state.fresh ? rowsOf(ns, state) : [], hits = rows.filter(row => row.hit), some = chosen(cond), byId = new Map(rows.map(row => [row.friend.uid, row]));
+    put(bar.querySelector('.spider-fg-note'), working || loading || (!state.fresh ? '正在重新读取今天的名单…' : `今天没送礼 ${state.friends.length - sent} 人，送了 ${sent} 人，还剩 ${leftText()} · ` + (some ? `符合下面条件的 ${hits.length} 人` : '选一个条件，挑出想删的')));
+    const onlyButton = bar.querySelector('.spider-fg-only-btn'), del = bar.querySelector('.spider-fg-del'), idle = !working && !loading && state.fresh;
+    put(onlyButton, only ? '显示全部' : '只看符合的');
+    put(del, hits.length ? `删除符合的 ${hits.length} 人` : '删除符合的');
+    onlyButton.disabled = !idle || !hits.length && !only;
+    del.disabled = !idle || !hits.length;
+    const mode = bar.querySelector('.spider-fg-mode');
+    mode.hidden = some < 2;
+    for (const node of mode.children) node.setAttribute('aria-pressed', String(String(cond.all) === node.dataset.all));
+    root.classList.toggle('spider-fg-only', only && some > 0 && !loading);
+    for (const tile of root.querySelectorAll(ROW)) {
+      const row = byId.get(tile.dataset.frOpen), meta = tile.querySelector('.fr-meta');
+      let mark = tile.querySelector('.spider-fg-mark');
+      if (!row || !meta) { mark?.remove(); continue; }
       if (!mark) meta.append(mark = make('span', 'spider-fg-mark'));
-      const sent = !!friend.gsoon, label = sent ? '今天送了' : '今天没送 · ' + lastText(state.book, friend);
-      if (mark.textContent !== label) mark.textContent = label;
-      mark.classList.toggle('is-sent', sent);
-      row.classList.toggle('spider-fg-sent', sent);
+      put(mark, factsOf(state.book, row));
+      mark.classList.toggle('is-sent', !!row.friend.gsoon);
+      tile.classList.toggle('spider-fg-miss', !row.hit);
     }
+    void readCards(state);
   }
   document.addEventListener('spider-friend-gift-change', () => { const root = document.querySelector('#friends-root'); if (root && !enabled()) clear(root); draw(); });
   // 不在好友页时也每隔一会儿记一下今天谁送了

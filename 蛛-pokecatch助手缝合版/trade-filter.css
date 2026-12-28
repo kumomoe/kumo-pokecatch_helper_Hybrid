@@ -841,7 +841,7 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
 /* 好友页：今天谁没送礼 */
 .spider-fg .fr-gifts-btns{display:flex;flex-wrap:wrap;gap:6px}
 .spider-fg button:disabled{opacity:.5;cursor:default}
-.spider-fg-only .fr-tile.spider-fg-sent{display:none!important}
+.spider-fg-only .fr-tile.spider-fg-miss{display:none!important}
 .spider-fg-mark{display:block;margin-top:2px;color:#ff9a8a}
 .spider-fg-mark.is-sent{color:var(--green,#4ade80)}
 .spider-fg-pick{display:flex;flex-direction:column;max-height:min(46vh,420px);margin:10px 0;overflow:auto;border:2px solid var(--line);border-radius:10px;text-align:left}
@@ -851,12 +851,18 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
 .spider-fg-pick span{flex:1;min-width:0}
 .spider-fg-pick i{margin-left:6px;color:var(--green,#4ade80);font-size:12px;font-style:normal}
 .spider-fg-pick small{display:block;color:var(--muted);font-size:12px}
-.spider-fg-conds{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;text-align:left}
+.spider-fg-conds{display:flex;flex-basis:100%;flex-wrap:wrap;gap:8px;text-align:left}
 .spider-fg-cond{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:2px 10px;border:2px solid var(--line);border-radius:9px;background:var(--panel-2);font-size:13px;cursor:pointer}
 .spider-fg-cond:has(input[type=checkbox]:checked){border-color:#e5484d}
 .spider-fg-cond input[type=checkbox]{flex:none;width:17px;height:17px;margin:0;accent-color:#e5484d}
 .spider-fg-cond input[type=number]{width:58px;height:26px;padding:0 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit;text-align:center}
-.spider-fg-mode{display:flex;flex-basis:100%;gap:6px}
+.spider-fg-mode{display:flex;gap:6px}
 .spider-fg-mode[hidden]{display:none}
 .spider-fg-mode button{min-height:32px;padding:2px 12px;border:2px solid var(--line);border-radius:9px;background:var(--panel-2);color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
 .spider-fg-mode button[aria-pressed=true]{border-color:#f5c518;background:#f5c518;color:#14161f;font-weight:700}
+/* 好友申请折起来 */
+html[data-spider-fr-fold]:not([data-spider-fr-open-in]) #friends-root .fr-list>.fr-in,html[data-spider-fr-fold]:not([data-spider-fr-open-out]) #friends-root .fr-list>.fr-out{display:none!important}
+html[data-spider-fr-fold] #friends-root .fr-list>h4:is(:has(+.fr-in),:has(+.fr-out)){display:flex;align-items:center;cursor:pointer;user-select:none}
+html[data-spider-fr-fold] #friends-root .fr-list>h4:is(:has(+.fr-in),:has(+.fr-out))::after{content:"展开 ▾";margin-left:auto;padding:2px 10px;border:2px solid var(--line);border-radius:8px;background:var(--panel-2);color:var(--text);font-size:12px}
+html[data-spider-fr-fold][data-spider-fr-open-in] #friends-root .fr-list>h4:has(+.fr-in)::after,html[data-spider-fr-fold][data-spider-fr-open-out] #friends-root .fr-list>h4:has(+.fr-out)::after{content:"收起 ▴"}
+html[data-spider-fr-fold] #friends-root .fr-list>h4:is(:has(+.fr-in),:has(+.fr-out))>em{margin:0 0 0 8px}

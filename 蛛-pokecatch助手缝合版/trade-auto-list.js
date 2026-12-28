@@ -73,10 +73,13 @@
       draw();
     };
     const add = item => { grew = true; chosen.set(keyOf(item), giving ? { uid: item.uid, ok: [...item.flags] } : { id: item.id, shiny: item.shiny }); };
-    const addAll = (found, max = Infinity) => {
+    const addAll = (all, max = Infinity) => {
+      // 拿出去时，3D 龙那三只只能一只一只亲手点
+      const found = giving ? all.filter(item => !Model.handOnly(item)) : all, missed = giving ? all.filter(item => Model.handOnly(item) && !chosen.has(keyOf(item))).length : 0;
       const fresh = found.filter(item => !chosen.has(keyOf(item))), taken = fresh.slice(0, max);
       taken.forEach(add);
       said.textContent = !taken.length ? '没有可加的' : '加了 ' + taken.length + (giving ? ' 只' : ' 种') + (fresh.length > taken.length ? '，还有 ' + (fresh.length - taken.length) + ' 种没加' : '');
+      if (missed) said.textContent += '；3D 龙系的 ' + missed + ' 只没有加，要换请在下面自己点';
       if (taken.length) filter.shiny = taken[0].shiny;
       commit();
     };
@@ -185,7 +188,7 @@
       commit();
     })));
     const auto = button(giving ? '符合这些条件的都拿出去' : '符合这些条件的都要', addRule, 'spider-tl-done spider-tl-auto');
-    auto.title = giving ? '以后新抓到的也算。在队伍、预设或保留名单里的，只有一只的，同种里最好的，都不会拿；点亮「有更高形态的」时，低段只剩一只也拿' : '以后图鉴更新也跟着变，换到的自动去掉';
+    auto.title = giving ? '以后新抓到的也算。在队伍、预设或保留名单里的，只有一只的，同种里最好的，都不会拿，3D 龙那三只（多边兽、多边兽２型、多边兽乙型）也不会自动拿，要换请自己点；点亮「有更高形态的」时，低段只剩一只也拿' : '以后图鉴更新也跟着变，换到的自动去掉';
     quick.append(auto, make('span', '', '或者一次加上'));
     if (giving) {
       // 等级或阶数最高的带着提醒，不会加进来；几只一样高的都加上，换到只剩一只时会先停下来问

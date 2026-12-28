@@ -14,6 +14,7 @@
     spiderTradeKeepEnabled: [true, 'spider-trade-keep-change'],
     spiderGeodeNextEnabled: [true, 'spider-geode-next-change'],
     spiderFriendGiftEnabled: [true, 'spider-friend-gift-change'],
+    spiderFriendFoldEnabled: [true, 'spider-friend-fold-change'],
   };
 
   function push(key, value) {

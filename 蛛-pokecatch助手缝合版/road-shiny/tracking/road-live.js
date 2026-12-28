@@ -839,13 +839,36 @@
     const sets = [s.teamSets, s.link?.stash?.teamSets].flatMap(x => x?.list || []).flat();
     return new Set([...s.team, ...sets, ...Object.values(s.eventTeams || {}).flat(), ...Object.values(s.teamAway || {}).flat().map(row => row?.[0]), ...(s.road || []), ...(s.link?.stash?.team || []), s.buddy?.uid, ...window.SpiderMineReservedUids?.() || []].filter(Boolean));
   }
+  /* 神兽、联盟的专属队伍：精灵进了培育屋，游戏会记住它的位置，出来后自己放回去，所以里面的异色可以借来当亲代
+   * （超级形态的闪光常常只在这种队伍里）。正在打的那一场除外 */
+  function loanOf({s}) {
+    const now = [s.adv?.zone && 'zone:' + s.adv.zone.id, s.adv?.league && 'league:' + s.adv.league.reg], fighting = s.adv?.league ? /^league:/ : null;
+    const free = Object.entries(s.eventTeams || {}).filter(([key]) => /^(zone|league):/.test(key) && !now.includes(key) && !fighting?.test(key)).flatMap(([, team]) => team || []);
+    const others = [...s.team, ...[s.teamSets, s.link?.stash?.teamSets].flatMap(x => x?.list || []).flat(), ...Object.entries(s.eventTeams || {}).filter(([key]) => !/^(zone|league):/.test(key) || now.includes(key) || fighting?.test(key)).flatMap(([, team]) => team || []),
+      ...(s.road || []), ...(s.link?.stash?.team || []), s.buddy?.uid, ...window.SpiderMineReservedUids?.() || []];
+    const held = new Set(others);
+    return new Set(free.filter(uid => uid && !held.has(uid)));
+  }
+  // 不能动的异色在哪里，写给玩家看
+  function whereOf({s}, uid) {
+    if (s.team.includes(uid)) return '出战队伍';
+    if ([s.teamSets, s.link?.stash?.teamSets].some(x => (x?.list || []).flat().includes(uid))) return '预设队伍';
+    if (s.buddy?.uid === uid) return '伙伴位置';
+    if ((window.SpiderMineReservedUids?.() || []).includes(uid)) return '地下通道的排班或保留名单';
+    return '别的队伍';
+  }
   function parentsOf(c) {
-    const {g, s} = c, pen = g.pension(), inPen = new Set(pen.mons.map(x => x.mon.uid)), kept = keptOf(c);
-    const key = [c.account, boxOf(c), [...inPen], [...kept]].join('|');
+    const {g, s} = c, pen = g.pension(), inPen = new Set(pen.mons.map(x => x.mon.uid)), kept = keptOf(c), loan = loanOf(c);
+    const key = [c.account, boxOf(c), [...inPen], [...kept], [...loan]].join('|');
     if (parentCache.key === key) return parentCache.list;
-    const best = new Map(), rank = mon => Number(inPen.has(mon.uid)) * 1e6 - (mon.fav ? 1e4 : 0) - (mon.level || 0) - g.rankOf(mon) * 100;
+    // 没在任何队伍里的先用，其次才借神兽、联盟队伍里的
+    const best = new Map(), taken = {}, rank = mon => Number(inPen.has(mon.uid)) * 1e6 - (kept.has(mon.uid) ? 1e5 : 0) - (mon.fav ? 1e4 : 0) - (mon.level || 0) - g.rankOf(mon) * 100;
     for (const mon of [...pen.mons.map(x => x.mon), ...s.mons]) {
-      if (kept.has(mon.uid) || mon.id === g.DITTO || !g.onSide(mon) || !g.canLay(mon)) continue;
+      if (mon.id === g.DITTO || !g.onSide(mon) || !g.canLay(mon)) continue;
+      if (kept.has(mon.uid) && !(mon.shiny && loan.has(mon.uid)) && !inPen.has(mon.uid)) {
+        if (mon.shiny) taken[famOf(c, eggOf(c, mon.id))] ||= {name: zh(c, g.DEX[mon.id].name), where: whereOf(c, mon.uid)};
+        continue;
+      }
       const egg = eggOf(c, mon.id), slot = egg + (mon.shiny ? 's' : 'n');
       if (!best.has(slot) || rank(mon) > rank(best.get(slot).mon)) best.set(slot, {egg, mon});
     }
@@ -853,7 +876,7 @@
       ...describe(c, egg), uid: mon.uid, mon: mon.id, monName: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, inPen: inPen.has(mon.uid),
       dup: isDup(c, egg, g.regOf(mon))
     }));
-    parentCache = {key, list};
+    parentCache = {key, list, taken};
     return list;
   }
   function eggState(c, {count = 24, parents}) {
@@ -875,7 +898,7 @@
         dup: lays.has(mon.uid) && isDup(c, eggOf(c, mon.id), g.regOf(mon))})),
       rates: {plain: P.SHINY_RATE, parent: P.SHINY_PARENT_RATE, berry: P.SHINY_BERRY_MULT},
       next: Array.from({length: count}, (_, i) => ({k: first + i, roll: g.fixedRoll('egg', first + i, 0), turn: g.fixedRoll('egg', first + i, 1)})),
-      ...parents && {parents: parentsOf(c)}
+      ...parents && {parents: parentsOf(c), taken: parentCache.taken || {}}
     };
   }
   // 一次只做一步，用的都是培育屋页面里同样的功能。first 对不上说明情况变了，不做

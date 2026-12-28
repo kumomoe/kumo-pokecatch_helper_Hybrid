@@ -20,7 +20,8 @@
       loadingCard.hidden = false;
       loadingText.textContent = '正在加载地下通道…';
       retryButton.hidden = true;
-      frame.src = frameUrl;
+      // 外观先跟着网址带过去，一打开就是对的颜色
+      frame.src = frameUrl + '?skin=' + encodeURIComponent(document.body.dataset.skin || 'game');
       clearTimeout(loadTimer);
       loadTimer = setTimeout(() => {
         if (ready) return;

@@ -252,7 +252,7 @@
     try {
       const {state, plan} = look(24);
       view = {plan, state:{...state, parents:undefined, next:undefined},
-        shinyParents:state.parents.filter(x => x.shiny).map(x => x.fam), have:state.parents.map(x => x.fam), full:state.parents.filter(x => x.dup).map(x => x.fam)};
+        shinyParents:state.parents.filter(x => x.shiny).map(x => x.fam), have:state.parents.map(x => x.fam), full:state.parents.filter(x => x.dup).map(x => x.fam), taken:state.taken || {}};
     } catch (error) { view = {error:error.message}; }
     return {settings, note, log:done.slice(0, 12), hot:hotList(), ...view};
   }

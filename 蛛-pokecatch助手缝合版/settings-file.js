@@ -8,7 +8,7 @@
     ['页面', `p:spiderPcFilterEnabled o:spiderPcFilterItems p:spiderPcMergeEnabled p:spiderPcBaseSortEnabled p:spiderPcMegaMarkEnabled p:spiderPcNoSingleEnabled p:spiderPcTasteEnabled
       p:spiderPcRestoreOldSpritesEnabled p:spiderPcOldSpritesCustomEnabled p:spiderPcOldSpritesExcludeIds p:spiderPenFilterEnabled o:spiderPenFilterItems p:spiderPenMergeEnabled p:spiderPenBaseSortEnabled
       p:spiderPenMegaMarkEnabled p:spiderPenNoSingleEnabled p:spiderPenTasteEnabled p:spiderPenSkipFeedAnimEnabled p:spiderPenXpEtaPerVisitEnabled p:spiderBattleOptEnabled p:spiderBerryEffectEnabled
-      p:spiderFamilyCaughtEnabled p:spiderFamilyJumpEnabled p:spiderGeodeNextEnabled p:spiderFriendGiftEnabled p:spiderFarmStripEnabled p:spiderFestivalEnabled p:spiderFriendPageEnabled p:spiderFriendPinEnabled *:spiderFriendPinnedUids p:spiderFriendRaidEnabled
+      p:spiderFamilyCaughtEnabled p:spiderFamilyJumpEnabled p:spiderGeodeNextEnabled p:spiderFriendGiftEnabled p:spiderFriendFoldEnabled p:spiderFarmStripEnabled p:spiderFestivalEnabled p:spiderFriendPageEnabled p:spiderFriendPinEnabled *:spiderFriendPinnedUids p:spiderFriendRaidEnabled
       p:spiderFriendShowEnabled p:spiderMegaAllyScale p:spiderMegaBattleScale p:spiderMegaBoxScale p:spiderMegaEnemyScale p:spiderMegaPcScale p:spiderMegaPenScale p:spiderMegaTeamScale p:spiderMineReturnEta
       p:spiderPikachuCapEnabled p:spiderSkipGeodeFxEnabled p:spiderSkipHealFxEnabled p:spiderSkipRankFxEnabled p:spiderTimelineSpritesEnabled p:spiderTowerEggArtEnabled p:spiderTowerPenEnabled
       @:spiderPcStatSort @:spiderPenStatSort @:spiderFriendCleanV1`],

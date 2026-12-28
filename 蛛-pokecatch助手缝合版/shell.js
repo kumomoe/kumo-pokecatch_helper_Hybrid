@@ -251,6 +251,11 @@
   $('skin-veil')?.addEventListener('input', event => { skin.veil = Number(event.target.value); applySkin(true); });
   $('skin-lens')?.addEventListener('change', event => { skin.lens = event.target.checked; applySkin(true); });
   $('mine-frame')?.addEventListener('load', () => { applySkin(false); tellMine(); });
+  // 子页面刚载入时还收不到消息，等它说准备好了再发一次外观和标签，不然刷新后会停在默认颜色
+  window.addEventListener('message', event => {
+    if (event.data?.type !== 'pcc-host:ready' || event.source !== $('mine-frame')?.contentWindow) return;
+    applySkin(false); tellMine();
+  });
 
   /* ---------- 显示哪些功能、分组顺序 ---------- */
   const pagesBox = $('dock-pages');
