@@ -849,29 +849,39 @@
     const held = new Set(others);
     return new Set(free.filter(uid => uid && !held.has(uid)));
   }
-  // 不能动的异色在哪里，写给玩家看
-  function whereOf({s}, uid) {
-    if (s.team.includes(uid)) return '出战队伍';
-    if ([s.teamSets, s.link?.stash?.teamSets].some(x => (x?.list || []).flat().includes(uid))) return '预设队伍';
-    if (s.buddy?.uid === uid) return '伙伴位置';
-    if ((window.SpiderMineReservedUids?.() || []).includes(uid)) return '地下通道的排班或保留名单';
-    return '别的队伍';
+  // 有异色却不能当亲代的原因，写给玩家看。数字小的先写（最容易腾出来的）
+  function whyNot({s, g, ns}, mon, place) {
+    if (g.noEgg?.(mon)) return [5, mon.noEgg ? '是赌场奖品，游戏不让它下蛋' : '不能下蛋'];
+    if (!g.canLay(mon) && !ns.Mega?.nurseWaits?.(mon)) return [5, '不能下蛋'];
+    if (place === 'under') return [2, '在地下通道里，回来后就能当亲代'];
+    if (place === 'trade') return [3, '在交换里，拿回来才能当亲代'];
+    if (!g.onSide(mon)) return [4, '在另一个地区，到那边才能当亲代'];
+    if (!g.canLay(mon)) return [5, '现在还不能下蛋'];
+    if (s.buddy?.uid === mon.uid && !s.team.includes(mon.uid)) return [1, '正在当伙伴，换下来才能当亲代'];
+    const uid = mon.uid, at = s.team.includes(uid) ? '出战队伍' : [s.teamSets, s.link?.stash?.teamSets].some(x => (x?.list || []).flat().includes(uid)) ? '预设队伍'
+      : (window.SpiderMineReservedUids?.() || []).includes(uid) ? '地下通道的排班或保留名单' : '别的队伍';
+    return [1, '在' + at + '里，拿出来才能当亲代'];
   }
   function parentsOf(c) {
     const {g, s} = c, pen = g.pension(), inPen = new Set(pen.mons.map(x => x.mon.uid)), kept = keptOf(c), loan = loanOf(c);
-    const key = [c.account, boxOf(c), [...inPen], [...kept], [...loan]].join('|');
+    const key = [c.account, boxOf(c), [...inPen], [...kept], [...loan], s.link?.side, g.ownedMons().length, g.tradingMons().length].join('|');
     if (parentCache.key === key) return parentCache.list;
     // 没在任何队伍里的先用，其次才借神兽、联盟队伍里的
     const best = new Map(), taken = {}, rank = mon => Number(inPen.has(mon.uid)) * 1e6 - (kept.has(mon.uid) ? 1e5 : 0) - (mon.fav ? 1e4 : 0) - (mon.level || 0) - g.rankOf(mon) * 100;
+    const miss = (mon, place) => {
+      if (!mon?.shiny || mon.lent || mon.id === g.DITTO || !g.DEX[mon.id]) return;
+      const fam = famOf(c, eggOf(c, mon.id)), [order, text] = whyNot(c, mon, place);
+      if (!taken[fam] || order < taken[fam].order) taken[fam] = {name: zh(c, g.DEX[mon.id].name), order, text};
+    };
     for (const mon of [...pen.mons.map(x => x.mon), ...s.mons]) {
-      if (mon.id === g.DITTO || !g.onSide(mon) || !g.canLay(mon)) continue;
-      if (kept.has(mon.uid) && !(mon.shiny && loan.has(mon.uid)) && !inPen.has(mon.uid)) {
-        if (mon.shiny) taken[famOf(c, eggOf(c, mon.id))] ||= {name: zh(c, g.DEX[mon.id].name), where: whereOf(c, mon.uid)};
-        continue;
-      }
+      if (mon.id === g.DITTO) continue;
+      if (!g.onSide(mon) || !g.canLay(mon) || kept.has(mon.uid) && !(mon.shiny && loan.has(mon.uid)) && !inPen.has(mon.uid)) { miss(mon); continue; }
       const egg = eggOf(c, mon.id), slot = egg + (mon.shiny ? 's' : 'n');
       if (!best.has(slot) || rank(mon) > rank(best.get(slot).mon)) best.set(slot, {egg, mon});
     }
+    const near = new Set([...pen.mons.map(x => x.mon), ...s.mons]);
+    for (const mon of g.ownedMons()) if (!near.has(mon)) miss(mon, 'under');
+    for (const mon of g.tradingMons()) miss(mon, 'trade');
     const list = [...best.values()].map(({egg, mon}) => ({
       ...describe(c, egg), uid: mon.uid, mon: mon.id, monName: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, inPen: inPen.has(mon.uid),
       dup: isDup(c, egg, g.regOf(mon))

@@ -274,5 +274,12 @@
     state:() => ({on:settings.on, note:settings.on ? note || '正在看下一颗蛋' : '只在会闪的蛋之前换亲代，让它落到愿望单上'}),
     set:on => save(on ? {on, account:null} : {on}).then(() => ''),
   };
-  globalThis.SpiderEggKeeper = {decide, levelOf, placeFor, tick, get note() { return note; }, get log() { return done; }};
+  // 日志用：哪些家族有异色亲代，哪些有异色却用不上、为什么
+  function parentsLog() {
+    try {
+      const {parents, taken} = call('egg-state', {count:0, parents:true});
+      return {shiny:parents.filter(x => x.shiny).map(x => x.fam + ':' + x.monName + (x.dup ? '(已集齐)' : '')), cannot:Object.entries(taken || {}).map(([fam, x]) => fam + ':' + x.name + x.text)};
+    } catch (error) { return {error:error.message}; }
+  }
+  globalThis.SpiderEggKeeper = {decide, levelOf, placeFor, tick, parentsLog, get note() { return note; }, get log() { return done; }};
 })();

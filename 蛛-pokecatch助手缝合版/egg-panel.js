@@ -91,7 +91,7 @@
         const next = keeper.plan.find(row => row.wish === SpiderWish.label(item));
         if (next) return {text:next.index ? '再过 ' + next.index + ' 颗，第 ' + (next.index + 1) + ' 颗就是' : '下一颗就是', good:true};
         if (item.t === 'rule') return null;
-        return {text:keeper.full.includes(item.fam) ? '异色已集齐' : keeper.shinyParents.includes(item.fam) ? '有异色亲代，等合适的蛋' : keeper.taken?.[item.fam] ? '异色' + keeper.taken[item.fam].name + '在' + keeper.taken[item.fam].where + '里，拿出来才能当亲代' : keeper.have.includes(item.fam) ? '缺异色亲代，很少能闪' : '仓库里没有能当亲代的'};
+        return {text:keeper.full.includes(item.fam) ? '异色已集齐' : keeper.shinyParents.includes(item.fam) ? '有异色亲代，等合适的蛋' : keeper.taken?.[item.fam] ? '异色' + keeper.taken[item.fam].name + keeper.taken[item.fam].text : keeper.have.includes(item.fam) ? '缺异色亲代，很少能闪' : '仓库里没有能当亲代的'};
       }
     });
     const RESULT = {none:['不闪', ''], berry:['喂果才闪', 'is-berry'], yes:['会闪', 'is-sure']};

@@ -96,7 +96,7 @@
     return {
       page: { origin: location.origin, hidden: document.hidden, game: document.querySelector('script[src*="/bundle/app."]')?.src.split('/').pop() || '' },
       status, records: log[module] || [], errors, save: savePart(module),
-      ...module === 'egg' ? { road: globalThis.PCTAuto?.debugLog?.() } : {},
+      ...module === 'egg' ? { road: globalThis.PCTAuto?.debugLog?.(), parents: globalThis.SpiderEggKeeper?.parentsLog?.() } : {},
     };
   }
 
