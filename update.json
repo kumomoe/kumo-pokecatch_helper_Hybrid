@@ -1,11 +1,11 @@
 {
   "channel": "dev",
-  "version": "101.0.0.6",
-  "tag": "v101.0.0.6-dev",
-  "zipPath": "releases/kumo-pokecatch-v101.0.0.6-dev.zip",
-  "zipName": "kumo-pokecatch-v101.0.0.6-dev.zip",
-  "sha256": "3f9daaa94182948788a7145526f46b276e30126c18f4ded2f6a3e04e4621dd9b",
-  "releasedAt": "2026-12-28T08:13:51.814Z",
+  "version": "101.0.0.7",
+  "tag": "v101.0.0.7-dev",
+  "zipPath": "releases/kumo-pokecatch-v101.0.0.7-dev.zip",
+  "zipName": "kumo-pokecatch-v101.0.0.7-dev.zip",
+  "sha256": "3a9857ccd2087694109a20d7d1654ce66a4a359dba57ead6a235746b757d7de5",
+  "releasedAt": "2026-12-28T08:22:20.003Z",
   "changelog": [],
-  "signature": "EE1JpoMS9S77HZJmK5KyKX0Pj/AX7lj5NLZND1Oni3h+fu1pspgJ/CW6NDMeNrZ5uQMb/c7TM8bFGuYQmOfVKA=="
+  "signature": "TYbbT5lwEmWvNOlpHt8w0MXAgG9gqAsr8qZSbP1ymvxjCr3Tzf4mKc/u4KSdEfti4+1OcPVUcU1dD82PVc28aQ=="
 }
