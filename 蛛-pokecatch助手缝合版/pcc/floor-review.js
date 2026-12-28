@@ -26,10 +26,8 @@
   }
   const maxWorkers=()=>Math.max(1,+navigator.hardwareConcurrency||4);
   function coreWorkers(){
-    const raw=Number(store.get('spiderMineComputeCorePct',100));
-    const pct=[100,75,50,25].includes(raw)?raw:100;
-    const max=maxWorkers();
-    return Math.max(1,Math.min(max,Math.round(max*pct/100)));
+    const {value,threads}=globalThis.SpiderMineCores;
+    return threads(value(store.get('spiderMineComputeCorePct')));
   }
   function autoWorkers(){
     return coreWorkers();

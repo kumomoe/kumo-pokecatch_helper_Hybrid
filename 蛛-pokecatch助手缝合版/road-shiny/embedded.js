@@ -6,18 +6,22 @@
     const host = document.getElementById('road-predict-host');
     let enabled = false;
     let panel;
-    const visible = () => enabled && exposed() && details.open && !document.hidden;
+    const awake = () => enabled && !document.hidden && exposed();
+    const visible = () => awake() && !details.closest('section').hidden && details.open;
     async function call(type, payload) {
       const reply = await send(type, payload);
       if (!reply || reply.error) throw new Error(reply?.error || '请打开并刷新 PokeCatch 游戏页。');
       return reply.data;
     }
-    async function refresh() {
-      if (!visible()) return;
+    async function refresh(background) {
+      if (!(background ? awake() : visible())) return;
       if (panel) return panel.refresh();
       panel = PCPanel.create(host, {
-        read: force => call('mega-road-read', {force}),
-        action: action => call('mega-road-action', {action})
+        read: () => call('mega-road-read'),
+        action: action => call('mega-road-action', {action}),
+        point: k => call('mega-road-point', {k}),
+        regions: () => call('mega-road-regions'),
+        catalog: async () => (await send('mega-egg-catalog'))?.list
       });
       return panel.refresh();
     }
@@ -41,7 +45,9 @@
       catch { applySetting(before); }
     });
     details.addEventListener('toggle', () => void refresh());
-    setInterval(() => void refresh(), 1000);
+    // 在别的页面时慢一些，只为总览里的「正在运行」
+    let turns = 0;
+    setInterval(() => void refresh(++turns % 6 === 0), 1000);
     return {refresh};
   }
   globalThis.SpiderRoadPanel = {setup};

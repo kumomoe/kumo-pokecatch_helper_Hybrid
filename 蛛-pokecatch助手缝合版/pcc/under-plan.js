@@ -137,7 +137,7 @@
   }
   const fmtMember=m=>(m.shiny?'异色 ':'')+dex.name(m.id)+' Lv'+m.level+' · '+(m.rank||0)+' 阶';
   const rosterView=team=>'<div class="plan47-team">'+team.map((m,i)=>
-    '<span><i>'+(i+1)+'</i>'+H.spr(m.id,m.shiny)+'<b>'+esc((m.shiny?'异色 ':'')+dex.name(m.id))+'</b><small>Lv'+m.level+' · '+(m.rank||0)+' 阶</small></span>').join('')+'</div>';
+    '<span><i>'+(i+1)+'</i>'+H.spr(m.id,m.shiny)+'<b>'+esc(dex.name(m.id))+'</b><small>Lv'+m.level+' · '+(m.rank||0)+' 阶</small></span>').join('')+'</div>';
   function compareTeam(o,sl){
     const d=st.duel;
     if(!d||d.o!==o||d.bay!==sl.bay)return '';

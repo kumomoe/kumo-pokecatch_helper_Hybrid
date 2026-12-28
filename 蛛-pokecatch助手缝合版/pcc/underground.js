@@ -18,15 +18,16 @@
     return n;
   }
 
-  /* Underground.collect 里的结构校验：一层至少要花的步数（按出发层取 WALL_FROM，缺省 WALL_MS），不足说明记录被截断 */
+  /* Underground.collect 里的结构校验：一层至少要花的步数（按出发层取 WALL_FROM，缺省 WALL_MS；很深的楼层另按 WALL_DEEP），不足说明记录被截断 */
   function validFloors(slot) {
     const U = cfg(), res = slot.res || {}, at = arr(res.at);
     const from = Math.max(1, Math.floor(num(slot.from, 1)));
     let floors = Math.max(0, Math.min(Math.floor(num(res.floors, 0)), U.floors, at.length));
     const wall = (U.wallFrom || {})[from] ?? U.wallMs;
-    const minStep = Math.floor(U.floorExtra + wall * Math.min.apply(null, U.wallSlow) / U.stepMs);
+    const deep = U.wallDeep;
+    const minStep = (f) => Math.floor(U.floorExtra + (deep && f >= deep.FROM ? deep.MS : wall) * Math.min.apply(null, U.wallSlow) / U.stepMs);
     for (let f = from; f <= floors; f++) {
-      if (!(at[f - 1] - (f > from ? at[f - 2] : 0) >= minStep)) { floors = f - 1; break; }
+      if (!(at[f - 1] - (f > from ? at[f - 2] : 0) >= minStep(f))) { floors = f - 1; break; }
     }
     return floors;
   }
@@ -247,10 +248,12 @@
     const sameDay = !!today && under.day === today;
     const sent = sameDay ? num(under.sent, 0) : 0;
     const used = sameDay && under.used && typeof under.used === 'object' ? under.used : {};
+    // 游戏 v0.6.34 起「纪录」从零重新算，以前到过的最深层改记在 top，出发层按两者里深的那个开放
+    const best = Math.max(num(under.top, 0), num(under.best, 0));
     return {
       perDay, sent, left: Math.max(0, perDay - sent), used, resetAt: PCC.parisDayEnds(now),
-      slotsMax: Math.max(U.slots + extra, arr(under.slots).length), best: num(under.best, 0),
-      starts: [1].concat(U.starts.filter((f) => num(under.best, 0) >= f)),
+      slotsMax: Math.max(U.slots + extra, arr(under.slots).length), best,
+      starts: [1].concat(U.starts.filter((f) => best >= f)),
     };
   }
 

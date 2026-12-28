@@ -266,7 +266,7 @@
     h += PCC.pick.input('preselect');
     const list = owned.filter((m) => PCC.pick.match(m.id, q)).sort((a, b) => (PCC.pick.rank(a.id, q) - PCC.pick.rank(b.id, q)) || (b.level - a.level) || ((b.rank || 0) - (a.rank || 0)) || (dex.num(a.id) - dex.num(b.id)));
     h += H.picks(list.map((m) => { const i = picked.indexOf(m.uid); return H.pick({ act: 'data-act="pre-toggle" data-uid="' + esc(m.uid) + '"', on: i >= 0, n: i >= 0 ? i + 1 : 0, img: H.spr(m.id, m.shiny),
-      name: (m.shiny ? '✨' : '') + esc(dex.name(m.id)), sub: dex.no(m.id) + ' · Lv' + esc(m.level) + (m.rank ? ' · ★' + Math.floor(m.rank) : '') }); }), false, '没有符合的宝可梦。');
+      name: esc(dex.name(m.id)), sub: dex.no(m.id) + ' · Lv' + esc(m.level) + (m.rank ? ' · ★' + Math.floor(m.rank) : '') }); }), false, '没有符合的宝可梦。');
     return h;
   };
   Object.assign(ui.actions, {

@@ -147,8 +147,14 @@
     // 1) 主挂钩：拦截 __seal，直接用 this 捕获模块表并跳过封存（算未开放区域时需临时放开时段限制）；
     // 2) 提前捕获备份：从 get Adventure(){ / get Game(){ 往前找模块表变量名，在 =globalThis 处提前写入，防止初始化中途抛错导致 __seal 未执行。
     let code = src;
+    // 露出直接推演要用的内部函数（ug-swift.js）
+    if (typeof SpiderSwift !== 'undefined') code = SpiderSwift.expose(code, '__pccEnv');
     let sealedHook = 0;
     code = code.replace(/__seal\s*:\s*function\s*\(\s*\)\s*\{/, () => { sealedHook++; return '__seal:function(){__pccEnv.ns=this;return;'; });
+    if (!sealedHook && typeof SpiderSwift !== 'undefined') {
+      const opened = SpiderSwift.openTable(code, '__pccEnv');
+      if (opened !== code) { code = opened; sealedHook++; }
+    }
     let earlyHook = 0;
     const anchor = code.indexOf('get Adventure(){') >= 0 ? code.indexOf('get Adventure(){') : code.indexOf('get Game(){');
     if (anchor >= 0) {
@@ -174,7 +180,7 @@
     if (!ns || !ns.Game || !ns.Underground || !ns.Adventure || !ns.CONFIG || !ns.STORY) {
       throw new Error('游戏副本没能启动' + (error ? '：' + (error.message || error) : ''));
     }
-    return { ns, env, error, src };
+    return { ns, env, error, src, inner: slot.inner };
   }
 
   /* 与游戏相同的固定随机数（存档里的训练师标识 + 场景 + 序号 → [0,1)）。 */
@@ -306,7 +312,7 @@
     };
     const data = {
       v: 9, mega,
-      giftEggIds:Array.from(new Set(S.CHAPTERS.flatMap(ch=>ch.steps).flatMap(x=>x.kind==='egg'?[].concat(x.id):Object.keys(x.loot||{}).filter(k=>k.startsWith('egg:')).map(k=>+k.slice(4))))),
+      giftEggIds:Array.from(new Set(S.CHAPTERS.flatMap(ch=>ch.steps).flatMap(x=>x.kind==='egg'?[].concat(x.id):Object.keys(x.loot||{}).filter(k=>k.startsWith('egg:')).map(k=>parseInt(k.slice(4),10))))),
       solo: C.SOLO===true, build: Object.assign({ bundle: '', version: String(C.VERSION || '?') }, info || {}),
       seeds: seeds.seeds, seedsOk: seeds.ok,
       saveKey: C.SAVE_KEY, shinyRate: C.SHINY_RATE, maxLevel: C.MAX_LEVEL, ditto: G.DITTO,
@@ -327,7 +333,7 @@
           .map(([id, list]) => [id, [...new Set(list.map(e => e.to))]])),
         team: U.TEAM, perDay: U.PER_DAY, perBought: U.PER_BOUGHT, slots: U.SLOTS, slotBuy: U.SLOT_BUY, lv0: U.LV0, step: U.STEP,
         over: U.OVER, deepFrom: U.DEEP_FROM || 0, deepOver: U.DEEP_OVER != null ? U.DEEP_OVER : U.OVER, floors: U.FLOORS, camp: U.CAMP, guardEvery: U.GUARD_EVERY, guardMult: U.GUARD_MULT, guardPool: U.GUARD_POOL, stepMs: U.STEP_MS,
-        floorExtra: U.FLOOR_EXTRA, wallMs: U.WALL_MS, wallFrom: U.WALL_FROM || {}, wallSlow: U.WALL_SLOW, starts: U.START_FLOORS || [], startBonus: U.START_BONUS || {}, openBadge: U.OPEN_BADGE,
+        floorExtra: U.FLOOR_EXTRA, wallMs: U.WALL_MS, wallFrom: U.WALL_FROM || {}, wallDeep: U.WALL_DEEP || null, wallSlow: U.WALL_SLOW, starts: U.START_FLOORS || [], startBonus: U.START_BONUS || {}, openBadge: U.OPEN_BADGE,
         place: U.PLACE, themes: U.THEMES.map((x) => ({ key: x.key, name: t(x.name), types: x.types })),
         geodeUp: U.GEODE_UP, gemPrice: U.GEM_PRICE || [100, 170, 340, 1000], gemFuse: U.GEM_FUSE, gemFuseTop: U.GEM_FUSE_TOP, rankMax: U.RANK_MAX, rankStat: U.RANK_STAT,
         milestones: (U.MILESTONES || []).map((m) => ({ floor: m.floor, geode: m.geode == null ? null : m.geode })),
@@ -394,6 +400,8 @@
   /* 载入玩家存档后可用的引擎接口：选队与实战模拟。 */
   function createEngine(booted) {
     const ns = booted.ns, env = booted.env, G = ns.Game, A = ns.Adventure, UG = ns.Underground, C = ns.CONFIG;
+    // 历史最深层。v0.6.34 起 best 是重新算的纪录，以前的在 deepest 里
+    const ugDeepest = () => (UG.deepest ? UG.deepest() : UG.best());
     const U = C.UNDERGROUND;
     let loaded = false;
     // 游戏载入存档时会把去过的地区标成开放，而且不会再改回去；换存档前先恢复出厂值
@@ -425,13 +433,16 @@
       env.store.set(C.SAVE_KEY, typeof json === 'string' ? json : JSON.stringify(json));
       G.load();
       loaded = true;
+      if (swift) swift.reset();
       saveSnap = JSON.stringify(G.S);
       lootCache.clear();
       itemValCache.clear();
       themeScoreCache.clear();
+      duel.sides.clear();
+      duel.ok = null;
       floorCache.clear();
       loadHooks.forEach((fn) => fn(saveSnap));
-      return { mons: G.allMons().length, best: UG.best(), starts: UG.starts(), unlocked: UG.unlocked() };
+      return { mons: G.allMons().length, best: ugDeepest(), starts: UG.starts(), unlocked: UG.unlocked() };
     }
     const need = () => { if (!loaded) throw new Error('还没有载入存档'); };
     const brief = (m) => ({ uid: m.uid, id: m.id, level: m.level, rank: G.rankOf(m), shiny: !!m.shiny });
@@ -479,6 +490,53 @@
       return Math.pow(Math.min(1, Math.max(0.1, worst / Math.max(0.1, sum))), exp || 0.35);
     }
 
+    /* 对某个 Lv.100 对手的克制值，和游戏的 counterParts(m, { id, level: 100 }).value 相同。
+     * 上千只精灵要各比一百多个对手，逐次调用游戏的函数要好几秒，所以先把招式和能力值整理好再算。
+     * 每份存档先抽几十对和游戏核对，有出入就改回逐次调用。 */
+    const duel = { sides: new Map(), ok: null };
+    const nativeDuel = (m, id) => A.counterParts(m, { id, level: 100, boss: false }).value;
+    function duelSide(key, mon) {
+      let side = duel.sides.get(key);
+      if (side) return side;
+      const types = G.DEX[mon.id].types, stats = G.statsOf(mon), moves = [];
+      for (const [level, move] of G.learnOf(mon)) {
+        const info = ns.MOVES[move];
+        if (level > mon.level || C.MOVE_BLACKLIST.includes(move) || !info) continue;
+        const power = G.movePower(move, mon);
+        if (power > 0) moves.push({ type: info.type, phys: info.cat === 'phys', power, acc: G.moveAcc(move, mon), stab: types.includes(info.type) ? 1.5 : 1 });
+      }
+      side = { types, stats, moves, level: mon.level, max: G.maxHp(mon), eff: new Map() };
+      duel.sides.set(key, side);
+      return side;
+    }
+    function duelHit(a, b) {
+      const kind = b.types.join();
+      let eff = a.eff.get(kind);
+      if (!eff) a.eff.set(kind, eff = a.moves.map((x) => A.effectiveness(x.type, b.types)));
+      let top = 0;
+      for (let i = 0; i < a.moves.length; i++) {
+        const x = a.moves[i];
+        const hit = ((2 * a.level / 5 + 2) * x.power * (x.phys ? a.stats.atk : a.stats.spa) / Math.max(1, x.phys ? b.stats.def : b.stats.spd) / 50 + 2) * x.acc / 100 * x.stab * eff[i];
+        if (hit > top) top = hit;
+      }
+      return top * C.LEVEL_GAP ** (a.level - b.level);
+    }
+    function quickDuel(m, id) {
+      const me = duelSide(m.uid + ':' + m.id, Object.assign({}, m, { level: Math.min(m.level, 100), hp: null, status: null, foe: true, mine: true }));
+      const foe = duelSide('foe:' + id, { id, level: 100, boss: false, foe: true });
+      return duelHit(me, foe) * me.max / Math.max(1, me.max / 10, duelHit(foe, me));
+    }
+    function duelValue(m, id) {
+      if (m.id === 132 || id === 132 || duel.ok === false) return nativeDuel(m, id);
+      if (duel.ok === null) {
+        const mons = G.allMons(), ids = UG.guardsOf(U.THEMES[0].key).concat(UG.guardsOf(U.THEMES[3].key));
+        duel.ok = true;
+        try { for (let i = 0; i < 40 && duel.ok; i++) { const x = mons[(i * 37) % mons.length], y = ids[(i * 7) % ids.length]; if (x.id !== 132 && quickDuel(x, y) !== nativeDuel(x, y)) duel.ok = false; } } catch (e) { duel.ok = false; }
+        return duelValue(m, id);
+      }
+      return quickDuel(m, id);
+    }
+
     /* 单只宝可梦对某主题的守卫/野生克制评分按存档缓存，避免 advise 与 priorOf 重复计算数万次 counterParts */
     function monScoreFor(themeKey, guards, wild, m) {
       let byMon = themeScoreCache.get(themeKey);
@@ -486,7 +544,7 @@
       const formKey = m.uid + ':' + m.id;
       let hit = byMon.get(formKey);
       if (hit) return hit;
-      const read=id=>A.counterParts(m,{id,level:100,boss:false}).value;
+      const read=id=>duelValue(m,id);
       const rawGuard=guards.map(read),rawWild=wild.map(read);
       const gv=capVals(rawGuard),wv=capVals(rawWild);
       const g = gmean(gv), w = gmean(wv), p = realStat(m);
@@ -740,9 +798,28 @@
         lentMons.set(m.uid, m);
       }
     }
+    // 固定序号的一趟先用直接推演（ug-swift.js），快几十倍。头两场和游戏原本的算法逐项核对，
+    // 之后每次搜队的胜出队伍也核对一遍；有出入就停用，换回原本的算法。
+    let swift = null, agreed = 0;
+    try { if (booted.inner) swift = SpiderSwift.create(ns, booted.inner); } catch (e) { swift = null; }
+    const FIELDS = ['floors', 'end', 'lost', 'guards', 'loot', 'foes', 'gfoes', 'camps', 'at', 'xp'];
+    const agrees = (a, b) => JSON.stringify(FIELDS.map((k) => a[k])) === JSON.stringify(FIELDS.map((k) => b[k]));
+    const swiftReady = () => !!swift && agreed >= 2;
+    async function runUnderground(mons, theme, from, runN, exact) {
+      noteLent(mons);
+      if (!swift || runN == null) return runNative(mons, theme, from, runN);
+      let quick = null;
+      try { quick = swift.run(mons, theme, from, runN, true); } catch (e) { swift = null; }
+      if (quick && agreed >= 2 && !exact) return quick;
+      const native = await runNative(mons, theme, from, runN);
+      if (quick && agrees(quick, native)) agreed++;
+      else swift = null;
+      return native;
+    }
     // 单场探险副本里等级上限会被查询上千次。只在相同冒险进度下复用，不更改实际战斗函数。
-    async function runUnderground(...args){
-      noteLent(args[0]);
+    async function runNative(mons, theme, from, runN){
+      noteLent(mons);
+      const args = runN == null ? [mons, theme, from] : [mons, theme, from, runN];
       const story=ns.STORY,base=story.levelCap;
       if(typeof base!=='function')return UG.simulate(...args);
       let last,cap,unlocked,badges;
@@ -783,7 +860,7 @@
 
     /* 地下洞窟 本地推演：使用游戏真实探险序号 runN（默认存档 s.under.n）运行 Underground.simulate，
      * 路线、守卫、营地、战斗过程与战利品全部走游戏的 awayDice / fixedRoll，联网随机值可能不同。 */
-    async function exactSimulate(uids, themeKey, from, runN, members, depthCap) {
+    async function exactSimulate(uids, themeKey, from, runN, members, depthCap, exact) {
       need();
       const fallbackAway = awayMons.size ? awayMons : new Map(awayList().map((x) => [x.m.uid, x.m]));
       const mons = members || uids.map((u) => G.getMon(u) || fallbackAway.get(u)).filter(Boolean);
@@ -793,7 +870,7 @@
       const f0 = Math.max(1, Math.floor(+from || 1));
       env.state.timers = true;
       try {
-        const r = await runUnderground(mons, UG.themeOf(themeKey), f0, n);
+        const r = await runUnderground(mons, UG.themeOf(themeKey), f0, n, exact);
         const steps = Math.max(r.end || 0, r.at.length ? r.at[r.at.length - 1] : r.steps);
         // 上限只截断层数与收益；路线照常推演，耗时仍是整趟的
         const cap = Math.max(0, Math.floor(+depthCap || 0));
@@ -877,7 +954,14 @@
      * 每支候选三人组只需调用 1 次 exactSimulate，即可获得 100% 精确的层数、耗时、卡关怪与战利品。
      * goal：'floors' = 精确层数最高优先（平层看收益 → 耗时）；'reward' = 精确综合收益最高优先（同收益看层数 → 耗时）。
      * fixedTeam：若传入完整预设队，则不换人，仅精确测算该队结果（用于跨空闲槽位比较）。 */
+    // 搜完把胜出队伍用游戏原本的算法再跑一遍；和直接推演对不上就换回原本的算法重搜
     async function underExactSearch(a, io) {
+      const quick = !!swift, found = await underExactFind(a, io);
+      if (!quick || !found.best || found.cancelled) return found;
+      await exactSimulate(found.best.team, found.theme, found.best.from, found.runN, undefined, 0, true);
+      return swift ? found : underExactFind(a, io);
+    }
+    async function underExactFind(a, io) {
       need();
       io = io || {};
       const theme = a.theme;
@@ -984,7 +1068,7 @@
       }
       const sig = actualGuards.length
         ? baseSig.map((x) => {
-          const gv = capVals(actualGuards.map((id) => A.counterParts(x.m, { id, level: 100, boss: false }).value));
+          const gv = capVals(actualGuards.map((id) => duelValue(x.m, id)));
           return { m: x.m, g: gmean(gv), gv, w: x.w, p: x.p, r: x.r };
         })
         : baseSig;
@@ -1028,9 +1112,9 @@
       ].forEach((l) => l.forEach((x) => cand.set(x.m.uid, x)));
       // 如果基准队倒在某只具体守卫/野生怪面前，把专门克制它的前 4 只也拉进候选
       if (baseRes && baseRes.lostFoe) {
-        const foe = { id: baseRes.lostFoe, level: 100, boss: false };
+        const foe = baseRes.lostFoe;
         sig.slice()
-          .sort((x, y) => (y.p * A.counterParts(y.m, foe).value) - (x.p * A.counterParts(x.m, foe).value))
+          .sort((x, y) => (y.p * duelValue(y.m, foe)) - (x.p * duelValue(x.m, foe)))
           .slice(0, 4)
           .forEach((x) => cand.set(x.m.uid, x));
       }
@@ -1065,9 +1149,11 @@
       // 5. 在 searchFrom 上逐一精确推演前 budget 支候选队
       let evalList = targetMode === 'supreme' ? trios.filter(trio => trio.primary).slice(0, budget) : trios.slice(0, budget);
       if (targetMode === 'custom' && trios.length > budget) {
-        const stride = Math.max(1, Math.floor(trios.length / budget));
-        evalList = [];
-        for (let index = trios.length - 1; index >= 0 && evalList.length < budget; index -= stride) {
+        // 最强的几支一定要试，免得明明有能到的队却说到不了；其余名额从弱到强隔着取，好找出刚好够用的队
+        const head = Math.ceil(budget * 0.4), tail = budget - head;
+        const stride = Math.max(1, Math.floor((trios.length - head) / tail));
+        evalList = trios.slice(0, head);
+        for (let index = trios.length - 1; index >= head && evalList.length < budget; index -= stride) {
           evalList.push(trios[index]);
         }
       }
@@ -1093,7 +1179,8 @@
       }
       let tested = incByStart.size;
       let evalIndex = 0;
-      if (io.distribute && evalList.length > 1 && !stop()) {
+      // 直接推演一场只要几毫秒，用不着分给别的线程
+      if (io.distribute && !swiftReady() && evalList.length > 1 && !stop()) {
         const baseUsed = used;
         const specs = evalList.map(candidate => ({ members: candidate.members, theme, from: searchFrom, seq: runN, depthCap }));
         const compact = await io.distribute(specs, done => {
@@ -1125,6 +1212,17 @@
         const res = await evalOne(evalList[evalIndex].team, searchFrom);
         tested++;
         if (cmpCandidate(res, best) > 0) best = res;
+      }
+      // 还没到指定的层数：把没试过的强队也试完，不会比不指定层数时找得差
+      if (targetMode === 'custom' && !(best.floors >= customTarget)) {
+        const seen = new Set(evalList);
+        for (const trio of trios.slice(0, budget)) {
+          if (stop() || best.floors >= customTarget) break;
+          if (seen.has(trio)) continue;
+          const res = await evalOne(trio.team, searchFrom);
+          tested++;
+          if (cmpCandidate(res, best) > 0) best = res;
+        }
       }
 
       // 6. 若最优队换成了新队伍且开启了多起点，再把新队伍在其余起点各精确测 1 次
@@ -2997,7 +3095,7 @@
           // 如有闲置成员，另组一支后续高价值序号的专长队。不得挤占原有队伍或额外安装石头。
           const locked=base.concat(original).reduce((state,x)=>union(state,x.c),fresh());
           if(roster.length<12&&pool.length-locked.ids.size>=U.TEAM){
-            const richest=cases.map((x,j)=>({x,value:Math.max(...starts.map(f=>gainUntil(width+j,f,Math.max(150,UG.best()))))}))
+            const richest=cases.map((x,j)=>({x,value:Math.max(...starts.map(f=>gainUntil(width+j,f,Math.max(150,ugDeepest()))))}))
               .sort((x,y)=>y.value-x.value)[0].x;
             const team=[];
             for(const x of ranked(richest.options[0].theme)){
@@ -3211,7 +3309,7 @@
             }
             return list.length?selectStart(list.sort(byStart80)).best:null;
           }
-          const reach=Math.min(395,Math.max(125,...original.map(x=>x.best.r.floors),Math.min(355,UG.best())));
+          const reach=Math.min(395,Math.max(125,...original.map(x=>x.best.r.floors),Math.min(355,ugDeepest())));
           function haul(i,from,end){
             let value=0;
             for(const [level,t]of map?.[i]?.[from]||[]){if(level>end)break;value+=weights[t===4?6:3];}
@@ -3899,7 +3997,7 @@
       return UG.gemKinds();
     }
 
-    return { runUGTrial, floorReview, compareStarts, loadSave, setClock, get clockOffset() { return clockOffset; }, advise, simulate, exactSimulate, exactPlan: underPlan, underExactSearch, underSearch, underStarts, seedOf, selfcheck, gemPools, dryHatch, onLoad: (fn) => loadHooks.push(fn), get loaded() { return loaded; } };
+    return { swiftReady, runUGTrial, floorReview, compareStarts, loadSave, setClock, get clockOffset() { return clockOffset; }, advise, simulate, exactSimulate, exactPlan: underPlan, underExactSearch, underSearch, underStarts, seedOf, selfcheck, gemPools, dryHatch, onLoad: (fn) => loadHooks.push(fn), get loaded() { return loaded; } };
   }
 
   return { VERSION: 1, boot, extract, createEngine, hash, DEFAULT_SEEDS };

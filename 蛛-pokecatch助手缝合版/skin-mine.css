@@ -1,0 +1,112 @@
+/* 地下通道页的外观：颜色变量和面板一致，控件压到一行高 */
+:host{--m-card:#1c2030;--m-ctl:#262c40;--m-well:#10131f;--m-line:#333a52;--m-ink:#eef1f8;--m-ink2:#a9b2c8;--m-acc:#ffcb05;--m-acc-ink:#1b1b22;--m-acc-soft:#ffcb0526;--m-gold:#ffd95a;--m-gold-soft:#ffcb0521;--m-bad:#ff6b6f;--m-bad-soft:#ff6b6f24;--m-ok:#5fd57c;--m-info:#8fb8ff;--m-violet:#c3a2ff}
+:host([data-skin=dark]){--m-card:#1a1d23;--m-ctl:#262a32;--m-well:#0d0f12;--m-line:#2e333c;--m-ink:#f1f3f6;--m-ink2:#a4abb8;--m-acc:#e3ee4e;--m-acc-ink:#1a1d08;--m-acc-soft:#e3ee4e1f;--m-gold-soft:#e3ee4e17}
+:host([data-skin=clear]){--m-card:#0c0f18d1;--m-ctl:#ffffff1f;--m-well:#00000059;--m-line:#ffffff24;--m-ink:#f8fafd;--m-ink2:#cdd3e0;--m-acc:#e3ee4e;--m-acc-ink:#1a1d08;--m-acc-soft:#e3ee4e2b;--m-gold-soft:#ffd95a24}
+:host([data-skin=frost]){--m-card:#ffffff12;--m-ctl:#ffffff1f;--m-well:#0000003d;--m-line:#ffffff26;--m-ink:#fafbfe;--m-ink2:#cfd5e3;--m-acc:#e3ee4e;--m-acc-ink:#1a1d08;--m-acc-soft:#e3ee4e2b;--m-gold-soft:#ffd95a24;--m-bad:#ff8f8f}
+:host([data-skin=light]){--m-card:#fff;--m-ctl:#eef0f4;--m-well:#f0f2f5;--m-line:#dfe3ea;--m-ink:#16181d;--m-ink2:#5c6473;--m-acc:#1c1f26;--m-acc-ink:#fff;--m-acc-soft:#1c1f2612;--m-gold:#8f5a00;--m-gold-soft:#fff3d0;--m-bad:#c42a2f;--m-bad-soft:#c42a2f14;--m-ok:#157a41;--m-info:#2456c4;--m-violet:#6a3bc0}
+.root{--bg:transparent!important;--card:var(--m-card)!important;--card2:var(--m-ctl)!important;--line:var(--m-line)!important;--text:var(--m-ink)!important;--dim:var(--m-ink2)!important;--accent:var(--m-acc)!important;--on-accent:var(--m-acc-ink)!important;--ok:var(--m-ok)!important;--warn:var(--m-gold)!important;--bad:var(--m-bad)!important;--gold:var(--m-gold)!important;--info:var(--m-info)!important;color:var(--m-ink)}
+select option{background:#1c2030;color:#eef1f8}:host([data-skin=light]) select option{background:#fff;color:#16181d}
+.root :is(.casino-block,.under-fold,.up-reserved-section){margin:0 0 7px;padding:8px 10px;border:1px solid var(--m-line);border-radius:10px;background:var(--m-card)}
+.root :is(.casino-block,.under-fold) :is(h3,.under-fold-title){font-size:13.5px;font-weight:700;color:var(--m-ink)}
+.root .mine-manual-shared :is(button,select):not(.mine-ex-chip):not(.filter-toggle),.root .mine-tools :is(button,select){min-height:27px;padding:2px 10px;border:1px solid var(--m-line);border-radius:7px!important;background:var(--m-ctl);color:var(--m-ink);box-shadow:none;font-size:13px!important;font-weight:500;line-height:1.3}
+.root .mine-manual-shared button[aria-pressed=true]{border-color:var(--m-acc)!important;background:var(--m-acc-soft)!important;color:var(--m-ink)!important;font-weight:700}
+.root .mine-manual-shared button.primary,.root .mine-manual-shared button.mine-apply-btn:not(:disabled){border-color:var(--m-acc)!important;background:var(--m-acc)!important;color:var(--m-acc-ink)!important;font-weight:700}
+.root .mine-manual-shared button.mine-apply-btn{min-height:23px;padding:0 9px;font-size:12.5px!important}
+.root .mine-manual-shared button:disabled{opacity:.45;color:var(--m-ink2)!important}
+.root .mine-plan-tabs{padding:2px;gap:1px;border:1px solid var(--m-line);border-radius:8px;background:var(--m-well)}
+.root .mine-manual-shared .mine-plan-tabs button{min-height:25px;padding:1px 11px;border:0!important;border-radius:6px!important;background:none;color:var(--m-ink2)}
+.root .mine-manual-shared .mine-plan-tabs button[aria-selected=true]{background:var(--m-acc);color:var(--m-acc-ink);font-weight:700}
+.root .mine-plans-warn{color:var(--m-bad);font-weight:600;font-size:12px}
+.root .mine-xray-row{border-color:transparent;background:var(--m-well);color:var(--m-ink);font-size:12.5px}
+.root .mine-schedule-timeline{gap:3px}
+.root .mine-schedule-head{min-height:32px;padding:2px 8px}
+.root .mine-schedule-detail{background:var(--m-well);color:var(--m-ink)}
+.root .mine-schedule-spent{opacity:.5}
+.root .mine-tier-legend{color:var(--m-gold)!important;text-shadow:none}
+.root .filter-toggle{width:32px;height:18px;border:1px solid var(--m-line);background:var(--m-well)}
+.root .filter-toggle::after{top:2px;left:2px;width:12px;height:12px;background:var(--m-ink2);box-shadow:none}
+.root .filter-toggle:checked{background:var(--m-acc);border-color:var(--m-acc)}.root .filter-toggle:checked::after{transform:translateX(14px);background:var(--m-acc-ink)}
+.root .mine-values span{border-color:var(--m-line);color:var(--m-ink2);font-size:12px}
+.root input{color-scheme:dark;background:var(--m-well);color:var(--m-ink)}:host([data-skin=light]) .root input{color-scheme:light}
+.root .mine-plan-tabs{display:none}
+.root .mine-team{display:inline-flex;align-items:center;gap:0;flex:none}
+.root .mine-team img{width:44px;height:36px;margin:-9px -7px -5px;image-rendering:pixelated;object-fit:contain}
+.root .mine-team .spider-shiny{--star-x:3px}.root .pk-img .spider-shiny{--star:12px}
+.root .mine-team img.is-lent{filter:drop-shadow(0 0 2px var(--m-info))}
+.root .mine-team-line{display:flex;align-items:center;gap:12px;min-height:24px;font-size:12.5px;color:var(--m-ink2)}
+.root .mine-team-line>span:last-child{min-width:0}
+.root .mine-schedule-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:2px 12px;min-height:40px}
+.root .mine-schedule-heading{display:flex;flex-wrap:wrap;gap:0 8px;min-width:0;line-height:1.45}
+.root .mine-schedule-heading::before{display:none}
+.root .mine-schedule-heading :is(strong,span){white-space:nowrap}
+.root .mine-schedule-when{flex:1 1 100%;font-size:12px;color:var(--m-ink2);font-variant-numeric:tabular-nums}
+.root .mine-schedule-actions{min-width:58px;justify-content:flex-end;flex-wrap:nowrap}
+.root .mine-schedule-why{grid-column:1/-1}
+.root .mine-schedule-last{padding:2px 8px;font-size:12.5px;color:var(--m-ink2)}
+.root .mine-xray-loot{gap:3px 8px}
+@media(max-width:430px){
+  .root .mine-manual-shared :is(button,select):not(.mine-ex-chip):not(.filter-toggle),.root .mine-tools :is(button,select){min-height:36px;font-size:14px!important}
+  .root .mine-manual-shared .mine-plan-tabs button{min-height:34px;padding:1px 8px}
+  .root .mine-schedule-head{min-height:44px}.root .mine-manual-shared button.mine-apply-btn{min-height:34px}
+}
+:host(:not([data-skin=light])) .mine-tier-supreme{background-image:linear-gradient(90deg,#f5c518,#ff9a3c 30%,#ff8fd8 55%,#7fd8ff 78%,#b79bff)!important}
+.root .mine-tier-supreme,.root .mine-tier-legend{font-size:13px;font-weight:700}
+.root .mine-guess-tag{background:none;border:1px solid var(--m-line);color:var(--m-ink2);font-weight:500}
+@media(max-width:420px){.root .mine-team img{width:38px;height:31px;margin:-8px -8px -5px}.root .mine-schedule-head{gap:2px 7px}}
+.root .mine-schedule-ready{color:var(--m-ink);border-color:var(--m-gold);background:var(--m-gold-soft)}
+.root .mine-schedule-picker select{appearance:auto}
+.root .mine-plan-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.root .mine-plan-heading{margin-bottom:5px;flex-wrap:nowrap;justify-content:space-between}
+.root .mine-plan-core{font-weight:500;color:var(--m-ink2);font-size:12.5px}
+.root .mine-manual-shared button.is-quiet{padding:2px 6px;border-color:transparent;background:none;color:var(--m-ink2);text-decoration:underline;text-underline-offset:3px}
+.root .mine-manual-shared button.is-quiet:hover:not(:disabled){color:var(--m-ink)}
+.root .up-auto-track{width:28px;height:16px;border:1px solid var(--m-line);background:var(--m-well)!important}
+.root .up-auto-knob{width:10px;height:10px;background:var(--m-ink2)!important}
+.root .up-auto-btn.on .up-auto-track{background:var(--m-acc)!important;border-color:var(--m-acc)}
+.root .up-auto-btn.on .up-auto-knob{background:var(--m-acc-ink)!important}
+.root .mine-integrated-schedule .mine-tip-select>select.mine-core-select{padding-right:46px}
+.root .mine-tools{gap:5px}
+.root .mine-manual-shared .mine-tools button.is-quiet,.root .mine-manual-shared .mine-schedule-choices button.is-quiet{min-height:24px;padding:2px 5px;border-color:transparent;background:none;box-shadow:none;color:var(--m-ink2)}
+.root .mine-day-parameters:not(:has(>:not([hidden]))){display:none}
+/* mobile：手指点的控件不小于 30 像素，说明改成点 ⓘ 看 */
+@media(pointer:coarse){
+  .root :is(button,select,summary,input[type=number],input[type=text],input[type=search]):not(.mine-ex-chip):not(.filter-toggle){min-height:32px!important}
+  .root :is(.info-tip,summary){min-width:30px;min-height:30px}
+  .root label:has(>.filter-toggle){min-height:32px}
+  .root .btn-has-tip:hover .info-tip::after,.root .btn-has-tip:focus-visible .info-tip::after{display:none!important}
+}
+@supports(-webkit-touch-callout:none){.root :is(input[type=number],input[type=text],input[type=search],select){font-size:16px!important}}
+/* 地下通道：起始层、节奏、全自动（mine） */
+:host{--m-pop:var(--m-ctl)}:host([data-skin=frost]),:host([data-skin=clear]){--m-pop:#232a3d}
+.root :is(.mine-xray-cap-help,.mine-ten-help)>div{background:var(--m-pop);color:var(--m-ink)}
+.root .mine-xray-cap-help>div>p{margin:0}.root .mine-xray-cap-help>div>p+p{margin-top:6px}.root .mine-xray-cap-help>div b{display:block;font-weight:700}
+.root .mine-later{margin:5px 0;font-size:12.5px;color:var(--m-ink2)}.root .mine-later>summary{cursor:pointer}
+.root .mine-later .mine-team-line{gap:8px}
+.root .mine-pace-row{gap:4px 6px;font-size:12.5px;color:var(--m-ink2)}
+.root .mine-plan-row details{margin-top:0;margin-bottom:0}
+.root .mine-seg-group{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 6px;white-space:nowrap}
+.root .mine-seg{display:inline-flex;padding:2px;gap:1px;border:1px solid var(--m-line);border-radius:8px;background:var(--m-well)}
+.root .mine-manual-shared .mine-seg button{min-height:23px;padding:1px 7px;border:0!important;border-radius:6px!important;background:none;color:var(--m-ink2);white-space:nowrap}
+.root .mine-manual-shared .mine-seg button[aria-pressed=true]{background:var(--m-acc)!important;color:var(--m-acc-ink)!important}
+.root .mine-pace-row .mine-xray-cap-input{width:50px;height:25px;border-radius:7px}
+.root .mine-auto-row{flex-wrap:nowrap;gap:9px;margin-top:6px;padding:1px 9px;min-height:28px;border:1px solid var(--m-line);border-radius:8px;background:var(--m-well);font-size:12.5px}
+.root .mine-auto-row b{color:var(--m-ink)}
+.root .mine-auto-note{flex:1;min-width:0;color:var(--m-ink2)}.root .mine-auto-note.is-stopped{color:var(--m-bad)}
+.root .mine-auto-row .mine-order-lock{margin:0;padding:0;border:0;background:none;box-shadow:none}
+.root .mine-schedule-choices{flex-wrap:nowrap}.root .mine-schedule-choices .mine-schedule-picker{flex:1;min-width:0;margin:6px 0}.root .mine-schedule-picker>span{white-space:nowrap}.root .mine-schedule-picker select{flex:1;min-width:0;width:100%}
+.root .mine-start-time{font-size:11.5px;color:var(--m-ink2)}
+@media(max-width:430px){.root .mine-manual-shared .mine-seg button{min-height:34px;padding:1px 8px}}
+/* 想要的奖励（mine） */
+.root .mine-want-row{gap:4px;font-size:12.5px;color:var(--m-ink2)}.root .mine-want-row>span:first-child{margin-right:2px}
+.root .mine-manual-shared .mine-want-chip{display:inline-flex;align-items:center;gap:3px;min-height:25px;padding:1px 8px;border-radius:13px!important;font-size:12.5px!important;white-space:nowrap}
+.root .mine-want-chip.has-picks::after{content:"";width:0;height:0;margin-left:2px;border:4px solid #0000;border-bottom:0;border-top-color:currentColor;opacity:.7}
+.root .mine-want-chip[aria-expanded=true]::after{transform:rotate(180deg)}
+.root .mine-want-icon{width:20px;height:20px;margin:-2px 0 -2px -3px;object-fit:contain;image-rendering:pixelated}
+.root .mine-want-picks{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;padding:6px;border:1px solid var(--m-line);border-radius:9px;background:var(--m-well)}
+.root .mine-want-chosen{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:5px;font-size:12.5px;color:var(--m-ink2)}
+.root .mine-want-result{margin:7px 0;padding:7px 10px;border:1px solid var(--m-acc);border-radius:9px;background:var(--m-acc-soft);font-size:12.5px;color:var(--m-ink2)}
+.root .mine-want-result>div{display:flex;flex-wrap:wrap;gap:4px 14px}.root .mine-want-result p{margin:4px 0 0}
+.root .mine-want-got{display:inline-flex;align-items:center;gap:5px}.root .mine-want-got b{font-size:14px;color:var(--m-ink)}
+.root .mine-want-tag{color:var(--m-info)!important;font-weight:700}
+.root .mine-start-choice .mine-want-tag{font-size:12px}
+@media(max-width:430px){.root .mine-manual-shared .mine-want-chip{min-height:34px;padding:1px 10px}}

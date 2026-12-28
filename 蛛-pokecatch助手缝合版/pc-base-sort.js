@@ -1,143 +1,108 @@
-/* 电脑队伍页面：原生「能力」排序旁追加按基础种族值 × 个体倍率排序的选项。 */
+/* 队伍页和培育屋：按能力值排序，按钮在「蛛筛」里（trade-filter.js）。两页的开关和排序方式各存各的。 */
 (() => {
   'use strict';
 
-  const SORTS = [
-    { key: 'baseStats', label: '基础能力', stat: 'all' },
-    { key: 'baseAtk', label: '攻击', stat: 'atk' },
-    { key: 'baseSpa', label: '特攻', stat: 'spa' },
-  ];
-  const SORT_KEYS = new Set(SORTS.map(s => s.key));
-  const FLAG_KEY = 'spiderPcBaseSortEnabled';
+  const STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+  // 排序方式只存在插件里：{ key: 'all' 或某一项能力, up: 从低到高, plain: 只看种族值 }
+  const PC = { flag: 'spiderPcBaseSortEnabled', sort: 'spiderPcStatSort' };
+  const PEN = { flag: 'spiderPenBaseSortEnabled', sort: 'spiderPenStatSort' };
+  const PAGES = { 'pc-grid': PC, 'pen-grid': PEN };
+  // 搜索栏只有一份，游戏切页时把它搬到当前页的格子前面
+  const pageNow = () => PAGES[document.querySelector('.pc-sticky')?.nextElementSibling?.id] || PC;
+  // 旧版本写进游戏存档里的排序名
+  const OLD_KEYS = { baseStats: 'all', baseAtk: 'atk', baseSpa: 'spa' };
   const nativeFreeze = Object.freeze;
   const nativeDefineProperty = Object.defineProperty;
   const installed = new WeakSet();
 
   let apiRef = null;
-  let sortRevRef = null;
+  let sortedUids = [];
+  const redraws = [];
   let defineHookActive = true;
-  let cachedSortFilter = null;
-  let cachedMonDetail = null;
-  let resetting = false;
 
-  function enabled() {
+  function current(page) {
     try {
-      return localStorage.getItem(FLAG_KEY) !== '0';
+      if (localStorage.getItem(page.flag) === '0') return null;
+      const sort = JSON.parse(localStorage.getItem(page.sort));
+      return sort?.key === 'all' || STATS.includes(sort?.key) ? sort : null;
     } catch {
-      return true;
+      return null;
     }
   }
 
-  /* 与游戏原生 statTotal 同源，仅剔除异色图鉴加成与等阶加成。 */
-  function baseStatValue(api, mon, stat) {
-    const stats = api?.Game?.DEX?.[mon?.id]?.stats;
+  // 数值直接用游戏算好的，和精灵详情页显示的一致
+  function statValue(game, mon, { key, plain }) {
+    const stats = plain ? game.DEX?.[mon.id]?.stats : game.cardStats(mon);
     if (!stats) return 0;
-    const raw = stat === 'all'
-      ? (Number(stats.hp) || 0) + (Number(stats.atk) || 0) + (Number(stats.def) || 0)
-        + (Number(stats.spa) || 0) + (Number(stats.spd) || 0) + (Number(stats.spe) || 0)
-      : (Number(stats[stat]) || 0);
-    return Math.round(raw * (Number(mon?.statMult) || 1));
+    return key === 'all' ? STATS.reduce((sum, stat) => sum + (stats[stat] || 0), 0) : stats[key] || 0;
   }
 
-  function sortPcRows(api, rows, sortKey) {
-    const rankOf = api.Game?.rankOf;
-    const dexOf = api.Game?.DEX;
-    const sortDef = SORTS.find(s => s.key === sortKey) || SORTS[0];
-    const cmp = (x, y) => {
-      const a = x && x.m;
-      const b = y && y.m;
-      if (!a || !b) return 0;
-      const diff = baseStatValue(api, b, sortDef.stat) - baseStatValue(api, a, sortDef.stat);
-      if (diff) return diff;
-      const lv = (Number(b.level) || 0) - (Number(a.level) || 0);
-      if (lv) return lv;
-      const rk = (Number(rankOf?.(b) ?? b.rank) || 0) - (Number(rankOf?.(a) ?? a.rank) || 0);
-      if (rk) return rk;
-      return (dexOf?.[a.id]?.num ?? a.id) - (dexOf?.[b.id]?.num ?? b.id);
-    };
-    const desc = !!(sortRevRef && sortRevRef());
-    const buckets = [];
-    let bucket = null;
-    for (const row of rows) {
-      if (row && !row.m && row.sep) {
-        bucket = { sep: row, items: [] };
-        buckets.push(bucket);
-      } else {
-        if (!bucket) {
-          bucket = { sep: null, items: [] };
-          buckets.push(bucket);
-        }
-        bucket.items.push(row);
-      }
-    }
+  const uidsOf = rows => rows.map(row => row?.m?.uid).filter(Boolean);
+
+  // 地区分隔行留在原位，只在每一段里面重排
+  function sortRows(game, rows, sort) {
+    const values = new Map();
+    for (const row of rows) if (row?.m) values.set(row.m, statValue(game, row.m, sort));
+    const numberOf = mon => game.DEX[mon.id]?.num ?? mon.id;
+    const compare = ({ m: a }, { m: b }) => values.get(b) - values.get(a) || b.level - a.level
+      || game.rankOf(b) - game.rankOf(a) || numberOf(a) - numberOf(b);
     const out = [];
-    for (const b of buckets) {
-      b.items.sort(cmp);
-      if (desc) b.items.reverse();
-      if (b.sep) out.push(b.sep);
-      for (const item of b.items) out.push(item);
+    let part = [];
+    const flush = () => {
+      part.sort(compare);
+      if (sort.up) part.reverse();
+      out.push(...part);
+      part = [];
+    };
+    for (const row of rows) {
+      if (row?.m) part.push(row);
+      else { flush(); out.push(row); }
     }
-    return out;
+    flush();
+    return { rows: out, values };
   }
 
-  function sortRowsForCurrent(api, rows) {
-    if (!enabled()) return rows;
-    const sortKey = api.Game?.S?.pcSort;
-    if (!SORT_KEYS.has(sortKey)) return rows;
-    return sortPcRows(api, rows, sortKey);
-  }
-
+  // 玩家改用游戏自带的排序时，这边的排序跟着取消
   function wrapSortFilter(orig) {
     const wrapped = function (el, cfg) {
-      if (el && el.id === 'pc-sf' && cfg && typeof cfg.sorts === 'function') {
-        const origSorts = cfg.sorts;
-        cfg.sorts = function () {
-          const groups = origSorts.apply(this, arguments);
-          if (!enabled()) return groups;
-          for (const group of groups) {
-            if (!group || !Array.isArray(group.items)) continue;
-            const idx = group.items.findIndex(item => Array.isArray(item) && item[0] === 'stats');
-            if (idx < 0) continue;
-            let at = idx + 1;
-            for (const s of SORTS) {
-              if (!group.items.some(item => Array.isArray(item) && item[0] === s.key)) {
-                group.items.splice(at++, 0, [s.key, s.label]);
-              }
-            }
-            break;
-          }
-          return groups;
+      if (el?.id === 'pc-sf' && cfg?.sort) for (const name of ['set', 'setRev']) {
+        const native = cfg.sort[name];
+        if (typeof native === 'function') cfg.sort[name] = function () {
+          clearSort(pageNow());
+          return native.apply(this, arguments);
         };
-        sortRevRef = cfg.sort && typeof cfg.sort.rev === 'function' ? cfg.sort.rev : null;
       }
       return orig.apply(this, arguments);
     };
     wrapped.__baseSortPatched = true;
     return wrapped;
+  }
+  function clearSort(page) {
+    if (!current(page)) return;
+    try { localStorage.removeItem(page.sort); } catch {}
+    document.dispatchEvent(new CustomEvent('spider-pc-stat-sort'));
   }
 
   function wrapMonDetail(orig) {
     const wrapped = function (uid, list) {
-      if (Array.isArray(list) && enabled() && apiRef && SORT_KEYS.has(apiRef.Game?.S?.pcSort)) {
-        const grid = document.getElementById('pc-grid');
-        if (grid) {
-          const visible = Array.from(grid.querySelectorAll('.pc-cell[data-uid]'))
-            .filter(el => getComputedStyle(el).display !== 'none')
-            .map(el => el.dataset.uid);
-          if (visible.includes(uid)) {
-            const set = new Set(list);
-            const ordered = visible.filter(u => set.has(u));
-            if (ordered.length) arguments[1] = ordered;
-          }
-        }
+      // 格子只画眼前几屏，左右翻页要用整份排好的名单
+      if (Array.isArray(list) && current(PC) && sortedUids.includes(uid)) {
+        const set = new Set(list);
+        const ordered = sortedUids.filter(u => set.has(u));
+        if (ordered.length) arguments[1] = ordered;
       }
-      return orig.apply(this, arguments);
+      const opened = window.__SPIDER_ON_DETAIL__?.();
+      const result = orig.apply(this, arguments);
+      opened?.(uid);
+      return result;
     };
     wrapped.__baseSortPatched = true;
     return wrapped;
   }
 
-  const UI_PATCHES = { sortFilter: wrapSortFilter, monDetail: wrapMonDetail };
+  // sprite-swap.js 在本脚本之前运行，借同一时机包住取图函数
+  const UI_PATCHES = { sortFilter: wrapSortFilter, monDetail: wrapMonDetail, ...window.__SPIDER_SPRITE_WRAPS__ };
+  const patchedFns = new Map();
 
   function definePropertyHook(target, prop, descriptor) {
     const patch = defineHookActive && UI_PATCHES[prop];
@@ -147,19 +112,19 @@
         get: function () {
           const fn = origGet.call(this);
           if (typeof fn !== 'function' || fn.__baseSortPatched) return fn;
-          if (prop === 'sortFilter') {
-            if (!cachedSortFilter) cachedSortFilter = wrapSortFilter(fn);
-            return cachedSortFilter;
-          }
-          if (!cachedMonDetail) cachedMonDetail = wrapMonDetail(fn);
-          return cachedMonDetail;
+          if (!patchedFns.has(prop)) patchedFns.set(prop, patch(fn));
+          return patchedFns.get(prop);
         },
       });
+    } else if (patch && descriptor && !('value' in descriptor) && typeof target?.[prop] === 'function' && typeof target.sortFilter === 'function') {
+      // v0.6.35 起：封口时函数还是普通属性，只是锁上不让再改。锁之前换成包好的
+      if (!patchedFns.has(prop)) patchedFns.set(prop, patch(target[prop]));
+      descriptor = Object.assign({}, descriptor, { value: patchedFns.get(prop) });
     }
     return nativeDefineProperty(target, prop, descriptor);
   }
 
-  /* 在游戏 __seal() 锁定 UI 函数前，先拦截其 getter 的定义并返回包装后的函数。 */
+  /* 在游戏 __seal() 锁定 UI 函数前，先换成包装后的函数。 */
   Object.defineProperty = definePropertyHook;
 
   function install(api) {
@@ -171,23 +136,44 @@
     let outerActive = false;
     const outerVGrid = function (element) {
       const grid = innerVGrid.apply(this, arguments);
-      if (!element || element.id !== 'pc-grid') return grid;
-      const origSet = grid.set;
-      grid.set = function (rows) {
-        let next = rows;
-        if (Array.isArray(rows)) {
-          try {
-            if (!enabled() && apiRef && SORT_KEYS.has(apiRef.Game?.S?.pcSort)) {
-              queueMicrotask(() => resetCustomSortIfDisabled(apiRef));
-            }
-            next = sortRowsForCurrent(api, rows);
-          } catch {}
-        }
-        if (next === rows) return origSet.apply(grid, arguments);
-        const args = Array.prototype.slice.call(arguments);
-        args[0] = next;
+      const page = PAGES[element?.id];
+      if (!page) return grid;
+      const origSet = grid.set, { pin, rect, nearest } = grid;
+      let lastArgs = null, native, before = [], shown = null, held = null;
+      // 游戏按原来的顺序说「留住第几个」，拖动时滚远了才不会丢；换成排好以后的位置
+      const toShown = index => shown && index >= 0 ? shown.indexOf(before[index]) : index;
+      grid.pin = index => { held = index; return pin.call(grid, toShown(index)); };
+      // 按能力值排着的时候，在电脑里拖来拖去没有意义，还会盖掉玩家自己排的顺序：放开就回原位。拖进队伍照常
+      if (rect && nearest) {
+        grid.rect = index => rect.call(grid, toShown(index));
+        grid.nearest = (...at) => {
+          if (!shown) return nearest.apply(grid, at);
+          return held ?? before.indexOf(shown[nearest.apply(grid, at)]);
+        };
+      }
+      grid.set = function (rows, draw) {
+        const picked = api.Game?.S?.pcSort;
+        if (OLD_KEYS[picked]) setTimeout(moveOldSort, 0);
+        else if (page === PC && picked === 'custom' && native !== picked && native !== undefined) clearSort(PC); // 刚用拖动排了自定义顺序
+        native = picked || '';
+        lastArgs = Array.prototype.slice.call(arguments);
+        const args = lastArgs.slice(), sort = Array.isArray(rows) && current(page);
+        shown = null;
+        if (page === PC) sortedUids = [];
+        if (sort) try {
+          const sorted = sortRows(api.Game, rows, sort);
+          args[0] = sorted.rows;
+          args[1] = row => {
+            const html = draw(row);
+            return row?.m ? html.replace(/<\/div>\s*$/, '<b class="spider-pc-stat">' + sorted.values.get(row.m) + '</b></div>') : html;
+          };
+          before = uidsOf(rows);
+          shown = uidsOf(sorted.rows);
+          if (page === PC) sortedUids = shown;
+        } catch {}
         return origSet.apply(grid, args);
       };
+      redraws.push(() => { if (lastArgs && element.clientWidth) grid.set.apply(grid, lastArgs); });
       return grid;
     };
     try {
@@ -211,19 +197,17 @@
     }
   }
 
-  function resetCustomSortIfDisabled(api) {
-    if (!api || resetting || enabled()) return false;
-    const state = api.Game?.S;
-    if (!state || !SORT_KEYS.has(state.pcSort)) return false;
-    resetting = true;
+  // 旧版本把排序名写进了游戏存档，游戏自己不认识；换回自带的「能力」，排序方式转存到插件里
+  function moveOldSort() {
+    const save = apiRef?.Game?.S, key = OLD_KEYS[save?.pcSort];
+    if (!key) return;
+    save.pcSort = 'stats';
     try {
-      state.pcSort = 'stats';
-      try { api.Game?.save?.(); } catch {}
-      try { api.App?.refresh?.(); } catch {}
-    } finally {
-      resetting = false;
-    }
-    return true;
+      if (!current(PC)) localStorage.setItem(PC.sort, JSON.stringify({ key }));
+      apiRef.Game.save();
+      apiRef.App.refresh();
+    } catch {}
+    document.dispatchEvent(new CustomEvent('spider-pc-stat-sort'));
   }
 
   function isNamespace(value) {
@@ -245,16 +229,15 @@
         defineHookActive = false;
         Object.defineProperty = nativeDefineProperty;
       }
-      if (activate) {
-        activate();
-        setTimeout(() => { try { resetCustomSortIfDisabled(apiRef); } catch {} }, 0);
-        setTimeout(() => { try { resetCustomSortIfDisabled(apiRef); } catch {} }, 1200);
-      }
+      activate?.();
       return result;
     },
   });
 
-  document.addEventListener('spider-pc-base-sort-change', () => {
-    try { resetCustomSortIfDisabled(apiRef); } catch {}
-  });
+  const refresh = () => {
+    // 正在拖动时先不重画
+    if (document.body?.classList.contains('mon-sorting')) setTimeout(refresh, 150);
+    else for (const redraw of redraws) redraw();
+  };
+  document.addEventListener('spider-pc-base-sort-change', refresh);
 })();

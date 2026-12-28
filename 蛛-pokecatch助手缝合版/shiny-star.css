@@ -1,0 +1,15 @@
+/* 异色标记：游戏自己的四角星（7×7 像素），外面加一圈深色描边，浅色、深色外观都看得清。
+   spider-star 单独当小图标；spider-shiny 套在立绘外面，星星贴在右上角。
+   大小用 --star 改，9 的倍数最清晰；位置用 --star-x、--star-y 微调 */
+.spider-star,.spider-shiny::after{
+  box-sizing:border-box;display:inline-block;flex:none;width:var(--star,9px);height:var(--star,9px);padding:0;margin:0;border:0;pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath d='M4 1h1v2h1v1h2v1h-2v1h-1v2h-1v-2h-1v-1h-2v-1h2v-1h1z' fill='%23ffe066' stroke='%231b1b22' stroke-width='2' paint-order='stroke'/%3E%3Cpath d='M4 3h1v1h1v1h-1v1h-1v-1h-1v-1h1z' fill='%23fff'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.spider-star{vertical-align:-1px}
+.spider-shiny{position:relative;display:inline-flex;flex:none;vertical-align:middle}
+.spider-shiny::after{content:"";position:absolute;z-index:1;top:var(--star-y,-1px);right:var(--star-x,-1px)}
+/* 面板里的立绘自带右边距，挪到外层，星星才贴得住图 */
+.spider-shiny>.mini{margin:0!important}
+.spider-shiny:has(>.mini){margin-right:8px}
+.elite-col-name>.spider-shiny{margin-right:6px}
+:is(.stone-name,.elite-sweep-chip,.task-name,.sweep-card-art,.sweep-card-mon,.elite-raise-name,#berry-keep-list) .spider-shiny{margin-right:0}

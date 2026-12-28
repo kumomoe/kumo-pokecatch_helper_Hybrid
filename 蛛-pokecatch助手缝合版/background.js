@@ -1,9 +1,10 @@
 'use strict';
 
-importScripts('update-mirrors.js');
+// 火狐和部分手机浏览器把后台当普通页面跑，没有 importScripts，那时由清单先载入这个文件
+if (typeof importScripts === 'function') importScripts('update-mirrors.js', 'backup-store.js');
 
 var UPD_ALARM = 'spider-update-check-2h';
-var UPD_PERIOD_MIN = 30;
+var UPD_PERIOD_MIN = 180;
 var UPD_STATE_KEY = 'spiderUpdateStateV1';
 var UPD_RELOAD_KEY = 'spiderReloadAfterUpdateV1';
 var GAME_PATTERNS = [
@@ -18,7 +19,7 @@ var inFlightBetaCheck = null;
 function getCurrentVersion() {
   try {
     var m = chrome.runtime.getManifest();
-    return String(m.version_name || m.version || '');
+    return self.SpiderUpdateMirrors.installedVersion(m);
   } catch (e) {
     return '';
   }
@@ -32,7 +33,7 @@ function readUpdateState(channel) {
         void chrome.runtime.lastError;
         var st = (o && o[key]) || {};
         st.current = getCurrentVersion();
-        if (channel !== 'beta' && st.latest && st.current && self.SpiderUpdateMirrors.cmpVersion(st.latest, st.current) <= 0 && st.status === 'new') {
+        if (channel !== 'beta' && st.latest && st.current && !self.SpiderUpdateMirrors.isNewer(st.latest, st.current) && st.status === 'new') {
           st.status = 'latest';
         }
         resolve(st);
@@ -110,32 +111,27 @@ async function checkForUpdates(force) {
   if (inFlightCheck) return inFlightCheck;
   var prev = await readUpdateState();
   var now = Date.now();
-  if (!force && prev.checkedAt && now - prev.checkedAt < 10000 && prev.status && prev.status !== 'error') {
+  if (!force && prev.checkedAt && now - prev.checkedAt < 300000 && prev.status && prev.status !== 'error') {
     return prev;
   }
 
   inFlightCheck = (async function () {
     var cur = getCurrentVersion();
-    var checkingState = Object.assign({}, prev, {
-      status: 'checking',
-      current: cur,
-      error: ''
-    });
-    await writeUpdateState(checkingState);
+    // 「检测中」只记开始时间，不改原来的状态：查到过的新版本不会因为再查一次而消失
+    await writeUpdateState(Object.assign({}, prev, { current: cur, checkingSince: now }));
 
     try {
       var res = await self.SpiderUpdateMirrors.fetchUpdateManifest();
       var info = res.manifest;
       var latest = String(info.version || '').trim();
-      var cmp = self.SpiderUpdateMirrors.cmpVersion(latest, cur);
       var tag = String(info.tag || res.ref || ('v' + latest));
       var nextState = {
-        status: cmp > 0 ? 'new' : 'latest',
+        status: self.SpiderUpdateMirrors.isNewer(latest, cur) ? 'new' : 'latest',
         current: cur,
         latest: latest,
         tag: tag,
         zipPath: String(info.zipPath || ''),
-        zipName: String(info.zipName || ('蛛-v' + latest + '-缝合版.zip')),
+        zipName: String(info.zipName || ('蛛-重构版-' + self.SpiderUpdateMirrors.showVersion('v' + latest) + '.zip')),
         sha256: String(info.sha256 || ''),
         releasedAt: String(info.releasedAt || ''),
         changelog: Array.isArray(info.changelog) ? info.changelog : (info.changelog ? [String(info.changelog)] : []),
@@ -143,6 +139,7 @@ async function checkForUpdates(force) {
         mirrorLabel: res.mirror.label,
         downloadUrl: self.SpiderUpdateMirrors.buildUrl(res.mirror, tag, info.zipPath, ''),
         checkedAt: Date.now(),
+        checkingSince: 0,
         error: ''
       };
       return await writeUpdateState(nextState);
@@ -151,6 +148,7 @@ async function checkForUpdates(force) {
         status: prev.status === 'new' ? 'new' : 'error',
         current: cur,
         checkedAt: Date.now(),
+        checkingSince: 0,
         error: err && err.message ? err.message : '所有镜像节点均暂不可用'
       });
       return await writeUpdateState(errState);
@@ -213,10 +211,10 @@ function flushReloadFlag() {
 }
 
 function openUpdaterTab(channel, rollback) {
-  if (rollback != null && (channel === 'beta' || !/^v\d+(?:\.\d+){1,3}$/.test(rollback))) {
+  if (rollback != null && (channel === 'beta' || !self.SpiderUpdateMirrors.canRollback(rollback))) {
     return Promise.resolve({ok:false, error:'无效的正式版回退版本'});
   }
-  var targetUrl = new URL(chrome.runtime.getURL('updater.html'));
+  var targetUrl = new URL(chrome.runtime.getURL(channel === 'dev' ? 'dev-updater.html' : 'updater.html'));
   if (rollback) targetUrl.searchParams.set('rollback', rollback);
   else if (channel === 'beta') targetUrl.searchParams.set('channel', 'beta');
   targetUrl = targetUrl.href;
@@ -258,7 +256,7 @@ chrome.runtime.onStartup.addListener(function () {
   void checkForUpdates(false);
 });
 
-chrome.alarms.onAlarm.addListener(function (alarm) {
+chrome.alarms?.onAlarm.addListener(function (alarm) {
   if (alarm && alarm.name === UPD_ALARM) {
     void checkForUpdates(false);
   }
@@ -266,7 +264,7 @@ chrome.alarms.onAlarm.addListener(function (alarm) {
 
 const sweepStorage = chrome.storage.local;
 const sweepStorageKey = tabId => 'spiderSweepCheckpoint:' + tabId;
-chrome.tabs.onRemoved.addListener(tabId => {
+chrome.tabs?.onRemoved?.addListener(tabId => {
   void sweepStorage.remove(sweepStorageKey(tabId)).catch(() => {});
 });
 
@@ -280,6 +278,11 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       ? (msg.run?sweepStorage.set({[key]:msg.run}):sweepStorage.remove(key)).then(()=>({ok:true}))
       : sweepStorage.get(key).then(values=>({ok:true,run:values[key]||null}));
     operation.then(sendResponse,()=>sendResponse({ok:false}));
+    return true;
+  }
+
+  if (msg.type === 'spider-backup') {
+    self.SpiderBackupStore.handle(msg).then(sendResponse);
     return true;
   }
 

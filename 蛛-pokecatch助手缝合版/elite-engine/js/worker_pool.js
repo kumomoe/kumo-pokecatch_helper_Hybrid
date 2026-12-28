@@ -50,6 +50,9 @@ export function buildSlimEngineDataBytes(rawGameData) {
   return encoder.encode(JSON.stringify(slim));
 }
 
+// 闲置这么久就让后台线程退出，腾出内存；下次计算时会自动重新启动
+const IDLE_MS = 120000;
+
 export class EngineWorkerPool {
   constructor(maxWorkers, options = {}) {
     let resolvedMax = maxWorkers;
@@ -66,6 +69,14 @@ export class EngineWorkerPool {
     this.wasmModule = opts.wasmModule || null;
     this.workers = [];
     this.nextMsgId = 1;
+    this.idleTimer = 0;
+  }
+
+  _restIdle() {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      if (this.workers.every((slot) => slot.pending.size === 0)) this.cancelAll();
+    }, IDLE_MS);
   }
 
   _removeSlot(slot, reason) {
@@ -99,6 +110,7 @@ export class EngineWorkerPool {
       if (!entry) return;
       slot.pending.delete(id);
       slot.busy = slot.pending.size > 0;
+      if (!slot.busy) this._restIdle();
       if (ok) entry.resolve(result);
       else entry.reject(new Error(error || "后台计算失败"));
     });
@@ -134,10 +146,8 @@ export class EngineWorkerPool {
   }
 
   warmup() {
-    if (this.workers.length === 0) {
-      this._spawnSlot();
-    }
-    return this._sendToSlot(this.workers[0], "ping", null);
+    while (this.workers.length < this.maxWorkers) this._spawnSlot();
+    return Promise.all(this.workers.map((slot) => this._sendToSlot(slot, "ping", null)));
   }
 
   _pickSlot() {
@@ -168,6 +178,7 @@ export class EngineWorkerPool {
   }
 
   cancelAll(reason = "已取消计算") {
+    clearTimeout(this.idleTimer);
     const slots = [...this.workers];
     this.workers.length = 0;
     for (const slot of slots) {

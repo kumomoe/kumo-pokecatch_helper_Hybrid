@@ -83,6 +83,7 @@
           return;
         }
         if (m.type === 'boot') {
+          if (m.swift) self.SpiderSwift = (0, eval)(m.swift);
           const Engine = (0, eval)('(' + m.core + ')')(), Battle = (0, eval)('(' + m.battle + ')')();
           const booted = Engine.boot(m.src, m.lang || '', { lang: 'zh-Hans' });
           engine = Engine.createEngine(booted);
@@ -153,7 +154,7 @@
         const s = { w: new Worker(url), wait: new Map(), snapId: 0, clock: P.clock, dead: false };
         s.w.onmessage = (e) => { const f = s.wait.get(e.data.id); if (f) { s.wait.delete(e.data.id); f(e.data); } };
         s.w.onerror = () => { s.dead = true; for (const f of s.wait.values()) f({ ok: false }); s.wait.clear(); try { s.w.terminate(); } catch (e) { /* ignore */ } };
-        s.ready = ask(s, { type: 'boot', core: String(self.PCCEngineFactory), battle: String(self.PCCBattleFactory), src: P.boot.src, lang:P.boot.lang, clock: P.clock }, 60000);
+        s.ready = ask(s, { type: 'boot', swift: self.SpiderSwift?.source, core: String(self.PCCEngineFactory), battle: String(self.PCCBattleFactory), src: P.boot.src, lang:P.boot.lang, clock: P.clock }, 60000);
         P.ws.push(s);
       }
     } catch (e) { kill(); P.broken = true; }
@@ -231,7 +232,7 @@
         w.onmessage=e=>{const done=s.wait.get(e.data.id);if(done)done(e.data);};
         const abort=()=>{for(const done of s.wait.values())done({ok:false});s.wait.clear();};
         w.onerror=abort;job.onCancel=abort;
-        const ready=await ask(s,{type:'boot',core:String(self.PCCEngineFactory),battle:String(self.PCCBattleFactory),
+        const ready=await ask(s,{type:'boot',swift:self.SpiderSwift?.source,core:String(self.PCCEngineFactory),battle:String(self.PCCBattleFactory),
           src:P.boot.src,lang:P.boot.lang,clock},15000);
         if(ready.ok&&!job.cancelled){
           const result=await ask(s,{type:'ug',task,snap:raw,clock},30000);

@@ -1,30 +1,29 @@
+// 能力值排序的开关存在扩展里，游戏页读不到，抄一份到 localStorage。快捷筛选整个关掉时，看不见按钮，也就不排序
 (() => {
   'use strict';
 
-  const ENABLED_KEY = 'spiderPcBaseSortEnabled';
-  const PAGE_KEY = 'spiderPcBaseSortEnabled';
-  const EVENT_NAME = 'spider-pc-base-sort-change';
+  const PAGES = [
+    { flag: 'spiderPcBaseSortEnabled', all: ['spiderPcFilterEnabled'] },
+    // 培育屋的总开关没设过时，跟着队伍页
+    { flag: 'spiderPenBaseSortEnabled', all: ['spiderPenFilterEnabled', 'spiderPcFilterEnabled'] },
+  ];
+  const KEYS = PAGES.flatMap(page => [page.flag, ...page.all]);
 
-  function apply(value) {
-    const on = value !== false;
+  async function apply() {
     try {
-      localStorage.setItem(PAGE_KEY, on ? '1' : '0');
+      const saved = await chrome.storage.local.get(KEYS);
+      for (const { flag, all } of PAGES) {
+        const shown = all.map(key => saved[key]).find(value => value != null) !== false;
+        localStorage.setItem(flag, shown && saved[flag] !== false ? '1' : '0');
+      }
     } catch {}
-    try {
-      document.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { enabled: on } }));
-    } catch {}
+    document.dispatchEvent(new CustomEvent('spider-pc-base-sort-change'));
   }
 
-  try {
-    chrome.storage.local.get([ENABLED_KEY]).then(saved => {
-      apply(saved?.[ENABLED_KEY]);
-    }).catch(() => {});
-  } catch {}
-
+  void apply();
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local' || !changes[ENABLED_KEY]) return;
-      apply(changes[ENABLED_KEY].newValue);
+      if (area === 'local' && KEYS.some(key => changes[key])) void apply();
     });
   } catch {}
 })();

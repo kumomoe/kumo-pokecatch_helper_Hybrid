@@ -3,8 +3,6 @@
 
   const STATE_KEY = 'spiderUpdateStateV1';
   const ROLLBACK_LIMIT = 5;
-  // Withdrawn or misnumbered releases, not offered as rollback targets
-  const ROLLBACK_HIDDEN = new Set(['v12.89', 'v12.90', 'v12.95']);
 
   function byId(id) {
     return document.getElementById(id);
@@ -33,10 +31,12 @@
     return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
+  const shown = version => window.SpiderUpdateMirrors.showVersion('v' + version);
+
   function getManifestVer() {
     try {
       const m = chrome.runtime.getManifest();
-      return String(m.version_name || m.version || '');
+      return window.SpiderUpdateMirrors.installedVersion(m);
     } catch {
       return '';
     }
@@ -77,7 +77,8 @@
           row.dataset.channel = beta ? 'beta' : 'stable';
           row.dataset.version = tag;
           const title = document.createElement('summary');
-          title.textContent = tag.replace(/-beta$/, '') + (beta ? ' 测试版' : ' 正式版');
+          const name = window.SpiderUpdateMirrors.showVersion(tag.replace(/-beta$/, ''));
+          title.textContent = name + (beta ? ' 测试版' : ' 正式版');
           const time = document.createElement('time');
           time.className = 'update-history-time';
           title.append(time);
@@ -160,19 +161,20 @@
       const current = getManifestVer();
       const installedBeta = current.endsWith(' 测试版');
       const hasUpdate = window.SpiderUpdateMirrors.hasChannelUpdate(state.latest, current, 'beta');
-      cur.textContent = current ? 'v' + current : '—';
+      cur.textContent = current ? shown(current) : '—';
       const suffix = hasUpdate ? '（可更新）' : installedBeta ? '（已是最新）' : '';
-      latest.textContent = state.latest ? 'v' + state.latest + suffix : '待检测';
+      latest.textContent = state.latest ? shown(state.latest) + suffix : '待检测';
       latest.dataset.state = hasUpdate ? 'new' : state.latest ? 'latest' : 'idle';
       checkButton.disabled = busy;
       checkButton.textContent = busy ? '检测中…' : '检查更新';
       install.disabled = busy || !state.zipPath;
       install.classList.toggle('has-update-btn', hasUpdate);
       const installLabel = hasUpdate ? '一键安装' : installedBeta ? '重新安装测试版' : '安装测试版';
-      install.textContent = state.latest ? installLabel + ' v' + state.latest : '安装测试版';
+      install.textContent = state.latest ? installLabel + ' ' + shown(state.latest) : '安装测试版';
       status.textContent = busy ? '正在检查测试版…'
         : hasUpdate ? '发现新测试版，可手动安装。'
         : state.latest ? (installedBeta ? '当前已是最新测试版，无需更新。' : '可手动安装测试版。')
+        : /没有测试版/.test(state.error) ? '现在没有测试版。'
         : state.status === 'error' ? '暂未获取到测试版，可手动重试。' : '测试更新仅在这里显示。';
       status.dataset.tone = busy ? 'checking' : hasUpdate ? 'new' : state.latest ? 'latest' : state.status || 'idle';
       meta.textContent = '上次检测：' + formatTime(state.checkedAt) + (state.mirrorLabel ? ' · 当前节点：' + state.mirrorLabel : '');
@@ -197,11 +199,12 @@
 
   function setup() {
     const {update:updateHistory,load:loadHistory} = setupHistory(entries => {
-      stableReleases = entries.filter(entry => /^v\d+(?:\.\d+){1,3}$/.test(entry?.tag));
+      stableReleases = entries.filter(entry => window.SpiderUpdateMirrors.canRollback(entry?.tag));
       renderRollback();
     });
     const checkBeta = setupBeta(updateHistory);
     const toggleBtn = byId('toggle-update');
+    byId('dev-update-open').onclick = () => { void bg({type:'spider-update-open-page', channel:'dev'}); };
     const curEl = byId('update-cur-ver');
     const latestEl = byId('update-latest-ver');
     const statusEl = byId('update-status-text');
@@ -213,11 +216,13 @@
     const rollbackSelect = byId('update-rollback-select');
     let currentState = { current: getManifestVer() };
     let checking = false;
+    // 超过一分钟还没结果，多半是后台被浏览器关掉了，不再显示检测中
+    const isChecking = state => Date.now() - (Number(state.checkingSince) || 0) < 60000;
     let stableReleases = [];
 
     function renderRollbackButton() {
       rollbackBtn.disabled = !rollbackSelect.value;
-      rollbackBtn.textContent = rollbackSelect.value ? '回退 ' + rollbackSelect.value : '回退';
+      rollbackBtn.textContent = rollbackSelect.value ? '回退 ' + window.SpiderUpdateMirrors.showVersion(rollbackSelect.value) : '回退';
     }
 
     // The newest stable versions below the installed one (for a beta: below the latest stable), newest first
@@ -226,7 +231,7 @@
       const installed = getManifestVer();
       const base = installed.endsWith(' 测试版') ? currentState.latest : installed;
       const compare = window.SpiderUpdateMirrors.cmpVersion;
-      const choices = base ? stableReleases.filter(entry => compare(entry.tag, base) < 0 && !ROLLBACK_HIDDEN.has(entry.tag))
+      const choices = base ? stableReleases.filter(entry => compare(entry.tag, base) < 0)
         .sort((a,b) => compare(b.tag, a.tag)).slice(0, ROLLBACK_LIMIT) : [];
       // This runs on every update check, so an unchanged list is left alone: an open menu stays open, the pick stays picked
       const tags = choices.map(entry => entry.tag);
@@ -235,7 +240,7 @@
         rollbackSelect.replaceChildren(...(choices.length ? choices.map(({tag,releasedAt}) => {
           const stamp = Date.parse(releasedAt);
           const day = Number.isFinite(stamp) ? new Date(stamp).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'}) : '';
-          return new Option(day ? tag + '（' + day + '）' : tag, tag);
+          return new Option(window.SpiderUpdateMirrors.showVersion(tag) + (day ? '（' + day + '）' : ''), tag);
         }) : [new Option('暂无可选版本', '')]));
         if (tags.includes(picked)) rollbackSelect.value = picked;
       }
@@ -252,17 +257,17 @@
 
       if (toggleBtn) {
         toggleBtn.classList.toggle('has-update', hasUpdate);
-        toggleBtn.title = hasUpdate ? `发现新版本 v${latest}，点击更新` : '检查更新';
+        toggleBtn.title = hasUpdate ? `发现新版本 ${shown(latest)}，点击更新` : '检查更新';
         toggleBtn.setAttribute('aria-label', toggleBtn.title);
       }
 
-      if (curEl) curEl.textContent = 'v' + cur;
+      if (curEl) curEl.textContent = shown(cur);
       if (latestEl) {
         if (hasUpdate) {
-          latestEl.textContent = 'v' + latest + '（可更新）';
+          latestEl.textContent = shown(latest) + '（可更新）';
           latestEl.dataset.state = 'new';
         } else if (latest) {
-          latestEl.textContent = 'v' + latest + (installedBeta ? '' : '（已是最新）');
+          latestEl.textContent = shown(latest) + (installedBeta ? '' : '（已是最新）');
           latestEl.dataset.state = 'latest';
         } else {
           latestEl.textContent = '待检测';
@@ -271,11 +276,11 @@
       }
 
       if (statusEl) {
-        if (checking || currentState.status === 'checking') {
+        if (checking || isChecking(currentState)) {
           statusEl.textContent = '正在自动测速并检查云端版本…';
           statusEl.dataset.tone = 'checking';
         } else if (hasUpdate) {
-          statusEl.textContent = `发现新版本 v${latest}！点击下方「一键安装」即可升级。`;
+          statusEl.textContent = `发现新版本 ${shown(latest)}！点击下方「一键安装」即可升级。`;
           statusEl.dataset.tone = 'new';
         } else if (currentState.status === 'latest') {
           statusEl.textContent = installedBeta ? '当前安装测试版，可切回正式版。' : '当前已是最新版本，无需更新。';
@@ -284,7 +289,7 @@
           statusEl.textContent = '检测失败：' + (currentState.error || '当前网络暂时无法连通更新节点');
           statusEl.dataset.tone = 'error';
         } else {
-          statusEl.textContent = '每 30 分钟及每次打开插件时检查更新。';
+          statusEl.textContent = '每 3 小时及打开面板时检查。先连 GitHub，连不上才用镜像。';
           statusEl.dataset.tone = 'idle';
         }
       }
@@ -296,13 +301,13 @@
       }
 
       if (checkBtn) {
-        checkBtn.disabled = checking || currentState.status === 'checking';
+        checkBtn.disabled = checking || isChecking(currentState);
         checkBtn.textContent = checkBtn.disabled ? '检测中…' : '检查更新';
       }
 
       if (installBtn) {
         installBtn.classList.toggle('has-update-btn', hasUpdate);
-        installBtn.textContent = installedBeta ? '切回正式版' : hasUpdate ? `一键安装 v${latest}` : '一键安装';
+        installBtn.textContent = installedBeta ? '切回正式版' : hasUpdate ? `一键安装 ${shown(latest)}` : '一键安装';
       }
 
       renderRollback();

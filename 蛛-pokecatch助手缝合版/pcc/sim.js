@@ -652,7 +652,7 @@
         on: i >= 0,
         n: i >= 0 ? i + 1 : 0,
         img: H.spr(m.id, m.shiny),
-        name: (m.shiny ? '✨' : '') + esc(dex.name(m.id)),
+        name: esc(dex.name(m.id)),
         sub: dex.no(m.id) + ' · Lv' + m.level + (m.rank ? ' · ★' + Math.floor(m.rank) : '') + (flags.length ? ' · ' + flags.join('/') : ''),
       });
     }), false, '没有符合的宝可梦。');

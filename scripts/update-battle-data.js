@@ -79,6 +79,16 @@ for (const p of data.pokemon) {
   put(p, 'learnAll', plain(G.learnAllOf({ id: p.id })).map(([level, move]) => [level, move]));
 }
 
+// 形态：能力、属性和专属招式跟着游戏走
+const liveForms = new Map(ns.FORMS.LIST.map((f) => [f.id, f]));
+for (const f of data.forms.list) {
+  const live = liveForms.get(f.id);
+  if (!live) throw new Error('游戏里已经没有这个形态：' + f.id);
+  liveForms.delete(f.id);
+  for (const key of ['types', 'stats', 'move', 'moves']) put(f, key, plain(live[key]));
+}
+if (liveForms.size) throw new Error('出现新的形态，请先补上资料：' + [...liveForms.keys()].join('、'));
+
 // 招式
 for (const [key, m] of Object.entries(ns.MOVES)) {
   const v = data.moves[key] ||= { key, name_fr: m.name, name_zh: moveName(key) };

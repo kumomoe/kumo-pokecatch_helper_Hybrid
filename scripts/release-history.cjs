@@ -14,7 +14,8 @@ function collect(repo, entries = []) {
       {encoding:'utf8'}).trim().split(/\r?\n/);
     for (const line of refs) {
       const [tag,date] = line.split('\t');
-      if (/^v\d+(?:\.\d+){1,3}(?:-beta)?$/.test(tag)) dates.set(tag,date);
+      // 重构版从 101 起；旧缝合版不再列出，也就不能回退
+      if (Number(tag.match(/^v(\d+)(?:\.\d+){1,3}(?:-beta)?$/)?.[1]) > 100) dates.set(tag,date);
     }
     tags = [...dates.keys()].filter(tag => !byTag.get(tag)?.releasedAt);
     if (!tags.length) return [...byTag.values()];
@@ -26,6 +27,7 @@ function collect(repo, entries = []) {
   let offset = 0;
   for (const tag of tags) {
     const version = tag.slice(1).replace(/-beta$/, '');
+    const shown = version.replace(/^\d+/, major => major > 100 ? major - 100 : major);
     let notes = byTag.get(tag)?.notes;
     let releasedAt;
     for (const file of files) {
@@ -48,7 +50,7 @@ function collect(repo, entries = []) {
       } else if (!notes) {
         const dialog = text.match(/<dialog\b[^>]*\bid=["']release-notes["'][\s\S]*?<\/dialog>/)?.[0];
         const heading = dialog?.match(/<h[1-6][^>]*>([^<]+)<\/h[1-6]>/)?.[1];
-        if (!heading?.match(/\d+(?:\.\d+)+/g)?.includes(version)) continue;
+        if (!heading?.match(/\d+(?:\.\d+)+/g)?.includes(shown)) continue;
         const items = [...dialog.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)]
           .map(([, note]) => note.replace(/<[^>]+>/g, '').replace(/\s+/g,' ').trim()).filter(Boolean);
         if (items.length) notes = items;

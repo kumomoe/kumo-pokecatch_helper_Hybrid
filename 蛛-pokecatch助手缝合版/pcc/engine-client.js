@@ -89,9 +89,9 @@
     throw lastErr || new Error('下载失败（' + url + '）');
   }
   const text = (url) => fetchWithFallback(url);
-  /* 游戏脚本里的固定标记（模块表里的核心 getter，不依赖排在第一位的模块名）。 */
-  const BUNDLE_MARK = /\bget Adventure\(\)\{/;
-  const BUNDLE_MARK2 = /\bget Game\(\)\{/;
+  /* 游戏脚本里的固定标记：模块表里的核心模块（不依赖排在第一位的模块名）。v0.6.35 起写法从 getter 换成了普通属性。 */
+  const BUNDLE_MARK = /\bget Adventure\(\)\{|[{,]Adventure:void 0,/;
+  const BUNDLE_MARK2 = /\bget Game\(\)\{|[{,]Game:void 0,/;
   const bundleText = (url) => fetchWithFallback(url, (body) => BUNDLE_MARK.test(body) && BUNDLE_MARK2.test(body));
 
   const engine = PCC.engine = {
@@ -100,9 +100,6 @@
     error: '',
     info: null,
     /* 页面正在运行的游戏版本文件名，例如 app.bda39e5105.js；游戏脚本还没插入时返回空串 */
-    fetchDayPlanSources(appUrl,langUrl) {
-      return Promise.all([bundleText(appUrl), langUrl ? text(langUrl).catch(() => '') : '']);
-    },
     bundleName() { const m = BUNDLE_RE.exec(scriptUrl(BUNDLE_RE)); return m ? m[1] : ''; },
 
     /* 启动失败后的有限自动重试：隔 15 秒、1 分钟、3 分钟、10 分钟各再试一次，之后等玩家点「重试引擎」。

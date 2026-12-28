@@ -14,8 +14,12 @@
   const gem = (key, n) => '<span class="gem"><i style="--c:' + dex.typeColor(String(key).split(':')[0]) + '"></i>' + esc(dex.gemName(key)) + (n > 1 ? ' ×' + n : '') + '</span>';
   const eta = (at, sec, zero) => '<span class="num" data-eta="' + Math.round(at) + '"' + (sec ? ' data-sec' : '') + (zero ? ' data-zero="' + esc(zero) + '"' : '') + '></span>';
   /* 游戏的像素图（小号，用在名字前面） */
-  const spr = (id, shiny) => { const src = PCC.ui.sprite(id, shiny); return src ? '<img class="spr" alt="" loading="lazy" decoding="async" src="' + esc(src) + '">' : ''; };
-  const mon = (m) => '<span class="mon">' + (m.id ? spr(m.id, m.shiny) : '') + (m.shiny ? '✨' : '') + esc(m.name || dex.name(m.id)) + (m.level ? ' <small>Lv' + esc(m.level) + (m.rank ? ' <span class="star">★' + esc(m.rank) + '</span>' : '') + '</small>' : '') + '</span>';
+  // 异色的立绘右上角贴一颗四角星（样式在 shiny-star.css），名字前就不用再写记号
+  const spr = (id, shiny) => {
+    const src = PCC.ui.sprite(id, shiny), img = src ? '<img class="spr" alt="" loading="lazy" decoding="async" src="' + esc(src) + '">' : '';
+    return img && shiny ? '<span class="spider-shiny" title="异色">' + img + '</span>' : img;
+  };
+  const mon = (m) => '<span class="mon">' + (m.id ? spr(m.id, m.shiny) : m.shiny ? '✨' : '') + esc(m.name || dex.name(m.id)) + (m.level ? ' <small>Lv' + esc(m.level) + (m.rank ? ' <span class="star">★' + esc(m.rank) + '</span>' : '') + '</small>' : '') + '</span>';
   const line = (label, body) => '<div class="line"><span>' + label + '</span><span>' + body + '</span></div>';
   const empty = (text) => '<div class="empty">' + esc(text) + '</div>';
   const opt = (path, label, hint, sub, disabled) => {
@@ -67,7 +71,7 @@
   const monCard = (m, o) => {
     o = o || {};
     const nm = m.name || dex.name(m.id);
-    return pick({ act: o.act || '', go: !!o.act, on: !!o.on, dim: o.dim, img: o.img != null ? o.img : spr(m.id, m.shiny), name: (m.shiny ? '✨' : '') + esc(nm),
+    return pick({ act: o.act || '', go: !!o.act, on: !!o.on, dim: o.dim, img: o.img != null ? o.img : spr(m.id, m.shiny), name: esc(nm),
       sub: o.sub != null ? o.sub : monSub(m), tags: o.tags || '', title: o.title || nm + (m.level ? ' Lv' + m.level : '') });
   };
   /* 一组宝可梦：list 是 [m] 或 [[m, o]]；kind 同 picks，默认 'mini' */
@@ -199,7 +203,7 @@
       const i = picked.indexOf(m.uid), other = usedInOther.get(m.uid);
       const tgs = (!home.has(m.uid) ? tag('不在家', 'warn') : team.has(m.uid) ? tag('在冒险队伍里', '') : '') + (other ? tag(other, '') : '');
       return pick({ act: 'data-act="preset-toggle" data-uid="' + esc(m.uid) + '"', on: i >= 0, n: i >= 0 ? i + 1 : 0, img: spr(m.id, m.shiny),
-        name: (m.shiny ? '✨' : '') + esc(dex.name(m.id)), sub: dex.no(m.id) + ' · Lv' + m.level + (m.rank ? ' · ★' + Math.floor(m.rank) : ''),
+        name: esc(dex.name(m.id)), sub: dex.no(m.id) + ' · Lv' + m.level + (m.rank ? ' · ★' + Math.floor(m.rank) : ''),
         tags: tgs });
     }), false, '没有符合的宝可梦。');
     return h;
@@ -706,7 +710,7 @@
       '" data-act="under-manual-cap" aria-pressed="' + manualCap.on + '"' + (capBusy ? ' disabled' : '') + '>上限层数</button>' +
       '<input class="up-num" type="number" min="1" step="1" inputmode="numeric" aria-label="手动排班上限层数" value="' + manualCap.depth +
       '" data-under-cap' + (manualCap.on && !capBusy ? '' : ' disabled') + '>' +
-      '<span class="info-tip" aria-hidden="true" data-tip="开启后，手动排班的起始层对比、掉落和模拟搜队只计算到所填层数（含）。关闭时按默认 400 层对比，搜队按队伍实际到达层数结算。与顶部观看层数、空闲排班、十次排班互不影响。">ⓘ</span></span></div>';
+      '<span class="info-tip" aria-hidden="true" data-tip="开启后，手动排班的起始层对比、掉落和模拟搜队只计算到所填层数（含）。关闭时按默认 430 层对比，搜队按队伍实际到达层数结算。与顶部观看层数、空闲排班、十次排班互不影响。">ⓘ</span></span></div>';
 
     // 应用结果放在折叠栏外面，收起「保留配队」时也看得到
     const applyMessage = PCC.app?.searchMessage;
@@ -869,8 +873,7 @@
       const lendOn = st.underLend === true;
       const lendHtml = !folded ? '' : '<span class="up-lend"><button type="button" class="up-cap-btn btn-has-tip' + (lendOn ? ' on' : '') +
         '" data-act="under-lend" aria-pressed="' + lendOn + '"' + (activeSearch?.running ? ' disabled' : '') + '>借助战' +
-        '<span class="info-tip tip-right" aria-hidden="true" data-tip="开启后，每次搜队前会刷新好友名单，把当前能借的助战精灵加入候选。每队最多一只，每只每天限借一次，每位好友每天最多三只。点「一键应用」时会再核对，好友已撤下或属性有变化时会说明原因，不会自动换人。与空闲排班、十次排班的开关互不影响。">ⓘ</span></button>' +
-        '<small class="up-lend-beta">测试中</small></span>';
+        '<span class="info-tip tip-right" aria-hidden="true" data-tip="开启后，每次搜队前会刷新好友名单，把当前能借的助战精灵加入候选。每队最多一只，每只每天限借一次，每位好友每天最多三只。点「一键应用」时会再核对，好友已撤下或属性有变化时会说明原因，不会自动换人。与空闲排班、十次排班的开关互不影响。">ⓘ</span></button></span>';
       h += '<div class="acts up-lend-row" style="margin-top:8px;align-items:center">' +
         (autoBlocked
           ? '<button type="button" class="btn small" disabled title="当前没有可出发的非远古/幽暗空闲槽位，关闭「自动」可自选主题模拟">模拟搜队 #' + ex.runN + '（无可出发槽位）</button>'
