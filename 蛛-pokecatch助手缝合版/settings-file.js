@@ -11,7 +11,7 @@
       p:spiderFamilyCaughtEnabled p:spiderFamilyJumpEnabled p:spiderGeodeNextEnabled p:spiderFriendGiftEnabled p:spiderFarmStripEnabled p:spiderFestivalEnabled p:spiderFriendPageEnabled p:spiderFriendPinEnabled *:spiderFriendPinnedUids p:spiderFriendRaidEnabled
       p:spiderFriendShowEnabled p:spiderMegaAllyScale p:spiderMegaBattleScale p:spiderMegaBoxScale p:spiderMegaEnemyScale p:spiderMegaPcScale p:spiderMegaPenScale p:spiderMegaTeamScale p:spiderMineReturnEta
       p:spiderPikachuCapEnabled p:spiderSkipGeodeFxEnabled p:spiderSkipHealFxEnabled p:spiderSkipRankFxEnabled p:spiderTimelineSpritesEnabled p:spiderTowerEggArtEnabled p:spiderTowerPenEnabled
-      @:spiderPcStatSort @:spiderPenStatSort`],
+      @:spiderPcStatSort @:spiderPenStatSort @:spiderFriendCleanV1`],
     ['交换', `p:spiderTradeFilterEnabled p:spiderTradeEstimateEnabled p:spiderTradeFavEnabled p:spiderTradeFirstStageEnabled p:spiderTradeHeatEnabled p:spiderTradeKeepEnabled p:spiderTradeMarketEnabled
       p:spiderTradeRegionEnabled p:spiderTradeUncollectedEnabled p:spiderTradeVerdictEnabled p:spiderTradeRegion o:spiderTradeAuto o:spiderTradeLists`],
     ['战斗和扫荡', `p:spiderEliteActiveMode p:spiderEliteAutoBan p:spiderEliteCatchMethod a:spiderEliteExclusions p:spiderEliteHideCleared p:spiderEliteHideTiers p:spiderEliteIgnoreMining p:spiderEliteLend

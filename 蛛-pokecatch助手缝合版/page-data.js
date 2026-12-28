@@ -15,7 +15,7 @@
   }
 
   // 只读写这几项；别的（存档、登录、运行记录）一概不碰
-  const PAGE_KEYS = ['spiderPcStatSort', 'spiderPenStatSort', 'spiderGemHoldV1'];
+  const PAGE_KEYS = ['spiderPcStatSort', 'spiderPenStatSort', 'spiderGemHoldV1', 'spiderFriendCleanV1'];
   function trainer() {
     const who = globalThis.SpiderSave?.read()?.trainer;
     return who?.id != null && who.since != null ? { id: String(who.id), since: String(who.since) } : null;
