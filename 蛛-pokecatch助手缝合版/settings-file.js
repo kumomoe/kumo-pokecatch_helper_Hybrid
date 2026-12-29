@@ -23,7 +23,7 @@
     ['异色和孵蛋', 'p:spiderEggPredictEnabled p:spiderEggPredictDocked *:spiderEggPredictCols o:spiderEggKeepV1 o:spiderPenTrainV1 o:spiderEggNurseV1 o:spiderTeamTrainV1 o:spiderTrainPicksV1 a:spiderEggWishV1 p:spiderRoadPredictEnabled o:spiderRoadPlanV1 a:spiderRoadWishV1 o:spiderRoadPickSort'],
     ['培养和背包', `p:spiderPokeblockAutoSelect p:spiderPokeblockQuickMaxEnabled p:spiderSellKeep10 o:spiderCasino @:spiderGemHoldV1 #:spiderCandyMode #:spiderCandyPref #:spiderCandyRareXp
       #:spiderCandyRankedOnly #:spiderCandyShinyOnly #:spiderCandyLegendOnly #:spiderCandyTarget`],
-    ['总览任务', 'o:spiderTaskQueueV1 o:spiderBerryKeepV1 o:spiderFastPage o:spiderTitanNormalAway o:spiderTitanAway o:spiderRaidAway'],
+    ['总览任务', 'o:spiderTaskQueueV1 o:spiderBerryKeepV1 o:spiderFastPage o:spiderTitanAway o:spiderRaidAway'],
     ['保活和备份', 'o:spiderKeepAliveV1 p:spiderRefreshResume p:spiderSaveBackup'],
     ['郊狼', 'o:spiderCoyoteConditions o:spiderCoyotePanel'],
   ].map(([name, list]) => ({ name, items: list.trim().split(/\s+/).map(item => { const at = item.indexOf(':'); return { kind: item.slice(0, at), key: item.slice(at + 1) }; }) }));
@@ -44,8 +44,7 @@
     spiderBerryKeepV1: ['树果保持', v => v.on, v => ({ ...v, on: false })],
     spiderFastPage: ['不看战斗打得快', v => v.on, v => ({ ...v, on: false })],
     spiderEliteCatchMethod: ['扫荡离线抓', v => v === 'offline', () => 'online'],
-    spiderTitanNormalAway: ['超级团体战普通离线抓', v => v.on, () => ({ on: false })],
-    spiderTitanAway: ['超级团体战异色离线抓', v => v.on, () => ({ on: false })],
+    spiderTitanAway: ['超级团体战离线抓', v => v.on, () => ({ on: false, both:true })],
     spiderRaidAway: ['每日团闪离线抓', v => v.on, () => ({ on: false })],
   };
 
@@ -82,7 +81,12 @@
 
   /* 导出：没改过的也记下名字，导入时一起改回默认，两边才会一模一样 */
   async function build(send) {
-    const saved = await chrome.storage.local.get(ITEMS.filter(item => !'@#'.includes(item.kind)).map(item => item.key));
+    const titan = window.MegaStoneRules.titanAway;
+    const saved = await chrome.storage.local.get([...ITEMS.filter(item => !'@#'.includes(item.kind)).map(item => item.key),titan.legacy]);
+    if (saved[titan.key] || saved[titan.legacy]) {
+      const {on,at} = titan.read(saved);
+      saved[titan.key] = {on,at,both:true};
+    }
     const page = await send('mega-prefs', { op: 'read' }), who = page?.trainer || null, set = {}, plain = [], missed = [];
     for (const { kind, key } of ITEMS) {
       if (kind === '@' && !page?.items) { missed.push(key); continue; }
@@ -116,6 +120,8 @@
       if (kind === '@' && !isPlain(inner)) { bad.push(key); continue; }
       set[key] = kind === '@' ? scrub(inner) : scrub(raw);
     }
+    // 兼容只有普通捕捉选项的旧备份。离线功能导入后仍须手动开启。
+    if (!set.spiderTitanAway && isPlain(data.set.spiderTitanNormalAway)) set.spiderTitanAway = {on:data.set.spiderTitanNormalAway.on === true};
     const groups = GROUPS.map(({ name, items }) => ({ name, n: items.filter(({ key }) => key in set).length, all: items.filter(({ key }) => key in set || plain.has(key)).length })).filter(group => group.all);
     return { set, plain, bad, groups, at: Number(data.at) || 0, version: String(data.version || '').replace(/[^\w.一-龥 -]/g, '').slice(0, 30), account: String(data.account || '').slice(0, 20) };
   }

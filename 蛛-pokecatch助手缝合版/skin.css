@@ -823,11 +823,10 @@ body.ui .berry-keep-box h4{margin:0 0 6px;font-size:12.5px;font-weight:500;color
 @media(max-width:480px){.task-item.is-back{grid-template-columns:minmax(0,1fr) auto}.task-item.is-back .task-note{grid-column:1/-1;grid-row:2}}
 /* 每日团闪借谁的好友 */
 .daily-borrow{margin-top:8px}
-#titan-away .line+.line{margin-top:8px}
-#titan-away .line{justify-content:space-between}
-#titan-away .seg{max-width:100%;flex-wrap:wrap}
-#titan-away .seg button{white-space:normal}
-@media(max-width:480px){#titan-away .seg{width:100%}#titan-away .seg button{flex:1 1 auto}}
+#titan-away .keep-row{gap:10px;padding-top:8px;border-top:1px solid var(--line)}
+#titan-away .keep-text{overflow-wrap:anywhere}
+#titan-away .titan-risk{display:inline-block;margin-inline-start:4px;color:var(--danger);font-size:12px;font-weight:500}
+#titan-away .filter-toggle{flex:none}
 .daily-borrow .line{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .daily-borrow p{margin:4px 0 0}
 body.ui .daily-borrow p.daily-borrow-warn{color:var(--danger);font-size:12.5px}

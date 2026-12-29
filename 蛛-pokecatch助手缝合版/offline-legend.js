@@ -347,21 +347,28 @@
   }
 
   /* ---------- 对外 ---------- */
+  const titanSetting = globalThis.MegaStoneRules.titanAway;
+  const isTitan = owner => owner === 'titan' || owner === 'titanNormal';
+  let startingOwner = '';
   const ready = (async () => {
     try {
-      const { [KEY]: saved } = await chrome.storage.local.get(KEY);
+      const storage = await chrome.storage.local.get([KEY,titanSetting.key,titanSetting.legacy]);
+      const saved = storage[KEY];
       if (!saved) return;
       // 别的标签页刚开始的任务不去碰；那个标签页没了，过一会儿再开游戏时让玩家自己决定
       if (saved.tab !== tabId()) {
         if (Date.now() - saved.at < 600000) return;
         job = { ...saved, tab: tabId(), phase: 'paused', reason: '上次离线抓 ' + saved.name + ' 没有做完' };
       } else job = saved;
-      setTimeout(() => { void run(); }, 0);
+      if (isTitan(job.owner) && !titanSetting.read(storage).on) { await stop(); return; }
+      setTimeout(() => { if (job) void run(); }, 0);
     } catch {}
   })();
   void ready.then(() => { if (!job) done(); });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.spiderStopAllTasksAt?.newValue) void stop();
+    if (area !== 'local') return;
+    const turnedOff = changes[titanSetting.key] && changes[titanSetting.key].newValue?.on !== true;
+    if (changes.spiderStopAllTasksAt?.newValue || (turnedOff && isTitan(job?.owner || startingOwner))) void stop();
   });
   globalThis.SpiderOffline = {
     ready, settled,
@@ -369,7 +376,12 @@
     // 刷新是自己做的，所以没开「刷新接续」时扫荡也要能接着跑
     holding: () => !!job || ended,
     handle(request) {
-      if (request.type === 'mega-offline-start') return start(request.options || {});
+      if (request.type === 'mega-offline-start') {
+        const options = request.options || {};
+        if (startingOwner || job) return Promise.resolve({error:'已经有一个离线抓在进行'});
+        startingOwner = options.owner || 'sweep';
+        return start(options).finally(()=>{startingOwner='';});
+      }
       if (request.type === 'mega-offline-stop') return stop().then(() => ({ stopped: true }));
       return { running: !!job, name: job?.name || '', phase: job?.phase || '', rolls: job?.rolls || 0 };
     }

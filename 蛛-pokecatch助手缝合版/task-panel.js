@@ -47,8 +47,39 @@
       drawDaily();
       drawBack();
     }
-    // 传说超级团体战抓异色、每日团闪：在线打还是离线抓
-    for (const [box, key] of [['titan-normal-pick', 'spiderTitanNormalAway'], ['titan-away-pick', 'spiderTitanAway'], ['raid-away-pick', 'spiderRaidAway']]) {
+    // 普通、异色共用同一开关，和每日团闪互不影响。
+    const titanSetting = window.MegaStoneRules.titanAway;
+    const titanInput = $('titan-away-on'), titanNote = $('titan-away-note');
+    let titanOn = false, savingTitan = false;
+    function showTitanNote(text) {
+      titanNote.hidden = !text;
+      titanNote.textContent = text;
+    }
+    titanSetting.watch(({on, mixed}) => {
+      titanOn = titanInput.checked = on;
+      titanInput.disabled = savingTitan;
+      showTitanNote(mixed ? '旧版的两个选项不同，暂按在线打处理。如需两种都离线抓，请打开开关。' : '');
+    });
+    titanInput.onchange = async () => {
+      const on = titanInput.checked;
+      if (savingTitan) return;
+      savingTitan = titanInput.disabled = true;
+      titanInput.checked = titanOn;
+      try {
+        if (on && !await window.SpiderAskOffline()) return;
+        await chrome.storage.local.set({ [titanSetting.key]: {on, both:true, at:Date.now()} });
+        titanOn = on;
+        showTitanNote('');
+      } catch {
+        showTitanNote('未能保存超级团体战设置，请重试。');
+      } finally {
+        titanInput.checked = titanOn;
+        savingTitan = titanInput.disabled = false;
+      }
+    };
+    // 每日团闪保留原有的在线、离线选择。
+    {
+      const box = 'raid-away-pick', key = 'spiderRaidAway';
       const buttons = [...$(box).children];
       let awayOn = false;
       const drawAway = () => { for (const button of buttons) button.setAttribute('aria-pressed', String((button.dataset.away === '1') === awayOn)); };

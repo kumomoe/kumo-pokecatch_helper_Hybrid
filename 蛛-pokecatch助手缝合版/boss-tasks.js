@@ -166,34 +166,39 @@
   }
   const LABELS = { mega_raid: '传说超级团体战', world_boss: '阿尔宙斯', candy: '糖果工厂', bloc: '方块首领' };
   globalThis.SpiderSimTeam = mode => simulate({ mode });
-  // 抓异色这一步，玩家选了离线抓就交给它：它会刷新页面，抓到或放弃后回来接着排。
-  // 没抓到就在线接着打，6 小时内不再离线试；玩家重新选一次算重新开始
-  const AWAYS = { titanNormal: { on:false, at:0, last:null, name:'传说超级团体战·普通' }, titan: { on: false, at: 0, last: null, name: '传说超级团体战' }, raid: { on: false, at: 0, last: null, name: '每日团闪' } };
-  const SET = { titanNormal:'spiderTitanNormalAway', titan: 'spiderTitanAway', raid: 'spiderRaidAway' }, LAST = { titanNormal:'spiderOfflineLast:titanNormal', titan: 'spiderOfflineLast:titan', raid: 'spiderOfflineLast:raid' }, KINDS = Object.keys(AWAYS);
+  // 超级团战两次捕捉共用开关，失败记录按阶段分开，避免普通捕捉失败后压住异色。
+  const AWAYS = { titan: { on:false, at:0, name:'传说超级团体战' }, raid: { on:false, at:0, name:'每日团闪' } };
+  const LAST = { titanNormal:'spiderOfflineLast:titanNormal', titan:'spiderOfflineLast:titan', raid:'spiderOfflineLast:raid' };
+  const outcomes = { titanNormal:{}, titan:{}, raid:{} };
   let awayBusy = false;
-  chrome.storage.local.get([...Object.values(SET), ...Object.values(LAST)]).then(saved => {
-    for (const kind of KINDS) {
-      Object.assign(AWAYS[kind], saved[SET[kind]]);
-      AWAYS[kind].last ||= saved[LAST[kind]] || null;
-      // 刚从离线抓回来、还没抓到的，接着在线打也算自己开的
-      if (AWAYS[kind].last && Date.now() - AWAYS[kind].last.at < 180000) ours.add(kind === 'titanNormal' ? 'titan' : kind);
+  globalThis.MegaStoneRules.titanAway.watch(({on,at}) => {
+    Object.assign(AWAYS.titan,{on,at});
+  });
+  chrome.storage.local.get(['spiderRaidAway', ...Object.values(LAST)]).then(saved => {
+    Object.assign(AWAYS.raid, saved.spiderRaidAway);
+    for (const [owner,key] of Object.entries(LAST)) {
+      const last = outcomes[owner].last = saved[key] || null;
+      if (last && Date.now() - last.at < 180000) ours.add(owner === 'titanNormal' ? 'titan' : owner);
     }
   }).catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    for (const kind of KINDS) {
-      if (changes[SET[kind]]) Object.assign(AWAYS[kind], { on: false, at: 0, ...changes[SET[kind]].newValue });
-      if (changes[LAST[kind]]) AWAYS[kind].last = changes[LAST[kind]].newValue || null;
+    if (changes.spiderRaidAway) Object.assign(AWAYS.raid, { on:false, at:0, ...changes.spiderRaidAway.newValue });
+    for (const [owner,key] of Object.entries(LAST)) {
+      if (changes[key]) outcomes[owner].last = changes[key].newValue || null;
     }
   });
-  const failed = (kind, s) => { const { last, at } = AWAYS[kind]; return !!last && !last.caught && !last.again && (kind === 'raid' ? last.raid === s.reg && last.foe === s.id : last.zoneId === Number(s.id)) && last.at > at && Date.now() - last.at < 6 * HOUR; };
+  const failed = (owner, s) => {
+    const {last} = outcomes[owner], {at} = AWAYS[owner === 'titanNormal' ? 'titan' : owner];
+    return !!last && !last.caught && !last.again && (owner === 'raid' ? last.raid === s.reg && last.foe === s.id : last.zoneId === Number(s.id)) && last.at > at && Date.now() - last.at < 6 * HOUR;
+  };
   async function goAway(kind) {
     const s = state(kind), offline = globalThis.SpiderOffline, normal = kind === 'titan' && s?.tier === 7;
-    const owner = normal ? 'titanNormal' : kind, away = AWAYS[owner];
+    const owner = normal ? 'titanNormal' : kind, away = AWAYS[kind], result = outcomes[owner];
     if (sweepOwns(kind,s) || kind === 'raid' && bySweep() || kind === 'titan' && !normal && s?.tier !== 6) return;
-    if (away.on && !awayBusy && s?.running && away.last?.again && !offline?.busy() &&
-        Date.now() - away.last.at < 180000 && (kind === 'raid' ? away.last.raid === s.reg : away.last.zoneId === Number(s.id)) && away.replanned !== away.last.at) {
-      away.replanned = away.last.at;
+    if (away.on && !awayBusy && s?.running && result.last?.again && !offline?.busy() &&
+        Date.now() - result.last.at < 180000 && (kind === 'raid' ? result.last.raid === s.reg : result.last.zoneId === Number(s.id)) && result.replanned !== result.last.at) {
+      result.replanned = result.last.at;
       awayBusy = true;
       try {
         // 只消费一次撤回记录，防止新队伍离线刷新后又因同一条记录被退出。
@@ -209,7 +214,7 @@
     try {
       const reply = await offline.handle({ type: 'mega-offline-start', options: { ...kind === 'raid' ? { raid: s.reg, foe: s.id } : { zoneId: s.id, foe: s.foe }, shiny: !normal, name: s.name, owner } });
       if (reply?.leaving) globalThis.SpiderLog?.note('home', away.name + '：改用离线抓，页面会自己刷新');
-      else { away.last = { caught: false, zoneId: Number(s.id), raid: s.reg || '', foe: s.id, at: Date.now() }; globalThis.SpiderLog?.note('home', away.name + '：离线抓没有开始，在线接着打：' + (reply?.error || '没有回应')); }
+      else { result.last = { caught: false, zoneId: Number(s.id), raid: s.reg || '', foe: s.id, at: Date.now() }; globalThis.SpiderLog?.note('home', away.name + '：离线抓没有开始，在线接着打：' + (reply?.error || '没有回应')); }
     } finally { awayBusy = false; }
   }
   hooks.titan = {
@@ -220,7 +225,7 @@
       if (sweepOwns('titan',s)) return { foe:s.foe, reserved:!!(s.running || !s.why && !s.done && !s.closed), note:'一键扫荡正在处理该首领' };
       const stop = !s.running && resting('titan', s), tier = s.name + ' · ' + (STEPS[s.tier] || '');
       const { foe } = s;
-      if (s.running) return { foe, running: true, note: tier + ' · 第 ' + s.tries + ' 场' + ((AWAYS.titan.on && s.tier === 6 && failed('titan', s) || AWAYS.titanNormal.on && s.tier === 7 && failed('titanNormal', s)) ? '（离线没抓到，改在线）' : '') };
+      if (s.running) return { foe, running: true, note: tier + ' · 第 ' + s.tries + ' 场' + (AWAYS.titan.on && [6,7].includes(s.tier) && failed(s.tier===7?'titanNormal':'titan', s) ? '（离线没抓到，改在线）' : '') };
       if (stop) return { foe, note: stop };
       if (s.closed) return { note: opens(s.next) + (s.name ? '，下一只是' + s.name : '') };
       if (s.done) return { foe, done: true, note: s.name + '这周全打完了' };
