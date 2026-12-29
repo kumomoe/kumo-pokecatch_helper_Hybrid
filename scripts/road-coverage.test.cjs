@@ -356,3 +356,62 @@ test('测速按实际 K 增量计入重开，灰色前三战和整图两种跑�
     c.PCTPlan.settings.far='none';entry.k=count+200;await c.PCTAuto.tick();assert.equal(calls.length,n);
   }
 });
+
+function historyWorld() {
+  const ctx=fixture([['kanto','3号道路',{base:{39:1}}]]);
+  const {c,g,s,state,current,load}=ctx;
+  current(0);
+  g.DEX[39].name='胖丁';
+  c.Date=class extends Date {static now(){return state.at;}};
+  c.SpiderRoadEnabled=()=>true;
+  c.PCTPlan={settings:{},hasPicks:()=>false,savePace:async()=>{},update:async()=>[],tidy(){}};
+  load('road-shiny/tracking/live.js');
+  ctx.restart=()=>{c.PCTAuto=null;load('road-shiny/tracking/auto.js');};
+  ctx.restart();
+  ctx.wild=k=>({id:39,shiny:true,wk:k,caughtAt:state.at,where:'3号道路'});
+  ctx.start=k=>{s.wildN=k+1;s.adv.battle={kind:'wild',wk:k,enemies:[ctx.wild(k)]};};
+  return ctx;
+}
+test('最后一场实际遇到胖丁，开战即存档，刷新后按场次结算且不会记到原计划上',async()=>{
+  const {c,s,storage,restart,wild,start,state}=historyWorld();
+  const entry={k:77,choice:{id:25,ids:[25],name:'皮卡丘',by:'pick'}};
+  c.PCTPlan.update=async()=>[entry];c.PCTAuto.auto=true;
+  await c.PCTAuto.tick();start(77);await c.PCTAuto.tick();
+  const first=storage.spiderRoadLogV1.list[0];
+  assert.equal(first.pending,true);assert.equal(first.name,'胖丁');assert.equal(first.by,'');
+  restart();state.at+=1400;s.adv.battle=null;s.mons.push(wild(77));
+  await c.PCTAuto.tick();await c.PCTAuto.tick();
+  assert.equal(c.PCTAuto.history.length,1);
+  const row=c.PCTAuto.history[0];
+  assert.equal(row.id,39);assert.equal(row.got,true);assert.equal(row.pending,undefined);assert.equal(row.at,first.at);
+});
+test('页面休眠跨过闪点，目标被取消也回填实际捕获，排除其他来源、过期和未结算的精灵',async()=>{
+  const {c,s,g,ask,state,wild,restart}=historyWorld();
+  await c.PCTAuto.tick();
+  c.document.hidden=true;s.wildN=86;state.at+=18000;
+  const recovered=[wild(79),wild(79),{...wild(77),caughtAt:state.at-1500},{...wild(78),shiny:false},
+    {...wild(80),ot:'他人'},{...wild(81),orig:{ot:'他人'}},{...wild(82),lent:true},wild(undefined),
+    {...wild(83),caughtAt:state.at-86400001},{...wild(84),foe:true},wild(86)];
+  g.ownedMons=()=>recovered;
+  assert.equal(ask('caught',{account:'其他账号',k:79,since:0}).changed,true);
+  await c.PCTAuto.tick();assert.equal(c.PCTAuto.history.length,0);
+  c.document.hidden=false;await c.PCTAuto.tick();
+  assert.deepEqual(Array.from(c.PCTAuto.history,x=>x.k),[79,77]);
+  assert.ok(c.PCTAuto.history.every(x=>x.got && x.name==='胖丁' && x.place==='3号道路' && !x.by));
+  await c.PCTAuto.clearHistory();restart();state.at+=1000;await c.PCTAuto.tick();
+  assert.equal(c.PCTAuto.history.length,0);
+  g.ownedMons=()=>[wild(86)];s.wildN++;await c.PCTAuto.tick();
+  assert.deepEqual(Array.from(c.PCTAuto.history,x=>x.k),[86]);
+});
+test('清空遇闪记录不会复活上一场，捕获核对失败可以重试，未入库不报抓到',async()=>{
+  const {c,s,state,start,wild}=historyWorld();
+  start(77);await c.PCTAuto.tick();await c.PCTAuto.clearHistory();state.at+=1000;
+  s.mons.push(wild(77));start(78);await c.PCTAuto.tick();
+  assert.deepEqual(Array.from(c.PCTAuto.history,x=>x.k),[78]);
+  const call=c.PCTLive.call;
+  c.PCTLive.call=async (cmd,args)=>{if(cmd==='caught')throw Error('读取失败');return call(cmd,args);};
+  s.adv.battle=null;await c.PCTAuto.tick();assert.equal(c.PCTAuto.history[0].pending,true);
+  c.PCTLive.call=call;await c.PCTAuto.tick();assert.equal(c.PCTAuto.history[0].got,false);
+  state.at+=16000;s.mons.push(wild(78));await c.PCTAuto.tick();
+  assert.equal(c.PCTAuto.history.length,1);assert.equal(c.PCTAuto.history[0].got,true);
+});

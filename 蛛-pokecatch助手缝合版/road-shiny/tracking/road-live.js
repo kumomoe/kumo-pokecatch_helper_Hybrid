@@ -993,7 +993,23 @@
     try { ns.App?.refresh?.(); } catch {}
     return {ok: g.itemCount(key) === before - 1 && g.buff(family)?.until > until, before, left: g.itemCount(key), was: until};
   }
-  const caughtAt = (c, {k}) => ({got: c.s.mons.find(m => m.shiny && m.wk === k)?.id ?? null});
+  // 野生异色捕获后保留 wk。只回传本存档自己的路闪，不把交换、借用、蛋闪等计入。
+  function caughtAt(c, {k, account, since}) {
+    if (account && c.account!==account) return {changed:true};
+    const end=nextWild(c), recent=[], scan=Number.isFinite(since);
+    let got=null, actual=null;
+    for (const mon of c.g.ownedMons?.() || c.s.mons) {
+      if (!mon?.shiny || mon.lent || mon.foe || mon.ot || mon.orig?.ot ||
+          !Number.isSafeInteger(mon.wk) || mon.wk<0 || mon.wk>=end || !Number.isSafeInteger(mon.id)) continue;
+      const exact=mon.wk===k, at=mon.caughtAt;
+      if (!exact && !(scan && Number.isFinite(at) && at>since)) continue;
+      const row={k:mon.wk,id:mon.id,name:c.g.DEX?.[mon.id]?roadName(c,mon.id):'#'+mon.id,
+        at,place:typeof mon.where==='string' ? zh(c,mon.where) : ''};
+      if (exact) { got=mon.id; actual=row; }
+      if (scan && Number.isFinite(at) && at>since) recent.push(row);
+    }
+    return {got, actual, recent:recent.sort((a,b)=>b.k-a.k).slice(0,80)};
+  }
 
   /* ---------- 旧版留下的队伍备份 ----------
    * 旧版会先清空队伍再进图。更新后备份还在就还原一次，之后再也不动队伍。 */

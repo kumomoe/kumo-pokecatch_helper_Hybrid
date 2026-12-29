@@ -419,7 +419,8 @@
       $('road-log').replaceChildren(...history.slice(0, 12).map(x => {
         const el = make('div', 'row road-row'), body = make('div', 'road-row-body');
         body.append(make('b', '', x.name), make('small', '', new Date(x.at).toLocaleString('zh-CN', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}) + ' · ' + x.place + (x.by ? ' · ' + BY[x.by] : '')));
-        el.append(body, make('span', 'road-tag ' + (x.got ? 'is-sure' : 'is-no'), x.got ? '抓到了' : x.why || '没抓到'));
+        el.append(body, x.pending ? make('span','road-tag is-berry','待结算') :
+          make('span', 'road-tag ' + (x.got ? 'is-sure' : 'is-no'), x.got ? '抓到了' : x.why || '没抓到'));
         spriteOf(el, x.id);
         return el;
       }));

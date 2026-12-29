@@ -27,40 +27,70 @@
   const entered = () => { nextEnterAt = Date.now() + ENTER_GAP + Math.random() * 800; };
 
   /* ---------- 遇闪记录 ---------- */
-  let history = {account:null, list:[]}, open = null, reminded = 0;
-  void chrome.storage.local.get(LOG).then(({[LOG]:saved}) => { if (Array.isArray(saved?.list)) history = saved; }).catch(() => {});
+  let history = {account:null,list:[]}, reminded = 0, lastCheck = null, dirtyHistory = false;
+  const historyReady = chrome.storage.local.get(LOG).then(({[LOG]:saved}) => {
+    if (Array.isArray(saved?.list)) history=saved;
+  }).catch(() => {});
   const REASONS = {fail:'捕获率不够', duplicate:'家族放满了，换成了经验', full:'仓库满了', settings:'自动捕捉没开', success:'没打赢'};
+  function saveHistory() {
+    const current=history;
+    dirtyHistory=false;
+    return chrome.storage.local.set({[LOG]:current}).catch(error=>{
+      if (history===current) dirtyHistory=true;
+      globalThis.SpiderLog?.note?.('road','保存遇闪记录失败，将重试',String(error.message));
+    });
+  }
+  function put(row) {
+    history.list=[row,...history.list.filter(x=>x.k!==row.k)].sort((a,b)=>b.k-a.k).slice(0,80);
+    dirtyHistory=true;
+  }
+  const sourceOf = (entry,row) => entry?.k===row.k && entry.choice.ids?.includes(row.id) ? entry.choice.by : '';
   async function watch(now) {
-    if (history.account !== now.account) { history={account:now.account, list:[]}; open=null; target=null; tries.clear(); }
-    const {met} = now;
-    // 连续两场都闪也要先结算上一场；后台短暂挂起时，按野怪序号再核对一次捕获记录。
-    const passed = target && target.k < now.wildN && target.k !== open?.k && target.k !== met?.k ? target : null;
-    if (open && met?.k !== open.k) {
-      const {status, ...row} = open;
-      open = null;
-      const {got} = await PCTLive.call('caught', {k:row.k});
-      history.list = [{...row, got:got !== null, why:got !== null ? '' : REASONS[status] || ''}, ...history.list.filter(x => x.k !== row.k)].slice(0, 80);
-      log((got !== null ? '抓到了 ' : '没抓到 ') + row.name + (got !== null ? '' : '：' + (REASONS[status] || '')));
-      void chrome.storage.local.set({[LOG]:history}).catch(() => {});
+    await historyReady;
+    if (now.busy==='tab') return;
+    if (history.account !== now.account) {
+      history={account:now.account,list:[]}; lastCheck=null; dirtyHistory=false;
+      target=null; tries.clear(); reminded=0;
     }
-    if (passed && !history.list.some(x=>x.k===passed.k)) {
-      const {got} = await PCTLive.call('caught',{k:passed.k});
-      const chosen = passed.choice;
-      log('第 '+passed.k+' 场已过，计划 '+chosen.name+'，'+(got==null?'未观测到捕获记录':'仓库核对到 #'+got)+'，上次状态 '+note);
-      if (got!=null) {
-        history.list=[{k:passed.k,id:got,name:chosen.ids.includes(got)&&got===chosen.id?chosen.name:'#'+got,
-          at:Date.now(),place:'按场次核对',by:chosen.by,got:true,why:''},...history.list].slice(0,80);
-        void chrome.storage.local.set({[LOG]:history}).catch(()=>{});
-      }
-    }
-    if (met && open?.k !== met.k) {
-      open = {k:met.k, id:met.id, name:met.name, at:Date.now(), place:met.chapter + ' · ' + met.route, status:met.status,
-        by:target?.k === met.k ? target.choice.by : ''};
-      if (target?.k===met.k && !target.choice.ids.includes(met.id)) {
+    const {met,wildN,account}=now;
+    // 先落盘再等结算。遇到的与计划不同时，以实际物种为准，不标成玩家自选。
+    if (met && met.k!==history.clearedFight && !history.list.some(row=>row.k===met.k)) {
+      put({k:met.k,id:met.id,name:met.name,at:Date.now(),place:met.chapter+' · '+met.route,
+        by:sourceOf(target,met),pending:true,status:met.status});
+      if (target?.k===met.k && !sourceOf(target,met)) {
         log('实际异色与目标不同：'+JSON.stringify({k:met.k,actual:met.id,expected:target.choice.ids,route:target.choice.route,berries:target.choice.berryKeys}));
       }
-      log('遇到异色 ' + met.name + '（第 ' + met.k + ' 场，' + open.place + '）');
+      log('遇到异色 '+met.name+'（第 '+met.k+' 场）');
     }
+    if (dirtyHistory) void saveHistory();
+    // 已观测的战斗、刚过去的目标立即核对。即使两次轮询之间整场打完，也能按实际捕获的 wk 补记。
+    const pending=history.list.filter(x=>x.pending && x.k<wildN);
+    const passed=target && target.k<wildN && !history.list.some(row=>row.k===target.k) ? target : null;
+    const at=Date.now(), current=history;
+    if (!pending.length && !passed && lastCheck && lastCheck.k===wildN && at-lastCheck.at<15000) return;
+    const since=Math.max(at-86400000,history.clearedAt||0);
+    const k=pending[0]?.k ?? passed?.k;
+    const result=await PCTLive.call('caught',{account,k,since});
+    if (current!==history || result.changed) return;
+    const found=new Map((result.recent||[]).map(row=>[row.k,row]));
+    if (result.actual) found.set(result.actual.k,result.actual);
+    for (const row of pending) {
+      const {pending:_,status,...known}=row;
+      const actual=found.get(row.k);
+      const got=!!actual || (k===row.k && result.got!=null);
+      put({...known,got,why:got?'':REASONS[status]||''});
+      log((got?'抓到了 ':'没抓到 ')+known.name+'（第 '+row.k+' 场）');
+    }
+    if (passed) log('第 '+passed.k+' 场已过，计划 '+passed.choice.name+'，上次状态 '+note);
+    for (const row of found.values()) {
+      if (row.k===history.clearedFight || row.k>=wildN || row.at<=since) continue;
+      const old=history.list.find(x=>x.k===row.k);
+      if (old?.got) continue;
+      put(old ? {...old,got:true,why:''} : {...row,place:row.place||'按场次核对',by:sourceOf(passed,row),got:true,why:''});
+      log('核对捕获记录：第 '+row.k+' 场 '+row.name);
+    }
+    lastCheck={k:wildN,at};
+    if (dirtyHistory) void saveHistory();
   }
 
   /* ---------- 快到时提醒 ---------- */
@@ -252,7 +282,8 @@
     busy = true;
     try {
       const now = await PCTLive.refresh();
-      await watch(now);
+      try { await watch(now); }
+      catch (error) { globalThis.SpiderLog?.note?.('road','遇闪记录核对失败，将重试',String(error.message)); }
       for (const k of tries.keys()) if (k<now.wildN) tries.delete(k);
       if (Date.now() - savedPace > 60000) { savedPace = Date.now(); void PCTPlan.savePace(); }
       const list = await PCTPlan.update(auto,active());
@@ -292,7 +323,11 @@
     get target() { return target; },
     get note() { return note; },
     get history() { return history.list; },
-    clearHistory() { history.list = []; return chrome.storage.local.set({[LOG]:history}); },
+    async clearHistory() {
+      await historyReady;
+      history={account:PCTLive.now?.account||history.account,list:[],clearedAt:Date.now(),clearedFight:PCTLive.now?.met?.k};
+      return saveHistory();
+    },
     // 轮询间隔：快到时一秒三次，平时慢一些
     get rest() { return !active() ? 2500 : target && target.k - PCTLive.now.wildN > NEAR && !grinding ? 1500 : 300; },
     isActing:() => !paused && !!globalThis.SpiderRoadEnabled?.() && active(),
