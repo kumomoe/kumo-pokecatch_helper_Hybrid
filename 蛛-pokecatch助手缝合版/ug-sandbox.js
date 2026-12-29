@@ -546,9 +546,9 @@
   function targetWorkerCount(corePct) {
     const cores = Math.max(1, Number(globalThis.navigator?.hardwareConcurrency) || 4);
     // 0 是手机上的「自动」
-    if (corePct === 0) return Math.min(2, cores);
+    if (corePct === 0) return Math.max(1, Math.min(2, cores - 1));
     const pct = [100, 75, 50, 25].includes(Number(corePct)) ? Number(corePct) : 100;
-    return Math.max(1, Math.min(cores, Math.round((cores * pct) / 100)));
+    return Math.max(1, Math.min(cores - 1, Math.round((cores * pct) / 100)));
   }
 
   // broken 表示线程本身出了问题，换一个线程还能接着算
@@ -583,6 +583,7 @@
       for (const cb of slot.pending.values()) cb.reject(new Error('pool reset'));
       slot.pending.clear();
     }
+    for (const task of taskQueue.splice(0)) task.port.postMessage({ type:'sims', list:failed([task], 'pool reset') });
     for (const { reply } of searchQueue.splice(0)) reply(false, null, 'pool reset');
     workers = [];
     usePool = false;
@@ -611,7 +612,15 @@
   }
 
   // 线程崩溃或卡死时换一个新的，读入同一份存档。换不成就少用一个线程
+  function retire(slot) {
+    try { slot.worker.terminate(); } catch {}
+    workers = workers.filter(other => other !== slot);
+    if (workers.length) return;
+    for (const task of taskQueue.splice(0)) task.port.postMessage({type:'sims', list:failed([task], 'no worker')});
+    for (const {reply} of searchQueue.splice(0)) reply(false, null, 'no worker');
+  }
   async function renewWorker(slot) {
+    if (workers.length > 2) { retire(slot); return; }
     try { slot.worker.terminate(); } catch {}
     try {
       if (!workerBlobUrl) throw new Error('pool closed');
@@ -622,8 +631,7 @@
       slot.scene = null;
     } catch {
       try { slot.worker.terminate(); } catch {}
-      workers = workers.filter((other) => other !== slot);
-      if (!workers.length) for (const task of taskQueue.splice(0)) task.port.postMessage({ type: 'sims', list: failed([task], 'no worker') });
+      retire(slot);
     }
   }
 
@@ -668,6 +676,27 @@
 
   const failed = (list, error) => list.map(({ payload }) => ({ id: payload.id, ok: false, error: String(error?.message || error) }));
 
+  // 分小批初始化完整游戏副本，避免同一时刻解析十几份脚本和存档。
+  async function initPool(payload) {
+    const slots = [...workers], started = Date.now();
+    for (let i = 0; i < slots.length; i += 4) {
+      // 外层还要留时间给存档校验。已经等过完整一批时，优先使用就绪的线程。
+      if (i && Date.now() - started >= 30000) {
+        for (const pending of slots.slice(i)) retire(pending);
+        break;
+      }
+      await Promise.all(slots.slice(i, i + 4).map(async slot => {
+        try { await callWorker(slot, payload, 30000); }
+        catch (error) {
+          stats.failed++;
+          if (stats.renewed.length < 40) stats.renewed.push({at:Date.now(), phase:payload.type, error:error.message});
+          retire(slot);
+        }
+      }));
+    }
+    if (!workers.length) throw new Error('计算线程未能启动');
+  }
+
   // 排班搜索：一个线程搜一种走法
   const searchQueue = [];
   function pumpSearches() {
@@ -675,7 +704,7 @@
       if (slot.busy || !searchQueue.length) continue;
       const { payload, reply } = searchQueue.shift();
       slot.busy = true;
-      callWorker(slot, payload, 600000).then((data) => reply(true, data), (error) => {
+      callWorker(slot, payload, 120000).then((data) => reply(true, data), (error) => {
         reply(false, null, String(error?.message || error));
         return error?.broken && workers.includes(slot) ? renewWorker(slot) : null;
       }).finally(() => { slot.busy = false; pumpQueue(); });
@@ -736,15 +765,15 @@
     });
   };
 
-  // 自检只占一个线程，其他线程先开始算；算完时再问一次结果（verdict）。
-  // 不合格就全部降档，已经算出来的作废，由页面那边重算一遍
+  // 先用一个线程校验，再统一所有线程的算法。
   let checked = false, checking = null;
   function checkPool() {
     const slot = workers[0], count = checked ? 1 : 4, startedAt = Date.now();
     slot.busy = true;
     const mine = checking = callWorker(slot, { type: 'check', from: checked ? stats.checks.length % 6 : 0, count }, 60000).catch(() => 0).then(async (level) => {
       if (level < poolLevel) {
-        await Promise.all(workers.map((other) => callWorker(other, { type: 'lower', level }, 60000).catch(() => {})));
+        await Promise.all([...workers].map(other => callWorker(other, {type:'lower',level}, 15000).catch(() => retire(other))));
+        if (!workers.length) throw new Error('模拟校验失败');
         poolLevel = level;
       } else level = poolLevel;
       checked = true;
@@ -769,7 +798,7 @@
           try {
             lastBoot = { src: msg.src, bundle: msg.bundle };
             poolLevel = 2;
-            await Promise.all(workers.map((slot) => callWorker(slot, { type: 'boot', ...lastBoot }, 60000)));
+            await initPool({type:'boot', ...lastBoot});
             poolBundle = msg.bundle || '';
             usePool = true;
             checked = false;
@@ -794,23 +823,23 @@
       return pumpQueue();
     }
     if (type === 'verdict') {
-      reply(true, { level: checking ? await checking : poolLevel });
+      reply(true, { level: !usePool ? localRuntime.level() : checking ? await checking : poolLevel });
       return;
     }
     if (type === 'stats') {
-      reply(true, { ...stats, cores: globalThis.navigator?.hardwareConcurrency, pool: usePool, workers: workers.length, busy: workers.filter((slot) => slot.busy).length, queued: taskQueue.length, level: poolLevel });
+      reply(true, { ...stats, cores: globalThis.navigator?.hardwareConcurrency, pool: usePool, workers: workers.length, busy: workers.filter((slot) => slot.busy).length, searches:searchQueue.length, queued: taskQueue.length, level: poolLevel });
       return;
     }
     if (type === 'sync') {
       if (usePool && workers.length) {
         try {
           lastSync = { saveJson: msg.saveJson, lent: msg.lent };
-          await Promise.all(workers.map((slot) => callWorker(slot, { type: 'sync', ...lastSync }, 60000)));
-          // 线程很少时先检查完再开始，免得白算
-          const level = poolLevel, verdict = checkPool();
-          if (workers.length < 3) await verdict;
-          reply(true, { ok: true, workers: workers.length, level: workers.length < 3 ? poolLevel : level });
+          await initPool({type:'sync', ...lastSync});
+          // 先确认本次存档可用的算法，再发第一批模拟，避免完成后才推翻整轮结果。
+          await checkPool();
+          reply(true, { ok: true, workers: workers.length, level: poolLevel });
         } catch (e) {
+          destroyPool();
           reply(false, null, String(e?.message || e));
         }
         return;
@@ -819,7 +848,7 @@
         try {
           const res = localRuntime.loadSave(msg.saveJson, msg.lent);
           await localRuntime.check(0, 2).catch(() => localRuntime.lower(0));
-          reply(true, { ...res, workers: 1 });
+          reply(true, { ...res, workers: 1, level: localRuntime.level() });
         } catch (e) {
           reply(false, null, String(e?.message || e));
         }
@@ -832,10 +861,15 @@
         pumpQueue();
         return;
       }
-      localQueue = localQueue.then(async () => {
+      if (usePool) {
+        port.postMessage({type:'sims', list:msg.list.map(({id})=>({id,ok:false,error:'no worker'}))});
+        return;
+      }
+      localQueue = localQueue.catch(()=>{}).then(async () => {
         for (const m of msg.list) {
           await breathe();
-          port.postMessage({ type: 'sims', list: await localRuntime.runList([m]) });
+          try { port.postMessage({ type: 'sims', list: await localRuntime.runList([m]) }); }
+          catch (error) { port.postMessage({type:'sims', list:[{id:m.id,ok:false,error:error.message}]}); }
         }
       });
     }
@@ -852,6 +886,6 @@
     });
   }
   if (typeof module === 'object' && module.exports) {
-    module.exports = { bootGame: localRuntime.bootGame, boot: localRuntime.boot, loadSave: localRuntime.loadSave, runSim: localRuntime.runSim, runList: localRuntime.runList, check: localRuntime.check, lower: localRuntime.lower, level: localRuntime.level, simulate: localRuntime.simulate };
+    module.exports = { targetWorkerCount, bootGame: localRuntime.bootGame, boot: localRuntime.boot, loadSave: localRuntime.loadSave, runSim: localRuntime.runSim, runList: localRuntime.runList, check: localRuntime.check, lower: localRuntime.lower, level: localRuntime.level, simulate: localRuntime.simulate };
   }
 })();

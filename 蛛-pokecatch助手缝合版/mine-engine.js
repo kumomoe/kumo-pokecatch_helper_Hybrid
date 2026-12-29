@@ -798,7 +798,7 @@
     const text = JSON.stringify({
       at: Date.now(), gameTime: attempt(() => ugNow()), sky: attempt(() => ugSkyAt(ugNow())), ready: !!NS?.Game?.S?.trainer, visible: document.visibilityState,
       gameScript: attempt(() => [...document.scripts].map((s) => s.src).filter((src) => /\/bundle\//.test(src))),
-      job: ugJob && { mode: ugJob.mode, ten: ugJob.ten, startedAt: ugJob.startedAt, done: ugJob.done, total: ugJob.total, reopened: ugJob.reopened || 0, workers: ugJob.workers },
+      job: ugJob && { mode: ugJob.mode, ten: ugJob.ten, startedAt: ugJob.startedAt, done: ugJob.done, total: ugJob.total, reopened: ugJob.reopened || 0, workers: ugJob.workers, progress:ugProgress(ugJob), order:ugJob.order, leg:ugJob.leg, part:ugJob.part, level:ugJob.level, corePct:ugJob.corePct },
       notice, state: attempt(() => ugTraceState(ugState())),
       progress: attempt(() => ({ megaOpen: ugMegaOpen(), levelCap: NS.STORY?.levelCap?.(ADV()) })),
       xray: attempt(() => ugXray10(ugState(), UG_DEFAULT_SCAN_DEPTH).trips.map((t) => t.byStart?.map((o) => ({ start: o.start, supreme: o.supremeFloors, legend: o.legend })))),
@@ -886,10 +886,15 @@
   });
   async function ugOpenSandbox(job, fresh) {
     try {
-      const res = await ugSbCall('pc-ch:s', { saveJson: job.saveJson, lent: job.lent || [], corePct: job.scope?.corePct ?? 100, fresh }, 300000);
+      job.corePct ??= job.scope?.corePct ?? 100;
+      if (fresh && job.corePct) job.corePct = job.corePct > 50 ? 50 : 25;
+      const res = await ugSbCall('pc-ch:s', { saveJson: job.saveJson, lent: job.lent || [], corePct:job.corePct, fresh }, 300000);
       job.useSandbox = !!res?.ok;
       job.workers = job.useSandbox ? Math.max(1, Number(res?.workers) || 1) : 0;
-      job.level = res?.level;
+      if (job.useSandbox) {
+        if (job.level !== undefined && job.level !== res.level) job.changedLevel = true;
+        job.level = res.level;
+      }
       job.sbErrors = 0;
       ugMark(job, fresh ? '重建沙盒' : '打开沙盒', () => ({ ok: job.useSandbox, workers: job.workers, error: res?.error }));
     } catch {
@@ -897,11 +902,13 @@
       job.workers = 0;
     }
   }
-  // 沙盒一边算一边拿游戏原本的算法核对。对不上时它会自己换回原本的算法，这里把已经算好的作废，返回 false
+  // 初始化和中途重建都可能改变算法档位。混用不同档位的结果时，整轮重新核对。
   async function ugTrusted(job) {
     if (!job.useSandbox || job.level === undefined) return true;
     const res = await ugSbCall('pc-ch:v', {}, 90000);
-    if (!res?.ok || res.level === job.level) return true;
+    if (!res?.ok) throw new Error('沙盒校验未完成，保留上次排班');
+    if (!job.changedLevel && res.level === job.level) return true;
+    job.changedLevel = false;
     job.level = res.level;
     ugMark(job, '改用原本的算法', () => ({ level: res.level }));
     ugExact = { stamp: '', map: new Map() };
@@ -955,17 +962,20 @@
   };
   async function ugRunPool(items, fn, job, limit) {
     if (!items.length) return [];
-    const effLimit = limit || (job?.useSandbox ? Math.max(24, (job.workers || 1) * 32) : UG_CONCURRENCY);
+    const effLimit = limit || (job?.useSandbox ? Math.max(12, Math.min(192, (job.workers || 1) * (job.level === 2 ? 20 : 5))) : UG_CONCURRENCY);
     const out = new Array(items.length);
-    let nextIdx = 0;
+    let nextIdx = 0, failure = null;
     const workers = Math.min(effLimit, items.length);
     await Promise.all(Array.from({ length: workers }, async () => {
-      while (nextIdx < items.length) {
-        if (job?.stop) throw new Error('stopped');
+      while (nextIdx < items.length && !failure) {
+        if (job?.stop) { failure = new Error('stopped'); break; }
         const idx = nextIdx++;
-        out[idx] = await fn(items[idx], idx);
+        try { out[idx] = await fn(items[idx], idx); }
+        catch (error) { failure ||= error || new Error('计算中断'); }
       }
     }));
+    // 先收完并行中的请求，再切换昼夜或重排。旧任务不得继续占用新一轮的线程。
+    if (failure) throw failure;
     return out;
   }
   function ugThrees(list) {
@@ -1244,8 +1254,8 @@
   const ugXrayOf = (st, depth, job) => job.goal ? job.goal.xray : ugXray10(st, depth);
   // 算过的场次留着，当天重排时接着用。会影响层数和掉落的东西变了就作废
   let ugExact = { stamp: '', map: new Map() };
-  function ugExactMemo(st, scope) {
-    const S = NS.Game.S, stamp = JSON.stringify([trainerKey(), ugLootPool(), ugMegaOpen(), S.adv?.unlocked, S.adv?.badges?.length, S.under?.plates, ugDepthCapOf(scope)]);
+  function ugExactMemo(st, scope, level) {
+    const S = NS.Game.S, stamp = JSON.stringify([trainerKey(), ugLootPool(), ugMegaOpen(), S.adv?.unlocked, S.adv?.badges?.length, S.under?.plates, ugDepthCapOf(scope), level]);
     if (ugExact.stamp !== stamp) ugExact = { stamp, map: new Map() };
     for (const key of ugExact.map.keys()) if (Number(key.split('|', 1)[0]) < (st.U.n || 0)) ugExact.map.delete(key);
     return ugExact.map;
@@ -1564,9 +1574,9 @@
     // 高效精准参数：结合透视剪枝 + 多核并发，单栏仅需极少场次即可达到无损精度
     const LVis = { cands: 12, seeds: 16, rounds: 2, swaps: 8, lentSeeds: 9, lentSwaps: 4 };
     const LFut = { cands: 10, seeds: 8, rounds: 1, swaps: 5, lentSeeds: 6, lentSwaps: 3 };
-    job.exactMemo = ugExactMemo(st, scope);
     job.fresh ||= [];
     if (pool.length >= 3 && !job.useSandbox) await ugPrepareSandbox(job);
+    job.exactMemo = ugExactMemo(st, scope, job.level);
     if (ten && pool.length >= 3 && !job.useSandbox) throw new Error('sandbox unavailable');
 
     // 0-A. 远古/幽暗「自动判断」：若存在普通洞可替代，探测远古/幽暗栏位能否吃下该趟的至尊（或半数以上传说）；
@@ -2734,7 +2744,10 @@
     // 再按「少跑一小时抵零点几个传说」（mu）找一遍，得到一批跑得快的路线，其中常有至尊更多的。
     // 候选一多，搜索会早早丢掉一些好路线，所以不带互补队的（plain）也照样找一遍。
     // 各种节奏看的是同一批路线，只是最后挑的不同
-    const [first,steady,...others]=await Promise.all([{eager:true},{eager:false},loose?{eager:true,toll}:{eager:true,mu:.7},{eager:true,plain:true},{eager:false,plain:true}].map(run));
+    const modes=[{eager:true},{eager:false},loose?{eager:true,toll}:{eager:true,mu:.7},{eager:true,plain:true},{eager:false,plain:true}];
+    // 不把五份大地图同时复制到沙盒，低内存设备逐条搜。结果按原顺序合并。
+    const width=Math.min(job.workers||1, navigator.deviceMemory<=4?1:3);
+    const [first,steady,...others]=await ugRunPool(modes,run,job,width);
     const found=[first,steady], sure=found.flatMap(item=>item.states);
     const most=sure.reduce((n,state)=>Math.max(n,state.sent),0);
     if(most<input.steps.length&&!sure.some(state=>state.sent&&state.firstSend<=input.now)){
@@ -2829,10 +2842,11 @@
   async function ugFindRoutes(input,job,how){
     const order=job.order||={n:0,of:0};
     order.of++;
-    try{return await ugFindRoutesIn(input,job,how);}finally{order.n++;}
+    const at=Date.now();
+    try{return await ugFindRoutesIn(input,job,how);}finally{order.n++;ugMark(job,'排先后',()=>({how,elapsed:Date.now()-at,n:order.n,of:order.of}));}
   }
   async function ugFindRoutesIn(input,job,how){
-    // 时限放宽：慢的电脑和手机排一次可能超过一分钟，到点就作废、在网页里从头再排，只会更慢
+    // 单条路线异常才回退，已经完成的路线保留。
     if(input.remote&&job.useSandbox&&job.workers>=1){
       const res=await ugSbCall('pc-ch:p',{kit:ugSearchKit(),input:input.remote,how},600000);
       if(job.stop)throw new Error('stopped');
@@ -2871,11 +2885,12 @@
         if(!best||result.result.rewards[0]>best.supreme)teams.set(result.mask,{spot:spotOf(result.mask),supreme:result.result.rewards[0],legend});
         else best.legend=legend;
       }
-      return [step.runN,[...teams.values()]];
+      const list=[...teams.values()];
+      return [step.runN,{rich:list.filter(x=>x.supreme).sort((a,b)=>b.supreme-a.supreme),byLegend:list.sort((a,b)=>b.legend-a.legend)}];
     }));
     // 剩下的趟次最多还能拿几个至尊：每只精灵只能派一次，各趟的队伍不能重复用人
     const supremeLeft=lists=>{
-      const trips=lists.filter(list=>list.length).map(list=>list.sort((a,b)=>b.supreme-a.supreme))
+      const trips=lists.filter(list=>list.length)
         .sort((a,b)=>b[0].supreme-a[0].supreme||a.length-b.length);
       const rest=trips.map((_,i)=>trips.slice(i).reduce((n,list)=>n+list[0].supreme,0)), taken=new Int32Array(size);
       let best=0, visits=0;
@@ -2900,19 +2915,19 @@
       let count=sent,legend=0,supreme=0;
       const lists=[];
       for(let i=sent;i<steps.length;i++){
-        const rich=[];
-        let most=0,top=-Infinity;
-        for(const team of upper.get(steps[i].runN)){
-          if(meets(team.spot,words))continue;
-          if(team.legend>top)top=team.legend;
-          if(team.supreme){rich.push(team);if(team.supreme>most)most=team.supreme;}
-        }
+        const entries=upper.get(steps[i].runN);
+        let top=-Infinity;
+        for(const team of entries.byLegend)if(!meets(team.spot,words)){top=team.legend;break;}
         if(top===-Infinity)break;
+        const rich=[];
+        for(const team of entries.rich)if(!meets(team.spot,words))rich.push(team);
+        const most=Math.max(0,rich[0]?.supreme||0);
         count++;
         lists.push(rich);
         legend+=top;supreme+=most;
       }
       const bound={count,legend,supreme,apart:supreme?supremeLeft(lists):0};
+      if(bounds[sent]?.size>=32000)bounds[sent].clear();
       bounds[sent]?.set(used,bound);
       return bound;
     };
@@ -3482,7 +3497,10 @@
       };
       if(job.goal)Object.assign(input,{loose:true,toll:.015*UG_WANT_FULL});
       // 送去计算线程的一份：每趟结果只带起始层、用时和收益，其余的等选定方案后再按编号找回
-      const results=[], slim=result=>({i:results.push(result)-1,start:result.start,duration:result.duration,rewards:result.rewards});
+      const results=[], packed=new Map(), slim=result=>{
+        if(!packed.has(result))packed.set(result,{i:results.push(result)-1,start:result.start,duration:result.duration,rewards:result.rewards});
+        return packed.get(result);
+      };
       const {options:_,optionsAt:__,close:___,...facts}=input;
       const pack=map=>new Map([...map].map(([runN,byTheme])=>[runN,new Map([...byTheme].map(([th,list])=>[th,list.map(({spot,...o})=>({...o,result:slim(o.result)}))]))]));
       // 有昼夜切换时把每个时段的队伍、几点换也带上，线程里才知道哪个时刻用哪一份。只算了一个时段的，排到切换以后就报回来
@@ -3622,7 +3640,10 @@
       if(ugJob!==job)return null;
       // 到这里自检早有结果了。对不上就马上重来，不等整份排班算完
       if(!job.stop&&!await ugTrusted(job))return false;
-      if(job.ten&&made.plan)await ugSchedulePlan(st,made,job);
+      if(job.ten&&made.plan){
+        await ugSchedulePlan(st,made,job);
+        if(!job.stop && job.changedLevel && !await ugTrusted(job))return false;
+      }
       return made;
     };
     const wants=job.scope.want?.length;
@@ -3712,7 +3733,9 @@
         lend={count:job.lent.length,friends:new Set(job.lent.map(m=>m.lent.from)).size,note};
       }
       let result=await ugMakePlan(st,job);
+      let checks=0;
       while(result===false){
+        if(++checks>2 || job.stop)throw new Error('矿道模拟校验不稳定，已停止重复计算');
         job.exactMemo=job.fresh=null;
         result=await ugMakePlan(st,job);
       }
@@ -3859,7 +3882,7 @@
       stale:!!best&&!preview&&(best.day!==st.day||live.since),
       want:best?.plan?.want||null,wantKinds:ugWantKinds(),planCalculated:!!best,outdated,elapsedMs:!!ugCompleted?.scope?.ten===scope.ten&&ugMatches(ugCompleted,scope)?ugCompleted.elapsedMs:null,
       otherPlanRunning,startedAt:job?.startedAt??null,workers:job?.workers??0,
-      progress:job?ugProgress(job):null,leftMs:job?ugLeftMs(job):null,ordering:!!job?.order};
+      progress:job?ugProgress(job):null,leftMs:job?ugLeftMs(job):null,ordering:!!job?.order,routeDone:job?.order?.n,routeTotal:job?.order?Math.max(5,job.order.of):0,recovering:!!job?.reopening};
   }
   const manualFromWant = new Map();
   let ugEtaEnabled = false;
@@ -5130,7 +5153,11 @@
     const starts=ugStarts(st).filter(s=>s<=ugScanDepthOf(scope.scanDepth));
     const run=()=>ugRunPool(starts,start=>ugSimExact(mons,th,start,runN,job),job);
     let options=await run();
-    if(!await ugTrusted(job)){job.exactMemo=null;options=await run();}
+    if(!await ugTrusted(job)){
+      job.exactMemo=null;
+      options=await run();
+      if(!await ugTrusted(job))throw new Error('矿道模拟档位不稳定，暂不应用');
+    }
     return {st,job,options:scope.want?.length?options.map(o=>ugWithWant(scope.want,o)):options};
   }
   const ugKeepsWant=(after,before)=>!after?.want||!before?.want||after.want.every((n,i)=>n>=before.want[i]);

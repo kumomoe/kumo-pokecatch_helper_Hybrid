@@ -1144,7 +1144,7 @@
     for(const pct of cores.choices){
       const option=doc.createElement('option');
       option.value=String(pct);
-      option.textContent=pct+'%';
+      option.textContent=pct+'% · '+cores.threads(pct)+' 线程';
       coreSelect.append(option);
     }
     cores.addAuto(coreSelect);

@@ -1022,7 +1022,7 @@
       if(data.progress!=null){
         progress.value=data.progress;
         const seconds=data.leftMs>=5000?Math.round(data.leftMs/5000)*5:0;
-        percent.textContent=data.progress+'%'+(data.ordering?' · 正在排先后':seconds?' · 约还要 '+(seconds>=60?Math.floor(seconds/60)+' 分'+(seconds%60?' '+seconds%60+' 秒':''):seconds+' 秒'):'');
+        percent.textContent=data.progress+'%'+(data.recovering?' · 降低并发后接续':data.ordering?' · 排先后 '+data.routeDone+'/'+data.routeTotal:seconds?' · 约还要 '+(seconds>=60?Math.floor(seconds/60)+' 分'+(seconds%60?' '+seconds%60+' 秒':''):seconds+' 秒'):'');
       }
       return running;
     }
