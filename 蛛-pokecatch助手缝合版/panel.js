@@ -5,14 +5,41 @@
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
   const releaseNotesKey='megaReleaseNotesConfirmed_'+extVer;
-  let releaseConfirmed=false;
+  const riskWarningKey='megaRiskWarningConfirmed_'+extVer;
+  const riskWarning=byId('risk-warning'), riskAck=byId('risk-warning-acknowledge'), riskConfirm=byId('risk-warning-confirm');
+  let riskConfirmed=false, releaseConfirmed=false, noticesReady=false;
+  function showVersionNotice(){
+    if(!noticesReady)return;
+    if(!riskConfirmed){
+      if(!riskWarning.open){riskAck.checked=false;riskConfirm.disabled=true;riskWarning.showModal();riskWarning.scrollTop=0;}
+      return;
+    }
+    if(riskWarning.open)riskWarning.close();
+    if(!releaseConfirmed&&!releaseNotes.open){releaseNotes.showModal();releaseNotes.scrollTop=0;}
+    if(releaseConfirmed&&releaseNotes.open)releaseNotes.close();
+  }
+  riskWarning.addEventListener('cancel',event=>event.preventDefault());
+  riskAck.onchange=()=>{riskConfirm.disabled=!riskAck.checked;};
+  riskConfirm.onclick=async()=>{
+    if(!riskAck.checked||riskConfirm.disabled)return;
+    riskConfirm.disabled=riskAck.disabled=true;
+    try{
+      await chrome.storage.local.set({[riskWarningKey]:true});
+      riskConfirmed=true;
+      showVersionNotice();
+    }catch{
+      byId('risk-warning-error').hidden=false;
+      riskAck.disabled=false;
+      riskConfirm.disabled=!riskAck.checked;
+    }
+  };
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
   releaseConfirm.addEventListener('click',async()=>{
     releaseConfirm.disabled=true;
     try{
       await chrome.storage.local.set({[releaseNotesKey]:true});
       releaseConfirmed=true;
-      releaseNotes.close();
+      showVersionNotice();
     }catch{
       byId('release-notes-error').hidden=false;
     }finally{
@@ -143,7 +170,7 @@
   const settingsModule=byId('settings-module');
   const updatePanel=window.SpiderUpdatePanel.setup();
   const panelNotices=window.SpiderPanelNotices.setup({
-    isVisible:()=>panelExposed&&!document.hidden&&releaseConfirmed,
+    isVisible:()=>panelExposed&&!document.hidden&&riskConfirmed&&releaseConfirmed,
     getUpdate:updatePanel.getAvailableUpdate,
     showUpdates:()=>chooseModule('update')
   });
@@ -839,9 +866,10 @@
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area!=='local')return;
-    if(changes[releaseNotesKey]?.newValue===true){
-      releaseConfirmed=true;
-      if(releaseNotes.open)releaseNotes.close();
+    if(changes[riskWarningKey]?.newValue===true||changes[releaseNotesKey]?.newValue===true){
+      riskConfirmed ||= changes[riskWarningKey]?.newValue===true;
+      releaseConfirmed ||= changes[releaseNotesKey]?.newValue===true;
+      showVersionNotice();
     }
     if(changes[verifiedBuildKey]){
       verifiedBuild=changes[verifiedBuildKey].newValue;
@@ -862,13 +890,11 @@
     render();
   });
   async function init(){
-    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry',verifiedBuildKey,releaseNotesKey]);
-    releaseConfirmed=data[releaseNotesKey]===true;
-    if(!releaseConfirmed){
-      releaseNotes.showModal();
-      // 打开时会自动选中最下面的「确定」，公告要从第一条看起
-      releaseNotes.scrollTop=0;
-    }
+    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry',verifiedBuildKey,riskWarningKey,releaseNotesKey]);
+    riskConfirmed ||= data[riskWarningKey]===true;
+    releaseConfirmed ||= data[releaseNotesKey]===true;
+    noticesReady=true;
+    showVersionNotice();
     verifiedBuild=data[verifiedBuildKey]||null;
     rewardSwitch.checked=data.megaAutoConfirmReward!==false;
     if(autoBerryBtn){

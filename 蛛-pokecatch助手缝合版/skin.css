@@ -353,6 +353,22 @@ body.ui .coyote-header{min-height:0;margin:0;padding:0 2px;border:0;background:n
 body.ui .coyote-header h2{font-size:14px}
 body.ui #coyote-module :is(.coyote-subblock,.coyote-sync-bar,.coyote-channel,.coyote-channel-card,.coyote-trigger,.coyote-conditions label,fieldset){background:var(--well);border-color:var(--line);color:var(--ink);box-shadow:none}
 /* 弹窗 */
+body.ui :is(#risk-warning,#release-notes){width:min(470px,calc(100% - 24px));max-height:calc(100dvh - 28px);padding:16px 18px;overflow:auto;font-size:14px;line-height:1.6}
+body.ui :is(#risk-warning,#release-notes) h2{margin:0 0 10px;font-size:18px}
+body.ui :is(#risk-warning,#release-notes) ol{padding-inline-start:22px;margin:12px 0}
+body.ui :is(#risk-warning,#release-notes) li+li{margin-top:7px}
+body.ui :is(#risk-warning-confirm,#release-notes-confirm){display:block;min-width:84px;min-height:34px;margin:12px 0 0 auto}
+body.ui dialog#risk-warning{background:#fff5f4;color:#631e21;border-color:#dc545b}
+body.ui #risk-warning::backdrop{background:#36000870}
+body.ui #risk-warning #risk-warning-title{color:#ad1727;border-bottom:1px solid #efaab0;padding-bottom:7px}
+body.ui #risk-warning :is(li,p,label,span){color:#671e25}
+body.ui #risk-warning :is(strong,#risk-warning-lead){color:#a61324;font-weight:650}
+body.ui #risk-warning .risk-warning-acknowledge{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:32px}
+body.ui #risk-warning input#risk-warning-acknowledge{appearance:auto;width:17px;height:17px;accent-color:#b91e31;flex:none}
+body.ui #risk-warning input#risk-warning-acknowledge::before{content:none}
+body.ui #risk-warning button#risk-warning-confirm{background:#b41f32;color:#fff;border-color:#b41f32;font-weight:700}
+body.ui #risk-warning button#risk-warning-confirm:disabled{opacity:.48}
+body.ui #release-notes #release-notes-error{color:var(--danger)}
 body.ui dialog{background:var(--surf);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 50px #0009}
 body.ui:is([data-skin=clear],[data-skin=frost]) dialog{background:#141824}
 body.ui dialog :is(p,li){color:var(--ink)}
