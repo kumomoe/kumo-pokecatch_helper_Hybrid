@@ -9,6 +9,7 @@
   const requirement = row => Array.isArray(row.requirements) ? row.requirements.filter(Boolean).join('，') : row.requirements || '';
   // 地区和本章都按实际遭遇地点筛选。先取对应的备选地点，再判断条件和排序。
   function optionAt(row, region, here) {
+    if (region && row.exclusiveRegion!==undefined && row.exclusiveRegion!==region) return null;
     const picked = here ? row.hereOption || (row.here ? row : null)
       : region ? row.regionOptions?.[region] || ((row.placeReg || row.reg) === region ? row : null) : row;
     if (!picked || here && picked.wait || region && (picked.placeReg || picked.reg) !== region) return null;
@@ -53,7 +54,8 @@
       </section>
       <section id="road-pick" class="set-group" hidden>
         <header><h3 id="road-pick-title"></h3><button id="road-pick-close" class="ghost" type="button">收起</button></header>
-        <div class="line"><div id="road-pick-region" class="seg" role="group" aria-label="遭遇地区"></div><input id="road-pick-search" type="search" placeholder="搜名字、形态或编号" aria-label="搜名字、形态或编号"></div>
+        <div class="line"><div id="road-pick-region" class="seg" role="group" aria-label="只看该地区独有的野生精灵"></div><input id="road-pick-search" type="search" placeholder="搜名字、形态或编号" aria-label="搜名字、形态或编号"></div>
+        <p class="quiet">选择地区只看当地独有的精灵。「全部」包含多地共有的精灵。</p>
         <div id="road-pick-sort" class="chips">
           <label class="chip-check"><input type="checkbox" data-sort="sure"><span>几乎必抓在前</span></label>
           <label class="chip-check"><input type="checkbox" data-sort="fresh"><span>未收集在前</span></label>
@@ -289,7 +291,7 @@
       // 仅用可见字段判变。预估时间的毫秒变化、其他地区的备选不应重建按钮。
       const visible = shown.map(({regionOptions,hereOption,from,...row})=>({...row,from:row.wait?clock(from):''}));
       if (changed('pick', [openK,region,sort.here,rotom,visible,matches.length,entry.pick?.id,sending,savingPick,!detail])) {
-        const empty = matches.length && (region || sort.here) ? '其他路线有候选，切换到「全部」并取消「只看不用换图的」可查看。'
+        const empty = matches.length && (region || sort.here) ? '当前筛选没有符合条件的精灵，切换到「全部」并取消「只看不用换图的」可查看。'
           : rotom ? '这一场没有符合条件的洛托姆。' : '没有符合的，换个条件看看。';
         // 保持相同场次、相同精灵的按钮节点，避免按下和松开之间刷新导致 click 丢失。
         if (!shown.length) pickRows.replaceChildren(make('p','quiet',detail ? empty : '正在算这一场能遇到谁…'));
@@ -388,6 +390,7 @@
       empty:'还没有愿望。搜名字加入，或点下面的按钮加一整类。',
       quick:[
         {text:'全部未收集', title:'所有还没有异色的，图鉴更新后自动跟着变', wish:{t:'rule', need:'dex'}},
+        {text:'全部未收集（排除已开图鉴形态）',title:'同一条异色图鉴已点亮，就不再追其他花纹、字母或形态。仍可手选或单独许愿。',wish:{t:'rule',need:'entry'}},
         {text:'当前地区未收集', title:'您现在所在地区里还没有异色的', wish:() => ({t:'rule', need:'dex', reg:data?.reg})},
         {text:'有图鉴但没留的家族', title:'图鉴里有过异色，但整个家族现在一只异色都没留的。抓回来一只留着，对战塔的奖励蛋就先出别的家族', wish:{t:'rule', need:'gone'}},
         {text:'市场热门', title:'今天异色交换里最抢手的 30 个家族，每天自动更新。放满了、会换成经验的自动跳过', wish:{t:'rule', hot:true}}

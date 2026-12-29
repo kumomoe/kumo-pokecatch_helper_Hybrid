@@ -98,7 +98,8 @@
   }
   function fromFallback(rows, used) {
     if (settings.fallback === 'skip') return null;
-    const test = row => settings.fallback === 'any' || !row.collected;
+    const byEntry=wishes.some(w=>w.t==='rule' && w.need==='entry');
+    const test = row => settings.fallback === 'any' || !(byEntry ? row.entryCollected ?? row.collected : row.collected);
     const found = bestOf(rows, row => test(row) && !used.has(row.fam), worth) || bestOf(rows, test, worth);
     return found && choice(found, 'fallback');
   }

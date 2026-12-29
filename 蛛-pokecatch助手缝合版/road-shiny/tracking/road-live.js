@@ -576,6 +576,12 @@
     .filter(mon => mon?.shiny && !mon.lent).map(mon => Number(mon.id)));
   const separate = id => ROTOM.has(id) || id === 421 || id === 555 || id === 42101 || id === 55501;
   const hasShiny = (c, id) => !!c.s.dex?.[id]?.shiny || (separate(id) ? exactShiny(c).has(id) : !!c.g.shinyGot?.(id));
+  // 图鉴的一个条目可以涵盖多种形态；手选和原来的逐形态愿望仍按精确编号匹配。
+  const dexEntry = (c,id) => c.ns.UNOWN?.isUnown?.(id) ? 201 : c.ns.FORMS.baseOf(id) ?? id;
+  function entryCollected(c,id) {
+    const base=dexEntry(c,id);
+    return !!c.g.shinyGot?.(base) || hasShiny(c,id) || hasShiny(c,base);
+  }
   const roadName = (c, id) => ROTOM.has(id) ? '洛托姆·' + ROTOM.get(id)[0] + '形态' : zh(c, c.g.DEX[id].name);
   const rotomHints = c => [...ROTOM].map(([id,[form,key,place]]) =>
     form + '形态（' + id + '） · ' + place + (c.a.gifts?.[key] ? ' · 已解锁' : ' · 需先完成对应定点捕获'));
@@ -590,7 +596,7 @@
   // 挑选和筛选要用到的精灵资料。famGone：图鉴里有过这家族的异色，现在一只都没留
   const describe = (c, id) => ({
     id, fam: famOf(c, id), name: roadName(c, id), reg: dexReg(c, id), tier: c.g.tierOf(id)?.key, types: c.g.DEX[id].types,
-    collected: hasShiny(c, id), famNew: !famShiny(c, id), famGone: famShiny(c, id) && !keptFams(c).has(famOf(c, id)), owned: c.s.dex?.[id]?.caught > 0, mega: megaIds(c).has(famOf(c, id))
+    collected: hasShiny(c, id), entryCollected:entryCollected(c,id), famNew: !famShiny(c, id), famGone: famShiny(c, id) && !keptFams(c).has(famOf(c, id)), owned: c.s.dex?.[id]?.caught > 0, mega: megaIds(c).has(famOf(c, id))
   });
 
   /* 抓到这只异色，地区异色图鉴能多点亮几种：它自己和往上进化的，还没点亮的都算。一只只能走一条进化路，分支取最多的那条。
@@ -634,6 +640,54 @@
     const phase = c.ns.DAYTIME.PHASES.find(x => x.key === phaseIn(c, place, time)), weather = !place.indoor && weatherIn(c, place, time);
     return [phase && zh(c, phase.name), weather && zh(c, c.ns.WEATHER.info(weather)?.name)].filter(Boolean).join('·');
   };
+
+  // 地区独有按全图的物种来源判断。其他地区即使本次 K 抽不到、尚未解锁或不在当前时段，也算共有。
+  let wildIndex;
+  function wildRegions(c) {
+    const routes=places(c), {ns,g}=c;
+    if (wildIndex?.routes===routes) return wildIndex.byId;
+    const byId=new Map();
+    const mark=(id,reg)=>{
+      if (!g.DEX[id]) return;
+      if (!byId.has(id)) byId.set(id,new Set());
+      byId.get(id).add(reg);
+    };
+    for (const place of routes) {
+      const {node,ch,reg,habitat,step}=place, table=ns.HABITATS?.[habitat];
+      const add=(id,max=node.lv?.[1]||0)=>{
+        if (!g.DEX[id] || g.isLegend(id)) return;
+        const ceiling=ns.STORY.regionOf(ch)?.dex?.[1]??Infinity;
+        if (dexEntry(c,id)>ceiling) return;
+        const prev=g.PREVO?.[id];
+        if (prev?.level>1 && max && max<prev.level && !g.DEX[prev.from]?.baby) id=prev.from;
+        for (const form of familyAt(c,id,max,ch)) mark(form,reg);
+      };
+      const addPool=pool=>{for(const [key,w] of Object.entries(pool||{})) if (+key>0 && w>0) add(+key);};
+      if (table) {
+        for (const [key,pool] of Object.entries(table)) if (key!=='lv' && key!=='allow' && !key.startsWith('quest:')) addPool(pool);
+      } else {
+        for(const id of node.species||[]) add(id);
+        for(const row of node.pool||[]) add(row.id,row.max);
+        if (node.areas?.length && !node.species && !node.pool) {
+          for(const phase of ['day','night','morning']) for(const row of fallbackPool(c,place,phase,null,timeAt(c,c.now))) add(row.id,row.max);
+        }
+      }
+      const phenomena=ns.CONFIG.PHENOMENA;
+      if (phenomena?.REGIONS?.includes(reg)) for(const kind of Object.values(phenomena.KINDS||{})) {
+        if (kind.bg?.includes(node.bg)) addPool(kind.pool);
+      }
+      for(const extra of Object.values(step.phenom||{})) addPool(extra);
+      for(const spot of ns.CONFIG.DAILY_SPOTS||[]) if(spot.zones?.some(zone=>covers(zone,habitat))) {
+        if (spot.id) add(spot.id); addPool(spot.pool);
+      }
+      for(const [zone,extra] of Object.entries(ns.CONFIG.ZONE_EXTRAS||{})) if(covers(zone,habitat)) {
+        addPool(extra.pool);
+        for(const pool of Object.values(extra.when||{})) addPool(pool);
+      }
+    }
+    wildIndex={routes,byId};
+    return byId;
+  }
 
   // 先按可达性、捕获条件挑路线，再看概率和成本。独立保留本章及各地区的最佳结果。
   function point(c, {k, at, keep=0, full=false, allow={}, forecast, pace=0}) {
@@ -702,6 +756,11 @@
     const result = new Map();
     for (const [id,group] of rows) {
       const data={...describe(c,id), ...ROTOM.has(id) && {roadFam:479}, ...full && {dex:dexGain(c,id)}};
+      if (full) {
+        const index=wildRegions(c), sources=index.get(id) || index.get(dexEntry(c,id)) || [];
+        data.exclusiveRegion=sources.size>1 || group.regions.size>1 ? '' :
+          [...group.regions.keys()].find(reg=>!sources.size || sources.has(reg)) || '';
+      }
       const render = ({rank,place,before,wild,time:t,...row}) => ({
         ...data,...row,...placeText(c,place),placeReg:place.reg,placeCh:place.ch,startAt:before+2,places:group.places.size||1,
         ...(row.until >= time.at + DAY_MS && {until:undefined}),

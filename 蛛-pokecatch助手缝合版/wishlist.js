@@ -14,7 +14,7 @@
     return (Array.isArray(list) ? list : []).flatMap(item => {
       let wish = null;
       if (item?.t === 'rule') {
-        wish = {t:'rule', need:['dex','fam','gone'].includes(item.need) ? item.need : '', reg:REGIONS[item.reg] ? item.reg : '',
+        wish = {t:'rule', need:['dex','entry','fam','gone'].includes(item.need) ? item.need : '', reg:REGIONS[item.reg] ? item.reg : '',
           tier:TIERS[item.tier] ? item.tier : '', type:TYPES[item.type] ? item.type : '', ...item.hot === true && {hot:true}};
       } else if (['fam','mon'].includes(item?.t) && Number.isSafeInteger(item.id) && item.id > 0) {
         wish = {t:item.t, id:item.id, fam:Number(item.fam) || item.id, name:String(item.name || '#' + item.id).slice(0, 30)};
@@ -30,14 +30,14 @@
   function match(wish, row, hot = []) {
     if (wish.t === 'mon') return row.id === wish.id;
     if (wish.t === 'fam') return row.fam === wish.fam || row.roadFam === wish.fam;
-    return (wish.need !== 'dex' || !row.collected) && (wish.need !== 'fam' || row.famNew) && (wish.need !== 'gone' || row.famGone) && (!wish.reg || (row.placeReg || row.reg) === wish.reg) &&
+    return (wish.need !== 'entry' || !(row.entryCollected ?? row.collected)) && (wish.need !== 'dex' || !row.collected) && (wish.need !== 'fam' || row.famNew) && (wish.need !== 'gone' || row.famGone) && (!wish.reg || (row.placeReg || row.reg) === wish.reg) &&
       (!wish.tier || row.tier === wish.tier) && (!wish.type || row.types?.includes(wish.type)) && (!wish.hot || hot.includes(row.fam));
   }
   function label(wish) {
     if (wish.t !== 'rule') return wish.name;
     if (wish.hot) return '市场热门';
     const what = [REGIONS[wish.reg], TIERS[wish.tier], wish.type && TYPES[wish.type] + '属性'].filter(Boolean).join('、');
-    return (what || '全部') + ({dex:'未收集', fam:'全新家族', gone:'有图鉴但没留的家族'}[wish.need] || '精灵');
+    return (what || '全部') + ({dex:'未收集', entry:'未收集（排除已开图鉴形态）', fam:'全新家族', gone:'有图鉴但没留的家族'}[wish.need] || '精灵');
   }
 
   /* ---------- 面板里的编辑界面 ---------- */

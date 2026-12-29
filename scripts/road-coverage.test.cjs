@@ -539,3 +539,19 @@ test('Mega 石只保留有目标的剩余路径，打完最后一只后同 K 多
   s.adv.node=0;s.adv.battle={kind:'wild',wk:78,enemies:[{id:263,shiny:true}]};s.wildN=79;
   assert.equal(plan().leave,false);
 });
+
+test('地区独有使用全图野外来源，另一地区当前抽不到大牙狸也算共有',()=>{
+  const {rows,ns}=fixture([['kalos','3号道路',{base:{399:1}}],['sinnoh','201号道路',{base:{25:1},night:{399:4}}],['kalos','草丛',{base:{659:1}}]]);
+  ns.STORY.REGIONS[1].open=false;
+  const list=rows({full:true});
+  assert.equal(list.find(x=>x.id===399).exclusiveRegion,'');
+  assert.equal(list.find(x=>x.id===659).exclusiveRegion,'kalos');
+});
+test('按图鉴排除重复形态只影响新规则，原未收集、手选及不同进化阶段保持独立',()=>{
+  const {c,g,s,ns,rows}=fixture([['sinnoh','清洗形态',{base:{47902:1}}],['kalos','草丛',{base:{26:1}}]]);
+  s.dex[47901]={shiny:true};s.dex[25]={shiny:true};
+  const list=rows(),wash=list.find(x=>x.id===47902);
+  const [exact,entry]=c.SpiderWish.clean([{t:'rule',need:'dex'},{t:'rule',need:'entry'}]);
+  assert.ok(c.SpiderWish.match(exact,wash));assert.ok(!c.SpiderWish.match(entry,wash));
+  assert.ok(c.SpiderWish.match({t:'mon',id:47902},wash));assert.ok(c.SpiderWish.match(entry,list.find(x=>x.id===26)));
+});
