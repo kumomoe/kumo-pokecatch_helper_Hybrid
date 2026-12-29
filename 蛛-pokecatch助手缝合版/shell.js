@@ -56,8 +56,8 @@
     ['farm', '刷取', 'ui/mega-symbol', [['mega', 'Mega 石', 'mega'], ['loop', '定点循环', 'loop', '[data-loop-tab=custom]'], ['quest', '任务道具', 'loop', '[data-loop-tab=quest]'], ['rotom', '洛托姆', 'loop', '[data-loop-tab=rotom]']]],
     ['mine', '地下', 'ui/explorer-kit', [['ten', '十次排班', 'mine'], ['slots', '空闲排班', 'mine'], ['manual', '手动排班', 'mine']]],
     ['battle', '战斗', 'ui/vs-recorder', [['elite', '配队模拟', 'elite', '.elite-mode-tab:not(.elite-mode-sweep)'], ['sweep', '一键扫荡', 'elite', '.elite-mode-sweep'], ['story', '主线', 'story'], ['ban', '禁用技能', 'ban']]],
-    ['shiny', '异色', 'ui/shiny-charm', [['egg', '蛋闪', 'egg'], ['road', '路闪', 'egg'], ['special', '特殊预测', 'egg']]],
-    ['raise', '培养', 'items/rare-candy', [['candy', '喂糖', 'candy'], ['craft', '宝石', 'craft'], ['pokeblock', '方块口味', 'pokeblock']]],
+    ['shiny', '异色', 'ui/shiny-charm', [['egg', '蛋闪', 'egg'], ['road', '路闪', 'egg'], ['dex', '闪光图鉴', 'dex'], ['special', '特殊预测', 'egg']]],
+    ['raise', '培养', 'items/rare-candy', [['candy', '喂糖', 'candy'], ['train', '自动练级', 'train'], ['craft', '宝石', 'craft'], ['pokeblock', '方块口味', 'pokeblock']]],
     ['bag', '背包', 'ui/coin-case', [['sell', '卖道具', 'sell'], ['casino', '游戏城', 'casino']]],
     ['page', '页面', 'items/up-grade', [['filter', '页面优化', 'filter']]],
     ['coyote', '郊狼', 'local:icons/coyote-gold.png', [['coyote', '郊狼联动', 'coyote']]],
@@ -66,7 +66,7 @@
     ['settings', '设置', svg('<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.88 1.2V21a2 2 0 0 1-4 0v-.09a1.7 1.7 0 0 0-2.9-1.2l-.05.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.1 14H3a2 2 0 0 1 0-4h.09a1.7 1.7 0 0 0 1.2-2.9l-.06-.05a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 10 3.1V3a2 2 0 0 1 4 0v.09a1.7 1.7 0 0 0 2.9 1.2l.05-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 20.9 10H21a2 2 0 0 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>'), [['settings', '设置', 'settings']]],
   ].map(([key, name, icon, pages]) => ({ key, name, icon, pages: pages.map(([id, label, module, press]) => ({ id, label, module, press })) }));
   // 总览里每一页自己的图标；没写的用所在分组的图标
-  const PAGE_ICONS = { slots: 'items/friend-ball', manual: 'ui/box-link', loop: 'ui/tallgrass-icon', quest: 'items/adamant-orb', rotom: 'items/rotom-fan', sweep: 'ui/medal-gold', story: 'ui/medal-silver', ban: 'ui/calcium', egg: 'items/mystery-egg', special: 'items/silph-scope', craft: 'items/gem-dragon', pokeblock: 'items/mystery-candy', sell: 'ui/pokemart' };
+  const PAGE_ICONS = { train: 'items/exp-candy-xl', slots: 'items/friend-ball', manual: 'ui/box-link', loop: 'ui/tallgrass-icon', quest: 'items/adamant-orb', rotom: 'items/rotom-fan', sweep: 'ui/medal-gold', story: 'ui/medal-silver', ban: 'ui/calcium', egg: 'items/mystery-egg', dex: 'ui/pokedex', special: 'items/silph-scope', craft: 'items/gem-dragon', pokeblock: 'items/mystery-candy', sell: 'ui/pokemart' };
   const FIXED = new Set(['home', 'help', 'update', 'settings']);
   const pageOf = new Map(GROUPS.flatMap(group => group.pages.map(page => [page.id, { group, page }])));
   const HIDDEN_KEY = 'spiderDockHiddenV2', ORDER_KEY = 'spiderDockOrderV2', LAST_KEY = 'spiderDockLastV2', SKIN_KEY = 'spiderSkinV1';
@@ -175,11 +175,11 @@
   });
 
   /* ---------- 总览：哪些任务在跑 ---------- */
-  // 三种循环共用一个程序，面板没打开那一页时按钮也不更新，所以看任务自己报的状态；其余从各模块现有的状态文字和停止按钮读取
+  // 刷石和三种循环按任务的实际执行状态显示；停止按钮还会用于取消排队，不能当作运行标记。
   const task = key => window.SpiderTaskPanel?.task(key);
   const loop = (key, stop) => [key, () => !!task(key)?.running, () => task(key).note, stop];
   const TASKS = [
-    ['mega', () => shown('stop'), () => text('task'), 'stop'], loop('loop', 'loop-custom-stop'), loop('quest', 'loop-quest-stop'), loop('rotom', 'loop-rotom-stop'),
+    ['mega', () => !!window.SpiderMegaRunning?.(), () => text('task'), 'stop'], loop('loop', 'loop-custom-stop'), loop('quest', 'loop-quest-stop'), loop('rotom', 'loop-rotom-stop'),
     ['sweep', () => $('elite-autogo-btn').classList.contains('is-running') || /停止/.test(text('elite-autogo-btn')), () => text('elite-status'), 'elite-autogo-btn'],
     ['road', () => !!$('road-auto-on')?.checked, () => text('road-status'), 'road-auto-on'], ['egg', () => !!$('egg-keep-on')?.checked, () => text('egg-keep-note'), 'egg-keep-on'],
     ['candy', () => shown('candy-stop'), () => text('candy-status'), 'candy-stop'], ['craft', () => shown('craft-stop'), () => text('craft-status'), 'craft-stop'], ['sell', () => shown('sell-stop'), () => text('sell-status'), 'sell-stop'], ['casino', () => shown('casino-auto-stop'), () => text('casino-auto-status'), 'casino-auto-stop'],
@@ -251,6 +251,11 @@
   $('skin-veil')?.addEventListener('input', event => { skin.veil = Number(event.target.value); applySkin(true); });
   $('skin-lens')?.addEventListener('change', event => { skin.lens = event.target.checked; applySkin(true); });
   $('mine-frame')?.addEventListener('load', () => { applySkin(false); tellMine(); });
+  // 子页面刚载入时还收不到消息，等它说准备好了再发一次外观和标签，不然刷新后会停在默认颜色
+  window.addEventListener('message', event => {
+    if (event.data?.type !== 'pcc-host:ready' || event.source !== $('mine-frame')?.contentWindow) return;
+    applySkin(false); tellMine();
+  });
 
   /* ---------- 显示哪些功能、分组顺序 ---------- */
   const pagesBox = $('dock-pages');

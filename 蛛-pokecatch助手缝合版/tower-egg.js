@@ -6,7 +6,7 @@
   const names = () => window.__SPIDER_ROAD_NS__ || null;
 
   /* ---------- 预测 ---------- */
-  // 名单和抽法与游戏一致，优先抽还没有闪光的家族，所以结果会随收藏变化
+  // 名单和抽法与游戏一致：先抽从没得过闪光的家族，再抽手里没有闪光的家族，所以结果会随收藏变化
   let memo = null;
   function read(ns) {
     const G = ns?.Game, S = G?.S, tower = ns?.Tower, floors = ns?.CONFIG?.TOWER?.STEPS?.EGGS;
@@ -16,12 +16,13 @@
     if (tower.unlocked?.() === false) return { error: '对战塔还没有开放。' };
     const week = tower.weekKey(), waiting = Array.isArray(S.tower?.eggs) ? S.tower.eggs : [], paid = Number(S.tower?.paid?.[week]) || 0;
     const owned = G.ownedMons();
-    const key = [S.trainer?.since, S.trainer?.id, week, paid, JSON.stringify(waiting), owned.length, owned.filter(mon => mon.shiny).map(mon => mon.id).join()].join('|');
+    const key = [S.trainer?.since, S.trainer?.id, week, paid, JSON.stringify(waiting), owned.length, owned.filter(mon => mon.shiny).map(mon => mon.id).join(),
+      Object.keys(S.dex || {}).filter(id => S.dex[id]?.shiny).length, (G.tradingMons?.() || []).length].join('|');
     if (memo?.key === key) return memo.data;
     const evolved = new Set(Object.values(ns.EVOLUTIONS).flat().map(item => item.to));
     const regions = ns.STORY.REGIONS.filter(item => item.dex && (item.key === 'kanto' || G.regionDone(item.key)));
-    const never = new Set([...ns.CONFIG.PENSION?.NO_EGG || [], ...ns.CONFIG.ONLINE_TRADE?.QUEST || []]);
-    const all = ns.POKEDEX.filter(item => G.DEX[item.id] && !item.legendary && !item.mythical && !evolved.has(item.id) && !never.has(item.id) &&
+    const banned = new Set([...ns.CONFIG.PENSION?.NO_EGG || [], ...ns.CONFIG.ONLINE_TRADE?.QUEST || []]);
+    const all = ns.POKEDEX.filter(item => G.DEX[item.id] && !item.legendary && !item.mythical && !evolved.has(item.id) && !banned.has(item.id) &&
       regions.some(({ dex }) => item.id >= dex[0] && item.id <= dex[1])).map(item => item.id);
     const baseOf = id => ns.FORMS?.baseOf?.(id) ?? id; // 别的形态也算抓过这一种
     const pools = new Map(), family = id => {
@@ -35,12 +36,23 @@
     const fresh = all.filter(id => !G.isDup({ id, shiny: true }, G.nativeHome(id, undefined)));
     const unseen = fresh.filter(id => !family(id).ids.has(id));
     const newFamily = unseen.filter(id => !family(id).roots.has(G.famRoot(id)));
+    // v0.6.351 起最先抽这一档：整个家族从没得过闪光；没有这样的家族了，就抽自己没得过闪光的
+    const unown = new Set(ns.UNOWN?.ids || []), head = id => G.candyFamily(unown.has(+id) ? 201 : baseOf(+id));
+    const had = typeof G.neverShiny === 'function' && typeof G.candyFamily === 'function' ? new Set([
+      ...Object.keys(S.dex || {}).filter(id => S.dex[id]?.shiny), ...[...owned, ...G.tradingMons?.() || []].filter(mon => mon?.shiny).map(mon => mon.id),
+    ].map(head)) : null;
+    const never = ids => {
+      if (!had) return [];
+      const list = ids.filter(id => !had.has(head(id)));
+      return list.length ? list : ids.filter(id => !G.shinyGot?.(id));
+    };
     // 蛋按顺序打开，前一颗孵出的精灵会从后一颗的名单里去掉
     const got = new Set(), nameOf = id => G.DEX[id]?.name || '#' + id;
     const draw = ({ w, f }) => {
-      const list = [newFamily, unseen, fresh].map(ids => ids.filter(id => !got.has(id))).find(ids => ids.length) || (all.length ? all : [25]);
+      const list = [never(fresh.filter(id => !got.has(id))), ...[newFamily, unseen, fresh].map(ids => ids.filter(id => !got.has(id)))].find(ids => ids.length) || (all.length ? all : [25]);
       const id = [...list].sort((a, b) => a - b)[Math.floor(G.fixedRoll('tower', w + ':' + f) * list.length)] || 25;
       got.add(id);
+      had?.add(head(id));
       return { id, name: nameOf(id) };
     };
     const rows = waiting.map(egg => ({ floor: egg.f, old: egg.w !== week, state: 'waiting', ...draw(egg) }));

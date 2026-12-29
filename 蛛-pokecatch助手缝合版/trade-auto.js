@@ -1,5 +1,5 @@
 // 「自动重挂」：预计到期退回的交换（普通和异色），替玩家撤回再挂一次；打开「自动交换清单」后，有空的交换位就从清单里配一对挂上。
-// 点按钮要用到交换页：玩家在别的页面时，隔几分钟借来看一眼，处理完送回去。一次只处理一笔。
+// 看挂单、算要不要重挂，在哪一页都行；只有撤回和挂单要用交换页：有活才借来，做完马上送回去。一次只处理一笔。
 (() => {
   'use strict';
 
@@ -21,7 +21,7 @@
 
   let settings = { ...DEFAULTS };
   // 每个账号一份账本，内容见 trade-auto-model.js；另有 halted：停下的原因
-  let ledgers = {};
+  let ledgers = {}, checkedFeeDay = '';
   let loaded = false, live = null, busy = false;
   let step = '', hint = '', touchedAt = 0, nextAt = 0, editing = null;
   // desk 清单在游戏里的最新情况，choice 配对结果，shown 正在给玩家看的下一笔，skipped 玩家跳过的，misses 连续没挂上几次
@@ -37,7 +37,7 @@
   const money = value => Math.round(value).toLocaleString('zh-CN');
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const { pairOf, titleOf } = Model;
-  const log = (text, detail) => globalThis.SpiderLog?.note('filter', '自动重挂：' + text, detail && JSON.stringify(detail));
+  const log = (text, detail) => globalThis.SpiderLog?.note(text.includes('清单') ? 'tradeList' : 'trade', '自动交换：' + text, detail && JSON.stringify(detail));
 
   // 清单挂出去的单也一起问：它们的精灵还在不在
   const look = uid => {
@@ -46,7 +46,16 @@
   };
 
   // ---------- 账本 ----------
-  const ledger = () => Model.openDay(ledgers[live.account] ||= { lost: 0, used: {} }, Date.now());
+  const ledger = () => {
+    const own = ledgers[live.account] ||= { lost: 0, used: {} }, prev = own.feeDay;
+    Model.openDay(own, Date.now());
+    if (live.tabOwner && prev !== own.feeDay) {
+      if (prev) { deskAt = 0; choice = null; }
+      if (prev) log('北京时间 07:00，重挂损失和清单已花费清零', {day:own.feeDay});
+      void saveLedger().catch(error => log('保存账期失败', error.message));
+    }
+    return own;
+  };
 
   const saveSettings = change => {
     Object.assign(settings, change);
@@ -191,6 +200,7 @@
 
   async function relist(order) {
     busy = true;
+    SpiderPage.lock(ME, 90000);
     const title = titleOf(order);
     const show = text => { step = text; render(); };
     try {
@@ -215,6 +225,7 @@
       }
     } finally {
       busy = false;
+      SpiderPage.unlock(ME);
       step = '';
       nextAt = Date.now() + 4000 + Math.random() * 4000;
       render();
@@ -285,10 +296,10 @@
     // 有条件的名单一直开着：以后有了符合的会接着换
     if (list.want.length && !left && !list.wantRules?.length) return stopList('想换来的都换到了，清单已停');
     if (!open && !list.giveRules?.length && !desk.gives.some(give => give.where !== 'gone')) return stopList('拿出去的已经换完，还有 ' + left + ' 种没换到，清单已停');
-    if (!open && !choice.pick && choice.stops.length === 1 && choice.stops[0] === 'room') return stopList(roomText() + '，清单已停');
+    // 手续费额度用尽只等待下个账期，不改动清单开关。
   }
 
-  const roomText = () => '再挂一笔要 ' + money(choice.need) + '，会超过「最多花费手续费」';
+  const roomText = () => '再挂一笔要 ' + money(choice.need) + '，会超过手续费上限，等北京时间早 7 点清零';
   const STOPS = { left: '今天的异色次数用完了，明天接着换', money: '金钱不够付手续费', rules: '游戏的交换规则变了，先不动', skip: '剩下的都跳过了，重新打开开关再试' };
 
   function listText() {
@@ -316,6 +327,7 @@
 
   async function postNext(pick) {
     busy = true;
+    SpiderPage.lock(ME, 60000);
     step = '正在挂上' + titleOf(pick.give) + '…';
     render();
     try {
@@ -333,6 +345,7 @@
       if (++misses >= 3) { misses = 0; await stopList('连续 3 次没挂上（' + error.message + '），清单已停'); }
     } finally {
       busy = false;
+      SpiderPage.unlock(ME);
       step = '';
       shown = null;
       deskAt = 0;
@@ -359,26 +372,55 @@
     }
   }
 
-  const VISIT_MS = 300000, IDLE_MS = 12000;
-  let visitAt = Date.now() + 60000, workedAt = 0;
-  // 能不能用交换页：玩家自己开着，或者隔几分钟借一次
-  function onPage() {
-    if (q('#screen-trade.active')) {
-      if (!SpiderPage.away) visitAt = Date.now() + VISIT_MS;
-      return true;
-    }
-    if (!settings.on && !settings.list || Date.now() < visitAt || !SpiderPage.borrow('trade')) return false;
-    visitAt = Date.now() + VISIT_MS;
-    workedAt = Date.now();
-    return true;
+  // 不在交换页时隔多久看一次；要借页面时先等玩家停手 CALM_MS，一直没停也最多等 WAIT_MS
+  const PEEK_MS = 10000, CALM_MS = 5000, WAIT_MS = 120000, STAY_MS = 12000, LEAVE_MS = 1500, ME = 'trade';
+  let peekAt = 0, wantAt = 0, workedAt = 0, waiting = '', more = false;
+  const onPage = () => !!q('#screen-trade.active');
+
+  // 现在有没有要动手的：到期会退回的，或清单里能挂的下一对
+  const nextRelist = () => settings.on && !blocker()
+    ? live.orders.map(order => ({ order, ...judge(order) })).filter(item => item.action === 'relist').sort((a, b) => a.cost - b.cost)[0] : null;
+  const nextPick = () => settings.list && !pageBlocker() && !desk?.blocked && desk?.free > 0 ? choice?.pick : null;
+
+  // 有活要做才去交换页。玩家手上忙、别的任务正用着页面、战斗里有选择要处理时先等
+  function goThere() {
+    wantAt ||= Date.now();
+    SpiderPage.want(ME);
+    if (live.choosing) waiting = '战斗里有选择要处理，处理完再去';
+    else if (SpiderPage.inUse(ME)) waiting = '别的任务正用着页面，等它用完';
+    else if (SpiderPage.idle() < CALM_MS && Date.now() - wantAt < WAIT_MS) waiting = '等您停一下手，就去交换页';
+    else if (!SpiderPage.borrow('trade', ME)) waiting = '等您关掉窗口或打完字，就去交换页';
+    else { waiting = ''; wantAt = 0; workedAt = Date.now(); SpiderPage.want(''); return; }
+    peekAt = Date.now() + 1000;
   }
   function leavePage() {
     if (busy || shown) workedAt = Date.now();
-    else if (SpiderPage.away && SpiderPage.here() === 'trade' && Date.now() - workedAt > IDLE_MS) SpiderPage.giveBack();
+    else if (SpiderPage.mine(ME) && SpiderPage.here() === 'trade' && Date.now() - workedAt > (more ? STAY_MS : LEAVE_MS)) SpiderPage.giveBack(false, ME);
   }
 
   async function tick() {
-    if (!loaded || busy || document.hidden || !onPage()) return;
+    if (!loaded || busy) return;
+    // 即使两个开关都关着，游戏页仍负责在北京时间早 7 点更新账本。
+    const now = Date.now(), day = new Date(now + 3600000).toISOString().slice(0, 10);
+    if (day !== checkedFeeDay && Object.keys(ledgers).length) {
+      const owner = look();
+      if (owner?.tabOwner) {
+        checkedFeeDay = day;
+        live = owner;
+        const expired = Object.values(ledgers).filter(own => !own.feeDay || own.feeDay < day);
+        if (expired.length) {
+          for (const own of expired) Model.openDay(own, now);
+          deskAt = 0; choice = null;
+          await saveLedger();
+          log('已核对早 7 点交换账期', {day});
+          render();
+        }
+      }
+    }
+    if (document.hidden) return;
+    const here = onPage();
+    if (!here && (!settings.on && !settings.list || Date.now() < peekAt)) return;
+    peekAt = Date.now() + PEEK_MS;
     live = look();
     if (!live) return render();
     if (live.tabOwner && ledger().pending) await settlePending();
@@ -388,27 +430,34 @@
       if (settings.list) book().note = '换了账号，自动交换清单已关闭';
       await saveSettings({ on: false, list: false });
     }
-    const listing = settings.list || settings.open;
+    const listing = settings.list || here && settings.open;
     if (settings.on || listing) void Link.check(live.rule).then(render);
     if (listing && (Date.now() - deskAt >= DESK_MS || !choice && Link.issues) && !q('dialog[open]')) readDesk();
     if (settings.list && desk && choice && !pageBlocker()) await listState();
-    passArrival();
+    if (here) passArrival();
     render();
+    more = !ledger().halted && live.tabOwner && !!(nextRelist() || nextPick());
+    if (!here) {
+      if (more) return goThere();
+      waiting = ''; wantAt = 0; SpiderPage.want('');
+      return;
+    }
+    waiting = ''; wantAt = 0;
     if (ledger().halted || !live.open) return;
     if (settings.on && !blocker() && !pageBusy() && await relistNext()) return;
-    const pick = settings.list && !pageBlocker() && !desk?.blocked && desk?.free > 0 ? choice?.pick : null;
+    const pick = nextPick();
     if (!pick) { shown = null; return render(); }
     if (shown?.key !== pickKey(pick)) shown = { key: pickKey(pick), at: Date.now() };
     render();
-    // 挂之前重新读一次，情况变了就换一对重新给玩家看
-    if (pageBusy() || Date.now() - shown.at < SHOW_MS) return;
+    // 挂之前重新读一次，情况变了就换一对重新给玩家看。借来的页面没人在等着看，少停一会儿
+    if (pageBusy() || Date.now() - shown.at < (SpiderPage.mine(ME) ? 2500 : SHOW_MS)) return;
     readDesk();
     if (desk.free > 0 && choice?.pick && pickKey(choice.pick) === shown.key) await postNext(choice.pick);
   }
 
   async function relistNext() {
     // 有几笔要重挂时，先处理平均花费最少的
-    const next = live.orders.map(order => ({ order, ...judge(order) })).filter(item => item.action === 'relist').sort((a, b) => a.cost - b.cost)[0];
+    const next = nextRelist();
     if (!next) return false;
     await relist(next.order);
     deskAt = 0;
@@ -425,7 +474,7 @@
     box.id = 'spider-trade-auto';
     box.innerHTML = `
       <label class="spider-ta-main"><input id="spider-trade-auto-on" type="checkbox" role="switch"><b>自动重挂</b></label>
-      <label>最多可损失手续费 <input id="spider-trade-auto-limit" type="text" inputmode="numeric" autocomplete="off" placeholder="必填"></label>
+      <label>每日最多损失（早 7 点清零）<input id="spider-trade-auto-limit" type="text" inputmode="numeric" autocomplete="off" placeholder="必填"></label>
       <span class="spider-ta-group">${['normal', 'shiny'].map(chip).join('')}</span>
       <span class="spider-ta-group">${COVERED.map(chip).join('')}</span>
       <span class="spider-ta-group">${chip('direct')}</span>
@@ -434,7 +483,7 @@
       <button id="spider-trade-auto-resume" type="button" hidden>继续</button>
       <div class="spider-tl">
         <label class="spider-ta-main"><input id="spider-trade-list-on" type="checkbox" role="switch"><b>自动交换清单</b></label>
-        <label>最多花费手续费 <input id="spider-trade-list-budget" type="text" inputmode="numeric" autocomplete="off" placeholder="必填"></label>
+        <label>每日最多花费（早 7 点清零）<input id="spider-trade-list-budget" type="text" inputmode="numeric" autocomplete="off" placeholder="必填"></label>
         <span class="spider-ta-lost"><span id="spider-trade-list-spent"></span><button id="spider-trade-list-reset" type="button">清零</button></span>
         <button id="spider-trade-list-fold" type="button"></button>
         <div id="spider-trade-list-next" hidden><img alt=""><i>→</i><img alt=""><span></span><button id="spider-trade-list-skip" type="button">跳过</button></div>
@@ -556,7 +605,7 @@
   const hooks = globalThis.SpiderTaskHooks ||= {};
   hooks.trade = {
     name: '自动重挂', background: true,
-    state: () => ({ on: settings.on, note: !settings.on ? hint || (settings.limit > 0 ? '预计到期退回的自动撤回再挂' : '先到交换页填「最多可损失手续费」') : live && ledger().halted || (busy ? step : '') || (live ? '挂着 ' + live.orders.length + ' 笔，会到期退回的自动重挂' : '正在读取') }),
+    state: () => ({ on: settings.on, note: !settings.on ? hint || (settings.limit > 0 ? '预计到期退回的自动撤回再挂' : '先到交换页填「最多可损失手续费」') : live && ledger().halted || (busy ? step : waiting) || (live ? '挂着 ' + live.orders.length + ' 笔，会到期退回的自动重挂' : '正在读取') }),
     set(on) { toggle(on); return settings.on === on ? '' : hint; },
   };
   hooks.tradeList = {

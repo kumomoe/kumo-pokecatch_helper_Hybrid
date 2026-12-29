@@ -73,7 +73,7 @@
   let missingPanel = null;
   let missingKey = null;
   let editingSearch = false;
-  // 「整合按钮」打开时，快捷筛选收进搜索栏里的「蛛筛」，否则是搜索栏下面的一排按钮
+  // 快捷筛选和排序：收进搜索栏里的「蛛筛」、在搜索栏下面排成一排，或者都不显示
   let pcBar = null;
   let pcMenu = null;
   const receiveSearchSelector = '#ot-q';
@@ -116,7 +116,7 @@
     ['has-nature', '已有性格'],
     ['rankable', '可升阶精灵'],
     ['ranked-no-nature', '已升阶无性格'],
-    ['ignore-max-lv', '忽略满级'],
+    ['ignore-max-lv', '只看没满级的'],
     ['unfav-only', '只看未收藏'],
   ];
   const PC_FILTER_KEYS = new Set(PC_FILTERS.map(f => f[0]));
@@ -129,7 +129,7 @@
       sort: `spider${name}BaseSortEnabled`, taste: `spider${name}TasteEnabled`,
       mega: `spider${name}MegaMarkEnabled`, noSingle: `spider${name}NoSingleEnabled`,
     },
-    enabled: true, items: {}, merge: true, sortOn: true, filter: '', sort: {},
+    enabled: true, items: {}, merge: true, off: false, sortOn: true, filter: '', sort: {},
   });
   const PC = pageOf('Pc', true), PEN = pageOf('Pen', false), PAGES = [PC, PEN];
   const pagePrefs = {};
@@ -155,9 +155,10 @@
   function applyPagePrefs() {
     for (const page of PAGES) {
       const on = (name, initial) => pagePrefs[page.keys[name]] == null ? initial : pagePrefs[page.keys[name]] !== false;
-      // 培育屋的总开关和整合按钮没单独设过时，跟着队伍页
+      // 培育屋的总开关和显示方式没单独设过时，跟着队伍页
       page.enabled = on('enabled', page === PEN ? PC.enabled : true);
       page.merge = on('merge', page === PEN ? PC.merge : true);
+      page.off = (pagePrefs[page.keys.merge] ?? (page === PEN ? pagePrefs[PC.keys.merge] : null)) === 'off';
       page.sortOn = on('sort', true);
       const items = pagePrefs[page.keys.items];
       page.items = items && typeof items === 'object' ? items : {};
@@ -253,7 +254,30 @@
     return shown;
   }
 
+  // 有精灵被藏着时，在格子上面写明藏了几只，点一下全部显示
+  function updateHiddenNote() {
+    const sticky = document.querySelector('.pc-sticky'), old = document.querySelector('.spider-pc-hidden');
+    const page = sticky && pageOfSticky(sticky), { single = 0, cut = 0 } = page && pcCounts[page.name.toLowerCase()] || {};
+    if (!single && !cut) { old?.remove(); return; }
+    const label = PC_FILTERS.find(([key]) => key === page.filter)?.[1];
+    const text = '藏起了 ' + (single + cut) + ' 只：' + [cut && '不符合「' + label + '」的 ' + cut + ' 只', single && '没有进化的 ' + single + ' 只'].filter(Boolean).join('；');
+    if (old?.parentElement === sticky && old.firstChild.textContent === text) return;
+    old?.remove();
+    const note = document.createElement('div'), words = document.createElement('span'), all = document.createElement('button');
+    note.className = 'spider-pc-hidden';
+    note.setAttribute('role', 'status');
+    words.textContent = text;
+    all.type = 'button';
+    all.textContent = '全部显示';
+    all.onclick = () => {
+      if (page.filter) chooseFilter(page, page.filter);
+      if (single) void chrome.storage.local.set({ [page.keys.noSingle]: false }).catch(() => {});
+    };
+    note.append(words, all);
+    sticky.append(note);
+  }
   function updatePcBarButtons() {
+    updateHiddenNote();
     updatePcMenu();
     if (!pcBar) return;
     const { page, bar } = pcBar;
@@ -341,16 +365,19 @@
   }, true);
   document.addEventListener('keydown', event => { if (event.key === 'Escape') closePcMenu(); });
 
+  const pageOfSticky = sticky => sticky.nextElementSibling?.id === 'pen-grid' || sticky.closest('#screen-pension') ? PEN : PC;
   function ensurePcFilterBar() {
     const sticky = document.querySelector('.pc-sticky');
     if (!sticky) return;
-    const page = sticky.nextElementSibling?.id === 'pen-grid' || sticky.closest('#screen-pension') ? PEN : PC;
-    if (page.enabled && page.merge && ensurePcMenu(sticky, page)) {
+    const page = pageOfSticky(sticky);
+    updateHiddenNote();
+    const shown = page.enabled && !page.off;
+    if (shown && page.merge && ensurePcMenu(sticky, page)) {
       removePcBar();
       return;
     }
     removePcMenu();
-    if (!page.enabled) {
+    if (!shown) {
       removePcBar();
       return;
     }
@@ -1139,7 +1166,7 @@
       // 各看各的开关，关掉其中一页不影响另一页
       for (const page of PAGES) {
         let value = '';
-        try { value = page.enabled ? saved[page.filterKey] ?? localStorage.getItem(page.filterKey) ?? '' : ''; } catch {}
+        try { value = page.enabled && !page.off ? saved[page.filterKey] ?? localStorage.getItem(page.filterKey) ?? '' : ''; } catch {}
         syncFilterToPage(page, String(value));
       }
       for (const [key, value] of Object.entries(saved)) {
@@ -1155,7 +1182,10 @@
         for (const key of pageKeys) pagePrefs[key] = changes[key].newValue;
         applyPagePrefs();
         // 这一页关掉了，或者正用着的筛选按钮被隐藏了，就取消筛选
-        for (const page of PAGES) if (page.filter && (!page.enabled || page.items[page.filter] === false)) chooseFilter(page, page.filter);
+        for (const page of PAGES) {
+          if (page.filter && (!page.enabled || page.off || page.items[page.filter] === false)) chooseFilter(page, page.filter);
+          if (page.off && page.sort.key) saveSort(page, { ...page.sort, key: '', up: false });
+        }
         dirty = true;
       }
       for (const [key, change] of Object.entries(changes)) {

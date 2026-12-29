@@ -1,7 +1,9 @@
 :root{color-scheme:light;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI",sans-serif;background:#dedede;color:#202020;
   --glass-line:#0002;--glass-rim:#f3f3f3a3;--glass-inset:#f0f0f087;--glass-top:#f1f1f175;
   --glass-bottom:#dcdcdc33;--glass-well:#78787813;--muted:#454545;--accent:#343434;--ink:#202020;--gold:#633519}
-:root:has(body.embedded){background:transparent}
+:root:has(body.embedded){background:transparent;overflow:hidden}
+/* 面板本身从不滚动，只有里面的内容滚 */
+body.embedded{position:relative;overflow:hidden;overflow:clip}
 body{width:600px;margin:0;padding:12px;box-sizing:border-box;background:linear-gradient(145deg,#e9e9e9,#d5d5d5)}
 h1,p{margin:0}h1{font-size:19px;line-height:1.2;letter-spacing:-.02em}p,small{color:var(--muted)}small{display:block;margin-top:3px}
 #summary,#task-step,#task-note{font-size:12px;line-height:1.3;overflow-wrap:anywhere}#task-step:empty,#task-note:empty{display:none}

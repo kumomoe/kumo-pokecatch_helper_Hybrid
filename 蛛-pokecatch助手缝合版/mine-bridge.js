@@ -203,7 +203,7 @@
       return;
     }
     if(msg.type==='pc-ch:p'){
-      sbCall({type:'search',kit:msg.kit,input:msg.input,how:msg.how},60000).then(found=>({ok:true,...found}),error=>({ok:false,error:String(error?.message||error)}))
+      sbCall({type:'search',kit:msg.kit,input:msg.input,how:msg.how},600000).then(found=>({ok:true,...found}),error=>({ok:false,error:String(error?.message||error)}))
         .then(answer=>window.postMessage({type:'pc-ch:pr',id:msg.id,...answer},location.origin));
       return;
     }

@@ -52,20 +52,7 @@
     let step = 0;
     const roll = () => g.fixedRoll('wildsp', k, step++);
     const staged = ({hit, level}) => stagesOf(c, familyAt(c, hit.id, level, ch), like).filter(x => x.p > 0).map(x => ({id: formHere(c, x.id, k), p: x.p}));
-    if (node.phenom) {
-      const kind = ns.CONFIG.PHENOMENA?.KINDS?.[node.phenom], weather = place && weatherIn(c, place, time);
-      const known = place ? poolOf(c, place, phaseIn(c, place, time), weather, time) : [], pool = known.length ? known : sparePool(c, node);
-      if (!kind || !pool.length) return [];
-      pick(pool, roll);
-      const list = [...Object.entries(kind.pool), ...Object.entries(node.phenomW?.[weather] || {})];
-      let left = roll() * sum(list.map(x => x[1]));
-      const [key] = list.find(x => (left -= x[1]) <= 0) || list[0];
-      if (key === 'local') return staged(pick(liked(c, pool, ch, like), roll));
-      if (key !== 'evolved') return [{id: formHere(c, +key, k), p: 1}];
-      const top = ns.STORY.regionOf(ch)?.dex?.[1] ?? 151;
-      const next = pool.map(x => (ns.EVOLUTIONS[x.id] || []).find(e => (ns.FORMS.baseOf(e.to) ?? e.to) <= top && !g.isLegend(e.to))?.to).filter(Boolean);
-      return [{id: formHere(c, next.length ? next[Math.floor(roll() * next.length)] : +list[0][0], k), p: 1}];
-    }
+    if (node.phenom) return place ? core.phenomenonAt(c,place,node,k,time,boost) : [];
     const now = ns.Adventure.condsNow?.(node);
     const pool = node.special ? node.pool?.filter(x => !x.when || x.when.some(when => now?.has(when))) : sparePool(c, node);
     if (!pool?.length) return [];
@@ -102,7 +89,7 @@
     for (let i = a.node + (a.battle ? 1 : 0); i < a.nodes.length; i++) {
       const node = a.nodes[i], find = node.type === 'item' && node.find;
       if (find) rows.push({i, item: find.gem || find.item || (find.egg ? 'egg' : 'money'), egg: find.egg});
-      if (node.type !== 'wild' || node.megaRaid) continue;
+      if (node.type !== 'wild' || node.megaRaid && c.ns.MegaChapters?.active?.(node.megaRaid)) continue;
       const roamer = roamerAt(c, node);
       if (roamer) { rows.push({i, id: roamer, roam: true}); continue; }
       const found = meet(c, node, k, time, boost);
@@ -293,7 +280,7 @@
     for (let i = a.node; i < a.nodes.length; i++) {
       const node = a.nodes[i], now = i === a.node && b;
       if (node.type === 'gym' || node.type === 'gift') break;
-      if (node.type !== 'wild' || roamerAt(c, node)) {
+      if (node.type !== 'wild' || roamerAt(c, node) || node.megaRaid && c.ns.MegaChapters?.active?.(node.megaRaid)) {
         cost += now ? 1.5 : /trainer|static/.test(node.type) ? COST.trainer : node.type === 'wild' ? COST.roamer : COST.other;
         continue;
       }

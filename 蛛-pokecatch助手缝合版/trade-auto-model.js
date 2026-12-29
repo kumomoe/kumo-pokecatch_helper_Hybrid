@@ -162,6 +162,13 @@
   function openDay(own, now) {
     const day = new Date(now + 8 * HOUR).toISOString().slice(0, 10);
     if (own.day !== day) Object.assign(own, { day, used: {} });
+    // 北京时间 07:00 划分手续费账期。首次升级保留已有金额，不释放挂单占用。
+    const feeDay = new Date(now + HOUR).toISOString().slice(0, 10);
+    if (own.feeDay && own.feeDay < feeDay) {
+      own.lost = 0;
+      if (own.list) own.list.spent = 0;
+    }
+    if (!own.feeDay || own.feeDay < feeDay) own.feeDay = feeDay;
     return own;
   }
 
@@ -169,7 +176,7 @@
     const pair = pairOf(order);
     own.lost += order.paid;
     own.used[pair] = (own.used[pair] || 0) + 1;
-    own.pending = { id: order.id, uid: order.uid, want: order.want, paid: order.paid, name: titleOf(order) };
+    own.pending = { feeDay: own.feeDay, day: own.day, id: order.id, uid: order.uid, want: order.want, paid: order.paid, name: titleOf(order) };
   }
 
   // 对照游戏自己的记录，弄清正在处理的那一笔到底怎样了
@@ -184,8 +191,8 @@
   function settle(own, state) {
     const pending = own.pending, result = pendingState(state, pending);
     if (result === 'kept' || result === 'ended') {
-      own.lost = Math.max(0, own.lost - pending.paid);
-      own.used[pairOf(pending)] = Math.max(0, (own.used[pairOf(pending)] || 0) - 1);
+      if (!pending.feeDay || pending.feeDay === own.feeDay) own.lost = Math.max(0, own.lost - pending.paid);
+      if (!pending.day || pending.day === own.day) own.used[pairOf(pending)] = Math.max(0, (own.used[pairOf(pending)] || 0) - 1);
     }
     delete own.pending;
     return result;
@@ -214,6 +221,8 @@
   const looksOf = base => id => id === base || id > base * 100 && id < (base + 1) * 100;
   const SKIPS = { noUnown: { name: '未知图腾', hit: looksOf(201), both: true }, noFurfrou: { name: '多丽米亚', hit: looksOf(676) }, noVivillon: { name: '彩粉蝶', hit: looksOf(666) } };
   const skipped = (list, id, giving) => Object.entries(SKIPS).some(([key, skip]) => list[key] && (skip.both || !giving) && skip.hit(id));
+  // 3D 龙那三只（多边兽、多边兽２型、多边兽乙型）难再拿到：按条件选、一键加都不碰，只有玩家在格子里亲手点的才拿出去
+  const handOnly = item => [137, 233, 474].includes(item.species ?? item.id);
   const RULES_MAX = 12, WANT_MAX = 30, WANT_EACH = 6, GIVE_MAX = 90, HOT_MAX = 10;
   const speciesOf = item => item.species ?? item.id;
   const sameKind = (rule, item) => item.shiny === !!rule.shiny && (!rule.tiers?.length || rule.tiers.includes(item.tier)) &&
@@ -240,7 +249,7 @@
   function expand(list, box, dex) {
     const giveRules = list.giveRules || [], wantRules = list.wantRules || [];
     const mine = new Set(list.give.map(entry => entry.uid)), asked = new Set(list.want.map(goalKey)), had = new Set(list.had || []);
-    const gives = giveRules.length ? box.filter(item => !mine.has(item.uid) && !skipped(list, item.species, true) && giveRules.some(rule => giveHit(rule, item))) : [];
+    const gives = giveRules.length ? box.filter(item => !mine.has(item.uid) && !handOnly(item) && !skipped(list, item.species, true) && giveRules.some(rule => giveHit(rule, item))) : [];
     // 同一种只留等级最低的一只来配，其余的等它换掉再轮到
     const lowest = new Map();
     for (const item of gives) {
@@ -380,6 +389,6 @@
 
   globalThis.SpiderTradeAutoModel = {
     verdict, outlook, bestHour, maxRelists, decide, ruleProblems, titleOf, pairOf, openDay, charge, pendingState, settle, LOW_ODDS, NO_ODDS, DEMANDS, TIERS,
-    FLAGS, flagText, goalKey, SKIPS, skipped, byStages, wantFirst, RULES_MAX, giveHit, spare, expand, choosePair, bookOf, heldOf, roomOf, samePost, settleBook,
+    FLAGS, flagText, goalKey, SKIPS, skipped, byStages, wantFirst, handOnly, RULES_MAX, giveHit, spare, expand, choosePair, bookOf, heldOf, roomOf, samePost, settleBook,
   };
 })();

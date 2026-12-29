@@ -26,6 +26,11 @@
     pcOldSpritesExclude: 'spiderPcOldSpritesExcludeIds',
     pikachuCap: 'spiderPikachuCapEnabled',
     pcMerge: 'spiderPcMergeEnabled',
+    familyJump: 'spiderFamilyJumpEnabled',
+    tradeKeep: 'spiderTradeKeepEnabled',
+    geodeNext: 'spiderGeodeNextEnabled',
+    friendGift: 'spiderFriendGiftEnabled',
+    friendFold: 'spiderFriendFoldEnabled',
     pen: 'spiderPenFilterEnabled',
     penBaseSort: 'spiderPenBaseSortEnabled',
     penTaste: 'spiderPenTasteEnabled',
@@ -84,10 +89,15 @@
       [byId('filter-pen-base-sort'), KEYS.penBaseSort, true, '培育屋的能力值排序'],
       [byId('filter-pc-taste'), KEYS.pcTaste, true, '电脑的当前口味数据'],
       [byId('filter-pen-taste'), KEYS.penTaste, false, '培育屋的当前口味数据'],
+      [byId('filter-family-jump'), KEYS.familyJump, true, '点家族跳到那只精灵'],
+      [byId('filter-trade-keep'), KEYS.tradeKeep, true, '交换时写明存几限几'],
+      [byId('filter-geode-next'), KEYS.geodeNext, true, '晶洞接下来开出什么'],
+      [byId('filter-friend-gift'), KEYS.friendGift, true, '好友今天谁没送礼'],
+      [byId('filter-friend-fold'), KEYS.friendFold, true, '好友申请折起来'],
       [byId('filter-pc-mega-mark'), KEYS.pcMegaMark, true, '电脑的「标出能 Mega 的」'],
       [byId('filter-pen-mega-mark'), KEYS.penMegaMark, true, '培育屋的「标出能 Mega 的」'],
-      [byId('filter-pc-no-single'), KEYS.pcNoSingle, false, '电脑的排除单段进化'],
-      [byId('filter-pen-no-single'), KEYS.penNoSingle, false, '培育屋的排除单段进化'],
+      [byId('filter-pc-no-single'), KEYS.pcNoSingle, false, '电脑的「藏起没有进化的」'],
+      [byId('filter-pen-no-single'), KEYS.penNoSingle, false, '培育屋的「藏起没有进化的」'],
       [byId('filter-tower-pen'), KEYS.towerPen, true, '开塔前提醒培育屋里的强将'],
       [byId('filter-skip-heal'), KEYS.skipHeal, false, '跳过治疗动画'],
       [byId('filter-skip-geode'), KEYS.skipGeode, false, '跳过开晶洞动画'],
@@ -98,7 +108,14 @@
     const pcOldSpritesCustomToggle = byId('filter-pc-old-sprites-custom');
     const pcOldSpritesCustomBox = byId('filter-pc-old-sprites-custom-box');
     const pcOldSpritesExcludeInput = byId('filter-pc-old-sprites-exclude');
-    const mergeToggles = [[byId('filter-pc-merge'), KEYS.pcMerge, '电脑'], [byId('filter-pen-merge'), KEYS.penMerge, '培育屋']];
+    // 快捷筛选和排序怎么显示：收进「蛛筛」、整排、不显示。存成 true / false / 'off'
+    const mergeSegs = [[byId('filter-pc-merge'), KEYS.pcMerge, '电脑', byId('filter-scope-pc')], [byId('filter-pen-merge'), KEYS.penMerge, '培育屋', byId('filter-scope-pen')]];
+    const MERGE = { menu: true, row: false, off: 'off' };
+    const drawMerge = (seg, grid, value) => {
+      const now = value === 'off' ? 'off' : value === false ? 'row' : 'menu';
+      for (const button of seg.children) button.setAttribute('aria-pressed', String(button.dataset.merge === now));
+      grid.hidden = now === 'off';
+    };
     const penToggle = byId('filter-pen-toggle');
     const penSubCard = byId('filter-pen-subcard');
     const penXpEtaToggle = byId('filter-pen-xp-eta');
@@ -173,7 +190,7 @@
         pcOldSpritesExcludeInput.value = typeof data?.[KEYS.pcOldSpritesExclude] === 'string' ? data[KEYS.pcOldSpritesExclude] : '';
       }
       // 培育屋没单独设过时跟着电脑
-      for (const [toggle, key] of mergeToggles) toggle.checked = (data?.[key] ?? data?.[KEYS.pcMerge]) !== false;
+      for (const [seg, key, , grid] of mergeSegs) drawMerge(seg, grid, data?.[key] ?? data?.[KEYS.pcMerge]);
 
       const penOn = data?.[KEYS.pen] != null ? data[KEYS.pen] !== false : pcOn;
       if (penToggle) penToggle.checked = penOn;
@@ -318,10 +335,12 @@
       };
     }
 
-    for (const [toggle, key, name] of mergeToggles) {
-      toggle.onchange = async () => {
-        await chrome.storage.local.set({ [key]: toggle.checked }).catch(() => {});
-        note.textContent = toggle.checked ? '已把' + name + '快捷筛选整合进「蛛筛」。' : name + '快捷筛选已改为整排按钮。';
+    for (const [seg, key, name, grid] of mergeSegs) {
+      for (const button of seg.children) button.onclick = async () => {
+        const value = MERGE[button.dataset.merge];
+        drawMerge(seg, grid, value);
+        await chrome.storage.local.set({ [key]: value }).catch(() => {});
+        note.textContent = name + '的快捷筛选和排序' + (value === 'off' ? '不显示了。' : value ? '已收进「蛛筛」。' : '已改成整排显示。');
       };
     }
 

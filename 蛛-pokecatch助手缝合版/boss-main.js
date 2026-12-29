@@ -178,6 +178,7 @@
   add({
     'boss-state': (_, ns) => ns ? { now: ns.Game.time(), ...Object.fromEntries(Object.entries(STATES).map(([kind, read]) => [kind, safe(read, ns)])) } : null,
     'boss-go'({ kind, borrow }, ns) {
+      if (ns?.CandyRun?.run?.() || ns?.Screens?.bloc?.playing?.()) return {error:'等待日常战斗结算'};
       const stop = blocked(ns);
       return stop ? { error: stop } : kind === 'raid' ? goRaid(ns, borrow) : goZone(ns, kind);
     },

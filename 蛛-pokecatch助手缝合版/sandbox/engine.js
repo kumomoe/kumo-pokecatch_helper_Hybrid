@@ -117,7 +117,7 @@
   } + ')()';
   function poolSize(want) {
     const hc = (self.navigator && self.navigator.hardwareConcurrency) || 4;
-    return Math.max(1, Math.min(hc, want === true ? hc : Math.floor(+want) || hc));
+    return Math.max(1, Math.min(hc - 1, want === true ? hc : Math.floor(+want) || hc));
   }
   // 一直不回话的 Worker（卡住、被浏览器停掉）按失败算，退回单线程
   function ask(s, msg, ms) {

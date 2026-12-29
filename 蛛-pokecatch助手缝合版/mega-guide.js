@@ -4,7 +4,7 @@
   window.MEGA_GUIDE = {
     /* ── 野外掉落 16 种：击败符合条件的野生宝可梦 ── */
     venusaurite: { sec: 'wild', where: '关都 · 常青森林', foe: '妙蛙种子 / 妙蛙草 / 妙蛙花', note: '另有赠礼：选妙蛙种子时博士直接送一颗' },
-    blastoisinite: { sec: 'wild', where: '关都 · 1号道路 / 金球大桥', cond: '下雨', foe: '杰尼龟 / 卡咪龟 / 水箭龟', note: '另有赠礼：选杰尼龟时博士直接送一颗' },
+    blastoisinite: { sec: 'wild', where: '关都 · 1号道路 / 金球大桥', cond: '下雨（雷暴不算）', foe: '杰尼龟 / 卡咪龟 / 水箭龟', note: '另有赠礼：选杰尼龟时博士直接送一颗' },
     'charizardite-x': { sec: 'wild', where: '关都 · 3号道路 / 9号道路', cond: '夜晚', foe: '小火龙 / 火恐龙 / 喷火龙', note: 'X / Y 共用一次判定，掉落时只出其中一颗；选小火龙时两颗任选一颗' },
     'charizardite-y': { sec: 'wild', where: '关都 · 3号道路 / 9号道路', cond: '夜晚', foe: '小火龙 / 火恐龙 / 喷火龙', note: 'X / Y 共用一次判定，掉落时只出其中一颗；选小火龙时两颗任选一颗' },
     beedrillite: { sec: 'wild', where: '关都 · 常青森林', cond: '白天', foe: '独角虫 / 铁壳蛹 / 大针蜂' },
@@ -15,7 +15,7 @@
     tyranitarite: { sec: 'wild', where: '不限地点', foe: '幼基拉斯 / 沙基拉斯 / 班基拉斯' },
     sceptilite: { sec: 'wild', where: '丰缘 · 101号道路 / 119号道路', foe: '木守宫 / 森林蜥蜴 / 蜥蜴王' },
     blazikenite: { sec: 'wild', where: '丰缘 · 102-103号道路', cond: '夜晚', foe: '火稚鸡 / 力壮鸡 / 火焰鸡' },
-    swampertite: { sec: 'wild', where: '丰缘 · 104号道路', cond: '下雨', foe: '水跃鱼 / 沼跃鱼 / 巨沼怪' },
+    swampertite: { sec: 'wild', where: '丰缘 · 104号道路', cond: '下雨（雷暴不算）', foe: '水跃鱼 / 沼跃鱼 / 巨沼怪' },
     mawilite: { sec: 'wild', where: '不限地点', foe: '大嘴娃' },
     aggronite: { sec: 'wild', where: '丰缘 · 石之洞窟', foe: '可可多拉 / 可多拉 / 波士可多拉' },
     lopunnite: { sec: 'wild', where: '神奥 · 互动广场 / 花苑花田', foe: '卷卷耳 / 长耳兔' },

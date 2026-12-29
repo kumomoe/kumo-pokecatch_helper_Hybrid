@@ -244,6 +244,26 @@
         if (!known(target)) return { error: '模拟里还没有这个首领' };
         const slot = 'zone:' + target.zoneId, info = await send('mega-elite-slots'), row = { target: { ...target, team: info?.targets?.find(item => item.slot === slot)?.team || [] } };
         await evaluate(row);
+        if (target.mode === 'mega_raid') {
+          const options = {...optionsOf(target), runs:300, keepBans:true};
+          const lend = ctx.lendTargetOf(options);
+          if (lend) {
+            // 沿用扫荡的可用范围、胜率门槛和真正在借的好友；重新读仓库后旧的序号失效。
+            const scope = {mode:target.mode, zoneId:target.zoneId};
+            const own = await runTeam(options, await readBox(scope));
+            const result = await ctx.considerLent(own, options, lend, {sweepTarget:scope});
+            const slots = result.value?.team.map(mon=>({index:result.indices[mon.boxIndex],id:mon.id,shiny:!!mon.shiny,banKeys:[]}));
+            if (slots?.some(slot=>result.box.mons[slot.index]?.lent) && result.winRate > row.win) {
+              const reply = await send('mega-elite-apply', {options:{rosterId:result.box.rosterId, slots, lent:true, mode:target.mode,zoneId:target.zoneId,silent:true,autoBan:false}});
+              if (reply?.applied) return {win:result.winRate,applied:true,borrowed:true};
+            }
+            if (!row.keep && row.win) {
+              const fresh = await readBox(), indexes = new Map(fresh.choices.map((choice,index)=>[choice.key,index]));
+              row.rosterId = fresh.rosterId;
+              row.slots.forEach((slot,i)=>{slot.index=indexes.get(row.uids[i]);});
+            }
+          }
+        }
         if (row.keep || !row.win) return { win: row.win, kept: !!row.keep };
         const reply = await send('mega-elite-apply', { options: { rosterId: row.rosterId, slots: row.slots, mode: target.mode, zoneId: target.zoneId, silent: true, autoBan: false } });
         return reply?.applied ? { win: row.win, applied: true } : { win: row.win, error: reply?.error || '没有回应' };

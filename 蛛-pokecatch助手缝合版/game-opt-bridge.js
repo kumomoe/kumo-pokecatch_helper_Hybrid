@@ -1,4 +1,4 @@
-// 把插件面板里的「跳过喂果动画」「圣诞帽皮卡丘」「进度条画精灵」「对战塔显示奖励蛋」「开塔前提醒」开关写给游戏页面读取
+// 把插件面板里的「跳过喂果动画」「圣诞帽皮卡丘」「进度条画精灵」「对战塔显示奖励蛋」「开塔前提醒」「点家族跳转」开关写给游戏页面读取
 (() => {
   'use strict';
 
@@ -10,6 +10,11 @@
     spiderBattleOptEnabled: [true, 'spider-timeline-change'],
     spiderTowerEggArtEnabled: [true, 'spider-tower-egg-change'],
     spiderTowerPenEnabled: [true, 'spider-tower-pen-change'],
+    spiderFamilyJumpEnabled: [true, 'spider-family-jump-change'],
+    spiderTradeKeepEnabled: [true, 'spider-trade-keep-change'],
+    spiderGeodeNextEnabled: [true, 'spider-geode-next-change'],
+    spiderFriendGiftEnabled: [true, 'spider-friend-gift-change'],
+    spiderFriendFoldEnabled: [true, 'spider-friend-fold-change'],
   };
 
   function push(key, value) {

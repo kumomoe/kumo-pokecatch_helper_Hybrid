@@ -225,6 +225,9 @@
   let sweepStoreReady;
   let sweepWrites=Promise.resolve();
   let sweepLease=null;
+  // 扫荡中的本周首领和独立团战共用同一块区域，调度器只能认一个执行者。
+  globalThis.SpiderSweepOwnsZone = zoneId => !!zoneId && !!sweepLease &&
+    sweepRun?.plan?.legends?.some(id => Number(id) === Number(zoneId)) === true;
   let sweepAccount=null;
   let sweepEnded='';
   // 上次扫荡换下的队伍还没换回去时，先不开始新的扫荡
@@ -320,6 +323,8 @@
   const FARM_TEAM_KEY='spiderFarmTeam';
   // 定点刷石要换队员：第一次换之前记下原来的队伍和顺序，存进插件，刷新也不丢；全部刷完或停下后换回去
   let farmTeam=null,farmTeams={},farmTeamLoaded=false,farmTeamSettling=null;
+  // 正在为定点石换队员、还没换回来：自动练级先不动队伍
+  globalThis.SpiderFarmTeamBusy=()=>!!farmTeam||!!job?.teamEditor;
   // 队伍还是那几只：少了已经不在仓库的、多了路上刚抓到自动入队的，都算没动过
   function ourTeam(team,list,at,save){
     const mons=new Map((save.mons||[]).map(mon=>[mon.uid,mon])),left=list.filter(uid=>mons.has(uid));
@@ -525,10 +530,11 @@
     const save=read(),now=Date.now(),env=environment();
     const bundle=bundleSeen();
     const compatible=gameLoaded(bundle);
+    const queued=!job && queueTimer===null && !!globalThis.SpiderTasks?.queued?.('mega');
     return {
-      build:compatible,actualBuild:bundle,unadapted:compatible&&bundle!==R.build,connected:!!save?.adv,gate:gate(save),message,job:job?.key||'',jobVariant:job?.variant||'',turns,
+      build:compatible,actualBuild:bundle,unadapted:compatible&&bundle!==R.build,connected:!!save?.adv,gate:gate(save),message,job:job?.key||'',jobVariant:job?.variant||'',turns,side:(job||queueTimer!==null||queued)?globalThis.SpiderTasks?.side(['mega'])||'':'',
       predictNote:save?.adv&&compatible?predictState(save).note:'',berry:autoEatBerry&&job?.key===berryState?.key?berryState:null,
-      queue:{running:queueTimer!==null,mode:spotCycle?'spot':'normal',targets:queueTargets,remaining:queueTargets.filter(target=>missing(save,target)).length},
+      queue:{running:queueTimer!==null,queued,mode:spotCycle?'spot':'normal',targets:queueTargets,remaining:queueTargets.filter(target=>missing(save,target)).length},
       stones:stones.map(stone=>{
         const key=stone.k;
         const prediction=gate(save)&&compatible?M.predict(save,key):null;
@@ -622,6 +628,9 @@
   }
   function click(element,stage,delay=550){
     if(!element)return false;
+    // 自动重挂做到一半时，不在它的窗口上点
+    if(SpiderPage.locked){wait('等自动重挂弄完这一笔，马上接着来',900);return false;}
+    SpiderPage.mark();
     consecutive=stage===lastStage?consecutive+1:0;
     lastStage=stage;
     if(consecutive>=3){
@@ -639,7 +648,7 @@
   function borrow(id){
     wakeGame();
     if(SpiderPage.borrow(id))return true;
-    message='等您手上的操作停一下，要用一会儿'+PAGE_NAMES[id];
+    message=SpiderPage.locked?'等自动重挂弄完这一笔，马上接着来':'等您手上的操作停一下，要用一会儿'+PAGE_NAMES[id];
     return false;
   }
   // 战斗不锁定在战斗页：开始时如果停在战斗页，就切到选图页一次，战斗由游戏照常推进，只是不播放动画。
@@ -2531,6 +2540,7 @@
       unlocked:Number(save?.adv?.unlocked??-1),
       sizes:save?.adv?askPredict(save,'sizes'):null,
       execution:loopExecution,
+      side:globalThis.SpiderTasks?.side(['loop','quest','rotom'])||'',
       quests:save?.adv?questSnapshot(save):[],
       rotom:save?.adv?rotomSnapshot(save):[],
       loot:save?.adv?computeLoopLoot(save):loopLootSnapshot
@@ -2786,21 +2796,32 @@
   };
   function handle(request){
     if(request.type==='mega-tasks')return globalThis.SpiderTasks?.handle(request)||{};
+    if(request.type==='mega-daily-raid')return globalThis.SpiderDailyRaid?.handle(request)||{error:'请刷新游戏页再试。'};
     if(request.type==='mega-predict-status')return {kinds:window.SpiderPredictCheck?.list()||[]};
     if(request.type==='mega-predict-reset'){
       window.SpiderPredictCheck?.reset(String(request.kind));
       predictChanged();
       return {kinds:window.SpiderPredictCheck?.list()||[]};
     }
+    if(request.type?.startsWith('mega-dex-')||request.type==='mega-prefs')return globalThis.SpiderPageData?.(request)||{error:'请刷新游戏网页。'};
+    if(request.type?.startsWith('mega-train-'))return globalThis.SpiderTrainRequest?.(request) || {error:'请刷新游戏网页。'};
     if(request.type?.startsWith('mega-egg-'))return globalThis.SpiderEggRequest?.(request) || {error:'请刷新游戏网页。'};
     if(request.type?.startsWith('mega-road-'))return globalThis.SpiderRoadHandle?.(request) || {error:'请刷新游戏以加载路闪预测。'};
     if(request.type==='mega-log-export')return SpiderLog.exportLog(String(request.module),{build:bundleSeen(),message,job:job&&{key:job.key,variant:job.variant,mode:job.mode,rounds:turns},
       queue:queueTargets,predict:window.SpiderPredictCheck?.list(),berry:berryState,keptTeam:farmTeam?.steps.length,loop:loopExecution,slot:slotExecution,craft:craftExecution,sell:sellExecution});
     if(request.type==='mega-verify')return verifyBuild();
-    if(['mega-start','mega-queue-start','mega-spot-cycle'].includes(request.type)&&globalThis.PCTAuto?.isActing())return {...status(),error:'请先暂停路闪全自动。'};
+    if(['mega-start','mega-queue-start','mega-spot-cycle'].includes(request.type)){
+      if(!request.byQueue)megaAsk=askOf(request);
+      const wait=!request.byQueue&&globalThis.SpiderTasks?.join('mega');
+      if(wait)return {...status(),error:wait};
+    }
     if(request.type==='mega-loop-status')return loopStatus();
     if(request.type==='mega-loop-start'){
-      if(globalThis.PCTAuto?.isActing())return {...loopStatus(),error:'请先暂停路闪全自动。'};
+      const key={quest:'quest',rotom:'rotom'}[request.mode]||'loop';
+      if(key==='loop')hookPrefs.spiderLoopCustom=request;
+      if(key==='quest')hookPrefs.spiderLoopQuests=request.keys;
+      const wait=!request.byQueue&&globalThis.SpiderTasks?.join(key);
+      if(wait)return {...loopStatus(),error:wait};
       return startLoopRun(request);
     }
     if(request.type==='mega-loop-stop'){globalThis.SpiderTasks?.halted(['loop','quest','rotom']);return stopLoopRun('已手动停止定点循环。');}
@@ -2849,7 +2870,7 @@
       return {...out,slotExecution};
     }
     if(request.type==='mega-overview')return status(true);
-    if(request.type==='mega-stop'){globalThis.SpiderTasks?.halted(['mega']);stopQueue('已停止');}
+    if(request.type==='mega-stop'){globalThis.SpiderTasks?.halted(['mega']);megaAsk=null;stopQueue('已停止');}
     if(request.type==='mega-spot-cycle'&&!job&&queueTimer===null){
       const save=read();
       if(!save?.adv||!gameLoaded()||!gate(save))message='地点循环需在游戏载入并完成卡洛斯联盟后开启';
@@ -2929,10 +2950,18 @@
   function pauseAfterBattle(running,halt){
     if(!running())return Promise.resolve();
     const since=Date.now();
+    let exit=null;
     pausing=true;
     return new Promise(resolve=>{
       const check=()=>{
-        const save=read(),live=save&&liveWildRoute(save);
+        const save=readNow(),zone=save?.adv?.zone;
+        // 限时 Mega 战还在场上：打完这一场，先退出来再让开。不退的话，别的任务都被「特殊战斗」挡着，谁也开不了
+        if(running()&&job?.mode==='raid'&&zone&&raidKeyOf(zone)===job.key&&Date.now()-since<75000){
+          if(!exit&&(save.adv.battle||save.adv.pending)&&Date.now()-since<60000)return void setTimeout(check,200);
+          exit||=completedExit(zone,'先让别的任务');
+          if(!exitCompletedZone(save,Date.now(),exit))return void setTimeout(check,200);
+        }
+        const live=save&&liveWildRoute(save);
         const free=!live||!live.battle&&!live.pending||Date.now()-since>15000&&askPredict(save,'route')?.leave;
         if(!free&&running())return void setTimeout(check,200);
         pausing=false;
@@ -2941,6 +2970,24 @@
       };
       check();
     });
+  }
+  // 玩家单独点的那一颗（或地点循环）。让开以后照原样接着刷；清单不用记，用现在勾选的
+  let megaAsk=null,megaGotAt=0;
+  function askOf(request,had){
+    const save=read();
+    return request.type==='mega-queue-start'||!save?.adv?null:{request:{...request,byQueue:true},normal:had?.normal??R.found(save,request.key,false),shiny:had?.shiny??R.found(save,request.key,true)};
+  }
+  // 单独点的那一颗现在怎样。拿到了就算做完，停几秒再回到勾选的清单
+  function askedState(save){
+    if(megaGotAt&&Date.now()-megaGotAt<6000)return {done:true,note:'拿到了'};
+    if(!megaAsk||queueTimer!==null)return null;
+    const {request:{type,key,variant},normal,shiny}=megaAsk;
+    if(type!=='mega-start')return {ready:true,note:message};
+    const gotNormal=R.found(save,key,false)>normal,gotShiny=R.found(save,key,true)>shiny;
+    if(variant==='normal'?gotNormal:variant==='shiny'?gotShiny:gotNormal||gotShiny){megaAsk=null;megaGotAt=Date.now();return {done:true,note:'拿到了'};}
+    if(job)return {ready:true,note:message};
+    const result=check(save,key,Date.now(),environment(),['normal','shiny'].includes(variant)?variant:null);
+    return {ready:!!result.ready,note:names.get(key)+(result.ready?'':'：'+(result.reason||'现在刷不了'))};
   }
   function hook(name,{running,look,start:begin,halt}){
     // 没开始成功要说出来，战斗任务好换下一项
@@ -2960,18 +3007,20 @@
   }
   const loopHook=(name,mode,look,request)=>hook(name,{
     running:()=>loopRun?.mode===mode,look:save=>loopRun?.mode===mode?{...look(save),note:loopExecution.message}:look(save),
-    start:()=>handle({type:'mega-loop-start',mode,...request?.()}),halt:()=>stopLoopRun('已暂停，先做别的任务。')
+    start:()=>handle({...request?.(),type:'mega-loop-start',mode,byQueue:true}),halt:()=>stopLoopRun('已暂停，先做别的任务。')
   });
   Object.assign(globalThis.SpiderTaskHooks||={},{
     mega:hook('Mega 石',{
       running:()=>queueTimer!==null||!!job,
       look(save){
+        const asked=askedState(save);
+        if(asked)return asked;
         const list=queueTimer!==null?queueTargets:parseTargets(hookPrefs.megaBatchTargets),left=list.filter(target=>missing(save,target));
         if(!left.length)return {done:true,note:list.length?'勾选的石头都到手了':'没有勾选石头'};
         const ready=gate(save)&&!!chooseTarget(save,Date.now(),{targets:left});
         return {ready,waiting:queueTimer!==null&&!job&&!ready,note:!ready&&pausedNote(save,left)||(queueTimer!==null||job?message:'还差 '+left.length+' 颗'+(ready?'':'，现在的天气或时段刷不了'))};
       },
-      start:()=>handle({type:'mega-queue-start',targets:hookPrefs.megaBatchTargets,queueSort:hookPrefs.megaQueueSort,weatherFirst:hookPrefs.megaQueueSort?.weather===true}),
+      start:()=>megaAsk?handle(megaAsk.request):handle({byQueue:true,type:'mega-queue-start',targets:hookPrefs.megaBatchTargets,queueSort:hookPrefs.megaQueueSort,weatherFirst:hookPrefs.megaQueueSort?.weather===true}),
       halt:()=>stopQueue('已暂停，先做别的任务')
     }),
     loop:loopHook('定点循环','custom',save=>{
@@ -3012,6 +3061,7 @@
       return;
     }
     const request=saved.request;
+    if(request)megaAsk=askOf(request,saved);
     if(request?.type==='mega-start'){
       const {key,variant}=request;
       const gotNormal=R.found(save,key,false)>saved.normal;

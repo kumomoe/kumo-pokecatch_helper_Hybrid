@@ -3,9 +3,9 @@
 // 每一步先把任务存好再动作；情况对不上就停下来等玩家处理，不重复点。
 (() => {
   'use strict';
-  const KEY = 'spiderOfflineLegend', WAIT = 'spiderOfflineWait', LAST = 'spiderOfflineLast', TAB = 'spiderOfflineTab', SAVE = 'gachamon-save-v1';
+  const KEY = 'spiderOfflineLegend', WAIT = 'spiderOfflineWait', GAP = 'spiderOfflineGap', LAST = 'spiderOfflineLast', TAB = 'spiderOfflineTab', SAVE = 'gachamon-save-v1';
   const LIMIT = 300, MARGIN = 6000, MIN_AWAY = 21000;
-  // 换结果的那一圈能快就快。ROUND：两次刷新至少隔这么久；SETTLE：进游戏后等多久再离开，太早离开游戏不会记下新的时刻，那时自动加长
+  // 换结果的那一圈能快就快。ROUND：两次刷新至少隔这么久，玩家可以自己填得更久；SETTLE：进游戏后等多久再离开，太早离开游戏不会记下新的时刻，那时自动加长
   const ROUND = 2500, SETTLE = 300, SETTLE_MAX = 3000;
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const visible = el => !!el?.getClientRects().length;
@@ -23,9 +23,11 @@
   }
   // 存完再读回来核对，没存好就不往下走
   async function keep(change) {
+    const token = turn;
     const next = { ...job, ...change, step: (job?.step || 0) + 1, at: Date.now() };
     await chrome.storage.local.set({ [KEY]: next });
     const { [KEY]: back } = await chrome.storage.local.get(KEY);
+    if (turn !== token) throw Error('离线抓已停止');
     if (back?.step !== next.step || back.phase !== next.phase) throw Error('任务没有存好，先停下');
     job = next;
   }
@@ -33,7 +35,10 @@
     const reply = await window.MegaMineRequest?.({ type: 'mega-elite-battle-state', options: { offline: { ...target, save } } }, true);
     return reply?.offline || null;
   };
-  const targetOf = ({ zoneId, foe, shiny }) => ({ zoneId, foe, shiny });
+  const lastKey = ({ owner }) => LAST + (owner ? ':' + owner : '');
+  const targetOf = ({ zoneId, raid, foe, shiny }) => ({ zoneId, raid, foe, shiny });
+  // 存档里还在不在要抓的那一场：神兽看区域，每日团闪看团体战
+  const placed = save => job.raid ? !!save?.adv?.event?.raid && save.adv.event.reg === job.raid && Number(save.adv.event.id) === job.foe : Number(save?.adv?.zone?.id) === job.zoneId;
 
   /* ---------- 计算页 ---------- */
   let port = null, calls = 0;
@@ -121,25 +126,49 @@
   ].filter(Boolean);
 
   /* ---------- 开始、停止、结束 ---------- */
-  async function start({ zoneId, foe, shiny, name }) {
+  // owner：谁要抓的，结果分开记。空着是一键扫荡
+  async function start({ zoneId, raid = '', foe, shiny, name, owner = '' }) {
     if (job) return { error: '已经有一个离线抓在进行' };
-    const save = SpiderSave.read(), target = { zoneId: Number(zoneId), foe: Number(foe), shiny: !!shiny };
-    if (!save?.trainer || !target.zoneId || !target.foe) return { error: '读不到存档' };
+    const attempt = ++turn, stopped = () => attempt !== turn;
+    const save = SpiderSave.read(), target = { zoneId: Number(zoneId) || 0, raid: String(raid), foe: Number(foe), shiny: !!shiny };
+    if (!save?.trainer || !target.zoneId && !target.raid || !target.foe) return { error: '读不到存档' };
     const state = await engine(target, true);
-    if (!state?.here) return { error: '还没有进到要抓的区域' };
+    if (stopped()) return {error:'离线抓已停止'};
+    if (!state?.here) return { error: state?.error || '还没有进到要抓的区域' };
+    if (state.lent?.length) {
+      // 保存可能稍后才落盘。只能用游戏已保存的借用记录，没保存就保持在线。
+      let confirmed = false;
+      for (let i=0;i<8;i++) {
+        if (stopped()) return {error:'离线抓已停止'};
+        const fresh = SpiderSave.read();
+        if (accountOf(fresh) !== accountOf(save)) return {error:'存档已切换'};
+        if (state.lent.every(uid => fresh.fl?.copies?.[uid])) { confirmed = true; break; }
+        await sleep(250);
+      }
+      if (!confirmed) return {error:'好友助战还未保存，暂不离开游戏'};
+      if (job) return {error:'已有离线任务在进行'};
+      const verified = await engine(target);
+      if (stopped()) return {error:'离线抓已停止'};
+      if (!verified?.here || verified.caught || state.lent.some(uid=>!verified.lent?.includes(uid))) return {error:'队伍或捕捉目标已变化，请重新配队'};
+    }
+    globalThis.SpiderLog?.note('offline','准备离线捕捉',{...target,lent:state.lent?.length || 0});
     if (state.caught) return { error: '已经抓到了' };
     ended = false;
-    job = { ...target, name: String(name || '#' + foe), account: accountOf(save), tab: tabId(), rolls: 0, wrong: 0, cycles: [], startedAt: Date.now(), step: 0 };
+    job = { ...target, owner: String(owner), name: String(name || '#' + foe), account: accountOf(save), tab: tabId(), lent: state.lent || [], rolls: 0, wrong: 0, cycles: [], startedAt: Date.now(), step: 0 };
     try {
       await keep({ phase: 'leaving', mark: state.mark, leftAt: Date.now() });
-    } catch (error) { job = null; return { error: error.message }; }
-    setTimeout(() => location.reload(), 100);
+    } catch (error) { if (!stopped()) job = null; return { error: error.message }; }
+    if (stopped()) return {error:'离线抓已停止'};
+    setTimeout(() => { if (!stopped() && job?.phase === 'leaving') location.reload(); }, 100);
+    // 页面没能刷新时别一直占着，让玩家看到
+    setTimeout(() => { if (!stopped() && job?.phase === 'leaving') void pause('页面没有刷新'); }, 15000);
     return { leaving: true };
   }
   async function finish(result) {
-    const last = { ...result, zoneId: job.zoneId, foe: job.foe, shiny: job.shiny, name: job.name, rolls: job.rolls, ms: Date.now() - job.startedAt, at: Date.now() };
+    const last = { ...result, zoneId: job.zoneId, raid: job.raid || '', foe: job.foe, shiny: job.shiny, name: job.name, rolls: job.rolls, ms: Date.now() - job.startedAt, at: Date.now() };
     show({ text: result.caught ? '抓到了！换了 ' + job.rolls + ' 次结果，一共用了 ' + minutes(last.ms) + '。' : result.reason, bad: !result.caught, closed: true });
-    await chrome.storage.local.set({ [LAST]: last });
+    globalThis.SpiderLog?.note('offline',result.caught?'捕捉成功':'结束离线捕捉',last);
+    await chrome.storage.local.set({ [lastKey(job)]: last });
     await chrome.storage.local.remove(KEY);
     job = null;
     ended = true;
@@ -154,8 +183,12 @@
     job = null;
     closeCard();
     if (!had) return;
-    try { await chrome.storage.local.remove(KEY); } catch {}
-    globalThis.SpiderSweepDrop?.();
+    try {
+      // 玩家自己停的也记下，不然战斗任务会马上再开一次
+      if (had.owner) await chrome.storage.local.set({ [lastKey(had)]: { caught: false, reason: '您停下了离线抓', zoneId: had.zoneId, raid: had.raid || '', foe: had.foe, shiny: had.shiny, name: had.name, rolls: had.rolls, ms: Date.now() - had.startedAt, at: Date.now() } });
+      await chrome.storage.local.remove(KEY);
+    } catch {}
+    if (!had.owner) globalThis.SpiderSweepDrop?.();
     done();
   }
   async function pause(reason) {
@@ -192,9 +225,9 @@
       if (waited > 90000) throw Error('一直没有看到标题页的「继续」');
     }
     while (alive()) {
-      const raw = localStorage.getItem(SAVE), save = SpiderSave.read(), zone = save?.adv?.zone;
+      const raw = localStorage.getItem(SAVE), save = SpiderSave.read();
       if (accountOf(save) !== job.account) throw Error('现在的存档不是离开时的那一份');
-      if (Number(zone?.id) !== job.zoneId) throw Error('存档里已经不在要抓的区域');
+      if (!placed(save)) throw Error('存档里已经不在要抓的' + (job.raid ? '团体战' : '区域'));
       const lost = job.lostAt === job.leftAt ? job.lost : compare(save);
       if (job.lostAt !== job.leftAt) {
         // 离开的时刻没变，结果也不会变：上次走得太早了，之后在游戏里多待一会儿
@@ -206,7 +239,7 @@
       const known = job.ballMs && job.rate, overhead = job.cycles.length ? [...job.cycles].sort((a, b) => a - b)[job.cycles.length >> 1] : 8000;
       // 玩家设了最多等多久就照玩家的，没设才估算
       const own = Math.min(480, Number((await chrome.storage.local.get(WAIT))[WAIT]) || 0) * 60000;
-      const cutOf = async () => own || (await ask({ type: 'cut', mean: job.ballMs / job.rate, overhead })).cut;
+      const cutOf = async () => own || (await ask({ type: 'cut', mean: job.ballMs * (job.mean || 1 / job.rate), overhead })).cut;
       const look = maxMs => ask({ type: 'away', save: raw, target: targetOf(job), maxMs, now: Date.now() });
       let cut = known ? await cutOf() : 0, result = await look(known ? cut + 1000 : Math.max(1800000, own + 1000));
       if (!alive()) return;
@@ -216,11 +249,11 @@
         result = await look(7200000);
         if (!alive()) return;
       }
-      if (result.balls >= 3 || !known && result.balls) await keep({ ballMs: result.ballMs, rate: result.rate });
+      if (result.balls >= 3 || !known && result.balls) await keep({ ballMs: result.ballMs, rate: result.rate, mean: result.mean });
       if (!job.ballMs) { await enter(alive, raw, '离线两小时都扔不出球，这支队伍打不赢，先不抓了'); return; }
       cut = await cutOf();
       await keep({ cut, own: !!own });
-      if (result.state === 'left' && result.leftMs <= cut) { await enter(alive, raw, '区域马上要关闭，来不及抓了'); return; }
+      if (result.state === 'left' && result.leftMs <= cut) { await enter(alive, raw, job.raid ? '今天的团体战马上要换了，来不及抓' : '区域马上要关闭，来不及抓了'); return; }
       const hit = result.state === 'hit' && result.ms <= cut;
       const wait = Math.max(MIN_AWAY, hit ? result.ms + MARGIN : 0);
       const skew = ((await engine(targetOf(job)))?.clock ?? Date.now()) - Date.now();
@@ -273,9 +306,12 @@
     let state = null;
     // 知道这次抓不到、只是进来换一个结果的，不用等离线小结
     const pass = !job.expect && !job.giveUp;
+    // 「继续」那一下没点进去（网慢，或刚好又刷新了一次）：保活那边让着这里不会点，所以自己再点，不能两边都干等
+    let pressed = Date.now();
     for (const from = Date.now(); ;) {
       await sleep(pass ? 80 : 700);
       if (!alive()) return;
+      if (Date.now() - pressed > 3500 && goButton()) { pressed = Date.now(); goButton().click(); }
       if (!document.querySelector('.ti-go,.title-fx')) {
         state = await engine(targetOf(job));
         // 游戏还在和服务器核对存档时先等一等，最多 8 秒
@@ -293,11 +329,15 @@
     if (accountOf(SpiderSave.read()) !== job.account) throw Error('现在的存档不是离开时的那一份');
     if (state.caught) { await finish({ caught: true }); return; }
     if (job.giveUp) { await finish({ caught: false, reason: job.giveUp }); return; }
-    if (!state.here) { await finish({ caught: false, reason: '没有抓到，而且已经不在那个区域了' }); return; }
+    if (!state.here) { await finish({ caught: false, reason: '没有抓到，而且已经不在那一场里了' }); return; }
+    // 好友把借出来的那只换走了：队伍少了人，别再白刷，回去重新配队
+    if (job.lent?.some(uid => !state.lent?.includes(uid))) { await finish({ caught: false, again: true, reason: '借来的精灵被好友收回了，重新配队再抓' }); return; }
     const wrong = job.wrong + (job.expect ? 1 : 0);
     if (wrong >= 2) { await finish({ caught: false, reason: '两次算出会抓到，实际都没有，预测不准，先停用' }); return; }
     if (job.rolls + 1 >= LIMIT) { await finish({ caught: false, reason: '换了 ' + LIMIT + ' 次结果还没抓到，先停下' }); return; }
-    await sleep(Math.max(pass ? job.settle || SETTLE : 1800, ROUND - (Date.now() - job.leftAt)));
+    const gap = Math.max(ROUND, Math.min(600, Number((await chrome.storage.local.get(GAP))[GAP]) || 0) * 1000);
+    if (gap > ROUND) show({ text: '两次刷新至少隔 ' + gap / 1000 + ' 秒，等一下再走…', rows: facts() });
+    await sleep(Math.max(pass ? job.settle || SETTLE : 1800, gap - (Date.now() - job.leftAt)));
     if (!alive()) return;
     const fresh = await engine(targetOf(job), true);
     if (!fresh?.here) throw Error('读不到游戏现在的状态');
@@ -307,21 +347,28 @@
   }
 
   /* ---------- 对外 ---------- */
+  const titanSetting = globalThis.MegaStoneRules.titanAway;
+  const isTitan = owner => owner === 'titan' || owner === 'titanNormal';
+  let startingOwner = '';
   const ready = (async () => {
     try {
-      const { [KEY]: saved } = await chrome.storage.local.get(KEY);
+      const storage = await chrome.storage.local.get([KEY,titanSetting.key,titanSetting.legacy]);
+      const saved = storage[KEY];
       if (!saved) return;
       // 别的标签页刚开始的任务不去碰；那个标签页没了，过一会儿再开游戏时让玩家自己决定
       if (saved.tab !== tabId()) {
         if (Date.now() - saved.at < 600000) return;
         job = { ...saved, tab: tabId(), phase: 'paused', reason: '上次离线抓 ' + saved.name + ' 没有做完' };
       } else job = saved;
-      setTimeout(() => { void run(); }, 0);
+      if (isTitan(job.owner) && !titanSetting.read(storage).on) { await stop(); return; }
+      setTimeout(() => { if (job) void run(); }, 0);
     } catch {}
   })();
   void ready.then(() => { if (!job) done(); });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.spiderStopAllTasksAt?.newValue && job) void stop();
+    if (area !== 'local') return;
+    const turnedOff = changes[titanSetting.key] && changes[titanSetting.key].newValue?.on !== true;
+    if (changes.spiderStopAllTasksAt?.newValue || (turnedOff && isTitan(job?.owner || startingOwner))) void stop();
   });
   globalThis.SpiderOffline = {
     ready, settled,
@@ -329,7 +376,12 @@
     // 刷新是自己做的，所以没开「刷新接续」时扫荡也要能接着跑
     holding: () => !!job || ended,
     handle(request) {
-      if (request.type === 'mega-offline-start') return start(request.options || {});
+      if (request.type === 'mega-offline-start') {
+        const options = request.options || {};
+        if (startingOwner || job) return Promise.resolve({error:'已经有一个离线抓在进行'});
+        startingOwner = options.owner || 'sweep';
+        return start(options).finally(()=>{startingOwner='';});
+      }
       if (request.type === 'mega-offline-stop') return stop().then(() => ({ stopped: true }));
       return { running: !!job, name: job?.name || '', phase: job?.phase || '', rolls: job?.rolls || 0 };
     }

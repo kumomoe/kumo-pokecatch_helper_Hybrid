@@ -134,6 +134,12 @@
     }
     if (over) return end(finished);
     if (q('#modal-root.open')) return wait('游戏里有弹窗，关掉后接着转', 900);
+    // 自动重挂在等页面：这一转已经完了，让它先用一会儿
+    if (globalThis.SpiderPage.wanted('task')) {
+      if (run.away) globalThis.SpiderPage.giveBack();
+      Object.assign(run, { here: false, away: false, batch: 0, restUntil: now + 25000 });
+      return wait('自动重挂要用一下交换页，弄完接着转');
+    }
     if (run.away && run.batch >= BATCH && now - touched < AWAKE) {
       globalThis.SpiderPage.giveBack();
       Object.assign(run, { here: false, away: false, batch: 0, restUntil: now + REST });

@@ -81,6 +81,9 @@
     for (const input of chips) input.onchange = () => void change({[input.dataset.eggSet]:input.checked});
     keepLeft.onchange = () => void change({keep:Number(keepLeft.value)});
     speedLeft.onchange = () => void change({speedKeep:Number(speedLeft.value)});
+    /* ---------- 收蛋带上差不多娃娃 ---------- */
+    const nurseOn = $('egg-nurse-on'), nurseNote = $('egg-nurse-note');
+    nurseOn.onchange = async () => { await send('mega-egg-nurse-action', {patch:{on:nurseOn.checked}}); await refreshKeeper(); };
     const wish = SpiderWish.create($('egg-wish'), {
       kind:'egg', catalog:async () => (await send('mega-egg-catalog'))?.list,
       empty:'还没有愿望。搜名字加入，或在下面的市场热门里点一只。',
@@ -90,21 +93,39 @@
         const next = keeper.plan.find(row => row.wish === SpiderWish.label(item));
         if (next) return {text:next.index ? '再过 ' + next.index + ' 颗，第 ' + (next.index + 1) + ' 颗就是' : '下一颗就是', good:true};
         if (item.t === 'rule') return null;
-        return {text:keeper.full.includes(item.fam) ? '异色已集齐' : keeper.shinyParents.includes(item.fam) ? '有异色亲代，等合适的蛋' : keeper.have.includes(item.fam) ? '缺异色亲代，很少能闪' : '仓库里没有能当亲代的'};
+        return {text:keeper.full.includes(item.fam) ? '异色已集齐' : keeper.shinyParents.includes(item.fam) ? '有异色亲代，等合适的蛋' : keeper.taken?.[item.fam] ? '异色' + keeper.taken[item.fam].name + keeper.taken[item.fam].text : keeper.have.includes(item.fam) ? '缺异色亲代，很少能闪' : '仓库里没有能当亲代的'};
       }
     });
     const RESULT = {none:['不闪', ''], berry:['喂果才闪', 'is-berry'], yes:['会闪', 'is-sure']};
-    // 每颗蛋约 4 小时，用小时说清楚就够了
-    const later = at => { const hours = (at - Date.now()) / 3600000; return hours < 1 ? '不到 1 小时' : hours < 48 ? '约 ' + Math.round(hours) + ' 小时后' : '约 ' + Math.round(hours / 24) + ' 天后'; };
+    // 喂加速果时可能几分钟就一颗，一小时内的写分钟
+    const later = at => { const hours = (at - Date.now()) / 3600000; return hours < 1 / 30 ? '马上' : hours < 1 ? '约 ' + Math.round(hours * 60) + ' 分钟后' : hours < 48 ? '约 ' + Math.round(hours) + ' 小时后' : '约 ' + Math.round(hours / 24) + ' 天后'; };
     function todo(row) {
       if (row.result === 'none') return '不动亲代';
       if (!row.name) return row.why || '不动亲代';
       const {move} = row;
       return [move && (move.inPen ? '把' + move.name + '排到这一颗' : '换上' + (move.shiny ? '异色' : '') + move.name), row.feed && '喂 1 个靛莓果'].filter(Boolean).join('，') || '现在的亲代正好';
     }
+    // 上面的时间是怎么算的
+    function paceText({settings:chosen, pace, state, nurse}) {
+      if (!pace) return '';
+      // 收蛋带差不多娃娃时，孵好的也会自动打开
+      const settings = {...chosen, hatch:chosen.hatch || !!nurse?.on};
+      const idle = state.ditto ? '' : '培育屋里没有百变怪，现在不下蛋，时间从' + (settings.on ? '换上' : '放进') + '百变怪后算起。';
+      const full = pace.waits ? '孵化器 ' + pace.slots + ' 格放满后，要等孵好的' + (settings.hatch ? '自动打开' : '打开') + '才会下下一颗' + (settings.hatch ? '。' : '；这里按孵好马上打开算，没打开就会往后推。') : '';
+      if (settings.speed && !pace.feeds) return idle + full;
+      if (settings.speed && !pace.used) return idle + '加速果没有超过保留数的，不会喂，现在按自然下蛋算。' + full;
+      if (pace.used) return idle + '预计按喂加速果计算，实际喂果需开启托管。' + (pace.fed >= pace.count ? '后面 ' + pace.count + ' 颗都够喂' : '库存喂到第 ' + pace.fed + ' 颗，之后每颗约 4 小时') + '。' + full;
+      return idle + full;
+    }
     function drawKeeper() {
       const {settings, plan, state, error, note, log} = keeper;
+      const pace = paceText(keeper);
+      if ($('egg-pace').textContent !== pace) $('egg-pace').textContent = pace;
       keepOn.checked = settings.on;
+      if (keeper.nurse) {
+        nurseOn.checked = keeper.nurse.on;
+        nurseNote.textContent = keeper.nurse.on ? keeper.nurse.note || '正在看培育屋' : '蛋孵好时，先换上普通和异色的差不多娃娃，再打开蛋，进度涨了马上换回原来的。';
+      }
       for (const input of chips) input.checked = settings[input.dataset.eggSet];
       if (document.activeElement !== keepLeft) keepLeft.value = settings.keep;
       if (document.activeElement !== speedLeft) speedLeft.value = settings.speedKeep;

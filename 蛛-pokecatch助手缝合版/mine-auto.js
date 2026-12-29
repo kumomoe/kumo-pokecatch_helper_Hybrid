@@ -3,9 +3,9 @@
   'use strict';
   if(location.origin!=='https://pokecatch-online.app')return;
   const {keys,all,scopeOf}=window.SpiderMineSettings, KEY=keys.auto, STOP='spiderStopAllTasksAt';
-  let prefs={}, state={}, paused=false;
+  let prefs={}, state={}, paused=false, wait='正在核对日常和传说团体战';
   const isOn=()=>prefs[KEY]?.on===true;
-  const tell=()=>window.postMessage({type:'pc-ch:auto',on:isOn()&&!paused,account:prefs[KEY]?.account||'',scope:scopeOf(prefs,'ten')},location.origin);
+  const tell=()=>window.postMessage({type:'pc-ch:auto',on:isOn()&&!paused,account:prefs[KEY]?.account||'',wait,scope:scopeOf(prefs,'ten')},location.origin);
   function save(patch){
     prefs[KEY]={...prefs[KEY],...patch};
     try{void chrome.storage.local.set({[KEY]:prefs[KEY]}).catch(()=>{});}catch{}
@@ -33,11 +33,14 @@
     if(reason)save({on:false,reason});
     else if(isOn()&&next.on&&next.account&&next.account!==prefs[KEY].account)save({account:next.account});
   });
+  // 今天的糖果工厂和方块首领要先打时，让它等一等
+  const look=()=>{const next=globalThis.SpiderTasks?.mineWait?.()??'正在核对日常和传说团体战';if(next===wait)return;if(!wait!==!next)log(next||'日常打完了，接着派');wait=next;if(isOn())tell();};
+  setInterval(()=>{if(isOn())look();},3000);
   // 总览用。它不占用战斗，可以和别的任务同时跑
   (window.SpiderTaskHooks||={}).mine={
     name:'地下通道自动派出',background:true,
     state:()=>({on:isOn(),done:isOn()&&state.done===true,note:isOn()?state.note||'正在启动…':prefs[KEY]?.reason?'已停下：'+prefs[KEY].reason:'替您领取、派出、重排，每天接着跑'}),
-    set(on){paused=false;save(on?{on:true,account:'',reason:''}:{on:false,reason:''});log(on?'打开':'关闭');tell();return '';},
+    set(on){paused=false;look();save(on?{on:true,account:'',reason:''}:{on:false,reason:''});log(on?'打开':'关闭');tell();return '';},
   };
   // 今天剩下的趟次要用的精灵，别的模块自动配队时请避开
   window.SpiderMineReservedUids=()=>isOn()?[...state.uids||[]]:[];

@@ -69,6 +69,13 @@
     dlg.oncancel=e=>{e.preventDefault();done(false);};
     dlg.showModal();
   });
+  window.SpiderAskOffline=()=>new Promise(resolve=>{
+    const dialog=byId('offline-confirm'), end=ok=>{dialog.close();resolve(ok);};
+    byId('offline-confirm-cancel').onclick=()=>end(false);
+    byId('offline-confirm-go').onclick=()=>end(true);
+    dialog.oncancel=event=>{event.preventDefault();end(false);};
+    dialog.showModal();
+  });
   if(autoBerryBtn){
     autoBerryBtn.onclick=async()=>{
       const next=!autoEatBerry;
@@ -102,7 +109,10 @@
   let tab;
   let filter='all';
   let variantFilter='both';
-  let state;
+  let state, megaRevision=0;
+  // 单颗、批量和地点循环都以游戏页上报的执行状态为准。排队时仍可在刷取页取消。
+  const megaRunning=()=>!!state?.job || state?.queue?.running===true;
+  window.SpiderMegaRunning=megaRunning;
   let fingerprint='';
   let cardsFingerprint='';
   let busy=false;
@@ -195,6 +205,8 @@
     // 小弹窗一关，里面的扫荡就没了；连着这条线，网页那边能马上知道并收尾
     hold:floating?null:lease=>{try{return chrome.tabs.connect(tab.id,{name:'spider-sweep:'+lease,frameId:0});}catch{return null;}}});
   const storyPanel=window.SpiderStoryPanel.setup(send);
+  const dexPanel=window.SpiderDexPanel.setup(send);
+  const trainPanel=window.SpiderTrainPanel.setup(send);
   const stopTasks=byId('total-plan-stop');
   const planStatus=byId('total-plan-status');
   const stopKey='spiderStopAllTasksAt';
@@ -236,6 +248,8 @@
     {key:'filter',el:filterModule,button:byId('toggle-filter')},
     {key:'ban',el:banModule,button:byId('toggle-ban')},
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
+    {key:'dex',el:byId('dex-module'),button:byId('toggle-dex')},
+    {key:'train',el:byId('train-module'),button:byId('toggle-train')},
     {key:'coyote',el:coyoteModule,button:byId('toggle-coyote')},
     {key:'settings',el:settingsModule,button:byId('toggle-settings')},
     {key:'totalPlan',el:byId('total-plan-module'),button:byId('toggle-total-plan')},
@@ -270,6 +284,8 @@
     if(name==='filter')void filterPanel.refresh();
     if(name==='ban')void banPanel.refresh();
     if(name==='story')storyPanel.refresh();
+    if(name==='dex')void dexPanel.refresh();
+    if(name==='train')void trainPanel.refresh();
     if(name==='egg'){void refreshSpiky();void eggPanel.refresh();void roadPanel.refresh();}
     if(name==='totalPlan')void home.refresh(true);
     if(name==='settings')void settings.refresh();
@@ -299,7 +315,7 @@
     const request={type,...data};
     if(floating)return new Promise(resolve=>{
       const id=++messageId;
-      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},/^mega-(road|home|story)-/.test(type)?20000:type==='mega-verify'?5000:type==='mega-elite-apply'&&data.options?.lent!==true?8000:type==='mega-candy-feed'||type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type==='mega-mine-calc-debug-log'?20000:type==='mega-mine-calc-lend'||data.options?.lent===true?46000:1800);
+      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},/^mega-(road|home|story|dex)-/.test(type)?20000:type==='mega-verify'?5000:type==='mega-daily-raid'?60000:type==='mega-elite-apply'&&data.options?.lent!==true?8000:type==='mega-candy-feed'||type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type==='mega-mine-calc-debug-log'?20000:type==='mega-mine-calc-lend'||data.options?.lent===true?46000:1800);
       replies.set(id,state=>{clearTimeout(deadline);replies.delete(id);resolve(state);});
       window.parent.postMessage({type:'mega-frame-request',id,request},hostOrigin);
     });
@@ -597,7 +613,7 @@
     action.onclick=async()=>{
       busy=true;render();
       const result=await send('mega-start',{key:stone.k,variant:variant||'both'});
-      busy=false;sync(result);
+      busy=false;started(result);
     };
     box.append(check,name,place,count,action);
     if(!openStones.has(stone.k))return box;
@@ -628,7 +644,7 @@
   }
   function render(){
     const query=search.value.trim().toLowerCase();
-    const stamp=JSON.stringify([state,filter,variantFilter,query,busy,targets,queueSort,overviewSort,[...openStones]]);
+    const stamp=JSON.stringify([refusal(),state,filter,variantFilter,query,busy,targets,queueSort,overviewSort,[...openStones]]);
     if(stamp===fingerprint)return;
     fingerprint=stamp;
     const statuses=new Map((state?.stones||[]).map(item=>[item.key,item]));
@@ -650,8 +666,9 @@
     const running=!!state?.queue?.running;
     const cycle=state?.queue?.mode==='spot';
     byId('task-note').textContent=running?(cycle?'地点循环剩余 ':'队列剩余 ')+state.queue.remaining+' 项'+(state?.job?' · 操作 '+state.turns+' 次':'')
-      :state?.job?'保持游戏标签页可见 · 操作计数 '+state.turns:'';
-    byId('stop').hidden=!state?.job&&!running;
+      :state?.job?'保持游戏标签页可见 · 操作计数 '+state.turns:refusal();
+    if(state?.side&&!refusal())byId('task-note').append((byId('task-note').textContent?' · ':'')+state.side);
+    byId('stop').hidden=!megaRunning()&&!state?.queue?.queued;
     predictPanel.update(state);
     if(megaModule.hidden)return;
     byId('queue-count').textContent=cycle?'地点循环 · '+state.queue.remaining+' 项待取得':
@@ -761,12 +778,20 @@
     if(!banModule.hidden)void banPanel.refresh();
     if(!byId('total-plan-module').hidden)void home.refresh();
     if(!settingsModule.hidden)void settings.refresh();
-    const requestedOverview=filter==='overview';
+    const requestedOverview=filter==='overview', revision=megaRevision;
     const result=await send(requestedOverview?'mega-overview':'mega-status');
-    if(!busy&&requestedOverview===(filter==='overview'))sync(result);
+    if(!busy&&revision===megaRevision&&requestedOverview===(filter==='overview'))sync(result);
   }
-  function sync(result){state=result;render();}
-  byId('stop').addEventListener('click',async()=>sync(await send('mega-stop')));
+  function sync(result){megaRevision++;state=result;render();}
+  // 没能开始的原因留 20 秒，不让下一次刷新马上盖成「待机」
+  var refused='',refusedAt=0;
+  function started(result){refused=result?.error||'';refusedAt=Date.now();sync(result);}
+  function refusal(){return refused&&Date.now()-refusedAt<20000?refused:'';}
+  byId('stop').addEventListener('click',async()=>{
+    const result=await send('mega-stop');
+    refused='';
+    sync(result);
+  });
   byId('select-all').onclick=()=>{editTargets(addTargets(visibleTargets));byId('queue-details').open=true;};
   byId('select-both').onclick=()=>{editTargets(addTargets(allTargets));byId('queue-details').open=true;};
   byId('clear-selection').onclick=()=>editTargets([]);
@@ -782,7 +807,7 @@
     if(!targets.length)return;
     busy=true;editTargets(targets);
     const result=await send('mega-queue-start',{targets,queueSort,weatherFirst:queueSort.weather});
-    busy=false;sync(result);
+    busy=false;started(result);
   };
   const order=byId('queue-order');
   order.addEventListener('dragstart',event=>{
@@ -846,7 +871,11 @@
   async function init(){
     const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry',verifiedBuildKey,releaseNotesKey]);
     releaseConfirmed=data[releaseNotesKey]===true;
-    if(!releaseConfirmed)releaseNotes.showModal();
+    if(!releaseConfirmed){
+      releaseNotes.showModal();
+      // 打开时会自动选中最下面的「确定」，公告要从第一条看起
+      releaseNotes.scrollTop=0;
+    }
     verifiedBuild=data[verifiedBuildKey]||null;
     rewardSwitch.checked=data.megaAutoConfirmReward!==false;
     if(autoBerryBtn){

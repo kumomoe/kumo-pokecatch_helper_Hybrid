@@ -115,11 +115,11 @@
     }
 
     function renderSteps() {
-      const chIdx = Number(chapterSel.value);
-      const ch = chapters.find(c => c.i === chIdx);
+      const ch = chapterSel.value === '' ? null : chapters.find(c => c.i === Number(chapterSel.value));
       const prev = stepSel.value;
       if (!ch) {
-        stepSel.replaceChildren(new Option('暂无草丛', ''));
+        stepSel.replaceChildren(new Option('这个地区还没解锁', ''));
+        lockStart();
         return;
       }
       const opts = [];
@@ -141,7 +141,11 @@
       if (!opts.length) opts.push(new Option('暂无草丛', ''));
       stepSel.replaceChildren(...opts);
       if ([...stepSel.options].some(o => o.value === prev)) stepSel.value = prev;
+      lockStart();
     }
+    // 哪一页的循环在跑，就只锁哪一页的开始；别的页照样能点，会按轮着来的规则排
+    const runs = mode => !!lastState?.execution?.running && lastState.execution.mode === mode;
+    const lockStart = () => { customStart.disabled = lastState?.connected === false || runs('custom') || !stepSel.value; };
 
     regionSel.onchange = renderChapters;
     chapterSel.onchange = () => { renderSteps(); showRange(); };
@@ -177,7 +181,7 @@
       const notes = waiting.map(q => node('p', q.name + '现在刷不到，会跳过：' + q.prereqHint, 'loop-plan-empty loop-warn'));
       if (!plan.length) {
         questPlan.replaceChildren(...(notes.length ? notes : [node('p', '勾选上方未完成的任务道具后，自动规划并合并同章节最优刷取路线。', 'loop-plan-empty')]));
-        questStart.disabled = !lastState?.connected || !!lastState?.execution?.running;
+        questStart.disabled = !lastState?.connected || runs('quest');
         return;
       }
       const frag = document.createDocumentFragment();
@@ -196,7 +200,7 @@
       frag.append(ol, ...notes);
       questPlan.replaceChildren(frag);
       const runnable = plan.some(r => r.unlocked);
-      questStart.disabled = !runnable || !lastState?.connected || !!lastState?.execution?.running;
+      questStart.disabled = !runnable || !lastState?.connected || runs('quest');
     }
 
     function renderQuests() {
@@ -213,7 +217,7 @@
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.checked = !item.done && selectedQuests.has(item.key);
-        cb.disabled = item.done || !!lastState?.execution?.running;
+        cb.disabled = item.done || runs('quest');
         cb.onchange = () => {
           if (cb.checked) selectedQuests.add(item.key);
           else selectedQuests.delete(item.key);
@@ -239,7 +243,7 @@
     function renderRotom() {
       if (!rotomList || !rotomPlan) return;
       const items = lastState?.rotom || [];
-      const running = !!lastState?.execution?.running;
+      const running = runs('rotom');
       if (!items.length) {
         rotomList.replaceChildren(node('p', '等待游戏载入后自动检测洛托姆各变体进度与当前天气…', 'loop-plan-empty'));
         rotomPlan.replaceChildren();
@@ -310,37 +314,41 @@
       lootBodyEl.replaceChildren(frag);
     }
 
+    let missed = 0;
     function applyState(state) {
-      lastState = state || null;
+      // 电脑忙的时候偶尔收不到回应：先留着原来的样子，过一会儿自己再问，不把按钮锁死
+      if (!state && lastState?.connected && ++missed < 4) { again(2000); return; }
+      if (state) missed = 0;
+      lastState = state || { connected: false };
+      state = lastState;
       const exec = state?.execution || {};
       const running = !!exec.running;
       const connected = !!state?.connected;
       statusEl.textContent = connected
-        ? (exec.message || '待机')
-        : '请先打开游戏页并等待载入完成。';
-      customStart.disabled = !connected || running || !stepSel.value;
+        ? state.error || (exec.message || '待机') + (state.side ? ' · ' + state.side : '')
+        : '还没连上游戏，载入完会自动恢复。';
       // 三页共用一个循环，只在正在跑的那一页给停止按钮
       customStop.hidden = !running || exec.mode !== 'custom';
       questStop.hidden = !running || exec.mode !== 'quest';
       if (rotomStop) rotomStop.hidden = !running || exec.mode !== 'rotom';
-      regionSel.disabled = running;
-      chapterSel.disabled = running;
-      stepSel.disabled = running;
-      firstInput.disabled = running;
-      for (const button of rangeButtons) button.disabled = running;
-      questAll.disabled = running || !connected;
-      questClear.disabled = running || !connected;
+      const mine = runs('custom');
+      regionSel.disabled = mine;
+      chapterSel.disabled = mine;
+      stepSel.disabled = mine;
+      firstInput.disabled = mine;
+      for (const button of rangeButtons) button.disabled = mine;
+      questAll.disabled = runs('quest') || !connected;
+      questClear.disabled = runs('quest') || !connected;
       renderChapters();
       renderQuests();
       renderRotom();
       renderLoot(state?.loot);
-      clearInterval(pollTimer);
-      pollTimer = null;
-      if (running) {
-        pollTimer = setInterval(() => {
-          if (!module.hidden && !loading) void refresh();
-        }, 2500);
-      }
+      again(running ? 2500 : connected ? 8000 : 2000);
+    }
+    // 停在这一页就隔一会儿再看一次，状态变了按钮跟着变
+    function again(ms) {
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(() => { if (module.hidden) return; if (document.hidden || loading) again(ms); else void refresh(); }, ms);
     }
 
     async function refresh() {

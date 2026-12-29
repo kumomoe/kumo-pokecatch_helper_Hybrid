@@ -14,7 +14,7 @@
     return (Array.isArray(list) ? list : []).flatMap(item => {
       let wish = null;
       if (item?.t === 'rule') {
-        wish = {t:'rule', need:['dex','fam'].includes(item.need) ? item.need : '', reg:REGIONS[item.reg] ? item.reg : '',
+        wish = {t:'rule', need:['dex','fam','gone'].includes(item.need) ? item.need : '', reg:REGIONS[item.reg] ? item.reg : '',
           tier:TIERS[item.tier] ? item.tier : '', type:TYPES[item.type] ? item.type : '', ...item.hot === true && {hot:true}};
       } else if (['fam','mon'].includes(item?.t) && Number.isSafeInteger(item.id) && item.id > 0) {
         wish = {t:item.t, id:item.id, fam:Number(item.fam) || item.id, name:String(item.name || '#' + item.id).slice(0, 30)};
@@ -29,15 +29,15 @@
   // hot 是今天市场最抢手的家族，从高到低
   function match(wish, row, hot = []) {
     if (wish.t === 'mon') return row.id === wish.id;
-    if (wish.t === 'fam') return row.fam === wish.fam;
-    return (wish.need !== 'dex' || !row.collected) && (wish.need !== 'fam' || row.famNew) && (!wish.reg || row.reg === wish.reg) &&
+    if (wish.t === 'fam') return row.fam === wish.fam || row.roadFam === wish.fam;
+    return (wish.need !== 'dex' || !row.collected) && (wish.need !== 'fam' || row.famNew) && (wish.need !== 'gone' || row.famGone) && (!wish.reg || (row.placeReg || row.reg) === wish.reg) &&
       (!wish.tier || row.tier === wish.tier) && (!wish.type || row.types?.includes(wish.type)) && (!wish.hot || hot.includes(row.fam));
   }
   function label(wish) {
     if (wish.t !== 'rule') return wish.name;
     if (wish.hot) return '市场热门';
     const what = [REGIONS[wish.reg], TIERS[wish.tier], wish.type && TYPES[wish.type] + '属性'].filter(Boolean).join('、');
-    return (what || '全部') + ({dex:'未收集', fam:'全新家族'}[wish.need] || '精灵');
+    return (what || '全部') + ({dex:'未收集', fam:'全新家族', gone:'有图鉴但没留的家族'}[wish.need] || '精灵');
   }
 
   /* ---------- 面板里的编辑界面 ---------- */
@@ -63,7 +63,7 @@
       return el;
     }));
     const custom = make('div', 'wish-custom'), picks = {};
-    for (const [name, title, map] of [['reg', '哪个地区都行', REGIONS], ['tier', '不限稀有度', TIERS], ['type', '不限属性', TYPES], ['need', '收没收集都行', {dex:'图鉴里没有的', fam:'整个家族都没有的'}]]) {
+    for (const [name, title, map] of [['reg', '哪个地区都行', REGIONS], ['tier', '不限稀有度', TIERS], ['type', '不限属性', TYPES], ['need', '收没收集都行', {dex:'图鉴里没有的', fam:'整个家族都没有的', gone:'有图鉴但家族没留的'}]]) {
       const select = picks[name] = make('select');
       select.setAttribute('aria-label', title);
       select.append(...[['', title], ...Object.entries(map)].map(([value, text]) => { const option = make('option', '', text); option.value = value; return option; }));
@@ -87,7 +87,8 @@
       await save();
     }
     function addPicked() {
-      const items = [...picked.values()].map(row => whole ? {t:'fam', id:row.fam, fam:row.fam, name:species.find(x => x.id === row.fam)?.name || row.name}
+      const items = [...picked.values()].map(row => whole ? {t:'fam', id:kind === 'road' && row.roadFam || row.fam, fam:kind === 'road' && row.roadFam || row.fam,
+        name:kind === 'road' && row.roadFam === 479 ? '洛托姆' : species.find(x => x.id === row.fam)?.name || row.name}
         : {t:'mon', id:row.id, fam:row.fam, name:row.name});
       picked = new Map();
       query = search.value = '';
@@ -113,7 +114,8 @@
       confirm.disabled = !picked.size;
       confirm.textContent = picked.size ? '加入 ' + picked.size + ' 只' : '加入愿望单';
       const text = query.toLowerCase(), number = Number(text);
-      const hits = !text ? [] : species.filter(row => usable(row) && (number ? row.id === number || String(row.id).startsWith(text) : row.name.toLowerCase().includes(text)))
+      const alias = {479:'普通 本体 原形',47901:'加热 火 烤箱 微波炉',47902:'清洗 水 洗衣机',47903:'结冰 冰 冰箱',47904:'旋转 飞行 电风扇',47905:'切割 草 割草机'};
+      const hits = !text ? [] : species.filter(row => usable(row) && (number ? row.id === number || String(row.id).startsWith(text) : (row.name.toLowerCase().includes(text) || alias[row.id]?.split(' ').some(key => ('洛托姆'+key).includes(text) || (key+'洛托姆').includes(text)))))
         .sort((x, y) => Number(y.id === number) - Number(x.id === number) || Number(y.name === query) - Number(x.name === query) || x.id - y.id).slice(0, 12);
       const shown = [...new Map([...picked.values(), ...hits].map(row => [row.id, row])).values()];
       results.hidden = !shown.length && !text;

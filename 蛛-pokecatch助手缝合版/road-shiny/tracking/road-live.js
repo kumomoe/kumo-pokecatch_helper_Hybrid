@@ -36,7 +36,7 @@
         if (step.kind !== 'route' || !(step.wild > 0)) return;
         const node = {
           type: 'wild', ch, name: step.name, bg: step.bg, fallback: step.fallback, scene: step.scene,
-          indoor: step.indoor, climate: step.climate, habitat: step.habitat, areas: step.areas, species: step.species,
+          indoor: step.indoor, climate: step.climate, pool: step.pool, dex: step.dex, habitat: step.habitat, areas: step.areas, species: step.species,
           lv: step.lv || ns.STORY.routeBand(ch, routes.indexOf(step), routes.length)
         };
         // 游戏按玩家当前所在章认室内外，同名路段会认错，这里按路段自己的章定下来
@@ -121,25 +121,116 @@
     return {...table, ...added, base, allow: babies};
   }
 
+  const giftStamp = c => c.giftStamp ??= Object.keys(c.a.gifts || {}).filter(key => c.a.gifts[key]).sort().join(',');
   const pools = new Map();
   function poolOf(c, place, phase, weather, time) {
-    const gifts = Object.keys(c.a.gifts || {}).length;
-    const key = [place.index, phase, weather, time.season, time.day, gifts, c.account].join('|');
+    const gifts = giftStamp(c);
+    const key = [place.index, phase, weather, time.season, time.day, gifts, c.account, place.node.dex].join('|');
     if (pools.has(key)) return pools.get(key);
     if (pools.size > 3000) pools.clear();
-    const pool = buildPool(c, place, phase, weather, time);
+    let pool = buildPool(c, place, phase, weather, time);
+    if (place.node.dex) pool = pool.filter(x => x.id >= place.node.dex[0] && x.id <= place.node.dex[1]);
     pools.set(key, pool);
     return pool;
+  }
+  function fallbackPool(c, place, phase, weather, time) {
+    // zonePool 是展示表，已经按概率排序。实际抽取必须保持地段顺序和重复条目。
+    const {ns, g} = c, {STORY, DAYTIME, CONFIG, ENCOUNTERS, EVOLUTIONS} = ns;
+    const {ch, node} = place, period = phase || time?.phase || 'day';
+    const slot = period === 'night' ? 2 : period === 'morning' ? 0 : 1;
+    const excluded = /gift|static|npc-trade|pokeflute|squirt-bottle|roaming|honey-tree|pokemon-ranger|feebas-tile/;
+    const evolved = (id, level, chapter) => familyAt(c, id, level, chapter).at(-1);
+    const direct = step => step.pool || (step.species && step.lv
+      ? step.species.filter(id => !g.DEX[id]?.baby).map(id => ({id, min:step.lv[0], max:step.lv[1], w:1}))
+      : null);
+    function fromAreas(areas, chapter, band) {
+      const pool = [];
+      for (const area of areas || []) {
+        const rows = ENCOUNTERS?.[area] || [], indoor = DAYTIME?.indoorArea?.(area);
+        const allStatic = rows.every(row => /static/.test(row[4]));
+        for (const [id, low, high, weight, kind, phases] of rows) {
+          if (high >= 100 || g.isLegend(id) || g.DEX[id]?.baby) continue;
+          const walk = /walk/.test(kind), surf = /surf/.test(kind), rod = /rod/.test(kind);
+          if (excluded.test(kind) && !walk && !surf && !rod && !(allStatic && /static/.test(kind))) continue;
+          // 室内有分时权重时用三者最高值，室外用预计到达时段。
+          const w = indoor ? (phases ? Math.max(...phases) : weight)
+            : phases ? phases[slot] : weight * (CONFIG.TIME_WEIGHTS?.[id]?.[slot] ?? 1);
+          if (!(w > 0)) continue;
+          const factor = walk ? 1 : surf ? 0.5 : rod ? 0.15 : /headbutt|rock-smash/.test(kind) ? 0.25 : 1;
+          const cap = rod && !walk && !surf ? Math.min(high, low + 10) : high;
+          pool.push({id, w:w * factor, min:band?.[0] ?? STORY.levelAt(chapter, low), max:band?.[1] ?? STORY.levelAt(chapter, cap)});
+        }
+      }
+      if (!pool.length) return pool;
+      const rare = (areas || []).flatMap(area => STORY.RARE_WILD?.[area] || []);
+      if (rare.length) {
+        const total = sum(pool.map(x => x.w)), min = Math.min(...pool.map(x => x.min)), max = Math.max(...pool.map(x => x.max));
+        for (const entry of rare) {
+          const spec = typeof entry === 'number' ? {id:entry} : entry;
+          const id = band ? evolved(spec.id, (min + max) / 2, chapter) : spec.id;
+          const final = id !== spec.id && !EVOLUTIONS?.[id]?.length && spec.final != null;
+          pool.push({id, min, max, w:total * (final ? spec.final : spec.share ?? STORY.RARE_SHARE)});
+        }
+      }
+      // 家族的初始阶段缺席时，只拆分该家族第一次出现的条目，统一追加在末尾。
+      const seen = new Set(pool.map(x => x.id)), extra = [];
+      for (const entry of pool) {
+        let base = entry.id;
+        while (g.PREVO[base] && !g.DEX[g.PREVO[base].from]?.baby) base = g.PREVO[base].from;
+        if (seen.has(base) || g.isLegend(base)) continue;
+        seen.add(base);
+        entry.w /= 2;
+        extra.push({...entry, id:base});
+      }
+      return pool.concat(extra);
+    }
+    // 条件追加物种限本地区到该章为止已经出现过的。不同预计时段分别求集合。
+    function seenHere(id) {
+      const cache = c.fallbackSeen ??= new Map(), key = ch + '|' + period;
+      if (!cache.has(key)) {
+        const ids = new Set(), reg = STORY.regionOf(ch)?.key || 'kanto';
+        const first = Math.max(0, STORY.firstChapterOf?.(reg) ?? 0);
+        for (let index = first; index <= ch; index++) {
+          for (const step of STORY.CHAPTERS[index]?.steps || []) {
+            const rows = direct(step) || (step.areas ? fromAreas(step.areas, index, step.lv) : []);
+            for (const row of rows) ids.add(row.id);
+          }
+        }
+        cache.set(key, ids);
+      }
+      return cache.get(key).has(id);
+    }
+    let rows = direct(node) || fromAreas(node.areas, ch, node.lv);
+    if (!rows.length) {
+      const areas = STORY.CHAPTERS[ch]?.steps.flatMap(step => step.areas || []) || [];
+      return fromAreas(areas, ch, STORY.bandOf?.(ch));
+    }
+    if (ns.WEATHER) {
+      const changes = weather && ns.WEATHER.info(weather)?.encounters || {};
+      rows = rows.map(row => ({...row, w:row.w * g.DEX[row.id].types.reduce((w, type) => w * (changes[type] ?? 1), 1)}));
+      if (node.bg) {
+        const limit = node.dex?.[1] ?? STORY.regionOf(ch)?.dex?.[1] ?? 151;
+        const {RULES = [], DROP = 1, OFF = 0} = CONFIG.CONDITIONAL_WILD || {};
+        const total = sum(rows.map(x => x.w)), min = Math.min(...rows.map(x => x.min)), max = Math.max(...rows.map(x => x.max));
+        for (const rule of RULES) {
+          if (rule.area ? !node.areas?.includes(rule.area) : rule.place ? node.name !== rule.place : place.indoor || rule.bg && node.bg !== rule.bg) continue;
+          const active = rule.when.every(tag => tag === period || tag === weather);
+          if (active && rule.drop) for (const row of rows) if (rule.drop.includes(row.id)) row.w *= DROP;
+          if (!active && !OFF) continue;
+          for (const [species, share] of rule.add || []) {
+            const id = rule.evolve ? evolved(species, (min + max) / 2, ch) : species;
+            if (id > limit || g.isLegend(id) || g.DEX[id]?.baby || !rule.only && !seenHere(id)) continue;
+            rows.push({id, min, max, w:total * share * (active ? 1 : OFF)});
+          }
+        }
+      }
+    }
+    return rows.filter(row => row.w > 0 && (!node.dex || row.id >= node.dex[0] && row.id <= node.dex[1]));
   }
   function buildPool(c, place, phase, weather, time) {
     const {ns, g, a} = c, {FORMS, CONFIG, UNOWN} = ns;
     const table = habitatOn(c, place, time.day);
-    if (!table) {
-      if (place.node.species) return listPool(c, place, phase, weather);
-      // 帆巴吊桥这样只写了地段的路，问游戏那里会遇到谁；只有一家时才说得准
-      const list = ns.Adventure.zonePool?.(place.node, place.ch) || [];
-      return list.length === 1 ? list : [];
-    }
+    if (!table) return fallbackPool(c, place, phase, weather, time);
     const {base = {}} = table, active = new Set(place.indoor ? [] : [phase, weather, time.season]);
     if (active.has('morning')) active.add('day');
     const seasons = ns.DAYTIME.SEASONS.map(x => x.key), hour = phase === 'night' ? 'night' : 'day';
@@ -185,25 +276,9 @@
       if (found) Object.assign(found, {w: found.w + w, min: Math.min(found.min, min), max: Math.max(found.max, max)});
       else pool.set(id, {id, min, max, w});
     }
+    // 任务锁住的物种不能通过备用表重新混进来。
+    if (!pool.size) return fallbackPool(c,place,phase,weather,time).filter(x => !hidden.has(String(x.id)));
     return [...pool.values()];
-  }
-
-  // 只有精灵名单、没有出没表的路段（白色森林）：每种机会相同，再按天气和时段加减，和游戏的做法一致
-  function listPool(c, place, phase, weather) {
-    const {ns, g} = c, {node, ch} = place, [min, max] = node.lv, {RULES = [], DROP = 1} = ns.CONFIG.CONDITIONAL_WILD || {};
-    const factor = weather && ns.WEATHER.info(weather)?.encounters || {};
-    let list = node.species.filter(id => !g.DEX[id]?.baby)
-      .map(id => ({id, min, max, w: g.DEX[id].types.reduce((w, type) => w * (factor[type] ?? 1), 1)}));
-    const total = sum(list.map(x => x.w)), added = new Set(RULES.flatMap(rule => (rule.add || []).map(([id]) => id)));
-    // 时段规则只会加进这一带出现过的精灵，拿一只无关的去问游戏，多出来的就是能加的
-    const probe = node.species.find(id => !added.has(id));
-    const known = new Set((ns.Adventure.zonePool({...node, species: [probe]}, ch, true) || []).map(x => x.id));
-    for (const rule of RULES) {
-      if (rule.area || rule.place || place.indoor || rule.bg && rule.bg !== node.bg || !rule.when.every(x => x === phase || x === weather)) continue;
-      if (rule.drop) list = list.map(x => rule.drop.includes(x.id) ? {...x, w: x.w * DROP} : x);
-      for (const [id, share] of rule.add || []) if (known.has(id)) list.push({id, min, max, w: total * share});
-    }
-    return list.filter(x => x.w > 0);
   }
 
   function familyAt(c, id, level, ch) {
@@ -228,27 +303,86 @@
     return total > 0 ? weighted.map(x => ({id: x.id, p: x.p / total})) : plain;
   }
   // 第 k 场在这条路线上会是谁。只有进化阶段是随机的，所以带概率
-  function drawAt(c, place, k, time, boost) {
+  // 同一路段在不同闪点重复出现。果子权重和进化概率可以复用，场次抽取必须单独计算。
+  const weighted = new WeakMap();
+  function weightedPool(c, place, pool, boost, like) {
+    if (!like) return pool;
+    let cache = weighted.get(pool);
+    const stamp = boost.dex ? (c.dexStamp ??= dexStamp(c)) : '';
+    if (!cache) weighted.set(pool, cache = new Map());
+    const key = [place.reg, boost.rare, boost.dex, stamp].join('|');
+    if (cache.has(key)) return cache.get(key);
+    const changed = pool.map(x => ({...x, w: x.w * sum(stagesOf(c, familyAt(c, x.id, x.max, place.ch)).map(o => o.p * like(o.id)))}));
+    const list = changed.some(x => x.w > 0) ? changed : pool;
+    if (cache.size >= 16) cache.clear();
+    cache.set(key, list);
+    return list;
+  }
+  function drawAt(c, place, k, time, boost, explicitPool) {
     const {ns, g} = c, phase = phaseIn(c, place, time);
-    const pool = poolOf(c, place, phase, weatherIn(c, place, time), time);
+    const pool = explicitPool || poolOf(c, place, phase, weatherIn(c, place, time), time);
     if (!pool.length) return [];
     let step = 0;
-    const roll = () => g.fixedRoll('wildsp', k, step++);
+    // 同一场次的随机数与地图、树果组合无关。
+    if (c.rollK !== k) { c.rollK=k; c.wildRolls=[]; }
+    const roll = () => { const index=step++; return c.wildRolls[index] ??= g.fixedRoll('wildsp',k,index); };
     const myth = ns.STORY.regionOf(place.ch).mythical;
     if (myth && roll() < ns.STORY.MEW_CHANCE) return [{id: myth.id, p: 1}];
     const like = liking(c, place.reg, boost);
-    let list = pool;
-    if (like) {
-      const changed = pool.map(x => ({...x, w: x.w * sum(stagesOf(c, familyAt(c, x.id, x.max, place.ch)).map(o => o.p * like(o.id)))}));
-      if (changed.some(x => x.w > 0)) list = changed;
-    }
+    const list = weightedPool(c, place, pool, boost, like);
     let left = roll() * sum(list.map(x => x.w)), hit = list[0], level = hit.min;
     const found = list.find(x => (left -= x.w) <= 0);
     if (found) { hit = found; level = hit.min + Math.floor(roll() * (hit.max - hit.min + 1)); }
     return stagesOf(c, familyAt(c, hit.id, level, place.ch), like).filter(x => x.p > 0).map(x => {
-      const id = ns.FORMS.vivillonHere?.(x.id, k) ?? x.id;
+      let picked = x.id;
+      while (place.node.dex && (picked < place.node.dex[0] || picked > place.node.dex[1]) && g.PREVO[picked]) picked = g.PREVO[picked].from;
+      const id = ns.FORMS.vivillonHere?.(picked, k) ?? picked;
       return {id: ns.FORMS.femaleHere?.(id, k) ?? id, p: x.p};
     });
+  }
+  // 合众现象只认本次路线已经生成的野怪格。重进地图可能换格或变成道具。
+  function phenomenonAt(c, place, node, k, time, boost = {}) {
+    if (node?.type !== 'wild' || !node.phenom) return [];
+    const {ns, g} = c, kind = ns.CONFIG.PHENOMENA?.KINDS?.[node.phenom];
+    if (!kind?.pool) return [];
+    const weather = weatherIn(c, place, time), phase = phaseIn(c, place, time);
+    const inRange = id => !node.dex || id >= node.dex[0] && id <= node.dex[1];
+    const pool = poolOf(c, place, phase, weather, time).filter(x => inRange(x.id));
+    if (!pool.length) return [];
+    // 游戏先用 wildsp 的 0、1 号抽取基础等级，第 2 号决定现象分支。
+    // 天气加权追加在原池末尾，不能和原有的同编号条目合并，否则会改变抽取区间。
+    const branches = [...Object.entries(kind.pool), ...Object.entries(weather && node.phenomW?.[weather] || {})];
+    if (!branches.length) return [];
+    const roll = index => g.fixedRoll('wildsp', k, index);
+    let cursor = roll(2) * sum(branches.map(([, weight]) => weight));
+    const branch = (branches.find(([, weight]) => (cursor -= weight) <= 0) || branches[0])[0];
+    let outcomes;
+    if (branch === 'local') {
+      // 只有本地分支重新抽取普通物种和等级，沿用稀有度果与谜芝果对家族及进化阶段的权重。
+      const like = liking(c, place.reg, boost);
+      const weights = like && pool.map(x => x.w * sum(stagesOf(c, familyAt(c, x.id, x.max, place.ch)).map(o => o.p * like(o.id))));
+      const odds = weights?.some(w => w > 0) ? weights : pool.map(x => x.w);
+      let left = roll(3) * sum(odds);
+      const index = odds.findIndex(w => (left -= w) <= 0), hit = pool[Math.max(0, index)];
+      const level = hit.min + (index < 0 ? 0 : Math.floor(roll(4) * (hit.max - hit.min + 1)));
+      outcomes = stagesOf(c, familyAt(c, hit.id, level, place.ch), like);
+    } else if (branch === 'evolved') {
+      // 每种本地精灵只看第一个合规进化，不检查等级；没有进化可选时回退到现象池首项。
+      const max = ns.STORY.regionOf(place.ch)?.dex?.[1] ?? 151;
+      const evolved = pool.map(({id}) => (ns.EVOLUTIONS[id] || [])
+        .find(x => (ns.FORMS.baseOf(x.to) ?? x.to) <= max && !g.isLegend(x.to))?.to).filter(Boolean);
+      outcomes = [{id:evolved.length ? evolved[Math.floor(roll(3) * evolved.length)] : Number(branches[0][0]), p:1}];
+    } else outcomes = [{id:Number(branch), p:1}];
+    const result = new Map();
+    for (const row of outcomes) {
+      if (!(row.id > 0 && row.p > 0)) continue;
+      let id = row.id;
+      while (!inRange(id) && g.PREVO?.[id]) id = g.PREVO[id].from;
+      id = ns.FORMS.vivillonHere?.(id, k) ?? id;
+      id = ns.FORMS.femaleHere?.(id, k) ?? id;
+      result.set(id, (result.get(id) || 0) + row.p);
+    }
+    return [...result].map(([id,p]) => ({id,p}));
   }
   // 幽灵要先拿到西尔佛检视镜才能抓
   const isVeiled = (c, place, id) => {
@@ -257,7 +391,7 @@
   };
 
   /* ---------- 闪光场次和捕获 ---------- */
-  const boostAt = (c, at) => ({rare: c.g.buff('rare', at)?.key, dex: c.g.buff('dex', at)?.key});
+  const boostAt = (c, at) => ({rare:c.g.buff('rare',at)?.key, dex:c.g.buff('dex',at)?.key});
   const berryMult = (c, family, at) => c.ns.CONFIG.BUFF_BERRIES[c.g.buff(family, at)?.key]?.mult || 1;
   const shinyRolls = new Map();
   function shinyRoll(c, k) {
@@ -269,7 +403,11 @@
     return shinyRolls.get(key);
   }
   function catchRoll(c, k) {
-    return Math.max(...[0, 1, 2, 3].map(i => c.g.fixedRoll('wildcatch', k, i))) ** 4;
+    if (c.catchK !== k) {
+      c.catchK = k;
+      c.catchRoll = Math.max(...[0, 1, 2, 3].map(i => c.g.fixedRoll('wildcatch', k, i))) ** 4;
+    }
+    return c.catchRoll;
   }
   function catchChance(c, id, mult) {
     const {CONFIG} = c.ns, mon = c.g.DEX[id];
@@ -293,17 +431,19 @@
   const hasBerry = (c, key, keep) => c.g.itemCount(key) > (keep || 0);
   // 换掉正在生效的果，游戏会弹窗问，也浪费，所以同类的别种果没过期就不吃
   const canEat = (c, family, key) => { const on = c.g.buff(family); return !on || on.key === key; };
-  function captureAt(c, id, reg, k, at, keep) {
+  function captureAt(c, id, reg, k, at, keep, forecast) {
     const {g, a} = c, set = a.capture || {};
-    const mult = berryMult(c, 'capture', at), need = catchRoll(c, k), prob = catchChance(c, id, mult);
+    const projected = forecast?.buffs?.capture;
+    const mult = projected?.until > at ? c.ns.CONFIG.BUFF_BERRIES[projected.key]?.mult || 1 : berryMult(c, 'capture', at), need = catchRoll(c, k), prob = catchChance(c, id, mult);
     let status = 'success', berry, short;
     if (!set.on || !set.shiny && ['new', 'missing'].includes(set.target) && c.s.dex?.[id]?.regs?.[reg] && !g.fitsFamily({id, shiny: true, reg}, reg)) status = 'settings';
     else if (isDup(c, id, reg)) status = 'duplicate';
     else if (!g.hasRoom()) status = 'full';
     else if (prob <= need) {
       status = 'fail';
-      const enough = CATCH_BERRIES.filter(key => canEat(c, 'capture', key) && catchChance(c, id, c.ns.CONFIG.BUFF_BERRIES[key].mult) > need);
-      berry = enough.find(key => hasBerry(c, key, keep));
+      const active = projected?.until > at ? projected.key : g.buff('capture',at)?.key;
+      const enough = CATCH_BERRIES.filter(key => (!active || active === key) && catchChance(c, id, c.ns.CONFIG.BUFF_BERRIES[key].mult) > need);
+      berry = enough.find(key => hasBerry(c, key, (keep || 0) + (forecast?.spent?.[key] || 0)));
       if (!berry) short = enough[0];
     }
     return {status, prob, berry, short};
@@ -314,25 +454,80 @@
     return sum(place.earlier.map(step => step.kind === 'route' && isOpenStep(step, phase, low) ? step.wild || 0 : 0));
   }
   // 查 24 小时时，天气和昼夜没变的路段不用重抽
-  function drawOnce(c, place, k, time, boost, draws) {
-    if (!draws) return drawAt(c, place, k, time, boost);
-    const key = [place.index, phaseIn(c, place, time), weatherIn(c, place, time), time.season, time.day, boost.rare, boost.dex].join('|');
-    if (!draws.has(key)) draws.set(key, drawAt(c, place, k, time, boost));
+  function drawsFor(c, place, time, draws) {
+    const key = [place.index, phaseIn(c, place, time), weatherIn(c, place, time), time.season, time.day].join('|');
+    if (!draws.has(key)) draws.set(key, new Map());
     return draws.get(key);
   }
-  // 第 k 场能出闪的全部路段。only 只看这几种
-  function sitesAt(c, k, time, {only, boost = boostAt(c, time.at), shinyMult = berryMult(c, 'shiny', time.at), draws} = {}) {
+  const RARE_KEYS = ['cheri-berry','bluk-berry','nanab-berry'], ENIGMA = 'enigma-berry';
+  const FRUIT = {[STARF]:'星桃果', [ENIGMA]:'谜芝果', 'cheri-berry':'樱子果','bluk-berry':'墨莓果','nanab-berry':'蕉香果'};
+  const PHENOM = {grass:'摇晃草',dust:'沙尘',shadow:'桥影',ripple:'水坑'};
+  // 只枚举不会覆盖现有效果的组合。详情保留缺库存或开关未开的条件，执行只用当前可行组合。
+  function variants(c, at, allow, keep, full, forecast) {
+    const buff = family => {
+      const projected = forecast?.buffs?.[family];
+      return projected?.until > at ? projected.key : c.g.buff(family, at)?.key;
+    };
+    const current = {rare:buff('rare'),dex:buff('dex'),shiny:buff('shiny')};
+    const issue = key => {
+      const permission = key === STARF ? 'starf' : key === ENIGMA ? 'enigma' : 'rare';
+      if (!allow[permission]) return '未允许吃' + FRUIT[key];
+      if (c.g.itemCount(key) - (forecast?.spent?.[key] || 0) <= keep) return FRUIT[key] + '库存不足或已到保留量';
+      return '';
+    };
+    const rareKeys = current.rare ? [current.rare] : ['',...RARE_KEYS];
+    const dexKeys = current.dex ? [current.dex] : ['',ENIGMA];
+    const combos = [], starIssue = issue(STARF);
+    for (const rare of rareKeys) for (const dex of dexKeys) {
+      const keys = [rare !== current.rare && rare, dex !== current.dex && dex].filter(Boolean);
+      const problems = keys.map(issue).filter(Boolean);
+      if (full || !problems.length) combos.push({boost:{rare,dex},tag:rare + '|' + dex,
+        // 每种吃法只拼一次字，几万次比较都用同一份
+        plain:{berryKeys:keys, requirements:problems.join('、')},
+        star:{berryKeys:[STARF,...keys], requirements:[starIssue,...problems].filter(Boolean).join('、')}});
+    }
+    return {combos, starIssue, shiny: c.ns.CONFIG.BUFF_BERRIES[current.shiny]?.mult || 1};
+  }
+  // 星桃果按路段所属地区判断。某一地区自然能闪时，仍保留其他地区吃果后才会闪的候选。
+  function sitesAt(c, k, time, {only, allow={}, keep=0, full=false, draws, forecast, landingHere, margin=0} = {}) {
     const roll = shinyRoll(c, k), rates = {}, sites = [], far = [];
-    for (const place of places(c)) {
+    const {combos, starIssue, shiny} = variants(c,time.at + margin,allow,keep,full,forecast);
+    const star = starfMult(c), all=places(c);
+    // 已生成的城镇问号格有独立物种池，换图即失效。传说区域前的 way 格没有野怪序号。
+    const odd=landingHere?.node?.special && landingHere.node.pool?.length && landingHere.place;
+    for (const place of odd ? [...all,odd] : all) {
       if (!isOpenPlace(c, place)) continue;
-      const rate = rates[place.reg] ??= Math.min(1, c.g.shinyRate(place.reg) * shinyMult);
-      if (roll >= rate) continue;
-      const phase = phaseIn(c, place, time);
-      if (!isOpenStep(place.step, phase, time.low)) continue;
-      const outs = drawOnce(c, place, k, time, boost, draws).filter(x => (!only || only.includes(x.id)) && !isVeiled(c, place, x.id));
-      if (!outs.length) continue;
-      if (isFarSide(c, place.reg)) { far.push(...outs.map(x => x.id)); continue; }
-      sites.push({place, before: wildBefore(place, phase, time.low), wild: place.step.wild, outs});
+      const rate = rates[place.reg] ??= c.g.shinyRate(place.reg);
+      const need = roll >= Math.min(1,rate*shiny);
+      if (need && (roll >= Math.min(1,rate*star) || !full && starIssue)) continue;
+      const phase = phaseIn(c, place, time), open = isOpenStep(place.step,phase,time.low);
+      const landed = landingHere?.place === place ? landingHere : null;
+      if (!open && !landed) continue;
+      const before = wildBefore(place,phase,time.low), known = draws && place!==odd && drawsFor(c,place,time,draws);
+      let specialPool;
+      if (place===odd) {
+        const tags = place.indoor ? [] : [phase==='morning'?'day':phase,time.season,weatherIn(c,place,time)];
+        specialPool=place.node.pool.filter(row=>!row.when || row.when.some(x=>tags.includes(x)));
+      }
+      for (const combo of combos) {
+        const add = (outcomes, actual, sourceNote='') => {
+          const outs = outcomes.filter(x => (!only || only.includes(x.id)) && !isVeiled(c,place,x.id));
+          if (!outs.length) return;
+          if (isFarSide(c,place.reg)) { far.push(...outs.map(x=>x.id)); return; }
+          const {berryKeys,requirements} = need ? combo.star : combo.plain;
+          sites.push({place,before,wild:place.step.wild,outs,actual,sourceNote,berryKeys,requirements,boost:combo.boost});
+        };
+        if (specialPool) { add(drawAt(c,place,k,time,combo.boost,specialPool),true,'当前问号格'); continue; }
+        if (open || landed?.plain) {
+          let outs = known && known.get(combo.tag);
+          if (!outs) { outs = drawAt(c,place,k,time,combo.boost); if (known) known.set(combo.tag,outs); }
+          add(outs,!!landed?.plain);
+        }
+        if (landed?.node.phenom) {
+          const node = landed.node;
+          add(phenomenonAt(c,place,node,k,time,combo.boost),true,PHENOM[node.phenom] || '特殊现象');
+        }
+      }
     }
     return {sites, far};
   }
@@ -368,17 +563,61 @@
   const famOf = (c, id) => c.g.famRoot(id);
   const megaIds = c => c.megas ??= new Set((c.ns.FORMS.LIST || []).filter(x => x.mega && c.g.DEX[x.id]).map(x => famOf(c, x.base)));
   const dexReg = (c, id) => c.g.regionOfDex(c.ns.FORMS.baseOf(id) ?? id);
-  const hasShiny = (c, id) => !!c.s.dex?.[id]?.shiny || !!c.g.shinyGot?.(id);
+  // 游戏的 shinyGot 用于地区图鉴加成，会把家电洛托姆算进本体。定向捕获必须用精确编号。
+  const ROTOM = new Map([
+    [479, ['普通', 'rotom-tv', '森之洋馆夜间、荒废酒店']],
+    [47901, ['加热', 'rotom-heat', '227号道路，晴天或火山灰']],
+    [47902, ['清洗', 'rotom-wash', '213号道路，下雨或雷暴']],
+    [47903, ['结冰', 'rotom-frost', '217号道路，夜间暴风雪']],
+    [47904, ['旋转', 'rotom-fan', '山谷发电厂，雷暴']],
+    [47905, ['切割', 'rotom-mow', '自豪的后院，白天']]
+  ]);
+  const exactShiny = c => c.exactShiny ??= new Set([...(c.g.ownedMons?.() || c.s.mons || []), ...(c.g.tradingMons?.() || [])]
+    .filter(mon => mon?.shiny && !mon.lent).map(mon => Number(mon.id)));
+  const separate = id => ROTOM.has(id) || id === 421 || id === 555 || id === 42101 || id === 55501;
+  const hasShiny = (c, id) => !!c.s.dex?.[id]?.shiny || (separate(id) ? exactShiny(c).has(id) : !!c.g.shinyGot?.(id));
+  const roadName = (c, id) => ROTOM.has(id) ? '洛托姆·' + ROTOM.get(id)[0] + '形态' : zh(c, c.g.DEX[id].name);
+  const rotomHints = c => [...ROTOM].map(([id,[form,key,place]]) =>
+    form + '形态（' + id + '） · ' + place + (c.a.gifts?.[key] ? ' · 已解锁' : ' · 需先完成对应定点捕获'));
+  const rotomState = c => [...ROTOM].map(([id,[,key]])=>({id, unlocked:!!c.a.gifts?.[key], collected:hasShiny(c,id)}));
   function famShiny(c, id) {
     const fam = famOf(c, id), known = c.famShiny ??= new Map();
     if (!known.has(fam)) known.set(fam, c.g.familyOf(fam).some(x => hasShiny(c, x)));
     return known.get(fam);
   }
-  // 挑选和筛选要用到的精灵资料
+  // 手里（仓库、培育屋、地下通道、交换挂着的）还留着异色的家族
+  const keptFams = c => c.keptFams ??= new Set([...c.g.ownedMons?.() || c.s.mons, ...c.g.tradingMons?.() || []].filter(mon => mon?.shiny && !mon.lent).map(mon => famOf(c, c.ns.FORMS?.baseOf?.(mon.id) ?? mon.id)));
+  // 挑选和筛选要用到的精灵资料。famGone：图鉴里有过这家族的异色，现在一只都没留
   const describe = (c, id) => ({
-    id, fam: famOf(c, id), name: zh(c, c.g.DEX[id].name), reg: dexReg(c, id), tier: c.g.tierOf(id)?.key, types: c.g.DEX[id].types,
-    collected: hasShiny(c, id), famNew: !famShiny(c, id), owned: c.s.dex?.[id]?.caught > 0, mega: megaIds(c).has(famOf(c, id))
+    id, fam: famOf(c, id), name: roadName(c, id), reg: dexReg(c, id), tier: c.g.tierOf(id)?.key, types: c.g.DEX[id].types,
+    collected: hasShiny(c, id), famNew: !famShiny(c, id), famGone: famShiny(c, id) && !keptFams(c).has(famOf(c, id)), owned: c.s.dex?.[id]?.caught > 0, mega: megaIds(c).has(famOf(c, id))
   });
+
+  /* 抓到这只异色，地区异色图鉴能多点亮几种：它自己和往上进化的，还没点亮的都算。一只只能走一条进化路，分支取最多的那条。
+   * 名单用游戏算图鉴加成的那份。手里已有的异色本来就能进化补上的不算，另外写明 */
+  let gainCache = {};
+  function dexGain(c, id) {
+    const {g, s, ns} = c, box = c.account + '|' + boxOf(c);
+    if (gainCache.box !== box) {
+      const next = new Map();
+      for (const [to, row] of Object.entries(g.PREVO)) if (row?.from != null && g.DEX[to] && !ns.FORMS.isForm?.(+to) && !ns.FORMS.isMega?.(+to)) (next.get(row.from) || next.set(row.from, []).get(row.from)).push(+to);
+      const counted = new Set(ns.STORY.REGIONS.filter(region => region.key && region.open && region.dex).flatMap(region => g.shinyDex(region.key).ids || []));
+      gainCache = {box, next, lacks: x => counted.has(x) && !g.shinyGot(x), held: s.mons.filter(mon => mon.shiny && !mon.lent).map(mon => ns.FORMS.baseOf(mon.id) ?? mon.id), known: new Map()};
+    }
+    const {next, lacks, held, known} = gainCache, base = ns.FORMS.baseOf(id) ?? id;
+    if (known.has(base)) return known.get(base);
+    const best = (x, used, seen = []) => {
+      if (seen.includes(x)) return [];
+      const tails = (next.get(x) || []).map(to => best(to, used, [...seen, x])).sort((a, b) => b.length - a.length);
+      return [...lacks(x) && !used.has(x) ? [x] : [], ...tails[0] || []];
+    };
+    // 同家族已有的异色各走各的路，先把它们能补的划掉
+    const fam = famOf(c, base), used = new Set();
+    for (const mine of held.filter(x => famOf(c, x) === fam)) for (const x of best(mine, used)) used.add(x);
+    const result = {gain: best(base, used).map(x => zh(c, g.DEX[x].name)), mine: [...used].map(x => zh(c, g.DEX[x].name))};
+    known.set(base, result);
+    return result;
+  }
 
   // 从 from 起的 24 小时，按天气、昼夜、潮汐切成一段段
   function spans(c, from) {
@@ -396,53 +635,87 @@
     return [phase && zh(c, phase.name), weather && zh(c, c.ns.WEATHER.info(weather)?.name)].filter(Boolean).join('·');
   };
 
-  /* 第 k 场能遇到谁。starf 为真时按吃了星桃果算；full 时多给时段、场次和遇不到的原因 */
-  function point(c, {k, at, starf, keep, full}) {
-    const time = timeAt(c, Math.max(at, c.now)), shinyMult = starf ? starfMult(c) : berryMult(c, 'shiny', time.at);
-    const rows = new Map(), draws = full && new Map(), {sites, far} = sitesAt(c, k, time, {shinyMult, draws});
-    const caps = new Map(), capture = (id, reg, when) => {
-      const key = id + reg + when;
-      if (!caps.has(key)) caps.set(key, captureAt(c, id, reg, k, when, keep));
+  // 先按可达性、捕获条件挑路线，再看概率和成本。独立保留本章及各地区的最佳结果。
+  function point(c, {k, at, keep=0, full=false, allow={}, forecast, pace=0}) {
+    const time = timeAt(c, Math.max(at, c.now)), left = k - nextWild(c);
+    const land = left < c.a.nodes.length ? landing(c,k) : null;
+    const rows = new Map(), caps = new Map(), draws = full ? new Map() : null;
+    const capture = (id,reg,t,stamp) => {
+      const key = id + '|' + reg + stamp;
+      if (!caps.has(key)) caps.set(key, captureAt(c,id,reg,k,t,keep,forecast));
       return caps.get(key);
     };
-    // 重进后走到那条路时已经过了第 k 场的，来不及；这一轮正好会走到的除外
-    const left = k - nextWild(c), here = left < 40 && landing(c, k);
-    const add = (site, when, span) => {
-      const {place, before, wild, outs} = site, late = before > left && !(here?.plain && here.place === place), caught = outs.map(x => ({...x, cap: capture(x.id, place.reg, when)}));
-      // 整个家族抓得住的机会：同一处会随机出现不同进化阶段
-      const pf = late ? 0 : sum(caught.filter(x => captureRank(x.cap) > 2).map(x => x.p));
-      for (const {id, p, cap} of caught) {
-        const rank = late ? -1 : captureRank(cap), row = rows.get(id);
-        if (span && row && (!row.wait || row.from !== span.at && row.until !== span.at)) continue;
-        if (row && span && row.until === span.at) { row.until = span.until; continue; }
-        const better = !row || rank > row.rank || rank === row.rank && (p > row.p || p === row.p && place.fights < row.place.fights);
-        // 同一只在不同地区可能一边算重复、一边能抓，只留最好的那种
-        const count = row && rank === row.rank ? row.places + 1 : row && rank < row.rank ? row.places : 1;
-        if (better) rows.set(id, {id, rank, p, pf, capture: cap, place, before, wild, places: count, ...late && {late}, ...span && {wait: true, from: span.at, until: span.until, time: span.time}});
-        else row.places = count;
-      }
-    };
-    for (const site of sites) add(site, time.at);
-    const steady = new Set(rows.keys());
-    if (full) {
-      for (const span of spans(c, time.at)) {
-        const next = sitesAt(c, k, span.time, {shinyMult, draws}).sites, here = new Set(next.flatMap(x => x.outs.map(o => o.id)));
-        // 现在就行的，记下到几点为止
-        for (const id of steady) if (!here.has(id)) { rows.get(id).until = span.at; steady.delete(id); }
-        if (span.at > time.at) for (const site of next) add({...site, outs: site.outs.filter(o => !rows.has(o.id) || rows.get(o.id).wait)}, span.at, span);
-      }
+    const viable = cap => cap.status === 'success' || !!cap.berry && allow.catch;
+    function better(a,b) {
+      if (!b) return true;
+      if (a.rank>=9 && b.rank>=9 && a.wait!==b.wait) return !a.wait;
+      if (a.rank!==b.rank) return a.rank>b.rank;
+      if (a.wait!==b.wait) return !a.wait;
+      if (a.wait && a.from!==b.from) return a.from<b.from;
+      if (a.p!==b.p) return a.p>b.p;
+      if (a.berryKeys.length!==b.berryKeys.length) return a.berryKeys.length<b.berryKeys.length;
+      if (a.actual!==b.actual) return a.actual;
+      return a.place.fights<b.place.fights;
     }
-    // 连最好抓的精灵吃最好的果都过不了，就谁也抓不到
-    const {BUFF_BERRIES, CAPTURE_MAX} = c.ns.CONFIG;
-    const best = Math.max(berryMult(c, 'capture', time.at), ...CATCH_BERRIES.map(key => hasBerry(c, key, keep) ? BUFF_BERRIES[key].mult : 1));
-    return {
-      k, hopeless: CAPTURE_MAX * best <= catchRoll(c, k), far: far.length > 0,
-      rows: [...rows.values()].map(({rank, place, before, wild, time: when, ...row}) => ({
-        ...row, ...describe(c, row.id), ...placeText(c, place),
-        ...full && {patch: [before + 1, before + wild], when: (row.wait || row.until) && spanText(c, place, when || time), here: place.ch === c.a.chapter, placeReg: place.reg}
-      })),
-      ...full && {misses: missesAt(c, time, rows)}
+    const sameKeys = (a,b) => a === b || a.length === b.length && a.every((key,i) => key === b[i]);
+    let far = false;
+    // 详情还会检查未来天气。只沿相同的可用窗口延长，不能把中间不可用的空档补成可用。
+    const collect = (t, span, current) => {
+      const found = sitesAt(c,k,t,{allow,keep,full,draws,forecast,margin:pace,landingHere:current?land:null});
+      if (current) far = !!found.far.length;
+      const when = t.at + pace, stamp = '|' + c.g.buff('capture',when)?.key + '|' + (forecast?.buffs?.capture?.until > when);
+      for (const site of found.sites) {
+        const {place,before,wild,actual,sourceNote,berryKeys,requirements} = site;
+        const late = !actual && before > left, here = place.ch === c.a.chapter;
+        const caught = site.outs.map(x=>({id:x.id,p:x.p,cap:capture(x.id,place.reg,when,stamp)}));
+        const pf = late ? 0 : sum(caught.filter(x=>viable(x.cap)).map(x=>x.p));
+        for (const {id,p,cap} of caught) {
+          const rank = (late ? -30 : 0) + (requirements ? -12 : 0) + (viable(cap) ? 6 : 0) + captureRank(cap);
+          let group=rows.get(id);
+          if (!group) rows.set(id,group={regions:new Map(), places:new Set()});
+          const update = previous => {
+            if (previous && span && previous.until===span.at && previous.place===place &&
+                previous.sourceNote===sourceNote && previous.requirements===requirements &&
+                previous.rank===rank && previous.p===p && sameKeys(previous.berryKeys,berryKeys)) {
+              previous.until=span.until;
+              return previous;
+            }
+            if (previous && previous.rank > rank) return previous;
+            // 现在就能去的，不会被「要等」的顶掉
+            if (previous && !current && !previous.wait && (previous.rank === rank || previous.rank >= 9 && rank >= 9)) return previous;
+            const row={id,p,pf,capture:cap,place,rank,before,wild,actual,here,sourceNote,berryKeys,requirements,
+              late,wait:!current,from:t.at,until:span?.until,time:t};
+            return better(row,previous) ? row : previous;
+          };
+          if (current) group.places.add(place.index);
+          group.best=update(group.best);
+          group.regions.set(place.reg,update(group.regions.get(place.reg)));
+          if (here) group.here=update(group.here);
+        }
+      }
     };
+    if (full) {
+      const periods=spans(c,time.at);
+      for (let i=0; i<periods.length;i++) collect(periods[i].time,periods[i],i===0);
+    } else collect(time,null,true);
+
+    const result = new Map();
+    for (const [id,group] of rows) {
+      const data={...describe(c,id), ...ROTOM.has(id) && {roadFam:479}, ...full && {dex:dexGain(c,id)}};
+      const render = ({rank,place,before,wild,time:t,...row}) => ({
+        ...data,...row,...placeText(c,place),placeReg:place.reg,placeCh:place.ch,startAt:before+2,places:group.places.size||1,
+        ...(row.until >= time.at + DAY_MS && {until:undefined}),
+        ...full && {patch:[before+1,before+wild],when:spanText(c,place,t)}
+      });
+      const row=render(group.best);
+      if (full || group.regions.size>1) row.regionOptions=Object.fromEntries([...group.regions].map(([reg,item])=>[reg,render(item)]));
+      if (group.here && (full || !row.here)) row.hereOption=render(group.here);
+      result.set(id,row);
+    }
+    const {BUFF_BERRIES,CAPTURE_MAX}=c.ns.CONFIG;
+    const best=Math.max(berryMult(c,'capture',time.at),...CATCH_BERRIES.map(key=>hasBerry(c,key,keep)?BUFF_BERRIES[key].mult:1));
+    return {k,hopeless:CAPTURE_MAX*best<=catchRoll(c,k),far,rows:[...result.values()],
+      ...full && {misses:missesAt(c,time,result),rotomHints:rotomHints(c)}};
   }
   // 这一场遇不到的精灵，按原因分开
   function missesAt(c, time, rows) {
@@ -456,7 +729,7 @@
         for (const [id, weight] of Object.entries(list)) if (weight > 0 && c.g.DEX[id] && (c.ns.FORMS.baseOf(+id) ?? +id) <= dexMax && !c.g.isLegend(+id)) inTable.add(+id);
       }
     }
-    const names = list => [...new Set(list.sort((x, y) => x - y).map(id => zh(c, c.g.DEX[id].name)))];
+    const names = list => [...new Set(list.sort((x, y) => x - y).map(id => roadName(c,id)))];
     const all = [...rows.values()];
     return {
       draw: names([...inPool].filter(id => !rows.has(id))),
@@ -471,10 +744,21 @@
     for (const table of Object.values(ns.HABITATS || {})) {
       for (const [when, list] of Object.entries(table || {})) if (when !== 'lv' && list && typeof list === 'object') for (const id of Object.keys(list)) wild.add(+id);
     }
-    for (const id of [...wild]) if (!ns.FORMS.isForm(id)) for (const x of g.familyOf(id)) if (!ns.FORMS.isMega(x)) wild.add(x);
+    for (const place of places(c)) {
+      for (const id of place.node.species || []) wild.add(+id);
+      for (const row of place.node.pool || []) wild.add(+row.id);
+      for (const list of Object.values(place.step.phenom || {})) for (const id of Object.keys(list || {})) if (+id > 0) wild.add(+id);
+    }
+    for (const group of Object.values(ns.CONFIG.PHENOMENA?.KINDS || {})) {
+      for (const id of Object.keys(group.pool || {})) if (+id > 0) wild.add(+id);
+    }
+    for (const bonus of [...(ns.CONFIG.DAILY_SPOTS || []), ...Object.values(ns.CONFIG.ZONE_EXTRAS || {})]) {
+      for (const list of [bonus.pool, ...Object.values(bonus.when || {})]) for (const id of Object.keys(list || {})) if (+id > 0) wild.add(+id);
+    }
+    for (const id of [...wild]) if (g.DEX[id] && !ns.FORMS.isForm(id)) for (const x of g.familyOf(id)) if (!ns.FORMS.isMega(x)) wild.add(x);
     const score = id => ns.WorldTrade?.shinyScore?.(id) || 0;
     return Object.keys(g.DEX).map(Number).filter(id => !ns.FORMS.isMega(id) && !g.isLegend(id) && open.has(dexReg(c, id)))
-      .map(id => ({...describe(c, id), form: ns.FORMS.isForm(id), wild: wild.has(id), egg: !g.PREVO[id] && id !== g.DITTO && g.canLay({id}), score: score(id)}))
+      .map(id => ({...describe(c, id), ...ROTOM.has(id) && {roadFam:479}, form: ns.FORMS.isForm(id), wild: wild.has(id), egg: !g.PREVO[id] && id !== g.DITTO && g.canLay({id}), score: score(id)}))
       .filter(x => x.wild || x.egg);
   }
   const regions = c => c.ns.STORY.REGIONS.filter(r => r.key && r.open).map(r => {
@@ -491,25 +775,40 @@
     return a.pending ? 'pending' : '';
   }
   // 影响预测的东西合成一串，变了才需要重算
+  // 谜芝果按捕获地区加权。不能只用图鉴总数作为缓存键。
+  function dexStamp(c) {
+    let hash = 0;
+    for (const [id, row] of Object.entries(c.s.dex || {})) {
+      let bits = row?.shiny ? 1 : 0;
+      for (const region of c.ns.STORY.REGIONS) if (region.key) bits = bits*2 + Number(!!row?.regs?.[region.key]);
+      hash = (Math.imul(hash, 31) + Number(id)*256 + bits) | 0;
+    }
+    return hash;
+  }
   function stampOf(c) {
     const {s, a, g} = c, time = timeAt(c, c.now);
-    // 抓到普通精灵不影响异色，不用跟着重算；只有这两种情况要看整个图鉴
+    // 队伍变化、地区图鉴、任务解锁和库存都能改变候选。
     const box = s.buffs?.dex || !a.capture?.shiny ? boxOf(c) : s.mons.reduce((total, mon) => mon.shiny ? total + mon.id + 1e6 : total, 0);
-    return encode([c.account, s.link?.side, a.unlocked, Object.keys(a.gifts || {}).length, s.buffs, a.capture, s.roam?.at,
-      box, g.hasRoom(), time.slot, time.phase, time.low, time.day]);
+    return encode([c.account, s.link?.side, a.unlocked, giftStamp(c), s.buffs, a.capture, s.roam?.at,
+      box, g.hasRoom(), time.slot, time.phase, time.low, time.day, c.dexStamp ??= dexStamp(c),
+      c.ns.STORY.REGIONS.filter(r => r.open && r.key).map(r=>[r.key,g.shinyRate(r.key)]),
+      BERRY_KEYS.map(key=>g.itemCount(key))]);
   }
   // 正在打的异色
   function shinyFight(c) {
     const b = c.a.battle, mon = b?.kind === 'wild' && Number.isInteger(b.wk) && b.enemies?.find(x => x.shiny);
     if (!mon) return null;
     const reg = c.ns.STORY.regionOf(c.a.chapter).key, node = c.a.nodes[c.a.node];
-    return {k: b.wk, id: mon.id, name: zh(c, c.g.DEX[mon.id].name), chapter: zh(c, c.ns.STORY.CHAPTERS[c.a.chapter].name),
+    return {k: b.wk, id: mon.id, name: roadName(c, mon.id), chapter: zh(c, c.ns.STORY.CHAPTERS[c.a.chapter].name),
       route: zh(c, node?.name), status: captureAt(c, mon.id, reg, b.wk, c.now).status};
   }
-  const BERRY_KEYS = [STARF, ...CATCH_BERRIES, 'cheri-berry', 'bluk-berry', 'nanab-berry'];
+  const BERRY_KEYS = [STARF, ...CATCH_BERRIES, ...RARE_KEYS, ENIGMA];
   function live(c) {
     return {
       account: c.account, wildN: nextWild(c), stamp: stampOf(c), busy: busyReason(c), now: c.now,
+      routeStamp:encode([c.a.chapter, c.a.nodes.map(n=>[n.type,n.name,n.phenom,n.special,n.way,n.roamer,n.megaRaid])]),
+      rotom:rotomState(c), buffMinutes:c.ns.CONFIG.BUFF_MIN || 60,
+      grindScope: encode([c.account,c.s.link?.side,c.a.speed,c.a.unlocked,c.ns.CONFIG.VERSION]),
       chapter: c.a.chapter, league: !!c.ns.STORY.CHAPTERS[c.a.chapter]?.league, met: shinyFight(c), capture: !!c.a.capture?.on, reg: c.ns.STORY.regionOf(c.a.chapter).key,
       stock: Object.fromEntries(BERRY_KEYS.map(key => [key, c.g.itemCount(key)])), starfUntil: c.g.buff('shiny')?.until || 0,
       side: c.s.link ? zh(c, c.ns.STORY.REGIONS.find(r => r.key === c.s.link.to)?.name) : '',
@@ -520,15 +819,24 @@
   // 按游戏实际生成的节点数，看第 k 场落在哪一格
   function landing(c, k) {
     const {a, ns} = c, b = a.battle;
+    if (k<c.n || a.zone || a.event || a.tower || a.league) return null;
     let n = c.n;
     for (let i = a.node + (b ? 1 : 0); i < a.nodes.length; i++) {
       const node = a.nodes[i];
-      // 游走神兽不占序号
-      if (node.type !== 'wild' || node.roamer && ns.Roaming?.free(node.roamer)) continue;
+      // 游走和激活的限时 Mega 战都不推进普通野怪序号。现象变成道具时也跳过。
+      if (node.type !== 'wild' || !node.event && node.roamer && ns.Roaming?.free(node.roamer) ||
+          node.megaRaid && ns.MegaChapters?.active?.(node.megaRaid)) continue;
       if (n++ < k) continue;
-      const place = places(c).find(x => x.ch === a.chapter && x.step.name === node.name &&
-        String(x.step.areas) === String(node.areas) && String(x.node.lv) === String(node.lv));
-      return {place, plain: !node.phenom && !node.special && !node.way && !node.event};
+      if (node.special && node.pool?.length && !node.event && !node.way) {
+        const ch=a.chapter, step={...node,kind:'route',wild:1};
+        const special={...node,bg:'prairie',climate:null,ch};
+        const place={ch,step,node:special,index:-1,reg:ns.STORY.regionOf(ch).key,earlier:[],fights:0,indoor:node.indoor ?? ns.DAYTIME.indoorNode?.(node)};
+        return {place,node,plain:false};
+      }
+      const possible = places(c).filter(x=>x.ch===a.chapter && x.step.name===node.name);
+      const place = possible.find(x => String(x.step.areas)===String(node.areas) && String(x.node.lv)===String(node.lv)) ||
+        (possible.length===1 ? possible[0] : null);
+      return {place, node, plain: !node.phenom && !node.special && !node.way && !node.event};
     }
     return null;
   }
@@ -540,23 +848,13 @@
       step.kind === 'trade' && step.offers.some(([item]) => c.g.keyHeld(item) > 0));
   }
 
-  let siteCache = {};
-  function targetSites(c, k, ids, time, shinyMult) {
-    const key = encode([k, ids, stampOf(c), time.slot, shinyMult]);
-    if (siteCache.key !== key) siteCache = {key, ...sitesAt(c, k, time, {only: ids, shinyMult})};
-    return siteCache;
-  }
-
-  // 该吃的树果：稀有度果子能提高出现率，捕获果才抓得住
-  function berryFor(c, k, ids, time, site, eat) {
-    if (eat.rare) {
-      const boost = boostAt(c, c.now);
-      const chance = rare => sum(drawAt(c, site.place, k, time, {...boost, rare}).filter(x => ids.includes(x.id)).map(x => x.p));
-      const now = chance(boost.rare);
-      const rare = now < 1 && !boost.rare && ['cheri-berry', 'bluk-berry', 'nanab-berry'].find(key => hasBerry(c, key, eat.keep) && chance(key) > now + 1e-9);
-      if (rare) return rare;
-    }
-    return eat.catch && site.outs.map(x => captureAt(c, x.id, site.place.reg, k, time.at, eat.keep).berry).find(Boolean) || null;
+  function approach(c, site, left, now) {
+    if (site.actual) return {site, before:0, wait:0, stops:false};
+    const phase=phaseIn(c,site.place,now), before=wildBefore(site.place,phase,now.low);
+    // 有连续草丛时在第 3 格前就能入图，给重排和临时改选留出一场。
+    const patch=Math.min(left+1,before+Math.min(3,site.wild)), wait=left+1-patch;
+    if (before>left || !isOpenStep(site.place.step,phase,now.low) && !wait) return null;
+    return {site,before,wait,stops:waitsForPlayer(c,site.place.ch)};
   }
 
   // 换到某一章，或重开这一章。返回空表示已经进去了
@@ -572,7 +870,7 @@
   }
 
   // k 场要遇到 ids 里的任何一只，现在该留下、等着，还是进图。go 为真才真的进
-  function steer(c, {account, k, ids, go, pace, eat}) {
+  function steer(c, {account, k, ids, go, pace, eat, placeReg, placeCh}) {
     if (c.account !== account) return {state: 'account'};
     const busy = busyReason(c);
     if (busy === 'tab' || busy === 'catchup') return {state: 'busy', busy};
@@ -583,45 +881,49 @@
     // 遇到谁看打到第 k 场时的天气和昼夜；草丛怎么排看进图这一刻
     const time = timeAt(c, c.now + left * pace), now = timeAt(c, c.now);
     // 果子要管到开打那一刻，多算一场的时间
-    const eatTo = time.at + pace, mult = berryMult(c, 'shiny', eatTo);
-    let {sites, far} = targetSites(c, k, ids, time, mult), starf = null;
-    if (!sites.length && mult < starfMult(c) && eat.starf && hasBerry(c, STARF, eat.keep) && canEat(c, 'shiny', STARF)) {
-      ({sites, far} = targetSites(c, k, ids, time, starfMult(c)));
-      if (sites.length) starf = STARF;
+    const eatTo=time.at+pace, land=landing(c,k);
+    const {sites,far}=sitesAt(c,k,time,{only:ids,allow:eat,keep:eat.keep,landingHere:land,margin:pace});
+    const chosen=sites.filter(site=>(!placeReg || placeReg===site.place.reg) && (placeCh == null || placeCh===site.place.ch));
+    if (!chosen.length) return {state:'none',left,far:far.length>0};
+
+    // 先剔除来不及到达的路段，再比较可抓概率，避免高概率但已错过的路线挡住备用路线。
+    const caps=new Map();
+    const options=[];
+    for (const site of chosen) {
+      const path=approach(c,site,left,now);
+      if (!path) continue;
+      const hits=[];
+      for (const x of site.outs) {
+        const key=x.id+'|'+site.place.reg;
+        if (!caps.has(key)) caps.set(key,captureAt(c,x.id,site.place.reg,k,eatTo,eat.keep));
+        const cap=caps.get(key);
+        if (cap.status==='success' || cap.berry && eat.catch) hits.push({...x,cap});
+      }
+      if (!hits.length) continue;
+      const ball=hits.some(x=>x.cap.berry==='golden-razz-berry')?'golden-razz-berry':hits.find(x=>x.cap.berry)?.cap.berry;
+      const fruits=[...site.berryKeys,...ball?[ball]:[]];
+      options.push({...path,fruits,p:sum(hits.map(x=>x.p))});
     }
-    if (!sites.length) return {state: 'none', left, far: far.length > 0};
-
-    const caps = new Map();
-    const holds = (id, reg) => {
-      if (!caps.has(id + reg)) { const cap = captureAt(c, id, reg, k, time.at, eat.keep); caps.set(id + reg, cap.status === 'success' || !!cap.berry && eat.catch); }
-      return caps.get(id + reg);
-    };
-    const sure = site => sum(site.outs.filter(x => holds(x.id, site.place.reg)).map(x => x.p));
-    // 自己选了抓不住或重复的，就按出现率挑路
-    const chance = sites.some(x => sure(x) > 0) ? sure : site => sum(site.outs.map(x => x.p));
-    const best = Math.max(...sites.map(chance));
-    const land = landing(c, k), here = land?.plain && sites.find(x => x.place === land.place);
-    if (here && chance(here) > best - 0.05) return {state: 'stay', left, eatTo, eat: starf || berryFor(c, k, ids, time, here, eat), ...placeText(c, here.place)};
-
-    const options = sites.filter(x => chance(x) > best - 0.05).map(site => {
-      const phase = phaseIn(c, site.place, now), before = wildBefore(site.place, phase, now.low);
-      // 留一格余量：落在路段第 2 片，进图后万一多打掉一场还来得及
-      const patch = Math.min(left + 1, before + Math.min(2, site.wild));
-      return {site, before, patch, wait: left + 1 - patch,
-        open: isOpenStep(site.place.step, phase, now.low), stops: waitsForPlayer(c, site.place.ch)};
-    }).filter(x => left >= x.before && (x.open || x.wait > 0)).sort((x, y) => x.stops - y.stops ||
-      x.site.place.fights - y.site.place.fights || x.patch - y.patch || (y.site.place.ch === c.a.chapter) - (x.site.place.ch === c.a.chapter));
-    const pick = options[0];
-    if (!pick) return {state: 'late', left};
-    const {place} = pick.site, info = {left, wait: pick.wait, eatTo, eat: starf || berryFor(c, k, ids, time, pick.site, eat), ...placeText(c, place)};
-    if (pick.wait > 0) return {state: 'wait', ...info};
-    const stop = enter(c, place.ch, go);
-    if (stop) return {state: stop, ...info};
-    const after = ctx(), result = landing(after, k);
-    return {
-      state: 'entered', ...info,
-      fits: nextWild(after) === w && !!result?.plain && result.place === place
-    };
+    if (!options.length) return {state:chosen.some(site=>approach(c,site,left,now))?'blocked':'late',left};
+    const best=Math.max(...options.map(x=>x.p));
+    const [pick]=options.filter(x=>x.p>best-0.05).sort((x,y)=>
+      Number(y.site.actual)-Number(x.site.actual) ||
+      Number(x.stops)-Number(y.stops) || (left<=2 ? Number(!!x.wait)-Number(!!y.wait) : 0) ||
+      x.fruits.length-y.fruits.length || y.p-x.p || x.site.place.fights-y.site.place.fights ||
+      Number(y.site.place.ch===c.a.chapter)-Number(x.site.place.ch===c.a.chapter));
+    const {place}=pick.site, info={left,wait:pick.wait,eatTo,eat:pick.fruits[0]||null,berryKeys:pick.fruits,...placeText(c,place)};
+    if (pick.site.actual) return {state:'stay',...info};
+    if (pick.wait>0) return {state:'wait',...info};
+    // 同一闪点可能需要连续吃多种不同类别的果。全部生效再进图。
+    if (info.eat && left<=4) return {state:'prepare',...info};
+    const previous=c.a.nodes, stop=enter(c,place.ch,go);
+    if (stop) return {state:stop,...info};
+    const after=ctx();
+    if (after.account!==account) return {state:'account'};
+    if (nextWild(after)>k) return {state:'passed'};
+    if (after.a.chapter!==place.ch || after.a.nodes===previous) return {state:'unchanged',...info};
+    const result=landing(after,k);
+    return {state:'entered',...info,fits:nextWild(after)===w && !!result?.plain && result.place===place};
   }
 
   // 联盟里只有训练家，不会用掉场次，适合等时段
@@ -636,7 +938,12 @@
     return {state: stop || 'entered', place: zh(c, CHAPTERS[ch].name)};
   }
 
-  // 刷场次用的章：野外战占比越高，每场越快
+  // 灰色徽章的第一条路线固定有三场野怪。只在游戏仍符合这一布局时加入候选。
+  function grayStart(c) {
+    const ch=c.ns.STORY.CHAPTERS[0], first=ch?.steps.find(x=>x.kind==='route');
+    return c.ns.STORY.regionOf(0)?.key==='kanto' && ch.name==='Badge Roche' &&
+      first?.wild===3 && !first.trainers && first.bg==='prairie' ? first : null;
+  }
   function grounds(c) {
     const now = timeAt(c, c.now), byCh = new Map();
     for (const place of places(c)) {
@@ -646,24 +953,49 @@
       row.other = Math.max(row.other, place.fights);
       byCh.set(place.ch, row);
     }
-    return [...byCh.values()].filter(x => x.wild >= 6).sort((x, y) => x.other / x.wild - y.other / y.wild || x.ch - y.ch).slice(0, 8);
+    const list = [...byCh.values()].filter(x => x.wild >= 6).sort((x, y) => x.other / x.wild - y.other / y.wild || x.ch - y.ch).slice(0, 8);
+    if (byCh.has(0) && grayStart(c)) list.unshift({ch:0,firstThree:true,name:'灰色徽章前三战',wild:3,other:0});
+    return list;
   }
-  // 在 ch 这一章刷场次：野外战打完就重开，不去打后面的道馆
-  function grind(c, {account, ch, go}) {
-    if (c.account !== account) return {state: 'account'};
-    const busy = busyReason(c);
-    if (busy) return {state: 'busy', busy};
-    const more = c.a.nodes.some((node, i) => node.type === 'wild' && i >= c.a.node);
-    if (c.a.chapter === ch && more) return {state: 'stay'};
-    return {state: enter(c, ch, go) || 'entered'};
+
+  // 游戏开战就预占一个 K，中途离开会退还。用已走过的野怪格判断第三战是否已结算。
+  function grind(c, {account, ch, go, firstThree=false, returnAt}) {
+    if (c.account !== account) return {state:'account'};
+    const busy = busyReason(c), {a,ns}=c, w=nextWild(c);
+    if (busy || ns.TabLock?.mine?.()===false || a.paused) return {state:'busy',busy:busy || (a.paused?'paused':'tab')};
+    if (Number.isSafeInteger(returnAt) && w>=returnAt) return {state:'near'};
+    if (a.battle?.enemies?.some(mon=>mon.shiny)) return {state:'fight'};
+    const place=places(c).find(x=>x.ch===ch);
+    if (!place || !isOpenPlace(c,place) || isFarSide(c,place.reg) || waitsForPlayer(c,ch)) return {state:'unavailable'};
+    const gray=firstThree && ch===0 && grayStart(c);
+    if (firstThree && !gray) return {state:'unavailable'};
+    if (a.chapter===ch) {
+      if (gray) {
+        let count=0, end=-1;
+        for (const [i,node] of a.nodes.entries()) {
+          if (node.type==='item') continue;
+          if (node.type!=='wild' || node.name!==gray.name || node.special || node.way || node.event ||
+              node.roamer && ns.Roaming?.free?.(node.roamer) || node.megaRaid && ns.MegaChapters?.active?.(node.megaRaid)) break;
+          if (++count===3) {end=i;break;}
+        }
+        if (end<0) return {state:'unavailable'};
+        if (a.node<=end) return {state:'stay'};
+      } else if (a.nodes.some((node,i)=>node.type==='wild' && i>=a.node)) return {state:'stay'};
+    }
+    const before=a.nodes;
+    const stop=enter(c,ch,go);
+    if (stop) return {state:stop};
+    const after=ctx();
+    if (after.a.chapter!==ch || after.a.nodes===before) return {state:'unavailable'};
+    return {state:'entered',wildN:nextWild(after)};
   }
 
   // 吃一颗，和背包里点一下是同一个功能。成不成看库存和生效时间。
   // eatTo 是要管到的时刻：上一颗已经管得到就不吃，同一条命令重复来也只会吃一颗
-  function eatBerry(c, {account, key, keep, eatTo}) {
+  function eatBerry(c, {account, k, key, keep, eatTo}) {
     const {g, ns} = c, family = ns.CONFIG.BUFF_BERRIES[key]?.family;
-    if (c.account !== account || !BERRY_KEYS.includes(key) || busyReason(c) === 'tab' || busyReason(c) === 'catchup') return {ok: false};
-    if (!hasBerry(c, key, keep) || !canEat(c, family, key)) return {ok: false};
+    if (c.account !== account || !Number.isSafeInteger(k) || k < nextWild(c) || k - nextWild(c) > 4 || !BERRY_KEYS.includes(key) || busyReason(c)) return {ok: false};
+    if (!family || !hasBerry(c, key, keep) || !canEat(c, family, key)) return {ok: false};
     const before = g.itemCount(key), until = g.buff(family)?.until || 0;
     if (!(eatTo > until)) return {ok: false, enough: true, before, left: before, was: until};
     const used = g.useBuffBerry(key);
@@ -672,7 +1004,23 @@
     try { ns.App?.refresh?.(); } catch {}
     return {ok: g.itemCount(key) === before - 1 && g.buff(family)?.until > until, before, left: g.itemCount(key), was: until};
   }
-  const caughtAt = (c, {k}) => ({got: c.s.mons.find(m => m.shiny && m.wk === k)?.id ?? null});
+  // 野生异色捕获后保留 wk。只回传本存档自己的路闪，不把交换、借用、蛋闪等计入。
+  function caughtAt(c, {k, account, since}) {
+    if (account && c.account!==account) return {changed:true};
+    const end=nextWild(c), recent=[], scan=Number.isFinite(since);
+    let got=null, actual=null;
+    for (const mon of c.g.ownedMons?.() || c.s.mons) {
+      if (!mon?.shiny || mon.lent || mon.foe || mon.ot || mon.orig?.ot ||
+          !Number.isSafeInteger(mon.wk) || mon.wk<0 || mon.wk>=end || !Number.isSafeInteger(mon.id)) continue;
+      const exact=mon.wk===k, at=mon.caughtAt;
+      if (!exact && !(scan && Number.isFinite(at) && at>since)) continue;
+      const row={k:mon.wk,id:mon.id,name:c.g.DEX?.[mon.id]?roadName(c,mon.id):'#'+mon.id,
+        at,place:typeof mon.where==='string' ? zh(c,mon.where) : ''};
+      if (exact) { got=mon.id; actual=row; }
+      if (scan && Number.isFinite(at) && at>since) recent.push(row);
+    }
+    return {got, actual, recent:recent.sort((a,b)=>b.k-a.k).slice(0,80)};
+  }
 
   /* ---------- 旧版留下的队伍备份 ----------
    * 旧版会先清空队伍再进图。更新后备份还在就还原一次，之后再也不动队伍。 */
@@ -833,27 +1181,62 @@
   }
   let parentCache = {};
   // 每种蛋、普通和异色各留一只最合适当亲代的。在队伍、预设、神兽等专属队伍、冒险队里的，和今天排班还要用的，都不动
-  function parentsOf(c) {
-    const {g, s} = c, pen = g.pension(), inPen = new Set(pen.mons.map(x => x.mon.uid));
+  function keptOf({s}) {
     const sets = [s.teamSets, s.link?.stash?.teamSets].flatMap(x => x?.list || []).flat();
-    const kept = new Set([...s.team, ...sets, ...Object.values(s.eventTeams || {}).flat(), ...Object.values(s.teamAway || {}).flat().map(row => row?.[0]), ...(s.road || []), ...(s.link?.stash?.team || []), s.buddy?.uid, ...window.SpiderMineReservedUids?.() || []].filter(Boolean));
-    const key = [c.account, boxOf(c), [...inPen], [...kept]].join('|');
+    return new Set([...s.team, ...window.SpiderTrainHeld || [], ...sets, ...Object.values(s.eventTeams || {}).flat(), ...Object.values(s.teamAway || {}).flat().map(row => row?.[0]), ...(s.road || []), ...(s.link?.stash?.team || []), s.buddy?.uid, ...window.SpiderMineReservedUids?.() || []].filter(Boolean));
+  }
+  /* 神兽、联盟的专属队伍：精灵进了培育屋，游戏会记住它的位置，出来后自己放回去，所以里面的异色可以借来当亲代
+   * （超级形态的闪光常常只在这种队伍里）。正在打的那一场除外 */
+  function loanOf({s}) {
+    const now = [s.adv?.zone && 'zone:' + s.adv.zone.id, s.adv?.league && 'league:' + s.adv.league.reg], fighting = s.adv?.league ? /^league:/ : null;
+    const free = Object.entries(s.eventTeams || {}).filter(([key]) => /^(zone|league):/.test(key) && !now.includes(key) && !fighting?.test(key)).flatMap(([, team]) => team || []);
+    const others = [...s.team, ...[s.teamSets, s.link?.stash?.teamSets].flatMap(x => x?.list || []).flat(), ...Object.entries(s.eventTeams || {}).filter(([key]) => !/^(zone|league):/.test(key) || now.includes(key) || fighting?.test(key)).flatMap(([, team]) => team || []),
+      ...(s.road || []), ...(s.link?.stash?.team || []), s.buddy?.uid, ...window.SpiderMineReservedUids?.() || []];
+    const held = new Set(others);
+    return new Set(free.filter(uid => uid && !held.has(uid)));
+  }
+  // 有异色却不能当亲代的原因，写给玩家看。数字小的先写（最容易腾出来的）
+  function whyNot({s, g, ns}, mon, place) {
+    if (g.noEgg?.(mon)) return [5, mon.noEgg ? '是赌场奖品，游戏不让它下蛋' : '不能下蛋'];
+    if (!g.canLay(mon) && !ns.Mega?.nurseWaits?.(mon)) return [5, '不能下蛋'];
+    if (place === 'under') return [2, '在地下通道里，回来后就能当亲代'];
+    if (place === 'trade') return [3, '在交换里，拿回来才能当亲代'];
+    if (!g.onSide(mon)) return [4, '在另一个地区，到那边才能当亲代'];
+    if (!g.canLay(mon)) return [5, '现在还不能下蛋'];
+    if (s.buddy?.uid === mon.uid && !s.team.includes(mon.uid)) return [1, '正在当伙伴，换下来才能当亲代'];
+    const uid = mon.uid, at = s.team.includes(uid) ? '出战队伍' : [s.teamSets, s.link?.stash?.teamSets].some(x => (x?.list || []).flat().includes(uid)) ? '预设队伍'
+      : (window.SpiderMineReservedUids?.() || []).includes(uid) ? '地下通道的排班或保留名单' : '别的队伍';
+    return [1, '在' + at + '里，拿出来才能当亲代'];
+  }
+  function parentsOf(c) {
+    const {g, s} = c, pen = g.pension(), inPen = new Set(pen.mons.map(x => x.mon.uid)), kept = keptOf(c), loan = loanOf(c);
+    const key = [c.account, boxOf(c), [...inPen], [...kept], [...loan], s.link?.side, g.ownedMons().length, g.tradingMons().length].join('|');
     if (parentCache.key === key) return parentCache.list;
-    const best = new Map(), rank = mon => Number(inPen.has(mon.uid)) * 1e6 - (mon.fav ? 1e4 : 0) - (mon.level || 0) - g.rankOf(mon) * 100;
+    // 没在任何队伍里的先用，其次才借神兽、联盟队伍里的
+    const best = new Map(), taken = {}, rank = mon => Number(inPen.has(mon.uid)) * 1e6 - (kept.has(mon.uid) ? 1e5 : 0) - (mon.fav ? 1e4 : 0) - (mon.level || 0) - g.rankOf(mon) * 100;
+    const miss = (mon, place) => {
+      if (!mon?.shiny || mon.lent || mon.id === g.DITTO || !g.DEX[mon.id]) return;
+      const fam = famOf(c, eggOf(c, mon.id)), [order, text] = whyNot(c, mon, place);
+      if (!taken[fam] || order < taken[fam].order) taken[fam] = {name: zh(c, g.DEX[mon.id].name), order, text};
+    };
     for (const mon of [...pen.mons.map(x => x.mon), ...s.mons]) {
-      if (kept.has(mon.uid) || mon.id === g.DITTO || !g.onSide(mon) || !g.canLay(mon)) continue;
+      if (mon.id === g.DITTO) continue;
+      if (!g.onSide(mon) || !g.canLay(mon) || kept.has(mon.uid) && !(mon.shiny && loan.has(mon.uid)) && !inPen.has(mon.uid)) { miss(mon); continue; }
       const egg = eggOf(c, mon.id), slot = egg + (mon.shiny ? 's' : 'n');
       if (!best.has(slot) || rank(mon) > rank(best.get(slot).mon)) best.set(slot, {egg, mon});
     }
+    const near = new Set([...pen.mons.map(x => x.mon), ...s.mons]);
+    for (const mon of g.ownedMons()) if (!near.has(mon)) miss(mon, 'under');
+    for (const mon of g.tradingMons()) miss(mon, 'trade');
     const list = [...best.values()].map(({egg, mon}) => ({
       ...describe(c, egg), uid: mon.uid, mon: mon.id, monName: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, inPen: inPen.has(mon.uid),
       dup: isDup(c, egg, g.regOf(mon))
     }));
-    parentCache = {key, list};
+    parentCache = {key, list, taken};
     return list;
   }
   function eggState(c, {count = 24, parents}) {
-    const {g, s, ns} = c, P = ns.CONFIG.PENSION, pen = g.pension(), lays = new Set(g.pensionLayers().map(x => x.mon.uid)), now = c.now;
+    const {g, s, ns} = c, P = ns.CONFIG.PENSION, pen = g.pension(), kept = parents ? keptOf(c) : null, lays = new Set(g.pensionLayers().map(x => x.mon.uid)), now = c.now;
     const laid = Number.isFinite(pen.laid) ? pen.laid : (+s.stats?.hatched || 0) + pen.eggs.length, first = laid + g.eggsWaitingN();
     return {
       account: c.account, busy: busyReason(c) === 'tab' ? 'tab' : busyReason(c) === 'catchup' ? 'catchup' : '',
@@ -861,14 +1244,19 @@
       server: !ns.CONFIG.SOLO && !!ns.Cloud?.eggServer, first, bx: Math.max(0, Math.floor(+pen.bx || 0)), berries: g.itemCount(P.SHINY_BERRY),
       // 喂了马上缩短下蛋时间的几种树果
       speed: Object.entries(P.BERRIES || {}).map(([key, {minutes}]) => ({key, minutes, have: g.itemCount(key)})),
-      ditto: g.pensionHasDitto(), room: pen.mons.length < g.penOpen('slots'), full: pen.eggs.length >= g.penOpen('eggs'), left: Math.max(0, g.pensionEggGoal() - (pen.egg || 0)), each: P.EGG_MIN * 6e4,
+      ditto: g.pensionHasDitto(), slots: g.penOpen('slots'),
+      // 培育屋里没有百变怪时，仓库里能拿来用的
+      dittos: parents ? s.mons.filter(mon => mon.id === g.DITTO && !kept.has(mon.uid) && g.onSide(mon)).sort((x, y) => Number(!!x.fav) - Number(!!y.fav) || x.level - y.level).slice(0, 1).map(mon => mon.uid) : [],
+      room: pen.mons.length < g.penOpen('slots'), full: pen.eggs.length >= g.penOpen('eggs'), // 没有会下蛋的亲代时游戏给的是 0，按一整颗算，不然会当成马上要下蛋
+      left: Math.max(0, (g.pensionEggGoal() || P.EGG_MIN * 6e4) - (pen.egg || 0)), each: P.EGG_MIN * 6e4,
+      eggSlots: g.penOpen('eggs'), hatch: P.HATCH_MIN * 6e4,
       eggs: pen.eggs.map(egg => ({uid: egg.uid, ready: g.eggReady(egg, now), at: egg.hatchAt, fam: famOf(c, egg.id),
         shiny: 'shiny' in egg ? !!egg.shiny : !P.SHINY_LOCK?.includes(+egg.id) && Number.isInteger(egg.k) && g.fixedRoll('egg', egg.k, 0) < g.eggRate(egg)})),
-      mons: pen.mons.map(({mon}) => ({uid: mon.uid, id: mon.id, egg: eggOf(c, mon.id), name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, lays: lays.has(mon.uid),
+      mons: pen.mons.map(({mon}) => ({uid: mon.uid, id: mon.id, ditto: mon.id === g.DITTO, egg: eggOf(c, mon.id), name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, lays: lays.has(mon.uid), level: g.lvl?.(mon) ?? mon.level, top: !!g.capped?.(mon),
         dup: lays.has(mon.uid) && isDup(c, eggOf(c, mon.id), g.regOf(mon))})),
       rates: {plain: P.SHINY_RATE, parent: P.SHINY_PARENT_RATE, berry: P.SHINY_BERRY_MULT},
       next: Array.from({length: count}, (_, i) => ({k: first + i, roll: g.fixedRoll('egg', first + i, 0), turn: g.fixedRoll('egg', first + i, 1)})),
-      ...parents && {parents: parentsOf(c)}
+      ...parents && {parents: parentsOf(c), taken: parentCache.taken || {}}
     };
   }
   // 一次只做一步，用的都是培育屋页面里同样的功能。first 对不上说明情况变了，不做
@@ -878,6 +1266,7 @@
     let result;
     if (act === 'put') result = g.toPension(uid);
     else if (act === 'swap') result = g.swapPension(uid, out);
+    else if (act === 'take') result = g.fromPension(uid);
     else if (act === 'order') { g.reorderPension(uid, at); result = {}; }
     else if (act === 'feed') result = g.feedDittoBerry() ? {} : {error: '靛莓果没喂成'};
     else if (act === 'speed') {
@@ -901,6 +1290,225 @@
     return result?.error ? {ok: false, text: result.error} : {ok: true, fed: result?.fed, laid: result?.laid};
   }
 
+  /* 收蛋时带上差不多娃娃。点开蛋的那一刻培育屋里有它，超级石的进度就加 1，普通和异色各算各的。
+   * 收蛋会空出位置，游戏马上会下一颗蛋；这时亲代已经被换开，会下错，所以百变怪也先请出来，最后才放回去 */
+  const NURSE_OF = c => c.ns.Mega?.NURSE || 531, isNurse = (c, mon) => (c.ns.FORMS.baseOf(mon.id) ?? mon.id) === NURSE_OF(c);
+  function nurseState(c) {
+    const {g, s, ns} = c, M = ns.Mega, busy = busyReason(c), pen = g.pension(), kept = keptOf(c), loan = loanOf(c);
+    const open = !!M?.open?.() && !!g.regionDone('kalos');
+    const kinds = [false, true].map(shiny => {
+      const {n, need} = M?.nurseCount?.(shiny) || {n: 0, need: 25}, got = !!M?.found?.('audinite', shiny), inside = pen.mons.find(x => isNurse(c, x.mon) && !!x.mon.shiny === shiny)?.mon;
+      const free = s.mons.filter(mon => isNurse(c, mon) && !!mon.shiny === shiny && !mon.lent && g.onSide(mon)), able = free.find(mon => !kept.has(mon.uid) || loan.has(mon.uid));
+      return {shiny, n, need, got, inside: inside?.uid || '', uid: able?.uid || '', held: !able && free.length > 0};
+    });
+    return {account: c.account, busy: busy === 'tab' || busy === 'catchup' ? busy : '', open, kinds, order: pen.mons.map(x => x.mon.uid),
+      ripe: pen.eggs.filter(egg => g.eggReady(egg, c.now)).map(egg => egg.uid)};
+  }
+  function nurseIn(c, {account}) {
+    const {g} = c, state = nurseState(c), pen = g.pension();
+    if (state.account !== account || state.busy || !state.ripe.length) return {ok: false, text: '培育屋有变化，重新看过再做'};
+    const before = state.order, put = [], fail = text => { nurseBack(c, {account, before}); return {ok: false, text}; };
+    for (const kind of state.kinds.filter(kind => !kind.got && !kind.inside && kind.uid)) {
+      const mons = pen.mons.map(x => x.mon), ditto = mons.find(mon => mon.id === g.DITTO), other = mons.filter(mon => !isNurse(c, mon) && mon !== ditto).at(-1);
+      const out = ditto || (pen.mons.length < g.penOpen('slots') ? null : other);
+      if (!out && pen.mons.length >= g.penOpen('slots')) break;
+      const result = out ? g.swapPension(kind.uid, out.uid) : g.toPension(kind.uid);
+      if (result?.error) return fail(result.error);
+      put.push(kind.uid);
+    }
+    // 本来就有差不多娃娃、不用换的，百变怪仍要请出来
+    const still = pen.mons.map(x => x.mon).find(mon => mon.id === g.DITTO);
+    if (still) { const result = g.fromPension(still.uid); if (result?.error) return fail(result.error); }
+    return {ok: true, before, put, kinds: state.kinds};
+  }
+  function nurseBack(c, {account, before}) {
+    const {g, s, ns} = c, pen = g.pension();
+    if (c.account !== account) return {ok: false, text: '换了存档'};
+    const inside = () => pen.mons.map(x => x.mon), extra = () => inside().filter(mon => !before.includes(mon.uid)), missing = before.filter(uid => !inside().some(mon => mon.uid === uid) && s.mons.some(mon => mon.uid === uid));
+    const dittos = missing.filter(uid => s.mons.find(mon => mon.uid === uid).id === g.DITTO), rest = missing.filter(uid => !dittos.includes(uid));
+    let error = '';
+    for (const uid of rest) { const [out] = extra(), result = out ? g.swapPension(uid, out.uid) : g.toPension(uid); if (result?.error) error = result.error; }
+    for (const mon of extra().slice(dittos.length)) g.fromPension(mon.uid);
+    // 先把别的排回原来的次序，再放百变怪：它一回去就可能马上下蛋
+    before.filter(uid => !dittos.includes(uid) && inside().some(mon => mon.uid === uid)).forEach((uid, at) => g.reorderPension(uid, at + extra().length));
+    for (const uid of dittos) { const [out] = extra(), result = out ? g.swapPension(uid, out.uid) : g.toPension(uid); if (result?.error) error = result.error; }
+    try { ns.App?.refresh?.(); } catch {}
+    return {ok: !error, text: error, same: inside().map(mon => mon.uid).join() === before.join(), kinds: nurseState(c).kinds};
+  }
+
+  /* 培育屋自动练级。糖果是按家族给的：放一只进去，同地区同家族没满级的平分，放的是异色就给 10 倍。
+   * 所以只要这一家还有没练满的，里面那只满级了也还有用；要练的在队伍里不能动时，放同家族的另一只进去替它练 */
+  const gradeOf = (c, mon) => (mon.shiny ? 0 : 2) + (c.g.rankOf(mon) > 0 ? 0 : 1);
+  // 先练谁：自选的按玩家排的次序，然后有等阶的异色、其他异色、有等阶的普通、其余；同一档阶数高、等级高的在前
+  function trainOrder(c, picks) {
+    const {g} = c, at = new Map(picks.map((uid, i) => [uid, i])), pickOf = mon => at.get(mon.uid) ?? Infinity;
+    return {pickOf, first: (a, b) => (pickOf(a) === pickOf(b) ? 0 : pickOf(a) - pickOf(b)) || gradeOf(c, a) - gradeOf(c, b) || g.rankOf(b) - g.rankOf(a) || b.level - a.level || Number(!!b.fav) - Number(!!a.fav)};
+  }
+  function penTrain(c, {account, wide, mine = [], guard = [], picks = [], apply}) {
+    const {g, s, ns} = c, pen = g.pension(), kept = keptOf(c), held = new Set(guard), busy = busyReason(c);
+    if (busy === 'tab' || busy === 'catchup') return {account: c.account, busy};
+    if (account && account !== c.account) return {account: c.account};
+    const keyOf = mon => g.sideOf(g.regOf(mon)) + '|' + g.candyFamily(mon.id), grade = mon => gradeOf(c, mon), {pickOf, first} = trainOrder(c, picks), picked = mon => pickOf(mon) < Infinity;
+    const tell = mon => ({uid: mon.uid, name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, rank: g.rankOf(mon), level: mon.level});
+    // 每一家最该练的那只
+    const want = new Map(), team = new Set(s.team), linked = new Map();
+    for (const mon of g.ownedMons()) {
+      if (mon.lent || mon.id === g.DITTO || g.capped(mon)) continue;
+      const key = keyOf(mon), old = want.get(key);
+      if (team.has(mon.uid)) { if (!linked.has(key) || first(mon,linked.get(key)) < 0) linked.set(key,mon); continue; }
+      if (!old || first(mon, old) < 0) want.set(key, mon);
+    }
+    // 队员自己留在队伍。同家族只有可用的异色才享受联动优先级。
+    for (const [key, mon] of linked) if (!want.has(key)) want.set(key, mon);
+    const workers = pen.mons.map(x => x.mon).filter(mon => mon.id !== g.DITTO), working = new Set(workers.filter(mon => {
+      const key = keyOf(mon), goal = want.get(key);
+      // 老版本放进来的普通替身不再占着训练位。它自己需要练级时仍可按默认顺序入选。
+      return goal && (mon.shiny || !linked.has(key) || mon.uid === goal.uid && !g.capped(mon));
+    }).map(keyOf));
+    // 放谁进去：异色的给得多；一样时放要练的那只自己
+    const helper = new Map(), better = (a, b, goal) => Number(!!b.shiny) - Number(!!a.shiny) || Number(b === goal) - Number(a === goal) || Number(g.capped(a)) - Number(g.capped(b));
+    for (const mon of s.mons) {
+      const key = keyOf(mon), goal = want.get(key);
+      if (!goal || working.has(key) || mon.lent || mon.id === g.DITTO || kept.has(mon.uid) || held.has(mon.uid) || !g.onSide(mon)) continue;
+      if (!mon.shiny && (team.has(goal.uid) || goal.shiny || linked.has(key) && mon.uid !== goal.uid)) continue;
+      if (!helper.has(key) || better(mon, helper.get(key), goal) < 0) helper.set(key, mon);
+    }
+    const pair = key => linked.has(key) && !!helper.get(key)?.shiny;
+    const line = [...want].filter(([key, mon]) => !working.has(key) && (wide || picked(mon) || pair(key) || grade(mon) === 0))
+      // 自选优先，其次同家族异色，再按默认档位排序
+      .sort(([x, a], [y, b]) => (picked(a) || picked(b) ? first(a, b) : 0) || Number(pair(y)) - Number(pair(x)) || grade(a) - grade(b) || Number(!helper.get(x)?.shiny) - Number(!helper.get(y)?.shiny) || first(a, b));
+    const [top] = line.filter(([key]) => helper.has(key)), free = mon => !held.has(mon.uid) && !ns.Mega?.nurseWaits?.(mon);
+    const state = {
+      account: c.account, working: workers.filter(mon => working.has(keyOf(mon))).map(mon => ({...tell(want.get(keyOf(mon))), by: want.get(keyOf(mon)) === mon ? '' : zh(c, g.DEX[mon.id].name)})),
+      best: line.filter(([key, mon]) => (picked(mon) || grade(mon) === 0) && helper.has(key)).length, stuck: line.filter(([key, mon]) => (picked(mon) || grade(mon) === 0) && !helper.has(key)).map(([, mon]) => zh(c, g.DEX[mon.id].name)),
+      ditto: g.pensionHasDitto()
+    };
+    if (!top) return state;
+    // 有空位直接放；没有就换下已经没人可练的；自选的在排队时，不是自选的让位；有等阶的异色在排队时，先前替补进来的也让位
+    const goalOf = mon => want.get(keyOf(mon)), last = (a, b) => first(goalOf(b), goalOf(a));
+    const room = pen.mons.length < g.penOpen('slots'), out = room ? null : workers.find(mon => free(mon) && !working.has(keyOf(mon))) ||
+      (picked(top[1]) ? workers.filter(mon => free(mon) && !picked(goalOf(mon))).sort(last)[0] : pair(top[0]) ? workers.filter(mon => free(mon) && mine.includes(mon.uid) && !picked(goalOf(mon)) && !linked.has(keyOf(mon))).sort(last)[0] : grade(top[1]) === 0 ? workers.filter(mon => free(mon) && mine.includes(mon.uid) && !picked(goalOf(mon)) && !(linked.has(keyOf(mon)) && mon.shiny) && grade(goalOf(mon)) > 0).sort(last)[0] : null);
+    if (!room && !out) return state;
+    const goal = top[1], mon = helper.get(top[0]);
+    state.next = {...tell(goal), enter: mon.uid, by: mon === goal ? '' : (mon.shiny ? '异色' : '') + zh(c, g.DEX[mon.id].name), out: out ? zh(c, g.DEX[out.id].name) : ''};
+    if (apply) {
+      const result = out ? g.swapPension(mon.uid, out.uid) : g.toPension(mon.uid);
+      state.done = !result?.error;
+      if (result?.error) state.error = result.error;
+      try { ns.App?.refresh?.(); } catch {}
+    }
+    return state;
+  }
+
+  /* 队伍自动练级。野外打赢一场，队里每只都拿一整份经验，所以留几个位置给要练的，打手不动。
+   * 照游戏的规则，路上换的队员到下个宝可梦中心或重开这一章才上场（s.road 是正在路上的队伍），在那之前换下来的照常打
+   * run 记着原来的队伍、预设和伙伴，关掉时照原样放回去；玩家自己换过队伍，就从那时的队伍重新算起 */
+  function teamTrain(c, {account, seats = 2, wide = true, picks = [], buddy = true, run = null, stop, apply}) {
+    const {g, s, a, ns} = c, busy = busyReason(c), size = ns.CONFIG.TEAM_SIZE || 6;
+    const side = s.link?.side || 'all', same = (x, y) => x.length === y.length && x.every((uid, i) => uid === y[i]);
+    if (account && account !== c.account) return {account: c.account, run};
+    if (run && (run.account !== c.account || run.side !== side)) run = null;
+    const hold = () => { window.SpiderTrainHeld = new Set(run ? run.team.filter(uid => !s.team.includes(uid)) : []); };
+    hold();
+    const state = {account: c.account, run, busy: busy === 'tab' || busy === 'catchup' || busy === 'special' ? busy : window.SpiderTeamBusy?.() ? 'roam' : '', deaths: Number(a.deaths?.[a.chapter]) || 0, chapter: a.chapter};
+    if (state.busy) return state;
+    if (run && !same(s.team, run.now)) { run = null; state.run = null; state.moved = true; hold(); }
+    const monOf = uid => s.mons.find(mon => mon.uid === uid), tell = mon => ({uid: mon.uid, name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, rank: g.rankOf(mon), level: mon.level});
+    const fits = (team, mon) => !!mon && !g.can?.(mon) && !g.holdsOne(team, mon) && !team.includes(mon.uid);
+    const write = (team, next) => {
+      s.team = team;
+      // 预设槽先放开，免得把练级的队伍存进玩家的预设
+      if (s.teamSets) s.teamSets.on = next ? null : run?.on != null && s.teamSets.list?.[run.on] && same(s.teamSets.list[run.on], team) ? run.on : null;
+      run = next; state.run = run; hold();
+    };
+    const finish = () => { g.save(); try { ns.App?.refresh?.(); } catch {} };
+    if (stop) {
+      if (!run) return state;
+      if (!apply) return state;
+      const team = [];
+      for (const uid of run.team) if (fits(team, monOf(uid))) team.push(uid);
+      const lost = run.team.length - team.length;
+      if (!team.length) return {...state, error: '原来的队员现在都不在电脑里'};
+      if (run.buddy !== undefined && s.buddy?.uid === run.gave && (run.buddy === null || monOf(run.buddy))) g.setBuddy(run.buddy);
+      write(team, null);
+      finish();
+      return {...state, done: true, lost, back: true};
+    }
+
+    const {pickOf, first} = trainOrder(c, picks), team = s.team.filter(uid => monOf(uid) || g.getMon(uid)), mons = team.map(uid => monOf(uid) || g.getMon(uid));
+    const learns = mon => !mon.lent && !g.capped(mon), mine = run?.mine.filter(uid => team.includes(uid)) || [];
+    const learners = mons.filter(learns), reserved = new Set(window.SpiderMineReservedUids?.() || []);
+    const line = s.mons.filter(mon => learns(mon) && !s.team.includes(mon.uid) && mon.id !== g.DITTO && !reserved.has(mon.uid) && g.onSide(mon) && !g.can?.(mon) && (wide || pickOf(mon) < Infinity || gradeOf(c, mon) === 0)).sort(first);
+    const strength = mon => Object.values(g.DEX[mon.id].stats || {}).reduce((sum, value) => sum + value, 0) * 1.15 ** g.rankOf(mon) * mon.level;
+    const old = run?.team || team, away = old.filter(uid => !team.includes(uid));
+    Object.assign(state, {learners: learners.sort(first).map(mon => ({...tell(mon), soon: !!s.road?.length && !s.road.includes(mon.uid)})), left: line.length, line: line.slice(0, 3).map(tell), away: away.length});
+
+    // 换一只：out 出，into 进。练级的排在后面，打手的次序不变
+    const swap = (out, into) => {
+      const rest = team.filter(uid => uid !== out), next = [...rest, into.uid];
+      const base = run || {account: c.account, side, team: [...team], on: s.teamSets?.on ?? null, mine: [], at: Date.now()};
+      return {next, base};
+    };
+    const plan = () => {
+      const maxed = mons.filter(mon => !mon.lent && g.capped(mon)), mineMaxed = maxed.filter(mon => mine.includes(mon.uid)), can = (out, mon) => fits(team.filter(uid => uid !== out), mon);
+      // 位置收窄了（打输过）或自选的在排队：先动插件自己放进来的
+      const mineLearn = learners.filter(mon => mine.includes(mon.uid)).sort((x, y) => first(y, x)), bring = out => away.map(monOf).find(mon => mon && can(out, mon));
+      if (learners.length > seats && mineLearn.length) { const [out] = mineLearn, into = bring(out.uid); if (into) return {out, into, back: true}; }
+      for (const into of line) {
+        if (learners.length < seats) {
+          if (team.length < size && can('', into)) return {out: null, into};
+          const out = mineMaxed.find(mon => can(mon.uid, into)) || maxed.filter(mon => !mine.includes(mon.uid)).sort((x, y) => strength(x) - strength(y)).find(mon => can(mon.uid, into));
+          // 至少留一只能打的
+          if (out && maxed.length + mons.filter(mon => mon.lent).length > 1) return {out, into};
+        } else if (pickOf(into) < Infinity) {
+          // 先顶插件放进来的，再顶玩家队里最弱的那只没满级的
+          const out = mineLearn.find(mon => pickOf(mon) === Infinity && can(mon.uid, into)) || learners.filter(mon => pickOf(mon) === Infinity && !mine.includes(mon.uid)).sort((x, y) => strength(x) - strength(y)).find(mon => can(mon.uid, into));
+          if (out) return {out, into};
+        }
+        if (learners.length >= seats && pickOf(into) === Infinity) break;
+      }
+      // 没有可练的了：练满的下来，原来的打手回来
+      if (!line.length && mineMaxed.length) { const [out] = mineMaxed, into = bring(out.uid); if (into) return {out, into, back: true}; }
+      return null;
+    };
+    const step = plan();
+    if (step) {
+      state.next = {in: tell(step.into), out: step.out ? tell(step.out) : null, back: !!step.back};
+      if (!apply) return state;
+      const {next, base} = swap(step.out?.uid || '', step.into);
+      const keep = base.mine.filter(uid => uid !== step.out?.uid);
+      if (step.back && !keep.length && base.team.every(uid => next.includes(uid))) {
+        if (base.buddy !== undefined && s.buddy?.uid === base.gave && (base.buddy === null || monOf(base.buddy))) g.setBuddy(base.buddy);
+        write([...base.team], null);
+      } else write(next, {...base, now: [...next], mine: step.back ? keep : [...keep, step.into.uid]});
+      finish();
+      return {...state, done: true};
+    }
+    // 伙伴：在队里多拿三成，每打倒几只还单独得一份。还能吃的不动，吃满了换给队里最该练的
+    const pal = g.buddyMon();
+    if (buddy && learners.length && (!pal || g.capped(pal))) {
+      const goal = learners.filter(mon => monOf(mon.uid)).sort(first)[0];
+      if (goal && goal.uid !== pal?.uid) {
+        if (!apply) return {...state, pal: tell(goal)};
+        const base = run || {account: c.account, side, team: [...team], on: s.teamSets?.on ?? null, mine: [], at: Date.now(), now: [...s.team]};
+        g.setBuddy(goal.uid);
+        run = {...base, buddy: base.buddy !== undefined ? base.buddy : pal?.uid ?? null, gave: goal.uid};
+        state.run = run; hold(); finish();
+        return {...state, done: true, pal: tell(goal)};
+      }
+    }
+    state.buddy = pal ? tell(pal) : null;
+    return state;
+  }
+  // 自选列表用：能练的全部，和它们现在在哪
+  function trainBox(c, {uids = []}) {
+    const {g, s} = c, pen = new Set(g.pension().mons.map(x => x.mon.uid)), here = new Set(s.mons.map(mon => mon.uid)), wanted = new Set(uids), order = trainOrder(c, []);
+    const card = mon => ({uid: mon.uid, id: mon.id, name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, rank: g.rankOf(mon), level: mon.level, full: !!g.capped(mon), fav: !!mon.fav,
+      at: pen.has(mon.uid) ? 'pen' : s.team.includes(mon.uid) ? 'team' : here.has(mon.uid) ? '' : 'under'});
+    const all = g.ownedMons().filter(mon => !mon.lent && mon.id !== g.DITTO);
+    return {account: c.account, box: all.filter(mon => !g.capped(mon) || wanted.has(mon.uid)).sort(order.first).map(card), buddy: s.buddy?.uid || ''};
+  }
+
   const FARM_PROGRESS = c => ({
     account:encode([c.s.trainer.id,c.s.trainer.since]),chapter:c.a.chapter,node:c.a.node,pending:!!c.a.pending,
     zone:!!c.a.zone,league:!!c.a.league,tower:!!c.a.tower,
@@ -915,7 +1523,7 @@
       if (req.cmd === 'mega-farm-progress') return {ok:true,data:FARM_PROGRESS(ctx())};
       if (req.cmd === 'egg-layers') return {ok:true,data:eggLayers()};
       const run = {live, points, point, steer, park, grounds, grind, catalog, regions, eat: eatBerry, caught: caughtAt,
-        hot, market, 'egg-state': eggState, 'egg-do': eggDo}[req.cmd];
+        hot, market, 'egg-state': eggState, 'egg-do': eggDo, 'pen-train': penTrain, 'team-train': teamTrain, 'train-box': trainBox, 'nurse-state': nurseState, 'nurse-in': nurseIn, 'nurse-back': nurseBack}[req.cmd] || root.PCTravMain.more?.[req.cmd];
       if (run) return {ok:true,data:run(ctx(),req)};
       throw Error('未知读取命令');
     } catch (e) {
@@ -924,7 +1532,7 @@
   }
 
   // core 给 predict-core.js 用
-  root.PCTravMain = { command: command, core: { ctx, places, timeAt, phaseIn, weatherIn, poolOf, drawAt, boostAt, berryMult, shinyRoll, isOpenStep, isOpenPlace, isFarSide, nextWild, liking, familyAt, stagesOf, busyReason, zh } };
+  root.PCTravMain = { command: command, core: { ctx, places, timeAt, phaseIn, weatherIn, poolOf, drawAt, phenomenonAt, boostAt, berryMult, shinyRoll, isOpenStep, isOpenPlace, isFarSide, nextWild, liking, familyAt, stagesOf, busyReason, zh, habitatOn, isDup, placeText } };
 
   root.document.addEventListener('spider-road-request', function (e) {
     var req;
