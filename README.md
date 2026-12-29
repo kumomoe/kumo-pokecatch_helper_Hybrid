@@ -3,9 +3,9 @@
 > **本插件完全免费，源码公开，可自由使用和修改，但禁止商用，请勿花钱购买。**
 > 适用于 [PokeCatch Online](https://pokecatch-online.app/)，已适配游戏 v0.6.354。电脑用 Chrome 或 Edge，手机用支持 MV3 扩展的浏览器。
 
-**[下载最新正式版：重构版 v1.0.8](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v101.0.8/releases/kumo-pokecatch-v101.0.8.zip)**
+**[下载最新正式版：重构版 v1.0.11](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v101.0.11/releases/kumo-pokecatch-v101.0.11.zip)**
 
-> 版本号从重构版 1.0 重新开始，安装包文件名里的 `v101.0.8` 就是 1.0.8。装着旧版 13.x 的直接更新即可，设置都会保留；更新后不能再退回旧缝合版。
+> 版本号从重构版 1.0 重新开始，安装包文件名里的 `v101.0.11` 就是 1.0.11。装着旧版 13.x 的直接更新即可，设置都会保留；更新后不能再退回旧缝合版。
 
 ---
 
@@ -65,7 +65,7 @@
 1. 在 `releases/` 目录或插件的「更新」页下载安装包（`kumo-pokecatch-v*.zip`）并解压；
 2. 打开浏览器的扩展管理页（`chrome://extensions` 或 `edge://extensions`），开启**开发者模式**；
 3. 点**加载已解压的扩展程序**，选择解压后的插件目录；
-4. 以后在插件的「更新」页检查更新，电脑上可以一键覆盖安装。
+4. 以后在插件的「更新」页检查更新，电脑上可以一键覆盖安装。更新页只提供正式版，最多可回退到最近 8 个旧正式版，最早到重构版 1.0。
 
 更新时请覆盖原来的文件夹，不要另建一个，否则设置会丢失。
 

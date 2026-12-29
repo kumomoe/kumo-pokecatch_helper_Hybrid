@@ -120,13 +120,6 @@
   code { background: #0001; padding: 1px 5px; border-radius: 5px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
   a { color: #164f78; word-break: break-all; }
   .foot { text-align: center; font-size: 12px; color: var(--muted); margin-top: 16px; }
-  .channel-nav { display: flex; gap: 8px; margin: 12px 0 14px; }
-  .channel-nav a { padding: 6px 12px; border: 1px solid var(--glass-rim); border-radius: 9px; color: var(--ink); text-decoration: none; }
-  .channel-nav a[aria-current] { background: var(--ok); color: #fff; }
-  :root[data-channel="beta"][data-update-available] { --hot1: #4c96cf; --hot2: #2b689d; }
-  [data-channel="beta"] button.primary { border-color: #2b689d; box-shadow: 0 2px 6px #25689c33; }
-  [data-channel="beta"] button.primary:hover:not(:disabled) { background: #2b689d; }
-  [data-channel="beta"] .ver-to.is-new { color: #225e96; }
 </style>
 </head>
 <body>
@@ -135,13 +128,12 @@
     <div class="brand">
       <img src="icons/spider-128.png" alt="">
       <div>
-        <h1>蛛-重构版 · 一键安装更新 · <span id="installer-channel">正式版</span></h1>
+        <h1>蛛-重构版 · 一键安装更新 · 正式版</h1>
         <p class="sub">自动从 15 个 jsDelivr 与 GitHub 加速镜像中择优下载；电脑端支持直接覆盖插件文件夹并自动重载，手机端支持加速下载 ZIP 导入。</p>
       </div>
     </div>
   </div>
 
-  <nav class="channel-nav" aria-label="更新通道"><a id="channel-stable" href="updater.html">正式版</a><a id="channel-beta" href="updater.html?channel=beta">测试版</a></nav>
   <div class="card">
     <div class="ver-row">
       <div class="ver-main">

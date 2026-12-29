@@ -3,10 +3,6 @@
 
   var params = new URLSearchParams(location.search);
   var rollback = params.get('rollback');
-  var channel = rollback === null && params.get('channel') === 'beta' ? 'beta' : 'stable';
-  document.documentElement.dataset.channel = channel;
-  document.getElementById('installer-channel').textContent = channel === 'beta' ? '测试版' : '正式版';
-  document.getElementById('channel-' + channel).setAttribute('aria-current', 'page');
 
   var core = window.SpiderInstaller;
   var HANDLE_KEY = 'pluginDirHandle';
@@ -90,9 +86,7 @@
     $('cur-ver').textContent = cur ? show('v' + cur) : '—';
 
     var latest = state && state.latest ? String(state.latest) : '';
-    var installedBeta = cur.endsWith(' 测试版');
-    var matchesChannel = installedBeta === (channel === 'beta');
-    var hasNew = rollback === null && window.SpiderUpdateMirrors.hasChannelUpdate(latest, cur, channel);
+    var hasNew = rollback === null && !!latest && window.SpiderUpdateMirrors.isNewer(latest, cur);
     document.documentElement.toggleAttribute('data-update-available', hasNew);
     $('btn-apply').classList.toggle('primary', hasNew);
     $('btn-download-zip').classList.toggle('primary', hasNew);
@@ -104,7 +98,7 @@
       verEl.textContent = '发现新版本 ' + show('v' + latest);
       verEl.className = 'ver-to is-new';
     } else if (latest) {
-      verEl.textContent = (matchesChannel ? '已是最新 ' : channel === 'beta' ? '测试版 ' : '正式版 ') + show('v' + latest);
+      verEl.textContent = '已是最新 ' + show('v' + latest);
       verEl.className = 'ver-to';
     } else {
       verEl.textContent = '暂未检测到云端版本';
@@ -138,7 +132,7 @@
     var hasZip = !!(state && state.zipPath);
     $('btn-pick').disabled = busy || !fsaOk;
     $('btn-apply').disabled = busy || !fsaOk || !dirHandle || !hasZip;
-    $('btn-apply').textContent = !latest ? '一键覆盖安装' : (!matchesChannel ? (channel === 'beta' ? '覆盖安装测试版 ' : '切回正式版 ') : hasNew ? '一键覆盖安装 ' : '重新覆盖安装 ') + show('v' + latest);
+    $('btn-apply').textContent = !latest ? '一键覆盖安装' : (hasNew ? '一键覆盖安装 ' : '重新覆盖安装 ') + show('v' + latest);
     if (rollback !== null) {
       $('btn-apply').textContent = latest ? '确认回退 ' + show('v' + latest) : '确认回退';
       $('btn-download-zip').textContent = latest ? '下载 ' + show('v' + latest) + ' ZIP' : '下载回退 ZIP';
@@ -164,7 +158,7 @@
       if (rollback !== null) {
         var current = getCurVer();
         if (!window.SpiderUpdateMirrors.canRollback(rollback) ||
-            (!current.endsWith(' 测试版') && window.SpiderUpdateMirrors.cmpVersion(rollback, current) >= 0)) {
+            window.SpiderUpdateMirrors.cmpVersion(rollback, current) >= 0) {
           state = {error:'请选择低于当前版本的正式版'};
           return;
         }
@@ -182,11 +176,15 @@
         }
         return;
       }
-      var r = await bg({ type: force || channel === 'beta' ? 'spider-update-check' : 'spider-update-state', force: !!force, channel: channel });
+      var r = await bg({ type: force ? 'spider-update-check' : 'spider-update-state', force: !!force });
       state = (r && r.state) || {};
-      if (channel === 'stable' && !force && !state.latest) {
+      if (!force && (!state.latest || window.SpiderUpdateMirrors.cmpVersion(state.latest, getCurVer()) < 0)) {
         var r2 = await bg({ type: 'spider-update-check', force: true });
         state = (r2 && r2.state) || state;
+      }
+      if (state.latest && (!window.SpiderUpdateMirrors.canRollback(state.tag) || state.tag !== 'v' + state.latest ||
+          window.SpiderUpdateMirrors.cmpVersion(state.latest, getCurVer()) < 0)) {
+        state = {error:'未读取到当前或更新的正式版，请重新检查。'};
       }
     } finally {
       busy = false;
@@ -239,8 +237,7 @@
 
       setBar(35, 100, '正在解析 ZIP…');
       var pack = await core.openPackage(dl.buffer);
-      var targetBeta = String(pack.manifest.version_name || '').endsWith(' 测试版');
-      if (targetBeta !== (channel === 'beta') || pack.manifest.version !== state.latest) {
+      if (window.SpiderUpdateMirrors.installedVersion(pack.manifest) !== state.latest || pack.manifest.version !== state.latest) {
         throw new Error('安装包版本或通道与更新清单不符');
       }
 

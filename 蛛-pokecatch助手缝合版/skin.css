@@ -345,15 +345,26 @@ body.ui .help-copy{padding:0 0 10px;color:var(--ink2);font-size:13px;line-height
 body.ui .help-copy :is(strong,b){color:var(--ink)}
 body.ui .help-copy ul{margin:6px 0 0;padding-left:18px}
 body.ui .update-ver-row{display:flex;align-items:center;gap:10px;margin:0;padding:0;background:none;border:0}
-body.ui .update-ver-row>div{display:flex;align-items:baseline;gap:6px;flex:none;padding:0;border:0;background:none}
+body.ui .update-ver-row>div{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0;padding:0;border:0;background:none}
 body.ui .update-ver-row strong{font-size:14px;color:var(--ink)}
 body.ui :is(.update-status,.update-meta){font-size:12.5px;font-weight:400;margin:3px 0 0;color:var(--ink2);background:none;padding:0}
 body.ui :is(.update-actions,.update-rollback){display:flex;align-items:center;gap:6px;margin:7px 0 0;padding:0;border:0;background:none;color:var(--ink2);font-size:12.5px}
-body.ui .update-card{display:grid;grid-template-columns:1fr auto;gap:0 10px;align-items:center}
+body.ui #update-module .casino-scroll{container-type:inline-size}
+body.ui .update-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center}
 body.ui .update-card>:is(.update-status,.update-meta){grid-column:1}
 body.ui .update-card>.update-actions{grid-column:2;grid-row:1/4;margin:0;flex-direction:column;align-items:stretch}
-body.ui .update-card>.update-channel-title{grid-column:1}
-body.ui .update-card>.update-rollback{grid-column:1/-1}
+body.ui .update-card>.update-channel-title{grid-column:1;margin:0 0 6px}
+body.ui .update-card>:is(.update-rollback,.update-rollback-hint){grid-column:1/-1}
+body.ui .update-card>.update-rollback-hint{margin:6px 0 0;color:var(--ink2);font-size:12px}
+body.ui .update-card .update-rollback{flex-wrap:wrap}
+body.ui .update-rollback select{min-width:0;max-width:100%}
+@container (max-width:460px){
+  body.ui .update-card{grid-template-columns:minmax(0,1fr)}
+  body.ui .update-card>.update-actions{grid-area:auto;flex-direction:row;flex-wrap:wrap}
+  body.ui .update-actions button{flex:1 1 auto}
+  body.ui .update-ver-row>div{flex:1;align-items:flex-start;flex-direction:column;gap:2px}
+  body.ui .update-rollback select{flex:1 1 auto}
+}
 body.ui{--stable:#ffab4a;--beta:#7db8ff}body.ui[data-skin=light]{--stable:#b04a00;--beta:#1f5fb8}
 body.ui .update-history-version>summary{color:var(--stable);font-size:13px}
 body.ui .update-history-version[data-channel=beta]>summary{color:var(--beta)}
@@ -667,7 +678,7 @@ body.ui .elite-team-table .elite-col-ban.is-ban{color:var(--danger)}
 body.ui .elite-col-name .mini{width:30px;height:26px;margin:0 6px 0 0;vertical-align:middle;object-fit:contain}
 body.ui :is(.elite-ban-alert,.ban-recommend-note){border-color:var(--danger);background:none;color:var(--ink)}
 body.ui :is(.elite-ban-alert-title,.elite-ban-alert-body){color:var(--danger)}
-body.ui .update-history-time{color:var(--ink2)}
+body.ui .update-history-time{margin-inline-start:8px;font-weight:400;font-size:12px;color:var(--ink2)}
 /* ---- farm：吃树果、定点循环的范围、预测校验 ---- */
 .predict-warning{display:flex;align-items:center;gap:8px;padding:5px 10px;border:1px solid var(--danger);border-radius:8px;background:var(--well);font-size:12.5px;line-height:1.45}.predict-warning>span{flex:1;min-width:0}
 .berry-more{grid-column:1/-1;display:flex;flex-direction:column;gap:7px;padding-top:2px}

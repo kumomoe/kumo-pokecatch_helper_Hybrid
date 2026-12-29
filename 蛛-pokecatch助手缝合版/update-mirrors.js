@@ -4,7 +4,6 @@
   var REPO_OWNER = 'kumomoe';
   var REPO_NAME = 'kumo-pokecatch_helper_Hybrid';
   var DEFAULT_BRANCH = 'main';
-  var NO_BETA = '现在没有测试版';
   var LAST_MIRROR_KEY = 'spiderUpdateLastMirrorV1';
 
   var MIRRORS = [
@@ -42,8 +41,7 @@
     'v12.41': '64ec3fec3b9090a785a296038c14d0244ab0690170ec6c5e31c598c774ca36b0',
     'v12.40': 'e80b8b66419c011eb0add2b3784d259f33a632d617c61620ec0bc8dd46884d49',
     'v12.39': '89fd4e411698a6453aa4060ff5433b7da5f2b4937eac6583766d63cf16009b00',
-    'v12.38': 'd758eaec457bf76438bf0e1e5c23737201922070540b45a8a161eb37fd9a2384',
-    'v13.15.0.1-beta': '4469b19553f7d1d3f41ed3a4d12ac9ca772e89f3bdbbf016d2050bb635b57118'
+    'v12.38': 'd758eaec457bf76438bf0e1e5c23737201922070540b45a8a161eb37fd9a2384'
   };
   var signKey = null;
   async function checkSigned(data) {
@@ -96,6 +94,16 @@
     var hit = /^v(\d+)(?:\.\d+){1,3}$/.exec(String(tag || ''));
     return !!hit && Number(hit[1]) > 100;
   }
+  // 回退列表只取比已装版本早的八个正式版。历史公告可以包含其他版本。
+  function rollbackChoices(entries, installed) {
+    if (!installed) return [];
+    var unique = new Map();
+    for (var entry of entries) {
+      if (entry && canRollback(entry.tag) && cmpVersion(entry.tag, installed) < 0) unique.set(entry.tag, entry);
+    }
+    return Array.from(unique.values()).sort(function (a, b) { return cmpVersion(b.tag, a.tag); }).slice(0, 8);
+  }
+
   // 已装版本：内部编号，测试版和开发版带后缀
   function installedVersion(manifest) {
     var channel = / (?:测试版|开发版)$/.exec(manifest.version_name || '');
@@ -239,11 +247,9 @@
   }
 
   async function fetchUpdateManifest(channel, pinnedTag) {
-    var beta = channel === 'beta', dev = channel === 'dev';
-    if (pinnedTag && (beta || dev || !canRollback(pinnedTag))) {
-      throw new Error('无效的正式版回退版本');
-    }
-    var branch = pinnedTag || (dev ? 'dev' : beta ? 'beta' : DEFAULT_BRANCH);
+    if (channel && channel !== 'stable') throw new Error('仅支持正式版更新');
+    if (pinnedTag && !canRollback(pinnedTag)) throw new Error('无效的正式版回退版本');
+    var branch = pinnedTag || DEFAULT_BRANCH;
     var bust = Date.now();
     // For update.json on main, prioritize live non-CDN-cached origins (native GitHub + ghproxy)
     // so new releases appear immediately without waiting for jsDelivr @main CDN cache expiry.
@@ -255,31 +261,21 @@
       if (!json || !json.version || !json.zipPath) {
         throw new Error('清单字段不完整');
       }
-      if (beta && !canRollback('v' + json.version)) throw new Error(NO_BETA);
-      if (beta || dev) {
-        if (json.channel !== channel || !/^\d+\.\d+\.\d+\.\d+$/.test(json.version) ||
-            json.tag !== 'v' + json.version + '-' + channel ||
-            json.zipPath !== 'releases/kumo-pokecatch-' + json.tag + '.zip' ||
-            !/^[a-f0-9]{64}$/i.test(json.sha256 || '')) {
-          throw new Error((dev ? '开发版' : '测试版') + '清单无效');
-        }
-      } else if ((json.channel && json.channel !== 'stable') || !/^\d+(?:\.\d+){1,3}$/.test(json.version) ||
+      if ((json.channel && json.channel !== 'stable') || !canRollback(json.tag) ||
           json.tag !== 'v' + json.version || json.zipPath !== 'releases/kumo-pokecatch-' + json.tag + '.zip' ||
           !/^[a-f0-9]{64}$/i.test(json.sha256 || '')) {
         throw new Error('正式版清单无效');
-      } else if (pinnedTag && (json.tag !== pinnedTag || 'v' + json.version !== pinnedTag ||
-          json.zipPath !== 'releases/kumo-pokecatch-' + pinnedTag + '.zip' ||
-          !/^[a-f0-9]{64}$/i.test(json.sha256 || ''))) {
-        throw new Error('回退版本清单无效');
       }
+      if (pinnedTag && json.tag !== pinnedTag) throw new Error('回退版本清单无效');
       await checkSigned(json);
       return { data: json, url: url, ref: String(json.tag || branch) };
     };
     // 先单独连 GitHub，连不上才去问第三方
-    var hit = await raceBatch(official, read, 6500).catch(function (err) {
-      if (String(err && err.message).indexOf(NO_BETA) >= 0) throw new Error(NO_BETA);
-      return agreeOn(others, read, 9000); });
-    if (!beta && !dev) saveLastMirrorId(hit.mirror.id);
+    var hit = await raceBatch(official, read, 6500).catch(function (error) {
+      if (!others.length) throw error;
+      return agreeOn(others, read, 9000);
+    });
+    saveLastMirrorId(hit.mirror.id);
     return {
       manifest: hit.result.data,
       mirror: hit.mirror,
@@ -301,13 +297,16 @@
 
   // 安装包约 4 MB：先比谁先响应，只让最快的那个下载，其余立即取消；它没下好再换下一批
   async function downloadZipWithMirrors(ref, zipPath, expectedSha256, onAttempt) {
+    if (!canRollback(ref) || zipPath !== 'releases/kumo-pokecatch-' + ref + '.zip') {
+      throw new Error('仅支持正式版安装包');
+    }
     if (!expectedSha256) throw new Error('清单缺少校验值');
-    var safeRef = ref || DEFAULT_BRANCH, rest = await orderedMirrors(), lastErr = null;
+    var rest = await orderedMirrors(), lastErr = null;
     while (rest.length) {
       var batch = rest.slice(0, 3), winner = null;
       try {
         var hit = await raceBatch(batch, function (mirror, timeoutMs, signal) {
-          var url = buildUrl(mirror, safeRef, zipPath, '');
+          var url = buildUrl(mirror, ref, zipPath, '');
           return request(url, { timeoutMs: timeoutMs, signal: signal }, async function (resp) {
             if (resp.body && resp.body.cancel) await resp.body.cancel().catch(function () {});
             return url;
@@ -336,15 +335,8 @@
     return cmpVersion(latest, dev ? current.split('.').slice(0, 2).join('.') : current) >= (dev ? 0 : 1);
   }
 
-  function hasChannelUpdate(latest, current, channel) {
-    if (!latest || !current) return false;
-    if (current.endsWith(' 开发版')) return channel !== 'beta' && isNewer(latest, current);
-    var installedBeta = current.endsWith(' 测试版');
-    return installedBeta === (channel === 'beta') && isNewer(latest, current);
-  }
-
   root.SpiderUpdateMirrors = {
-    hasChannelUpdate: hasChannelUpdate,
+    rollbackChoices: rollbackChoices,
     REPO_OWNER: REPO_OWNER,
     REPO_NAME: REPO_NAME,
     DEFAULT_BRANCH: DEFAULT_BRANCH,

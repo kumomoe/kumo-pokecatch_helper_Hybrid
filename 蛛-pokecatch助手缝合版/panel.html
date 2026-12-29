@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>蛛-重构版-v1.0.8</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="shiny-star.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>蛛-重构版-v1.0.11</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="shiny-star.css"></head>
 <body>
 <div class="panel-bar"><strong id="panel-name"></strong></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -1311,25 +1311,7 @@
         <select id="update-rollback-select" disabled><option value="">暂无可选版本</option></select>
         <button id="update-rollback-btn" type="button" disabled>回退</button>
       </div>
-    </section>
-    <section class="casino-block update-card update-card-beta">
-      <h3 class="update-channel-title">测试版</h3>
-      <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="beta-update-cur-ver">—</strong></div>
-        <span class="update-arrow" aria-hidden="true">→</span>
-        <div><small>云端最新</small><strong id="beta-update-latest-ver" data-state="idle">待检测</strong></div>
-      </div>
-      <p id="beta-update-status-text" class="update-status" role="status" data-tone="idle">测试更新仅在这里显示。</p>
-      <p id="beta-update-meta-text" class="update-meta">上次检测：尚未检测</p>
-      <div class="update-actions">
-        <button id="beta-update-check-btn" type="button">检查更新</button>
-        <button id="beta-update-install-btn" class="primary" type="button">安装测试版</button>
-      </div>
-    </section>
-    <section id="dev-update-card" class="casino-block update-card" hidden>
-      <h3 class="update-channel-title">开发版</h3>
-      <p class="update-status">还没做完的新功能。安装时直接覆盖现在的版本，设置都保留。</p>
-      <div class="update-actions"><button id="dev-update-open" type="button">安装开发版</button></div>
+      <p class="update-rollback-hint">最多保留 8 个旧正式版，最早可回退到重构版 1.0。</p>
     </section>
     <details id="update-changelog" class="casino-block update-history" open>
       <summary>更新内容</summary>
@@ -1549,7 +1531,7 @@
           <li><strong>设置：导出和导入</strong> 「导出设置」把所有页面的选项存成一个文件：页面开关、交换、战斗和扫荡、刷取、地下通道、孵蛋和路闪愿望单、喂糖、总览任务、外观等。换手机、换浏览器或重装插件后，点「导入设置」选这个文件，可以点灭不想要的几类。文件存不下来时用「复制成文字」和「粘贴」。会自己跑的任务、自动交换和离线抓导入后都是关着的，要您自己再打开；保留的精灵、置顶好友、交换清单只在同一个账号里导入。导入前会留一份现在的设置，点「退回导入前的设置」就能换回来。</li>
           <li><strong>设置：存档备份</strong> 每 15 分钟和每天各存一份，只存在这台电脑的浏览器里。读到的存档比上一份少了东西时会停下来等您确认，不会覆盖旧的。只能导出，不能恢复。</li>
           <li><strong>设置：导出日志</strong> 哪个功能出了问题，就点哪个，把导出的文件发给作者。日志不含昵称和好友名字，也不会自动上传。</li>
-          <li><strong>自动适配与云端更新</strong> 后台静默校验游戏静态规则；每 3 小时自动检测新版，有更新时定时弹窗提醒，电脑端支持一键覆盖安装，手机端自动加速下载 ZIP。更新都带作者的签名，下载站点改过的包装不上。「回退版本」只列重构版 1.0 及之后的，旧缝合版不再提供。</li>
+          <li><strong>自动适配与云端更新</strong> 后台静默校验游戏静态规则；每 3 小时自动检测新版，有更新时定时弹窗提醒，电脑端支持一键覆盖安装，手机端自动加速下载 ZIP。更新都带作者的签名，下载站点改过的包装不上。只提供正式版更新，可回退到最近 8 个旧正式版，最早到重构版 1.0。</li>
         </ul>
       </div>
     </details>
@@ -1641,28 +1623,15 @@
   </div>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">1.0.8 更新公告</h2>
+  <h2 id="release-notes-title">1.0.11 更新公告</h2>
   <ol>
-    <li>适配游戏 v0.6.354：配队数据、限时 Mega 和对战塔的奖励蛋都按新规则算。</li>
-    <li>新增「培养 → 自动练级」：队伍里练满一只就换下一只，伙伴也能跟着换；培育屋也会自己换人练级。两边共用一份自选名单，自选的优先；队员没满级时，先放同家族的另一只异色。关掉就把原来的队伍放回去。</li>
-    <li>新增「异色 → 闪光图鉴」：还缺哪些异色、哪些手里的进化就能补、哪些要再抓、去哪里拿，可以一键加进愿望单。</li>
-    <li>孵蛋托管改了做法：打开后自己放百变怪和亲代，孵化器下满就撤下来让位练级，收完蛋再接着下。愿望单空了也照常下普通蛋，碰到能闪的那颗先停下，留给您。</li>
-    <li>新增「收蛋带上差不多娃娃」（异色 → 蛋闪）：蛋孵好时换上普通和异色的差不多娃娃再打开，进化石进度涨了马上换回来。</li>
-    <li>蛋闪：「接下来的蛋」的时间按喂加速果和孵化器的位置算；愿望单会写明为什么用不上某只异色；只有超级形态是异色的，也能当亲代。</li>
-    <li>路闪：可以吃谜芝果和稀有度果子来改变遇到谁，要自己点亮才会吃；洛托姆的各种形态分开算；列表写明「异色图鉴进度 +N」。选好的那只优先于愿望单，快到时也能改选；重开网页后接着上次。</li>
-    <li>路闪「离得远时」选「去最快的图刷场次」：会把灰色徽章前三战和整图跑法都实测一遍，用更快的那种。</li>
-    <li>一键日常：糖果工厂开打时临时打开自动替换，打完还原；离线回来会接着打剩下的次数。方块首领按游戏原本的动画打两场，打完回到您原来那页。</li>
-    <li>一键扫荡：加入原始固拉多等 8 个传说超级团体战目标；胜率可以自己填，也可以「不看胜率，直接打」；可以带上每日团闪。</li>
-    <li>战斗任务：换成大的「开始 / 停止」按钮；单独点开始的几样会轮流做，路闪快到异色时插进来，抓完接着做原来的。</li>
-    <li>地下通道：十次排班最后一步快三倍左右，方案不变，进度不再一直停在 99%。计算核心选 100% 时给游戏留一个。自动派出可以等糖果、方块和超级团体战先打，不抢走强的队员。</li>
-    <li>新增晶洞预测：「地下通道 → 晶洞」的右半边，按顺序列出每种晶洞接下来开出什么属性的宝石。</li>
-    <li>自动重挂、自动交换清单：您在游戏的哪一页都会一直看着，有要挂的才去交换页，做完送回原来那页。花费的手续费每天北京时间早 7 点清零，您填的上限不变。3D 龙那三只只有您自己点选才会拿出去。</li>
-    <li>好友页：新增「清理好友」，可以按今天没送礼、徽章没擦过、游戏时间少、很久没上线来挑，勾选后一起删；好友申请默认折起来。</li>
-    <li>新增后台任务「不看战斗打得快」：关掉战斗动画并停在进度页，实测约快两成到六成。</li>
-    <li>设置：可以把所有选项导出成一个文件，换手机、换浏览器时一键导回；新增游戏更新后自动重新加载、自动确认获得和结算，默认关闭；日志按功能分开导出。</li>
-    <li>离线抓（有封号风险，默认关闭）：每日团闪、超级团体战的普通和异色也能离线抓；胜率不够时会借助战；每次刷新隔几秒可以自己填。</li>
-    <li>修复：面板滚出屏幕、下面空一大块或变黑；刷新后地下通道的外观变回默认；定点循环的开始按钮点不动；Mega 战刚进场时换任务会全部停下；没开刷的 Mega 石出现在「正在运行」里。</li>
-    <li>装过测试版的：1.0.0.7 里培育屋无故不下蛋、方块首领只打一次的问题，这一版已修好。</li>
+    <li>更新页只提供正式版。回退列表由 5 个增加到 8 个，只列出比当前版本早的正式版，最早到重构版 1.0。</li>
+    <li>孵蛋愿望单按电脑和培育屋里的实际精灵识别亲代。修复超级班基拉斯、超甲狂犀等明明在盒子里，却被判定为队伍占用的问题。搜进化型也能找到对应的蛋。</li>
+    <li>孵蛋优先用空闲亲代。需要时会临时借用队员，下出目标蛋后放回原位。借用期间可能影响战斗，没有合法替补时会保留最后一名可出战队员。</li>
+    <li>「异色 → 蛋闪 → 孵蛋托管」新增「普通蛋补齐家族」，默认关闭。开启后，普通蛋会优先补足家族缺口，已拥有和待孵的普通精灵都算在内，不会自动进化。</li>
+    <li>路闪选地区时只显示该地区独有的目标。愿望单新增「全部未收集（排除已开图鉴形态）」，可跳过共用图鉴进度的其他形态，仍能单独许愿或手选。</li>
+    <li>野外刷 Mega 石时，路线没有目标或打完最后一个目标就重开。开启「吃树果 → 自动挑最划算的」后，会先按收益和库存保留量选果，确认生效再重新预测。谜芝果生效时，途中新开地区图鉴可能改变后续遇敌。若反复遇到相同路线，可暂停刷取，先打几场普通野怪。</li>
+    <li>修复总览的队伍自动练级图标，调整战斗页禁用宝可梦的布局。移除配队模拟中的一键预配队，单场模拟和扫荡自动配队保留。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

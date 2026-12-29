@@ -14,7 +14,6 @@ var GAME_PATTERNS = [
 ];
 
 var inFlightCheck = null;
-var inFlightBetaCheck = null;
 
 function getCurrentVersion() {
   try {
@@ -25,15 +24,20 @@ function getCurrentVersion() {
   }
 }
 
-function readUpdateState(channel) {
-  var key = channel === "beta" ? "spiderUpdateBetaStateV1" : UPD_STATE_KEY;
+function readUpdateState() {
+  var key = UPD_STATE_KEY;
   return new Promise(function (resolve) {
     try {
       chrome.storage.local.get([key], function (o) {
         void chrome.runtime.lastError;
         var st = (o && o[key]) || {};
-        st.current = getCurrentVersion();
-        if (channel !== 'beta' && st.latest && st.current && !self.SpiderUpdateMirrors.isNewer(st.latest, st.current) && st.status === 'new') {
+        var current = getCurrentVersion();
+        if (st.latest && (!self.SpiderUpdateMirrors.canRollback(st.tag) || st.tag !== 'v' + st.latest ||
+            self.SpiderUpdateMirrors.cmpVersion(st.latest, current) < 0)) {
+          st = {};
+        }
+        st.current = current;
+        if (st.latest && st.current && !self.SpiderUpdateMirrors.isNewer(st.latest, st.current) && st.status === 'new') {
           st.status = 'latest';
         }
         resolve(st);
@@ -44,8 +48,8 @@ function readUpdateState(channel) {
   });
 }
 
-function writeUpdateState(st, channel) {
-  var key = channel === "beta" ? "spiderUpdateBetaStateV1" : UPD_STATE_KEY;
+function writeUpdateState(st) {
+  var key = UPD_STATE_KEY;
   return new Promise(function (resolve) {
     try {
       var o = {};
@@ -71,40 +75,6 @@ function ensureAlarm() {
   } catch (e) {
     try { chrome.alarms.create(UPD_ALARM, { periodInMinutes: UPD_PERIOD_MIN }); } catch (e2) { /* ignore */ }
   }
-}
-
-async function checkBetaUpdates(force) {
-  if (inFlightBetaCheck) return inFlightBetaCheck;
-  inFlightBetaCheck = (async function () {
-    var previous = await readUpdateState('beta');
-    if (!force && previous.checkedAt && Date.now() - previous.checkedAt < 60000) return previous;
-    try {
-      var hit = await self.SpiderUpdateMirrors.fetchUpdateManifest('beta');
-      var manifest = hit.manifest;
-      return await writeUpdateState({
-        status: 'available',
-        current: getCurrentVersion(),
-        latest: manifest.version,
-        tag: manifest.tag,
-        zipPath: manifest.zipPath,
-        zipName: manifest.zipName,
-        sha256: manifest.sha256,
-        releasedAt: String(manifest.releasedAt || ''),
-        changelog: Array.isArray(manifest.changelog) ? manifest.changelog : [],
-        mirrorLabel: hit.mirror.label,
-        downloadUrl: self.SpiderUpdateMirrors.buildUrl(hit.mirror, hit.ref, manifest.zipPath, ''),
-        checkedAt: Date.now()
-      }, 'beta');
-    } catch (error) {
-      return await writeUpdateState({
-        status: 'error',
-        current: getCurrentVersion(),
-        checkedAt: Date.now(),
-        error: error.message || '暂未获取到测试版'
-      }, 'beta');
-    }
-  })().finally(function () { inFlightBetaCheck = null; });
-  return inFlightBetaCheck;
 }
 
 async function checkForUpdates(force) {
@@ -210,13 +180,12 @@ function flushReloadFlag() {
   } catch (e) { /* ignore */ }
 }
 
-function openUpdaterTab(channel, rollback) {
-  if (rollback != null && (channel === 'beta' || !self.SpiderUpdateMirrors.canRollback(rollback))) {
+function openUpdaterTab(rollback) {
+  if (rollback != null && (!self.SpiderUpdateMirrors.canRollback(rollback) || self.SpiderUpdateMirrors.cmpVersion(rollback, getCurrentVersion()) >= 0)) {
     return Promise.resolve({ok:false, error:'无效的正式版回退版本'});
   }
-  var targetUrl = new URL(chrome.runtime.getURL(channel === 'dev' ? 'dev-updater.html' : 'updater.html'));
+  var targetUrl = new URL(chrome.runtime.getURL('updater.html'));
   if (rollback) targetUrl.searchParams.set('rollback', rollback);
-  else if (channel === 'beta') targetUrl.searchParams.set('channel', 'beta');
   targetUrl = targetUrl.href;
   return new Promise(function (resolve) {
     try {
@@ -286,19 +255,24 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     return true;
   }
 
+  if (msg.channel && msg.channel !== 'stable' && /^spider-update-(state|check|open-page)$/.test(msg.type)) {
+    sendResponse({ ok: false, error: '仅支持正式版更新' });
+    return false;
+  }
+
   if (msg.type === 'spider-update-state') {
-    readUpdateState(msg.channel).then(function (st) { sendResponse({ ok: true, state: st }); });
+    readUpdateState().then(function (st) { sendResponse({ ok: true, state: st }); });
     return true;
   }
 
   if (msg.type === 'spider-update-check') {
-    var pending = msg.channel === 'beta' ? checkBetaUpdates(!!msg.force) : checkForUpdates(!!msg.force);
+    var pending = checkForUpdates(!!msg.force);
     pending.then(function (st) { sendResponse({ ok: true, state: st }); });
     return true;
   }
 
   if (msg.type === 'spider-update-open-page') {
-    openUpdaterTab(msg.channel, msg.rollback).then(function (r) { sendResponse(r); });
+    openUpdaterTab(msg.rollback).then(function (r) { sendResponse(r); });
     return true;
   }
 

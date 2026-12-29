@@ -82,12 +82,6 @@
   document.querySelector('.panel-bar').append(tabs);
   const title = $('panel-name');
 
-  // 三秒内连点五次更新图标，更新页才出现「开发版」一栏
-  let taps = [];
-  const countTap = () => {
-    taps = [...taps.filter(at => Date.now() - at < 3000), Date.now()];
-    if (taps.length >= 5) { taps = []; $('dev-update-card').hidden = false; }
-  };
   for (const group of GROUPS) {
     const button = make('button', 'dock-item');
     const icon = make('span', 'dock-icon');
@@ -96,7 +90,7 @@
     button.type = 'button'; button.dataset.group = group.key;
     button.setAttribute('aria-label', group.name);
     button.append(icon, make('span', 'dock-name', group.name));
-    button.onclick = () => { if (button.dataset.dragged) return; openGroup(group.key); if (group.key === 'update') countTap(); };
+    button.onclick = () => { if (button.dataset.dragged) return; openGroup(group.key); };
     group.button = button;
     (['help', 'update', 'settings'].includes(group.key) ? end : main).append(button);
   }
