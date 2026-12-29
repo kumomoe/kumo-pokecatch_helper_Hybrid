@@ -40,11 +40,19 @@
   let seq = 0, dailyState = null, dailyNote = '', dailyStop = '', dailyStopAt = 0;
   // dailyAuto：玩家点了「现在就打」，按点亮的一项接一项打完
   let dailyAuto = false, dailyBusy = false, dailyIdleAt = 0;
-  let hint = '', hintAt = 0;
+  const dailyKey = 'spiderDailyPending';
+  let resumed = false, hint = '', hintAt = 0;
+  function rememberDaily(on) {
+    try {
+      if (on && accountNow()) sessionStorage.setItem(dailyKey, JSON.stringify({account:accountNow(), day:dailyState?.day, at:Date.now()}));
+      else sessionStorage.removeItem(dailyKey);
+    } catch {}
+  }
   const stopDaily = text => { dailyStop = text; dailyStopAt = Date.now(); };
   // 方块首领自己一条线：出了错只停它，不耽误糖果和团闪
-  let blocBusy = false, blocStop = '', blocStopAt = 0;
-  const blocReady = () => config.daily.bloc && !blocStop && !!dailyState?.ready && fightable(dailyState.bloc);
+  let blocBusy = false, blocStop = '', blocStopAt = 0, blocRetryAt = 0;
+  const dailyAllowed = () => dailyAuto || uses('daily') && !(failed.get('daily') > Date.now());
+  const blocReady = () => config.daily.bloc && Date.now() >= blocRetryAt && dailyState?.candy.why !== 'running' && !blocStop && !!dailyState?.ready && fightable(dailyState.bloc);
   async function simTeam(key) { dailyNote = '正在给' + DAILY[key] + '配队'; try { await globalThis.SpiderSimTeam(key); await readDaily(); } finally { dailyNote = ''; } }
   const ask = op => new Promise(resolve => {
     const id = ++seq, done = event => { const reply = JSON.parse(event.detail); if (reply.id === id) { finish(reply); } };
@@ -65,11 +73,12 @@
       // 出过错就先停着，一小时后再试
       if (dailyStop && Date.now() - dailyStopAt > HOUR) dailyStop = '';
       if (blocStop && Date.now() - blocStopAt > HOUR) blocStop = '';
-      if (!s) return { note: '正在读取今天的次数' };
+      if (!s) return { pending:true, note: '正在读取今天的次数' };
       const { daily: lit } = config, raid = raidNow(), candy = s.candy.why === 'running', running = candy || raid.running;
+      const pending = !s.ready || lit.raid && raid.pending || lit.candy && s.candy.why === 'day' || lit.bloc && s.bloc.why === 'day';
       const wants = lit.candy && fightable(s.candy) || lit.raid && raid.ready, bloc = lit.bloc && fightable(s.bloc), none = !Object.values(lit).some(Boolean);
       return {
-        running, ready: !dailyStop && !!(running || (s.ready && wants)), done: !none && !running && !wants && !bloc && !blocBusy, quick: blocBusy || blocReady(),
+        running, ready: !dailyStop && !!(running || (s.ready && wants)), pending, done: !pending && !none && !running && !wants && !bloc && !blocBusy, quick: blocBusy || blocReady(),
         note: candy ? '糖果工厂第 ' + s.candy.floor + ' 层' : raid.running ? '每日团闪 ' + raid.note : dailyStop || (Date.now() - hintAt < 15000 ? hint : '') || (none ? '先点亮要打的' : dailyNote || blocStop),
       };
     },
@@ -83,8 +92,10 @@
         await new Promise(resolve => setTimeout(resolve, 1000));
       }
       const { daily: lit } = config;
+      if (!dailyState?.ready || dailyState.candy.why === 'running' || blocBusy || !dailyAllowed()) return;
       if (lit.candy && fightable(dailyState?.candy)) {
         await simTeam('candy');
+        if (!config.daily.candy || !dailyAllowed() || !dailyState?.ready || !dailyState.free || dailyState.candy.why === 'running' || dailyState.candy.why === 'played') return;
         const result = leftOf(dailyState?.candy) ? await ask('candy') : { error: '糖果工厂：' + (dailyState?.candy?.text || '现在配不出能上的队伍') };
         if (result.error) stopDaily(result.error);
       } else if (lit.raid && dailyState?.ready && dailyState.candy.why !== 'running' && raidNow().ready) {
@@ -93,22 +104,52 @@
       }
       await readDaily();
     },
-    // 方块首领：配好队把今天的次数一口气打完。糖果工厂、别的任务正打着也不影响
+    // 方块使用游戏原生战斗动画。次数变化且动画播完，才允许下一次。
     async quick() {
-      if (blocBusy || !blocReady()) return;
+      if (blocBusy || !dailyAllowed() || !blocReady()) return;
       blocBusy = true;
+      const page = globalThis.SpiderPage, who = 'daily-bloc';
       const fail = text => { blocStop = text; blocStopAt = Date.now(); log(text); };
       try {
         await simTeam('bloc');
         if (!leftOf(dailyState?.bloc)) return fail('方块首领：' + (dailyState?.bloc?.text || '现在打不了'));
-        for (let i = 0; i < 9 && config.daily.bloc && leftOf(dailyState?.bloc); i++) {
-          const result = await ask('bloc');
-          // 结果不明就停下，不重复点
-          if (!result.ok) return fail(result.error);
+        for (let attempt = 0; attempt < 2 && config.daily.bloc && leftOf(dailyState?.bloc); attempt++) {
+          const before = dailyState.bloc.runs;
+          let result;
+          for (let i = 0; i < 30; i++) {
+            if (!config.daily.bloc || !dailyAllowed()) return;
+            if (page && (page.inUse(who) || !page.borrow('raid',who))) {
+              page.want(who);
+              await new Promise(resolve => setTimeout(resolve,600));
+              continue;
+            }
+            page?.lock(who,6000);
+            result = await ask('bloc');
+            if (!result.busy) break;
+            await new Promise(resolve => setTimeout(resolve, 600));
+          }
+          if (!result || result.busy) {
+            blocRetryAt = Date.now() + 6000;
+            say('等游戏页面空闲后继续方块首领');
+            return;
+          }
+          if (!result.ok) return fail(result.error || '方块首领：未能确认开战');
+          log('方块首领开始第 ' + (before + 1) + ' 次');
+          for (let i = 0; i < 180; i++) {
+            await new Promise(resolve => setTimeout(resolve, 600));
+            await readDaily();
+            page?.lock(who,6000);
+            if (!dailyState.bloc.playing && dailyState.bloc.runs > before) break;
+          }
+          if (dailyState.bloc.playing || dailyState.bloc.runs <= before) return fail('方块首领结算未确认，暂停以免重复');
           await new Promise(resolve => setTimeout(resolve, 1500));
           await readDaily();
         }
-      } finally { blocBusy = false; }
+      } finally {
+        page?.unlock(who);
+        page?.giveBack(false,who);
+        blocBusy = false;
+      }
     },
     // 工厂中途离开等于这次作废，所以一定等它打完；团闪随时能离开，球数和保底游戏都记着
     async pause() {
@@ -118,12 +159,18 @@
   };
   // 地下通道自动派出来问：要不要等糖果工厂和方块首领先打完。它俩要用最强的几只，先派去挖矿就少拿糖果。
   // 只在日常确实会自动打的时候才让它等；二十分钟没有一点进展就不等了，免得一整天派不出去
-  let mineMark = '', mineSince = 0;
+  let mineMark = '', mineSince = 0, titanWaitAt = 0;
   function mineWait() {
     const s = dailyState, { daily: lit } = config, now = Date.now();
+    const titan = stateOf('titan'), enabled = uses('titan') && !(failed.get('titan') > now);
+    if (config.mineLast && enabled && titan.pending) {
+      titanWaitAt ||= now;
+      if (now - titanWaitAt < 300000) return '正在核对本周传说超级团体战';
+    } else titanWaitAt = 0;
+    if (config.mineLast && (titan.reserved || titan.running || enabled && titan.ready)) return '等传说超级团体战结束再派，保留出战队员';
     const above = config.on ? config.order.slice(0, config.order.indexOf('daily')) : [];
     const will = config.on ? config.use.daily && !above.some(key => key !== 'road' && config.use[key] && (stateOf(key).running || stateOf(key).ready)) : dailyAuto || !!together?.includes('daily');
-    if (!config.mineLast || !will || !lit.candy && !lit.bloc || s?.owner === false) { mineMark = ''; return ''; }
+    if (!config.mineLast || !will || !dailyAllowed() || !lit.candy && !lit.bloc || s?.owner === false) { mineMark = ''; return ''; }
     const unread = !s || s.candy.why === 'day' || s.bloc.why === 'day';
     const names = unread ? [] : [lit.bloc && !blocStop && (blocBusy || fightable(s.bloc)) && '方块首领', lit.candy && !dailyStop && (s.candy.why === 'running' || fightable(s.candy)) && '糖果工厂'].filter(Boolean);
     if (!unread && !names.length) { mineMark = ''; return ''; }
@@ -134,10 +181,10 @@
   }
   // 不开战斗任务，单独点「现在就打」
   async function dailyStep() {
-    if (!dailyAuto || dailyBusy || config.on || together) return;
+    if (!dailyAuto || dailyBusy || config.on || together || globalThis.SpiderOffline?.busy() || document.querySelector('.ti-go,.title-fx')) return;
     const s = stateOf('daily');
     if (s.quick) { dailyIdleAt = 0; void hooks.daily.quick(); }
-    if (s.running) { dailyIdleAt = 0; return; }
+    if (s.quick || s.pending && !s.ready || s.running) { dailyIdleAt = 0; return; }
     if (s.ready) {
       dailyBusy = true; dailyIdleAt = 0;
       try { await hooks.daily.start(); } finally { dailyBusy = false; }
@@ -145,18 +192,38 @@
     }
     // 刚打完一项时状态会空一下，等满 15 秒还没得打才算完
     dailyIdleAt ||= Date.now();
-    if (s.quick) dailyIdleAt = 0;
-    else if (s.done || Date.now() - dailyIdleAt > 15000) { dailyAuto = false; dailyIdleAt = 0; }
+    if (Date.now() - dailyIdleAt > 15000) { dailyAuto = false; dailyIdleAt = 0; rememberDaily(false); }
   }
   async function readDaily() {
     const reply = await ask('state');
-    if (reply.state) dailyState = reply.state;
+    if (reply.state) {
+      const before = dailyState;
+      dailyState = reply.state;
+      if (before && (before.candy.why !== dailyState.candy.why || before.candy.runs !== dailyState.candy.runs)) {
+        log('糖果工厂 ' + dailyState.candy.runs + '/' + dailyState.candy.perDay + ' · ' + (dailyState.candy.text || '可以继续'));
+      }
+      if (loaded && !resumed && dailyState.ready && accountNow() && (dailyState.day || dailyState.candy.why !== 'day' && dailyState.bloc.why !== 'day')) {
+        resumed = true;
+        try {
+          const saved = JSON.parse(sessionStorage.getItem(dailyKey));
+          if (saved && saved.account === accountNow() && (saved.day ? saved.day === dailyState.day : Math.floor((saved.at + HOUR) / (24 * HOUR)) === Math.floor((Date.now() + HOUR) / (24 * HOUR))) && Date.now() - saved.at < 24 * HOUR && !config.on) {
+            dailyAuto = true; log('离线归来，重新核对今天剩余次数');
+          } else if (saved) rememberDaily(false);
+        } catch {}
+      }
+      if (dailyState.ready && !dailyState.candy.why && dailyStop.startsWith('糖果工厂') && Date.now() - dailyStopAt > 15000) dailyStop = '';
+    }
   }
 
   /* ---------- 排队 ---------- */
   const uses = key => config.on ? config.use[key] : !!together?.includes(key);
-  // 路闪要赶场次，总在最前；没到时候它自己不占用战斗
-  const active = () => config.on ? config.order.filter(key => config.use[key]) : [...together || []].sort((a, b) => (b === 'road') - (a === 'road'));
+  // 单独启动多项时，临近闪点才抢占。远处的垫步可以让给日常或刚点的任务。
+  const active = () => {
+    if (config.on) return config.order.filter(key => config.use[key]);
+    const urgent = stateOf('road').urgent;
+    const priority = key => key === 'road' && urgent ? 0 : key === rush ? 1 : key === 'daily' ? 2 : key === 'road' ? 3 : 4;
+    return [...together || []].sort((a,b) => priority(a) - priority(b));
+  };
   // 单独开着的：正在跑的，加上在等场次的路闪。玩家自己进去打的团体战之类不算，不去动它
   const alive = () => ['road', ...dailyAuto ? ['daily'] : [], ...SOLO].filter(key => { const s = stateOf(key); return s.running || key === 'road' && s.waiting || key === 'daily' && s.ready; });
   function dissolve(reason) {
@@ -191,10 +258,17 @@
     }
     for (const key of [...together]) {
       const s = stateOf(key);
-      if (key === 'road' ? !s.on : s.done && !s.running) { together = together.filter(item => item !== key); armed.delete(key); paused.delete(key); if (current === key) current = ''; }
+      if (key === 'road' ? !s.on : s.done && !s.running) { if (key === 'daily') rememberDaily(false); together = together.filter(item => item !== key); armed.delete(key); paused.delete(key); if (current === key) current = ''; }
     }
     if (together.length > 1) { aloneAt = 0; return true; }
     const [only] = together;
+    if (only === 'daily') {
+      // 只剩日常时把任务交回单独执行器。第一趟运行中也保留，结束后还要检查第二趟。
+      dailyAuto = true;
+      dailyIdleAt = 0;
+      dissolve('只剩一键日常，接着核对剩余次数');
+      return false;
+    }
     // 让开的那件还没接上，先接上再散；五分钟都接不上就算了
     if (only && only !== 'road' && !stateOf(only).running) {
       aloneAt ||= Date.now();
@@ -269,6 +343,10 @@
     if (globalThis.SpiderOffline?.busy()) { adopt ||= current || 'sweep'; adoptAt = Date.now(); note = '等离线抓结束…'; return; }
     // 路闪全自动开着却没点亮：两边会抢着换图，替玩家点亮，一起排
     if (config.on && !config.use.road && (stateOf('road').running || stateOf('road').waiting)) { config = { ...config, use: { ...config.use, road: true } }; log('路闪全自动开着，已替您点亮它一起排'); void save(); }
+    if (dailyState?.candy.why === 'running' || blocBusy) {
+      note = blocBusy ? '等待方块首领战斗结算' : '糖果工厂第 ' + dailyState.candy.floor + ' 层，打完再换任务';
+      return;
+    }
     const keys = active();
     for (const key of keys) if (key !== current && !armed.has(key) && hooks[key]?.arm) { hooks[key].arm(); armed.add(key); }
     if (adopt && adopting()) return;
@@ -287,6 +365,7 @@
     const states = Object.fromEntries(keys.map(key => [key, stateOf(key)]));
     // 不占用战斗、马上能做完的（打阿尔宙斯的护盾），不用等别的停下
     for (const key of keys) if (states[key].quick) void hooks[key].quick();
+    if (blocBusy) return;
     // 同时在跑的不止一件：留最前面的，其余打完手上这一场先让开
     const live = keys.filter(key => states[key].running);
     if (live.length > 1) {
@@ -328,6 +407,8 @@
     try {
       if (current && current !== best) { note = '等「' + TASKS[current] + '」打完这一场，再换成「' + TASKS[best] + '」'; await hooks[current].pause(); paused.add(current); }
       if (!config.on && !together) return;
+      await readDaily();
+      if (dailyState && !dailyState.ready || dailyState?.candy.why === 'running' || blocBusy) return;
       const reply = await (paused.delete(best) && hooks[best].resume ? hooks[best].resume() : hooks[best].start());
       if (reply?.error) throw Error(reply.error);
       if (current !== best) log('开始「' + TASKS[best] + '」');
@@ -364,7 +445,7 @@
       together = [...new Set(together)];
       dailyAuto = false;
       rush = key; startedAt = 0;
-      return first === 'road' ? '离异色只差几场，先让路闪抓，抓完马上开始。' : '「' + name + '」打完这一场就换过来，这个做完再接着它。';
+      return first === 'road' && stateOf('road').urgent ? '离异色只差几场，先让路闪抓，抓完马上开始。' : '「' + name + '」打完这一场就换过来，这个做完再接着它。';
     },
     // 在某一页上说明它和别的怎么轮着来
     side(keys) {
@@ -395,6 +476,7 @@
       current = '';
     },
     handle(request) {
+      if (request.op === 'set' && request.config.on === true) { dailyAuto = false; rememberDaily(false); }
       if (request.op === 'set') { const was = config.on; for (const key of Object.keys(TASKS)) if (request.config.use && request.config.use[key] !== config.use[key]) { failed.delete(key); byHand.delete(key); } config = merge({ ...config, ...request.config }); if (config.on !== was) log(config.on ? '打开' : '您关掉了'); if (config.on && !was) config.account = accountNow(); if (config.on) note = ''; else if (request.config.on === false) release(); void save(); }
       // 总览「正在运行」里按了停止：列表正在做它的话，列表也停
       if (request.op === 'end' && ['daily', 'titan', 'arceus'].includes(request.key)) {
@@ -406,7 +488,8 @@
       if (request.op === 'join') return { wait: this.join(request.key) };
       if (request.op === 'daily') {
         const doing = ['titan', 'arceus', 'mega', 'sweep', 'quest', 'rotom', 'loop'].find(key => stateOf(key).running), big = config.daily.candy && fightable(dailyState?.candy) || config.daily.raid && raidNow().ready;
-        dailyStop = blocStop = '';
+        dailyStop = blocStop = ''; blocRetryAt = 0;
+        if (request.on === false) rememberDaily(false);
         if (request.on === false) {
           dailyAuto = false;
           this.halted(['daily']);
@@ -414,9 +497,9 @@
           say(dailyState?.candy.why === 'running' ? '糖果工厂打完这一趟就停' : '打完手上这一场就停');
         } else if (config.on) say(config.use.daily ? '战斗任务开着，轮到时会自动打' : '战斗任务开着。把「一键日常」点亮，或者先关掉战斗任务');
         // 正在刷别的：排在一起，等它打完手上这一场再打日常
-        else if (doing && big && SOLO.includes(doing)) say(this.join('daily'));
+        else if (doing && big && SOLO.includes(doing)) { rememberDaily(true); say(this.join('daily')); }
         else if (doing && big) say('「' + TASKS[doing] + '」正在打，等它打完再点');
-        else { dailyAuto = true; dailyIdleAt = 0; void dailyStep(); }
+        else { rememberDaily(true); dailyAuto = true; dailyIdleAt = 0; void dailyStep(); }
       }
       if (request.op === 'fast') { void hooks.fast?.secs(request.secs); }
       if (request.op === 'back' && hooks[request.key]?.background) {
@@ -459,7 +542,7 @@
   };
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (changes.spiderStopAllTasksAt?.newValue) { dailyAuto = false; if (together) { for (const key of armed) armed.delete(key); dissolve(''); } if (config.on) stop('已全部停止'); else if (raidNow().running) void globalThis.SpiderDailyRaid.leave(); }
+    if (changes.spiderStopAllTasksAt?.newValue) { rememberDaily(false); dailyAuto = false; if (together) { for (const key of armed) armed.delete(key); dissolve(''); } if (config.on) stop('已全部停止'); else if (raidNow().running) void globalThis.SpiderDailyRaid.leave(); }
     // 在别的标签页里改了，这边跟上，不拿旧的盖回去
     const next = changes[KEY]?.newValue;
     if (next && JSON.stringify(merge(next)) !== JSON.stringify(config)) {

@@ -3,7 +3,7 @@
   'use strict';
   if(location.origin!=='https://pokecatch-online.app')return;
   const {keys,all,scopeOf}=window.SpiderMineSettings, KEY=keys.auto, STOP='spiderStopAllTasksAt';
-  let prefs={}, state={}, paused=false, wait='';
+  let prefs={}, state={}, paused=false, wait='正在核对日常和传说团体战';
   const isOn=()=>prefs[KEY]?.on===true;
   const tell=()=>window.postMessage({type:'pc-ch:auto',on:isOn()&&!paused,account:prefs[KEY]?.account||'',wait,scope:scopeOf(prefs,'ten')},location.origin);
   function save(patch){
@@ -34,7 +34,7 @@
     else if(isOn()&&next.on&&next.account&&next.account!==prefs[KEY].account)save({account:next.account});
   });
   // 今天的糖果工厂和方块首领要先打时，让它等一等
-  const look=()=>{const next=globalThis.SpiderTasks?.mineWait?.()||'';if(next===wait)return;if(!wait!==!next)log(next||'日常打完了，接着派');wait=next;if(isOn())tell();};
+  const look=()=>{const next=globalThis.SpiderTasks?.mineWait?.()??'正在核对日常和传说团体战';if(next===wait)return;if(!wait!==!next)log(next||'日常打完了，接着派');wait=next;if(isOn())tell();};
   setInterval(()=>{if(isOn())look();},3000);
   // 总览用。它不占用战斗，可以和别的任务同时跑
   (window.SpiderTaskHooks||={}).mine={

@@ -5335,6 +5335,7 @@
         ({uids,start,result}=other);spare=true;
       }
     }
+    if(!ugAuto.on||ugAuto.wait||NS.Game.S.candy?.run||NS.Game.S.adv?.tower?.kind==='candy')return;
     const names=uids.map(uid=>monInfo(NS.Game.getMon(uid)).name).join('、');
     ugBanOn(action.bay,action.runN,uids,result.idle);
     const slot=await U.send(uids,action.bay,start);

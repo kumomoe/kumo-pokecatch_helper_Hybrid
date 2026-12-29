@@ -34,9 +34,12 @@
       mark(ns);
     },
     candy(ns, floor) {
-      if (watching(ns)) return ns.Screens.adventure.goCandy(floor);
-      ns.Adventure.startTower(!!ns.CandyRun.ignoreLock(), 'candy', floor);
-      mark(ns);
+      window.SpiderFactorySwitch?.(ns.Game, true);
+      try {
+        if (watching(ns)) return ns.Screens.adventure.goCandy(floor);
+        ns.Adventure.startTower(!!ns.CandyRun.ignoreLock(), 'candy', floor);
+        mark(ns);
+      } finally { window.SpiderFactorySwitch?.(ns.Game, !!ns.CandyRun.run()); }
     },
   };
 

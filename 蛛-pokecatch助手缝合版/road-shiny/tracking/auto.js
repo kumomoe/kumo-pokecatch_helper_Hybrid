@@ -168,7 +168,7 @@
       const list = await PCTPlan.update(auto);
       PCTPlan.tidy();
       remind(now, list);
-      if (!active() || paused || globalThis.SpiderLoopActive?.()) { target = null; return; }
+      if (!active() || paused || globalThis.SpiderLoopActive?.()) { target = null; if (active()) say(paused ? '等战斗任务调度' : '等待定点循环让出战斗'); return; }
       const next = list.find(entry => entry.choice && entry.k >= now.wildN) || null;
       if (target?.k !== next?.k) nextEnterAt = 0;
       target = next;
@@ -186,6 +186,9 @@
     } finally { busy = false; }
   }
 
+  // 垫步与捕获共用战斗位。只在临近闪点时锁住它，远处仍可被高优先级任务暂停。
+  const wantsBattle = () => near() || auto && PCTPlan.settings.far === 'farm' &&
+    !!PCTLive.now && PCTPlan.list.some(x => x.choice && x.k >= PCTLive.now.wildN);
   const near = () => {
     const now = PCTLive.now, next = now && PCTPlan.list.find(entry => entry.choice && entry.k >= now.wildN);
     return !!next && next.k - now.wildN <= FAR;
@@ -193,7 +196,7 @@
   globalThis.PCTAuto = {
     tick,
     get auto() { return auto; },
-    set auto(value) { auto = value === true; paused = false; if (!auto) { target = null; note = ''; } },
+    set auto(value) { auto = value === true; if (!listed) paused = false; if (!auto) { target = null; note = ''; } },
     get target() { return target; },
     get note() { return note; },
     get history() { return history.list; },
@@ -216,12 +219,12 @@
     return '还差 ' + (first.k - now.wildN) + ' 场' + (first.choice ? '，抓' + first.choice.name : first.why ? '，' + first.why : '');
   };
 
-  // 给任务列表用：离闪点 24 场以内才占用战斗，抓完再让出来
+  // 给任务列表用：开启快速垫步后，有捕获目标就申请战斗位
   (globalThis.SpiderTaskHooks ||= {}).road = {
     name:'路闪',
     state() {
       const on = !!globalThis.SpiderRoadEnabled?.() && active();
-      return {on, waiting:on && !paused && !near(), off:!globalThis.SpiderRoadEnabled?.(), ready:on && near(), running:on && !paused && near(), done:auto && !target && PCTPlan.settings.fallback === 'skip' && !PCTPlan.wishes.length, note:note || hint()};
+      return {on, urgent:on && near(), waiting:on && !paused && !wantsBattle(), off:!globalThis.SpiderRoadEnabled?.(), ready:on && wantsBattle(), running:on && !paused && wantsBattle(), done:auto && !target && !PCTPlan.hasPicks() && PCTPlan.settings.fallback === 'skip' && !PCTPlan.wishes.length, note:note || hint()};
     },
     // 任务列表开着时先在一旁等：只算闪点，不进图、不刷场次；ready 变成真以后由列表叫它
     arm() { if (!listed) { listed = true; mine = !active(); } if (mine && !active()) globalThis.SpiderRoadStart?.(); paused = true; target = null; grinding = note = ''; },

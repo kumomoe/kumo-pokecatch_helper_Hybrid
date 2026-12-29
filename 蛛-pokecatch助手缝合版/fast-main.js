@@ -27,7 +27,7 @@
     const ns = on && ready();
     if (!ns) return;
     const now = performance.now(), here = ns.App.current === 'adventure' && !document.hidden, adv = ns.Game.S.adv || {};
-    if (warm && !document.hidden) {
+    if (warm && !document.hidden && !(ns.App.current === 'raid' && ns.Screens?.raid?.page?.() === 'bloc')) {
       const foe = alive(adv.battle) ? adv.battle.enemies.map(enemy => enemy.uid).join() : '';
       // 对手刚出现的那一步是开打，等它走完再过去
       if (here && !foe && !adv.pending) ns.App.show('map');

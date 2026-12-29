@@ -22,7 +22,7 @@
       if (!set.on || document.querySelector('.ti-go,.title-fx')) return;
       const now = await main('fast-state'), page = globalThis.SpiderPage;
       if (!now?.ready || now.hidden) return;
-      const free = !page.busy() && !page.away, idle = free && page.idle() >= set.secs * 1000;
+      const free = !page.busy() && !page.away && !page.locked, idle = free && page.idle() >= set.secs * 1000;
       if (warming) {
         const spent = Date.now() - warming;
         note = '正在让游戏记住快的速度，画面会来回切一两分钟，动一下就先停';

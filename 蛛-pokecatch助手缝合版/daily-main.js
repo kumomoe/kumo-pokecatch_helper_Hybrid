@@ -12,6 +12,22 @@
   // 队伍里有几只现在不在电脑里
   const awayIn = (game, key) => { const here = new Set(game.S.mons.map(mon => mon.uid)); return (game.S.eventTeams?.[key] || []).filter(uid => !here.has(uid)).length; };
   const team = list => list.map(mon => ({ id: mon.id, shiny: !!mon.shiny, level: mon.level }));
+  // 只有原先关着才借用开关。按存档记录，刷新后仍能收尾。
+  function factorySwitch(game, running) {
+    const s = game?.S, trainer = s?.trainer;
+    if (trainer?.id == null || ns().TabLock?.mine?.() === false) return;
+    const key = 'spiderFactorySwitch:' + trainer.since + ':' + trainer.id;
+    try {
+      if (running && s.autoSwitch === false && !localStorage.getItem(key)) {
+        localStorage.setItem(key, 'off');
+        s.autoSwitch = true;
+      } else if (!running && localStorage.getItem(key) === 'off') {
+        if (s.autoSwitch === true) { s.autoSwitch = false; game.save(); }
+        localStorage.removeItem(key);
+      }
+    } catch { /* 无法保存恢复标记时不接管 */ }
+  }
+  window.SpiderFactorySwitch = factorySwitch;
   function state() {
     const all = ns();
     return all?.Game?.S ? peek(all.Game, look) : null;
@@ -25,13 +41,17 @@
     const whyOf = (boss, away) => { const why = boss.why(); return away && (!why || why === 'team') ? 'away' : why; };
     const missing = ['candy', 'bloc'].map(key => awayIn(Game, key)), candyWhy = whyOf(CandyRun, missing[0]), blocWhy = whyOf(BlocBoss, missing[1]);
     const run = CandyRun.run(), adv = Adventure?.state || {};
+    const inFactory = !!run || adv.tower?.kind === 'candy';
+    const blocked = key => typeof CatchUp?.[key] === 'function' ? CatchUp[key]() : CatchUp?.[key];
+    factorySwitch(Game, inFactory);
     return {
+      day: CandyRun.today()?.day || BlocBoss.today()?.day || '',
       owner: TabLock?.mine?.() !== false,
-      ready: TabLock?.mine?.() !== false && !(typeof CatchUp?.busy === 'function' ? CatchUp.busy() : CatchUp?.busy),
+      ready: TabLock?.mine?.() !== false && !Cloud?.checking && !['busy','held','pending','launching'].some(blocked) && !document.querySelector('.ti-go,.title-fx'),
       // 正在联盟、区域、团体战里时不能开工厂
       free: !(adv.league || adv.zone || adv.tower || adv.event),
-      candy: { why: candyWhy, text: WHY[candyWhy] || '', type: CandyRun.today()?.type || '', runs: CandyRun.runsToday(), perDay: CandyRun.perDay(), team: team(CandyRun.picked()), floor: run?.floor || 0, best: CandyRun.best() },
-      bloc: { why: blocWhy, text: WHY[blocWhy] || '', boss: BlocBoss.today()?.boss || 0, taste: BlocBoss.today()?.taste || '', runs: BlocBoss.runsToday(), perDay: BlocBoss.perDay(), team: team(BlocBoss.picked()) },
+      candy: { why: inFactory ? 'running' : candyWhy, text: WHY[candyWhy] || '', type: CandyRun.today()?.type || '', runs: CandyRun.runsToday(), perDay: CandyRun.perDay(), team: team(CandyRun.picked()), floor: run?.floor || 0, best: CandyRun.best() },
+      bloc: { playing: !!ns().Screens.bloc?.playing?.(), why: blocWhy, text: WHY[blocWhy] || '', boss: BlocBoss.today()?.boss || 0, taste: BlocBoss.today()?.taste || '', runs: BlocBoss.runsToday(), perDay: BlocBoss.perDay(), team: team(BlocBoss.picked()) },
     };
   }
   function act(op) {
@@ -40,8 +60,16 @@
     if (!now?.ready) return { error: '游戏还没准备好，或者存档在别的标签页里' };
     if (op === 'bloc') {
       if (now.bloc.why) return { error: '方块首领：' + now.bloc.text };
-      const result = BlocBoss.attack();
-      return result && BlocBoss.runsToday() === now.bloc.runs + 1 ? { ok: true, step: result.step, record: !!result.record } : { error: '方块首领：没有确认打成，请到游戏里看一下' };
+      const { Screens, App } = ns();
+      if (document.hidden || now.candy.why === 'running' || Screens.bloc.playing() || document.querySelector('#modal-root.open')) return { busy:true };
+      if (App.current !== 'raid' || Screens.raid.page() !== 'bloc') {
+        Screens.raid.open('bloc');
+        return { busy:true };
+      }
+      const go = document.querySelector('#screen-raid.active [data-bb-go]');
+      if (!go || go.disabled || !go.getClientRects().length) return { busy:true };
+      go.click();
+      return BlocBoss.runsToday() === now.bloc.runs + 1 || Screens.bloc.playing() ? {ok:true} : { error:'方块首领：没有确认开战，请查看游戏页面' };
     }
     if (op === 'candy') {
       if (now.candy.why) return { error: '糖果工厂：' + now.candy.text };
@@ -51,6 +79,10 @@
     }
     return { error: '不认识的操作' };
   }
+  setInterval(() => {
+    const game = ns()?.Game;
+    if (game?.S?.trainer && ns().CandyRun) factorySwitch(game, !!game.S.candy?.run || ns().Adventure?.state?.tower?.kind === 'candy');
+  }, 1000);
   document.addEventListener('spider-daily-request', event => {
     const { id, op } = JSON.parse(event.detail);
     let reply;
