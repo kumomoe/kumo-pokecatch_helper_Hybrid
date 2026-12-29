@@ -476,7 +476,7 @@ body.ui #road-pick-search{flex:1 1 120px;min-width:0}
 #road-pick-rows{margin-top:5px}
 .road-row{min-height:44px}
 .road-row>.mini,.road-row>.spider-shiny>.mini{flex:none;width:36px;height:32px;object-fit:contain}
-.road-row.is-picked{margin:0 -6px;padding:3px 6px;border-radius:7px;background:var(--acc-soft)}
+.road-row.is-picked{margin:0;padding:3px 6px;border-radius:7px;background:var(--acc-soft)}
 .road-row-body{flex:1;display:flex;flex-direction:column;min-width:0}
 .road-row-title{display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px}
 .road-row b{font-size:13px;color:var(--ink)}
@@ -907,3 +907,36 @@ body.ui .train-row>button{flex:none;width:30px;min-height:28px;padding:0}
 body.ui .train-find input[type=search]{flex:1 1 150px;min-width:0}
 .train-box{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:5px;margin-top:7px}
 body.ui .train-add{display:flex;align-items:center;gap:6px;min-height:32px;padding:2px 9px 2px 5px;border:1px solid var(--line);border-radius:9px;background:none;box-shadow:none;font-weight:500;text-align:left}
+
+/* 路闪查看不同地点的果子需求和特殊遭遇条件 */
+#road-stock{flex-wrap:wrap;justify-content:flex-end;gap:3px 8px}
+#road-stock>span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+#road-predict-host .road-plan-text{font-size:11.5px;line-height:1.45;color:var(--gold);overflow-wrap:anywhere;text-wrap:pretty}
+#road-predict-host .road-plan-blocked{color:var(--danger);overflow-wrap:anywhere}
+body.ui .road-point>.road-plan-text{grid-column:1/-1;order:4;white-space:normal;font-weight:400;padding-bottom:3px}
+#road-rotom-hints{margin-top:7px;padding:7px 9px;background:var(--well);border-radius:var(--r);line-height:1.5}
+#road-rotom-hints b{display:block;color:var(--ink);margin-bottom:2px}
+#road-rotom-hints div{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 6px;padding-block:2px}
+#road-rotom-hints div+div{border-top:1px solid var(--line)}
+#road-rotom-hints div>span:first-child{color:var(--ink);font-weight:500}
+#road-rotom-hints .is-open{color:var(--ok)}
+#road-rotom-hints .is-locked{color:var(--gold)}
+#road-pick-existing{justify-content:space-between;margin-top:5px}
+#road-pick-existing>span{flex:1;min-width:0}
+body.ui #road-pick-region{max-width:100%;flex-wrap:wrap}
+@media (max-width:380px){
+  body.ui #road-pick-region{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  body.ui #road-pick-region button{min-width:0;padding-inline:3px}
+  body.ui #road-pick-region button:last-child{grid-column:span 2}
+}
+#road-predict-host .road-name{min-width:0;white-space:normal;overflow-wrap:anywhere;text-wrap:balance}
+#road-predict-host .road-row-body small{text-wrap:pretty;overflow-wrap:anywhere}
+#road-predict-host .road-who .mini{flex:none}
+#road-predict-host .road-row-title .road-tag{flex:0 1 auto;white-space:normal;overflow-wrap:anywhere}
+@media (max-width:460px){
+  #road-predict-host .set-group>header:has(#road-stock){flex-wrap:wrap;gap:4px}
+  #road-predict-host .road-point>.road-plan-text{padding-bottom:0}
+  #road-predict-host .road-who:has(.road-name){display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 5px}
+  #road-predict-host .road-who:has(.road-name)>.mini,#road-predict-host .road-who:has(.road-name)>.spider-shiny{grid-row:1/3}
+  #road-predict-host .road-who:has(.road-name)>:is(.road-name,small){grid-column:2}
+}

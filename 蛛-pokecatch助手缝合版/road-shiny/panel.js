@@ -1,7 +1,29 @@
 (() => {
   'use strict';
   const {TIER_RANK, TIERS, REGIONS} = SpiderWish, SORT_KEY = 'spiderRoadPickSort', ACK_KEY = 'spiderShinyAutoAck', PAGE = 8;
-  const BERRIES = {'razz-berry':'蔓莓果', 'golden-razz-berry':'金色蔓莓果'}, STARF = 'starf-berry';
+  const STARF = 'starf-berry', ENIGMA = 'enigma-berry';
+  const BERRIES = {[STARF]:'星桃果', [ENIGMA]:'谜芝果', 'cheri-berry':'樱子果', 'bluk-berry':'墨莓果', 'nanab-berry':'蕉香果',
+    'razz-berry':'蔓莓果', 'golden-razz-berry':'金色蔓莓果'};
+  const berryNames = row => [...new Set(row.berryKeys || [])].map(key => BERRIES[key] || key).join(' + ');
+  const planText = row => [REGIONS[row.placeReg], row.sourceNote, berryNames(row), row.berry && '捕捉用' + BERRIES[row.berry]].filter(Boolean).join(' · ');
+  const requirement = row => Array.isArray(row.requirements) ? row.requirements.filter(Boolean).join('，') : row.requirements || '';
+  // 地区和本章都按实际遭遇地点筛选。先取对应的备选地点，再判断条件和排序。
+  function optionAt(row, region, here) {
+    const picked = here ? row.hereOption || (row.here ? row : null)
+      : region ? row.regionOptions?.[region] || ((row.placeReg || row.reg) === region ? row : null) : row;
+    if (!picked || here && picked.wait || region && (picked.placeReg || picked.reg) !== region) return null;
+    return picked;
+  }
+  function matchesSearch(row, query) {
+    if (!query) return true;
+    const code = query.replace(/^#/, '');
+    if (/^\d+$/.test(code)) {
+      const id = Number(code);
+      return row.id === id || row.baseId === id || row.roadFam === id;
+    }
+    const clean = text => text.toLowerCase().replace(/[\s·()（）]/g, '').replace(/^rotom/, '洛托姆');
+    return clean(row.name).includes(clean(query));
+  }
   const make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text != null) el.textContent = text; return el; };
   const button = (text, className, click) => { const el = make('button', className, text); el.type = 'button'; if (click) el.onclick = click; return el; };
   const count = new Intl.NumberFormat('zh-CN'), percent = p => (p >= 0.995 ? 100 : Math.round(p * 100)) + '%';
@@ -31,7 +53,7 @@
       </section>
       <section id="road-pick" class="set-group" hidden>
         <header><h3 id="road-pick-title"></h3><button id="road-pick-close" class="ghost" type="button">收起</button></header>
-        <div class="line"><div id="road-pick-region" class="seg" role="group" aria-label="地区"></div><input id="road-pick-search" type="search" placeholder="搜名字或编号" aria-label="搜名字或编号"></div>
+        <div class="line"><div id="road-pick-region" class="seg" role="group" aria-label="遭遇地区"></div><input id="road-pick-search" type="search" placeholder="搜名字、形态或编号" aria-label="搜名字、形态或编号"></div>
         <div id="road-pick-sort" class="chips">
           <label class="chip-check"><input type="checkbox" data-sort="sure"><span>几乎必抓在前</span></label>
           <label class="chip-check"><input type="checkbox" data-sort="fresh"><span>未收集在前</span></label>
@@ -39,6 +61,8 @@
           <label class="chip-check"><input type="checkbox" data-sort="rare"><span>稀有在前</span></label>
           <label class="chip-check"><input type="checkbox" data-sort="here"><span>只看不用换图的</span></label>
         </div>
+        <div id="road-rotom-hints" class="quiet" hidden></div>
+        <div id="road-pick-existing" class="line" hidden></div>
         <div id="road-pick-rows"></div>
         <div id="road-pager" class="road-pager"><button type="button" aria-label="上一页">‹</button><span></span><button type="button" aria-label="下一页">›</button></div>
         <p id="road-pick-note" class="quiet" role="status"></p>
@@ -55,9 +79,10 @@
           <span class="opt-name">愿望单碰不到时</span><div id="road-fallback" class="seg"></div>
           <span class="opt-name">离得远时</span><div id="road-far" class="seg"></div>
           <span class="opt-name">可以吃</span><div class="chips road-berries">
-            <label class="chip-check" title="有些场次只有星桃果生效时才会闪，快到时吃 1 个"><input type="checkbox" data-set="starf"><span>星桃果</span></label>
+            <label class="chip-check" title="同一场在不同地区的闪光率可能不同，按目标路线判断是否需要星桃果"><input type="checkbox" data-set="starf"><span>星桃果</span></label>
             <label class="chip-check" title="吃了才抓得住时，快到时吃 1 个蔓莓果或金色蔓莓果"><input type="checkbox" data-set="catch"><span>蔓莓果</span></label>
-            <label class="chip-check" title="能让想要的那只更常出现时，吃 1 个樱子果、墨莓果或蕉香果"><input type="checkbox" data-set="rare"><span>稀有度果子</span></label>
+            <label class="chip-check" title="允许使用樱子果、墨莓果或蕉香果改变本场的遭遇结果"><input type="checkbox" data-set="rare"><span>稀有度果子</span></label>
+            <label class="chip-check" title="允许使用谜芝果提高当地未收集精灵的遇见机会，也可配合稀有度果子使用"><input type="checkbox" data-set="enigma"><span>谜芝果</span></label>
             <label class="road-number"><span>每种至少留</span><input id="road-keep" type="number" min="0" max="999" inputmode="numeric"><span>个</span></label>
           </div>
           <span class="opt-name">其他</span><div class="chips">
@@ -78,6 +103,7 @@
     const $ = id => host.querySelector('#' + id);
     const auto = $('road-auto-on'), status = $('road-status'), pointsBox = $('road-points'), more = $('road-more'), pickBox = $('road-pick'), pickNote = $('road-pick-note');
     let data = null, reading = false, sending = false, showing = 6, openK = null, detail = null, page = 0, region = '', query = '', drawn = {};
+    let detailSeq = 0, detailStamp = '';
     let sort = {sure:true, fresh:true, gone:false, rare:false, here:false};
     // 内容没变就不重画，免得打断点击和键盘焦点
     const changed = (name, value) => { const key = JSON.stringify(value); if (drawn[name] === key) return false; drawn[name] = key; return true; };
@@ -117,6 +143,8 @@
       const {choice} = next, text = make('div'), title = make('b', '', choice.name + ' ');
       title.append(make('small', '', BY[choice.by] + (choice.p < 0.95 ? ' · 出现 ' + percent(choice.p) : ' · 几乎必抓')));
       text.append(title, make('span', '', '还要 ' + count.format(next.left + 1) + ' 场 · ' + about(next.at - data.at) + ' · ' + choice.place));
+      const plan = planText(choice);
+      if (plan) text.append(make('small', 'road-plan-text', plan));
       box.replaceChildren(text);
       spriteOf(box, choice.id);
     }
@@ -124,8 +152,14 @@
     /* ---------- 接下来的异色 ---------- */
     more.onclick = () => { showing += 6; draw(); };
     function drawPoints() {
-      const stock = $('road-stock'), left = data.stock[STARF] || 0;
-      if (changed('stock', left)) { stock.replaceChildren('星桃果 ×' + left); window.SpiderItem?.(stock, STARF); }
+      const stock = $('road-stock'), fruits = [STARF, ENIGMA];
+      if (changed('stock', fruits.map(key => data.stock[key]))) {
+        stock.replaceChildren(...fruits.map(key => {
+          const label = make('span', '', BERRIES[key] + ' ×' + (data.stock[key] || 0));
+          window.SpiderItem?.(label, key);
+          return label;
+        }));
+      }
       const list = data.points.slice(0, showing);
       more.hidden = data.points.length <= showing;
       more.textContent = '再看后面 ' + Math.min(6, data.points.length - showing) + ' 场';
@@ -135,30 +169,51 @@
         const el = button('', 'road-point', () => void openPoint(openK === x.k ? null : x.k)), {choice, pick} = x;
         el.dataset.k = x.k;
         el.setAttribute('aria-expanded', String(openK === x.k));
-        const head = make('span', 'road-left'), when = make('span', 'road-when', about(x.at - data.at) + (x.eats ? '吃' : '')), who = make('span', 'road-who');
+        const head = make('span', 'road-left'), when = make('span', 'road-when', about(x.at - data.at)), who = make('span', 'road-who');
         head.append('还要 ', make('b', '', count.format(x.left + 1)), ' 场');
-        if (x.starf) { window.SpiderItem?.(when, STARF); when.title = x.eats ? '这一场要吃了星桃果才会闪' : '生效中的星桃果管得到这一场'; }
+        if (x.starf || x.eats) { window.SpiderItem?.(when, STARF); when.title = x.eats ? '这条路线需要吃星桃果' : '星桃果预计仍在生效'; }
         if (choice) {
-          who.append(make('span', 'road-name', choice.name), make('small', '', choice.hold ? '等到 ' + clock(choice.hold.from) : BY[choice.by] + (choice.berry ? ' · 吃' + BERRIES[choice.berry] : '')));
+          who.append(make('span', 'road-name', choice.name), make('small', '', choice.hold ? '等到 ' + clock(choice.hold.from) : BY[choice.by]));
           spriteOf(who, choice.id);
         } else who.append(make('small', '', pick ? pick.name + '：' + pick.problem : x.why || '没选 · ' + x.count + ' 种可抓'));
         if (pick?.problem) who.title = '选了' + pick.name + '，但' + pick.problem;
         el.classList.toggle('is-off', !choice && x.dead);
         el.append(head, when, who);
+        if (choice && (choice.sourceNote || choice.berryKeys?.length || choice.berry)) el.append(make('small', 'road-plan-text', planText(choice)));
         return el;
-      }) : [make('p', 'quiet', '24 小时内没有会闪的场次。')]);
+      }) : [make('p', 'quiet', '当前预测范围内没有闪点。')]);
       if (focus) [...pointsBox.children].find(el => el.dataset.k === focus)?.focus();
     }
 
     /* ---------- 这一场抓谁 ---------- */
     async function openPoint(k) {
+      detailSeq++; detailStamp = '';
       openK = k; detail = null; page = 0; pickNote.textContent = '';
       drawPoints(); drawPick();
       if (k === null) return;
-      try { detail = await point(k); } catch (error) { pickNote.textContent = error.message; }
-      if (openK !== k) return;
-      drawPick();
-      pickBox.scrollIntoView({block:'nearest', behavior:'smooth'});
+      await updateDetail();
+      if (openK === k) pickBox.scrollIntoView({block:'nearest', behavior:'smooth'});
+    }
+    // 切换章节或树果选项时同步刷新展开项。较早发出的请求不得覆盖新场次。
+    async function updateDetail() {
+      if (!data || openK === null) return;
+      const k = openK, entry = data.points.find(x => x.k === k);
+      if (!entry) return;
+      const stamp = JSON.stringify([k, Math.min(40, entry.left), Math.floor(entry.at / 3600000), data.chapter,
+        data.revision, data.reg, data.capture, data.stock, data.starfUntil, data.settings, entry.starf, entry.count, entry.choice]);
+      if (detailStamp === stamp) return;
+      detailStamp = stamp;
+      const seq = ++detailSeq;
+      try {
+        const result = await point(k);
+        if (openK !== k || seq !== detailSeq) return;
+        detail = result;
+        drawPick();
+      } catch (error) {
+        if (openK !== k || seq !== detailSeq) return;
+        detailStamp = '';
+        pickNote.textContent = error.message;
+      }
     }
     $('road-pick-close').onclick = () => void openPoint(null);
     $('road-pick-region').append(...[['', '全部'], ...Object.entries(REGIONS)].map(([key, name]) => {
@@ -173,7 +228,7 @@
     back.onclick = () => { page--; drawPick(); };
     forward.onclick = () => { page++; drawPick(); };
 
-    const catches = row => !row.late && (row.capture.status === 'success' || row.capture.berry);
+    const catches = row => !row.late && !requirement(row) && (row.capture.status === 'success' || row.capture.berry && data.settings.catch);
     const isSure = row => row.p >= 0.95 && !row.wait && !!catches(row);
     function order(x, y) {
       return Number(!!catches(y)) - Number(!!catches(x)) || Number(!!x.wait) - Number(!!y.wait) || (sort.sure ? Number(isSure(y)) - Number(isSure(x)) : 0) ||
@@ -182,7 +237,8 @@
     function verdict(row) {
       const {status, berry, short} = row.capture;
       if (row.late) return ['来不及去了', 'is-no'];
-      if (berry) return ['吃' + BERRIES[berry] + (row.p >= 0.95 ? '必抓' : '抓得到'), 'is-berry'];
+      if (requirement(row)) return ['条件未满足', 'is-no'];
+      if (berry) return ['需' + BERRIES[berry], 'is-berry'];
       if (status === 'success') return row.p >= 0.95 ? ['几乎必抓', 'is-sure'] : ['遇到就抓得到', 'is-ok'];
       return [{duplicate:'这个家族放满了，会换成经验', full:'仓库满了', settings:'自动捕捉的设置不抓它'}[status] || (short ? BERRIES[short] + '不够' : '抓不住'), 'is-no'];
     }
@@ -194,17 +250,40 @@
       $('road-pick-title').textContent = '还要 ' + count.format(entry.left + 1) + ' 场的这只，抓谁';
       for (const el of $('road-pick-region').children) el.setAttribute('aria-pressed', String(el.dataset.region === region));
       for (const input of sorts) input.checked = !!sort[input.dataset.sort];
-      const all = detail?.rows || [], number = Number(query);
-      const rows = all.filter(row => (!region || row.reg === region) && (!sort.here || row.here && !row.wait) && (!query || (number ? row.id === number : row.name.toLowerCase().includes(query)))).sort(order);
+      const all = detail?.rows || [];
+      const matches = all.filter(row => matchesSearch(row, query));
+      const rows = matches.map(row => optionAt(row, region, sort.here)).filter(Boolean).sort(order);
+      const rotom = /洛托姆|^rotom|^#?0*479(?:0[1-5])?$|^(加热|清洗|结冰|旋转|切割)(形态)?$/.test(query);
+      const hints = rotom && Array.isArray(detail?.rotomHints) ? detail.rotomHints : [];
+      const hintBox = $('road-rotom-hints');
+      hintBox.hidden = !hints.length;
+      if (changed('rotom', hints)) {
+        hintBox.replaceChildren(make('b', '', '洛托姆出没条件'), ...hints.map(text => {
+          const [name, where, unlock] = text.split(' · ');
+          const line = make('div');
+          line.append(make('span', '', name), make('span', '', where));
+          if (unlock) line.append(make('span', unlock === '已解锁' ? 'is-open' : 'is-locked', unlock));
+          return line;
+        }));
+      }
       const pages = Math.max(1, Math.ceil(rows.length / PAGE));
       page = Math.min(page, pages - 1);
       back.disabled = page === 0; forward.disabled = page >= pages - 1;
       pageText.textContent = '第 ' + (page + 1) + ' / ' + pages + ' 页 · ' + rows.length + ' 种';
       const shown = rows.slice(page * PAGE, (page + 1) * PAGE);
-      if (changed('pick', [openK, shown, entry.pick?.id, entry.choice?.id, sending, !detail])) {
-        $('road-pick-rows').replaceChildren(...shown.length ? shown.map(row => pickRow(row, entry)) : [make('p', 'quiet', detail ? '没有符合的，换个条件看看。' : '正在算这一场能遇到谁…')]);
+      const existing = $('road-pick-existing'), pick = entry.pick;
+      existing.hidden = !pick || shown.some(row => row.id === pick.id);
+      if (!existing.hidden && changed('existing', [openK, pick, sending])) {
+        const cancel = button('取消选定', 'ghost', () => { pickNote.textContent = ''; void send({type:'unpick', k:entry.k}); });
+        cancel.disabled = sending;
+        existing.replaceChildren(make('span', 'quiet', ['已选 ' + pick.name, pick.problem].filter(Boolean).join(' · ')), cancel);
       }
-      const groups = detail ? [['这一场在它出没的地方，都是别的宝可梦', detail.misses.draw], ['现在没有道路能遇到', detail.misses.none], ['要等它的时段或天气', detail.misses.time], ['遇得到，但投球抓不住', detail.misses.ball]].filter(([, names]) => names.length) : [];
+      if (changed('pick', [openK, region, sort.here, rotom, shown, matches.length, entry.pick?.id, entry.choice?.id, sending, !detail])) {
+        const empty = matches.length && (region || sort.here) ? '其他路线有候选，切换到「全部」并取消「只看不用换图的」可查看。'
+          : rotom ? '这一场没有符合条件的洛托姆。' : '没有符合的，换个条件看看。';
+        $('road-pick-rows').replaceChildren(...shown.length ? shown.map(row => pickRow(row, entry)) : [make('p', 'quiet', detail ? empty : '正在算这一场能遇到谁…')]);
+      }
+      const groups = detail?.misses ? [['这一场在它出没的地方，都是别的宝可梦', detail.misses.draw], ['现在没有道路能遇到', detail.misses.none], ['要等它的时段或天气', detail.misses.time], ['遇得到，但投球抓不住', detail.misses.ball]].filter(([, names]) => names?.length) : [];
       const misses = $('road-misses');
       misses.hidden = !groups.length;
       if (changed('misses', [openK, groups])) {
@@ -229,22 +308,31 @@
         mine.title = '已有的异色进化后就能点亮：' + row.dex.mine.join('、') + '，不用再抓';
         title.append(mine);
       }
-      const [from, to] = row.patch, time = row.wait ? '要等 ' + clock(row.from) + '–' + clock(row.until) : row.until ? '到 ' + clock(row.until) + ' 为止' : '';
-      const where = make('small', '', [row.chapter + ' · ' + row.route + (row.places > 1 ? ' 等 ' + row.places + ' 处' : ''), '重开后第 ' + from + (to > from ? '–' + to : '') + ' 场', [row.when, time].filter(Boolean).join(' ')].filter(Boolean).join(' · '));
+      const [from, to] = row.patch || [], time = row.wait ? '要等到 ' + clock(row.from) + (row.until ? '–' + clock(row.until) : '') : row.until ? '到 ' + clock(row.until) + ' 为止' : '';
+      const position = row.sourceNote || (row.actual ? '沿当前路线' : from && '重开后第 ' + from + (to > from ? '–' + to : '') + ' 场');
+      const where = make('small', '', [REGIONS[row.placeReg], row.chapter, row.route + (row.places > 1 ? ' 等 ' + row.places + ' 处' : ''), position, [row.when, time].filter(Boolean).join(' ')].filter(Boolean).join(' · '));
       if (row.wait) where.classList.add('is-wait');
       const own = make('span', 'road-own' + (row.collected ? row.famGone ? ' is-gone' : '' : ' is-new'), row.famGone ? row.collected ? '有图鉴，家族没留' : '没收集，家族也没留' : row.collected ? '已有异色' : row.owned ? '只有普通的' : '还没抓过');
       const picked = entry.pick?.id === row.id;
       const choose = button(picked ? '取消' : '选定', picked ? 'ghost' : '', async () => {
-        if (picked) return void send({type:'unpick', k:entry.k});
-        if (!await window.SpiderShinyConsent('选定后自动去抓')) return;
-        const done = await send({type:'pick', k:entry.k, id:row.id});
-        pickNote.textContent = !done?.ok ? done?.text || '' : row.wait && !data.settings.hold ? row.name + '要等到 ' + clock(row.from) + ' 才遇得到。在下面「怎么抓」里打开「等时段」，才会去联盟等它。' :
-          row.capture.berry && !data.settings.catch ? '它要吃' + BERRIES[row.capture.berry] + '才抓得住。请在下面「可以吃」里点亮「蔓莓果」。' :
-          entry.eats && !data.settings.starf ? '这一场要吃星桃果才会闪。请在下面「可以吃」里点亮「星桃果」。' : done.text + '，到时会自动出发。';
+        if (picked) { pickNote.textContent = ''; return void send({type:'unpick', k:entry.k}); }
+        const scope = sort.here ? {here:true} : region ? {placeReg:region} : {};
+        if (!await window.SpiderShinyConsent('选定后自动去抓') || openK !== entry.k) return;
+        const done = await send({type:'pick', k:entry.k, id:row.id, ...scope});
+        if (openK !== entry.k) return;
+        const latestPick = data.points.find(x => x.k === entry.k)?.pick;
+        const problem = latestPick?.id === row.id ? latestPick.problem : '';
+        if (!done?.ok) pickNote.textContent = done?.text || '';
+        else if (row.wait && !data.settings.hold) pickNote.textContent = row.name + '要等到 ' + clock(row.from) + ' 才遇得到。在下面「怎么抓」里打开「等时段」，才会去联盟等它。';
+        else if (row.capture.berry && !data.settings.catch) pickNote.textContent = '它要吃' + BERRIES[row.capture.berry] + '才抓得住。请在下面「可以吃」里点亮「蔓莓果」。';
+        else pickNote.textContent = problem || requirement(row) || done.text + '，到时会自动出发。';
       });
       choose.disabled = sending;
       choose.setAttribute('aria-label', (picked ? '取消' : '选定') + row.name);
       body.append(title, where);
+      const needed = berryNames(row);
+      if (needed) body.append(make('small', 'road-plan-text', '遭遇需 ' + needed));
+      if (requirement(row)) body.append(make('small', 'road-plan-blocked', requirement(row)));
       el.append(body, own, choose);
       if (picked) el.classList.add('is-picked');
       spriteOf(el, row.id);
@@ -263,7 +351,7 @@
       ],
       note(item) {
         const next = data?.points.find(x => x.choice?.by === 'wish' && x.choice.wish === SpiderWish.label(item));
-        return next ? {text:'还要 ' + count.format(next.left + 1) + ' 场', good:true} : data?.auto && item.t !== 'rule' ? {text:'24 小时内碰不到'} : null;
+        return next ? {text:'还要 ' + count.format(next.left + 1) + ' 场', good:true} : data?.auto && item.t !== 'rule' ? {text:'本轮暂未排到'} : null;
       }
     });
     let dexAt = 0;
@@ -304,7 +392,7 @@
     async function refresh() {
       if (reading) return;
       reading = true;
-      try { data = await read(); draw(); void drawDex(); }
+      try { data = await read(); draw(); void drawDex(); void updateDetail(); }
       catch (error) { status.textContent = error.message; }
       finally { reading = false; }
     }
