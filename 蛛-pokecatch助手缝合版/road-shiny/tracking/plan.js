@@ -24,7 +24,26 @@
       .map(([k, row]) => [k, {id:row.id, name:String(row.name || '#' + row.id),placeReg:typeof row.placeReg==='string'?row.placeReg:'',placeCh:Number.isInteger(row.placeCh)?row.placeCh:null}]));
     dirty = true;
   }
-  const savePicks = () => chrome.storage.local.set({[PICKS]:{account:owner, picks}}).catch(() => {});
+  const savePicks = (next=picks) => chrome.storage.local.set({[PICKS]:{account:owner, picks:next}});
+  // 手动选定、取消先写入，再让自动规划使用。写入失败保留原选择并向面板反馈。
+  async function changePick(k, value) {
+    const account = PCTLive.now?.account;
+    if (!owner && !Object.keys(picks).length) owner=account;
+    if (!account || account!==owner) throw Error('存档已切换，请重新打开这一场。');
+    const before=picks, next={...before};
+    if (value) next[k]=value; else delete next[k];
+    try { await savePicks(next); }
+    catch { throw Error('保存选定目标失败，原选择未变。请检查插件存储空间后重试。'); }
+    if (picks!==before || account!==PCTLive.now?.account || account!==owner) throw Error('任务或存档已变化，请重新选择。');
+    if (value && k<PCTLive.now.wildN) {
+      await savePicks();
+      throw Error('这个闪点已过去，请选择下一场。');
+    }
+    if (value) { picks[k]=value; dropped.delete(k); }
+    else delete picks[k];
+    immediate=null;
+    dirty=true;
+  }
   const ready = chrome.storage.local.get([SETTINGS, PICKS, WISH, PACE, 'pctCustomRoadV1']).then(saved => {
     setSettings(saved[SETTINGS]);
     wishes = SpiderWish.clean(saved[WISH]);
@@ -153,7 +172,7 @@
           }
         }
       }
-      if (!entry.choice && auto && !noBerry && !dropped.has(point.k)) {
+      if (!entry.choice && !pick && auto && !noBerry && !dropped.has(point.k)) {
         const wish=fromWishes(rows,used), prior=stay(point.k,rows,point.k-now.wildN);
         entry.choice=wish || (prior?.by==='fallback' ? prior : null) || fromFallback(rows,used);
       }
@@ -206,7 +225,7 @@
     }
     return list;
   }
-  const forget = k => { delete picks[k]; dirty = true; return savePicks(); };
+  const forget = k => { delete picks[k]; dirty = true; return savePicks().catch(()=>{}); };
 
   globalThis.PCTPlan = {
     ready, update, catches,
@@ -217,9 +236,9 @@
     get wishes() { return wishes; },
     hasPicks: () => Object.keys(picks).some(k => Number(k) >= (PCTLive.now?.wildN ?? Infinity)),
     async change(patch) { setSettings({...settings, ...patch}); await chrome.storage.local.set({[SETTINGS]:settings}); },
-    pick(k, row, locks={}) { owner = PCTLive.now.account; dropped.delete(k); picks[k] = {id:row.id, name:row.name, ...locks}; dirty = true; return savePicks(); },
-    unpick:forget,
-    clearPicks() { picks = {}; dirty = true; return savePicks(); },
+    pick(k, row, locks={}) { return changePick(k,{id:row.id,name:row.name,...locks}); },
+    unpick:k=>changePick(k,null),
+    clearPicks() { picks={}; immediate=null; dirty=true; return savePicks().catch(()=>{}); },
     drop(k) { dropped.add(k); if (picks[k]) void forget(k); dirty = true; },
     savePace:() => chrome.storage.local.set({[PACE]:{pace:PCTLive.pace, places:PCTLive.places}}).catch(() => {}),
     // 只排除本次复核失败的具体形态，不连带跳过同家族的其他精灵。

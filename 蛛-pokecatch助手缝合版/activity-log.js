@@ -51,7 +51,8 @@
   }
 
   function finish(module, request, result) {
-    const text = result?.error || result?.message || result?.execution?.message || result?.slotExecution?.message;
+    const text = result?.error || result?.message || result?.execution?.message || result?.slotExecution?.message ||
+      (request.type === 'mega-road-action' ? result?.data?.text : '');
     if (!ACTION.test(request.type)) {
       noteChange(module, request.type, text && (result.error ? '提示：' : '') + text);
       return;

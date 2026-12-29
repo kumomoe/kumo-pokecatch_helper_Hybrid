@@ -69,8 +69,12 @@
     if (type === 'settings') { await PCTPlan.change(input.patch || {}); return {ok:true}; }
     if (type === 'pick') {
       await PCTLive.refresh();
-      const entry = (await PCTPlan.update(PCTAuto.auto)).find(x => x.k === k);
-      const item = entry && (await PCTLive.info(entry,{keep:PCTPlan.settings.keep,full:true})).rows.find(x=>x.id===id);
+      // 核对玩家按下的野怪序号，不等待整批愿望单重排，也不会错用刷新后同一位置的别场。
+      await PCTPlan.ready;
+      const entry = (await PCTLive.points()).find(x=>x.k===k);
+      if (!entry) return {ok:false,text:k<PCTLive.now.wildN?'这个闪点已过去，请选下一场。':'这个闪点已超出当前预测范围，请重新选择。'};
+      const forecast=PCTPlan.list.find(x=>x.k===k)?.forecast;
+      const item=(await PCTLive.info({...entry,forecast},{keep:PCTPlan.settings.keep,full:true})).rows.find(x=>x.id===id);
       const row = input.here ? item?.hereOption : input.placeReg ? Object.hasOwn(item?.regionOptions || {},input.placeReg) && item.regionOptions[input.placeReg] : item;
       if (!row) return {ok:false, text:'这一场的情况变了，请重新选'};
       if (row.requirements) return {ok:false,text:row.requirements};

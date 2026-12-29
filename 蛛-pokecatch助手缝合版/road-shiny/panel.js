@@ -63,9 +63,9 @@
         </div>
         <div id="road-rotom-hints" class="quiet" hidden></div>
         <div id="road-pick-existing" class="line" hidden></div>
+        <p id="road-pick-note" class="quiet" role="status" aria-live="polite" hidden></p>
         <div id="road-pick-rows"></div>
         <div id="road-pager" class="road-pager"><button type="button" aria-label="上一页">‹</button><span></span><button type="button" aria-label="下一页">›</button></div>
-        <p id="road-pick-note" class="quiet" role="status"></p>
         <details id="road-misses" class="wish-more"><summary></summary><div></div></details>
       </section>
       <section class="set-group">
@@ -103,7 +103,13 @@
     const $ = id => host.querySelector('#' + id);
     const auto = $('road-auto-on'), status = $('road-status'), pointsBox = $('road-points'), more = $('road-more'), pickBox = $('road-pick'), pickNote = $('road-pick-note');
     let data = null, reading = false, sending = false, showing = 6, openK = null, detail = null, page = 0, region = '', query = '', drawn = {};
-    let detailSeq = 0, detailStamp = '';
+    let detailSeq = 0, detailStamp = '', savingPick = null;
+    const pickRows = $('road-pick-rows');
+    function pickMessage(text='', error=false) {
+      pickNote.textContent = text;
+      pickNote.hidden = !text;
+      pickNote.classList.toggle('road-plan-blocked',error);
+    }
     let sort = {sure:true, fresh:true, gone:false, rare:false, here:false};
     // 内容没变就不重画，免得打断点击和键盘焦点
     const changed = (name, value) => { const key = JSON.stringify(value); if (drawn[name] === key) return false; drawn[name] = key; return true; };
@@ -188,7 +194,7 @@
     /* ---------- 这一场抓谁 ---------- */
     async function openPoint(k) {
       detailSeq++; detailStamp = '';
-      openK = k; detail = null; page = 0; pickNote.textContent = '';
+      openK = k; detail = null; page = 0; pickMessage();
       drawPoints(); drawPick();
       if (k === null) return;
       await updateDetail();
@@ -212,7 +218,7 @@
       } catch (error) {
         if (openK !== k || seq !== detailSeq) return;
         detailStamp = '';
-        pickNote.textContent = error.message;
+        pickMessage(error.message || '候选读取失败，请重新展开这一场。',true);
       }
     }
     $('road-pick-close').onclick = () => void openPoint(null);
@@ -273,15 +279,28 @@
       const shown = rows.slice(page * PAGE, (page + 1) * PAGE);
       const existing = $('road-pick-existing'), pick = entry.pick;
       existing.hidden = !pick || shown.some(row => row.id === pick.id);
-      if (!existing.hidden && changed('existing', [openK, pick, sending])) {
-        const cancel = button('取消选定', 'ghost', () => { pickNote.textContent = ''; void send({type:'unpick', k:entry.k}); });
-        cancel.disabled = sending;
+      if (!existing.hidden && changed('existing', [openK, pick, sending, savingPick])) {
+        const cancel = button('取消选定', 'ghost', () => void selectTarget(entry,pick,true));
+        cancel.disabled = sending || !!savingPick;
         existing.replaceChildren(make('span', 'quiet', ['已选 ' + pick.name, pick.problem].filter(Boolean).join(' · ')), cancel);
       }
-      if (changed('pick', [openK, region, sort.here, rotom, shown, matches.length, entry.pick?.id, entry.choice?.id, sending, !detail])) {
+      // 仅用可见字段判变。预估时间的毫秒变化、其他地区的备选不应重建按钮。
+      const visible = shown.map(({regionOptions,hereOption,from,...row})=>({...row,from:row.wait?clock(from):''}));
+      if (changed('pick', [openK,region,sort.here,rotom,visible,matches.length,entry.pick?.id,sending,savingPick,!detail])) {
         const empty = matches.length && (region || sort.here) ? '其他路线有候选，切换到「全部」并取消「只看不用换图的」可查看。'
           : rotom ? '这一场没有符合条件的洛托姆。' : '没有符合的，换个条件看看。';
-        $('road-pick-rows').replaceChildren(...shown.length ? shown.map(row => pickRow(row, entry)) : [make('p', 'quiet', detail ? empty : '正在算这一场能遇到谁…')]);
+        // 保持相同场次、相同精灵的按钮节点，避免按下和松开之间刷新导致 click 丢失。
+        if (!shown.length) pickRows.replaceChildren(make('p','quiet',detail ? empty : '正在算这一场能遇到谁…'));
+        else {
+          const existing = new Map([...pickRows.children].map(el=>[el.dataset.candidate,el]));
+          for (const [index,row] of shown.entries()) {
+            const key = entry.k+'|'+row.id;
+            const el = pickRow(row,entry,existing.get(key));
+            el.dataset.candidate=key;
+            if (pickRows.children[index]!==el) pickRows.insertBefore(el,pickRows.children[index]||null);
+          }
+          while (pickRows.children.length>shown.length) pickRows.lastElementChild.remove();
+        }
       }
       const groups = detail?.misses ? [['这一场在它出没的地方，都是别的宝可梦', detail.misses.draw], ['现在没有道路能遇到', detail.misses.none], ['要等它的时段或天气', detail.misses.time], ['遇得到，但投球抓不住', detail.misses.ball]].filter(([, names]) => names?.length) : [];
       const misses = $('road-misses');
@@ -291,8 +310,33 @@
         misses.lastElementChild.replaceChildren(...groups.map(([why, names]) => { const p = make('p', 'quiet'); p.append(make('b', '', why + '：'), names.join('、')); return p; }));
       }
     }
-    function pickRow(row, entry) {
-      const el = make('div', 'row road-row'), body = make('div', 'road-row-body'), title = make('div', 'road-row-title'), [text, tone] = verdict(row);
+    async function selectTarget(entry,row,cancel) {
+      if (savingPick || sending || openK!==entry.k) return;
+      const scope=sort.here ? {here:true} : region ? {placeReg:region} : {};
+      const k=entry.k,id=row.id;
+      savingPick={k,id};
+      try {
+        if (!cancel && !await window.SpiderShinyConsent('选定后自动去抓')) return;
+        if (openK!==k) return;
+        pickMessage(cancel?'正在取消选定…':'正在核对并保存 '+row.name+'…');
+        drawPick();
+        const reply=await send(cancel ? {type:'unpick',k} : {type:'pick',k,id,...scope});
+        if (openK!==k) return;
+        if (!reply?.ok) { pickMessage(reply?.text || '游戏页未确认操作，请重试。',true);return; }
+        if (cancel) {pickMessage('已取消手动选定。');return;}
+        const pick=data.points.find(x=>x.k===k)?.pick;
+        if (pick?.id===id && pick.problem) pickMessage('已选 '+row.name+'，'+pick.problem,true);
+        else if (row.wait && !data.settings.hold) pickMessage(row.name+'要等到 '+clock(row.from)+' 才遇得到，请打开「等时段」。',true);
+        else if (row.capture.berry && !data.settings.catch) pickMessage('请允许使用蔓莓果，才能抓到'+row.name+'。',true);
+        else pickMessage('已选定 '+row.name+'，优先于愿望单。');
+      } catch(error) {
+        if(openK===k)pickMessage(error.message||'操作没有完成，请重试。',true);
+      } finally {
+        savingPick=null;drawPick();
+      }
+    }
+    function pickRow(row, entry, previous) {
+      const el = previous || make('div', 'row road-row'), body = make('div', 'road-row-body'), title = make('div', 'road-row-title'), [text, tone] = verdict(row);
       const name = make('b', '', row.name);
       name.dataset.tier = row.tier || '';
       title.append(name, make('span', 'road-tag ' + tone, text));
@@ -314,28 +358,25 @@
       if (row.wait) where.classList.add('is-wait');
       const own = make('span', 'road-own' + (row.collected ? row.famGone ? ' is-gone' : '' : ' is-new'), row.famGone ? row.collected ? '有图鉴，家族没留' : '没收集，家族也没留' : row.collected ? '已有异色' : row.owned ? '只有普通的' : '还没抓过');
       const picked = entry.pick?.id === row.id;
-      const choose = button(picked ? '取消' : '选定', picked ? 'ghost' : '', async () => {
-        if (picked) { pickNote.textContent = ''; return void send({type:'unpick', k:entry.k}); }
-        const scope = sort.here ? {here:true} : region ? {placeReg:region} : {};
-        if (!await window.SpiderShinyConsent('选定后自动去抓') || openK !== entry.k) return;
-        const done = await send({type:'pick', k:entry.k, id:row.id, ...scope});
-        if (openK !== entry.k) return;
-        const latestPick = data.points.find(x => x.k === entry.k)?.pick;
-        const problem = latestPick?.id === row.id ? latestPick.problem : '';
-        if (!done?.ok) pickNote.textContent = done?.text || '';
-        else if (row.wait && !data.settings.hold) pickNote.textContent = row.name + '要等到 ' + clock(row.from) + ' 才遇得到。在下面「怎么抓」里打开「等时段」，才会去联盟等它。';
-        else if (row.capture.berry && !data.settings.catch) pickNote.textContent = '它要吃' + BERRIES[row.capture.berry] + '才抓得住。请在下面「可以吃」里点亮「蔓莓果」。';
-        else pickNote.textContent = problem || requirement(row) || done.text + '，到时会自动出发。';
-      });
-      choose.disabled = sending;
+      const choose = previous?.querySelector('button') || button('', '');
+      const pending = savingPick?.k===entry.k && savingPick.id===row.id;
+      choose.textContent = pending ? '处理中' : picked ? '取消' : '选定';
+      choose.classList.toggle('ghost',picked);
+      choose.onclick = () => void selectTarget(entry,row,picked);
+      choose.disabled = sending || !!savingPick;
       choose.setAttribute('aria-label', (picked ? '取消' : '选定') + row.name);
       body.append(title, where);
       const needed = berryNames(row);
       if (needed) body.append(make('small', 'road-plan-text', '遭遇需 ' + needed));
       if (requirement(row)) body.append(make('small', 'road-plan-blocked', requirement(row)));
-      el.append(body, own, choose);
-      if (picked) el.classList.add('is-picked');
-      spriteOf(el, row.id);
+      if (previous) {
+        el.querySelector('.road-row-body').replaceWith(body);
+        el.querySelector('.road-own').replaceWith(own);
+      } else {
+        el.append(body,own,choose);
+        spriteOf(el,row.id);
+      }
+      el.classList.toggle('is-picked',picked);
       return el;
     }
 
@@ -398,7 +439,7 @@
     }
     // 连着点几下时排队，一个都不丢
     let line = Promise.resolve();
-    const send = request => line = line.then(() => deliver(request));
+    const send = request => line = line.catch(()=>{}).then(() => deliver(request));
     async function deliver(request) {
       sending = true;
       try {
@@ -408,7 +449,7 @@
         while (reading) await new Promise(resolve => setTimeout(resolve, 60));
         await refresh();
         return reply;
-      } catch (error) { status.textContent = error.message; return null; }
+      } catch (error) { status.textContent = error.message; return {ok:false,text:error.message || '保存失败，请重试。'}; }
       finally { sending = false; draw(); }
     }
     return {refresh};
