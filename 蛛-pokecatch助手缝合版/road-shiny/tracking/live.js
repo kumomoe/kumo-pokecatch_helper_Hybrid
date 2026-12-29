@@ -23,23 +23,25 @@
     });
   }
 
-  const LIMIT = 32, SLICE = 1800000;
+  const LIMIT = 32, HOUR = 3600000, SLICE = HOUR / 2, DAY = 24 * HOUR;
   let now = null, revision = 0, routeRevision = 0;
   let pace = 12000;      // 平均几毫秒打一场野怪，用来估计到时的天气和昼夜
   let mark = null, places = {};
   let list = null, listPace = 0, listAt = 0;
   const infos = new Map();
 
+  const validPace = (record, at) => Number.isFinite(record?.ms) && record.ms > 0 &&
+    Number.isSafeInteger(record.n) && record.n > 0 && Number.isFinite(record.at) && at >= record.at && at-record.at < DAY;
   function measurePace(state) {
     const at = Date.now();
     if (mark?.account === state.account && state.wildN === mark.wildN) return;
     const fought = state.wildN - mark?.wildN, each = (at - mark?.at) / fought;
     // 一次跳很多场是离线补算，隔很久是停着没打，都不算
-    if (mark?.account === state.account && fought > 0 && fought <= 5 && each < 180000) {
+    if (mark?.account === state.account && fought > 0 && fought <= 5 && each > 0 && each < 180000) {
       pace += (Math.max(1000, each) - pace) * 0.1;
       // 每张图各记一份，刷场次时挑最快的
       if (mark.chapter === state.chapter) {
-        const old = places[state.chapter], fresh = old && at - old.at < 24 * HOUR ? old : {ms:each, n:0};
+        const old = places[state.chapter], fresh = validPace(old,at) ? old : {ms:each,n:0};
         places[state.chapter] = {ms:fresh.ms + (each - fresh.ms) / Math.min(20, fresh.n + 1), n:fresh.n + 1, at};
       }
     }
@@ -48,7 +50,12 @@
 
   async function refresh() {
     const state = await call('live');
-    measurePace(state);
+    // 测速只是估算，不能让坏缓存中断读状态、自动调度或手动选定。
+    try { measurePace(state); }
+    catch (error) {
+      mark=null;
+      globalThis.SpiderLog?.note?.('road','测速样本无效，重新计时',String(error?.message || error));
+    }
     if (state.stamp !== now?.stamp || state.wildN < now.wildN) { list = null; infos.clear(); revision++; }
     if (state.routeStamp !== now?.routeStamp) routeRevision++;
     now = state;
@@ -89,7 +96,7 @@
     call, refresh, points, info, timeKey, get revision() { return revisionOf(); },
     get now() { return now; },
     get pace() { return pace; },
-    set pace(value) { if (value > 0) pace = value; },
+    set pace(value) { if (Number.isFinite(value) && value > 0 && value < 180000) pace = value; },
     get places() { return places; },
     set places(value) { if (value && typeof value === 'object') places = {...value}; }
   };

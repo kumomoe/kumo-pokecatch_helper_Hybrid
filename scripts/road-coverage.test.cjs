@@ -243,3 +243,42 @@ test('手选目标暂时不可抓时显示原因，不能被愿望单悄悄替�
   const expired=await c.SpiderRoadRequest({type:'mega-road-action',action:{type:'pick',k,id:95}});
   assert.equal(expired.data.ok,false);assert.match(expired.data.text,/已过去/);
 });
+test('006 同章测速缓存命中后，选定与取消不受物种收集状态影响，缓存和自动刷新继续推进',async()=>{
+  const {c,s,load,storage,g}=fixture([['sinnoh','222号道路',{base:{125:1}}],['kanto','岩石隧道',{base:{95:1}}]]);
+  const k=355838;
+  s.wildN=352703;
+  s.dex[125]={shiny:true,caught:1};
+  g.fixedRoll=(key,index)=>key==='wild'&&index!==k?.98:.001;
+  let at=baseline;
+  c.Date=class extends Date {static now(){return at;}};
+  storage.spiderRoadPredictEnabled=true;
+  storage.spiderRoadPaceV1={pace:15000,places:{0:{ms:8266,n:5061,at:at-24*60000}}};
+  for(const f of ['live','plan','auto'])load('road-shiny/tracking/'+f+'.js');
+  load('road-shiny/content.js');await c.PCTPlan.ready;await c.PCTLive.refresh();
+  assert.equal((await c.PCTPlan.update(false))[0].k,k);
+  for(const id of [125,95]){
+    at+=15000;s.wildN++;
+    const got=await c.SpiderRoadRequest({type:'mega-road-action',action:{type:'pick',k,id}});
+    assert.equal(got.error,undefined);assert.equal(got.data.ok,true);
+    assert.equal(c.PCTLive.now.wildN,s.wildN);assert.equal(storage.spiderRoadPicksV1.picks[k].id,id);
+    assert.equal((await c.SpiderRoadRequest({type:'mega-road-action',action:{type:'unpick',k}})).data.ok,true);
+  }
+  assert.equal(c.PCTLive.now.wildN,352705);assert.equal(c.PCTLive.places[0].n,5063);
+  at+=12000;s.wildN++;await c.PCTAuto.tick();
+  assert.equal(c.PCTLive.now.wildN,352706);
+  assert.notEqual(c.PCTLive.timeKey(baseline),c.PCTLive.timeKey(baseline+1800000));
+});
+test('过期或损坏的测速记录重新采样，统计失败也不能阻止读取野怪序号',async()=>{
+  const {c,s,load}=fixture();
+  let at=baseline;
+  c.Date=class extends Date {static now(){return at;}};
+  load('road-shiny/tracking/live.js');const live=c.PCTLive;
+  await live.refresh();
+  for(const old of [{ms:5021,n:16,at:at-86400000},{ms:'坏样本',n:12,at},null]){
+    live.places={0:old};at+=4100;s.wildN++;
+    assert.equal((await live.refresh()).wildN,s.wildN);
+    assert.equal(live.places[0].n,1);assert.equal(live.places[0].ms,4100);
+  }
+  Object.freeze(live.places);
+  at+=4500;s.wildN++;assert.equal((await live.refresh()).wildN,s.wildN);
+});

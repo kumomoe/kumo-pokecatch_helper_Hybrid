@@ -188,7 +188,7 @@
         if (choice && (choice.sourceNote || choice.berryKeys?.length || choice.berry)) el.append(make('small', 'road-plan-text', planText(choice)));
         return el;
       }) : [make('p', 'quiet', '当前预测范围内没有闪点。')]);
-      if (focus) [...pointsBox.children].find(el => el.dataset.k === focus)?.focus();
+      if (focus) [...pointsBox.children].find(el => el.dataset.k === focus)?.focus({preventScroll:true});
     }
 
     /* ---------- 这一场抓谁 ---------- */
@@ -197,8 +197,8 @@
       openK = k; detail = null; page = 0; pickMessage();
       drawPoints(); drawPick();
       if (k === null) return;
+      // 展开只更新内容，保留玩家正在看的位置。
       await updateDetail();
-      if (openK === k) pickBox.scrollIntoView({block:'nearest', behavior:'smooth'});
     }
     // 切换章节或树果选项时同步刷新展开项。较早发出的请求不得覆盖新场次。
     async function updateDetail() {
