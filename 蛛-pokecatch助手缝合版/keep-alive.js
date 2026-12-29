@@ -3,7 +3,7 @@
   'use strict';
 
   const KEY = 'spiderKeepAliveV1', LEDGER = 'spiderAutoReloads', MINUTE = 60000;
-  const DEFAULTS = { reconnect: true, reload: true, retry: true, enter: true, visible: false, audio: false, active: false };
+  const DEFAULTS = { reconnect: true, reload: true, retry: true, update: false, results: false, enter: true, visible: false, audio: false, active: false };
   let set = { ...DEFAULTS }, ready = false;
   const status = {}; // 给设置页显示的一句话：net 连接、audio 声音
   const note = text => globalThis.SpiderLog?.note?.('home', text);
@@ -64,6 +64,39 @@
         reload();
       }
     } finally { checking = false; }
+  }
+
+  // 只识别已核对的结果页，拒绝通用确认、开蛋、选奖励和交易窗口。
+  let checkingDialog = false, lastButton = null, appeared = 0;
+  async function checkDialog() {
+    if (checkingDialog || !set.update && !set.results) return;
+    const modal = document.querySelector('#modal-root.open .dexcard-modal');
+    const button = modal?.querySelector('.modal-actions > button:only-child');
+    if (!button || button.disabled || !button.getClientRects().length || modal.querySelector('input,select,textarea')) return;
+    if (button !== lastButton) { lastButton = button; appeared = Date.now(); return; }
+    if (Date.now() - appeared < 1000) return;
+    const update = modal.matches('.up-modal') && button.matches('.primary');
+    const result = button.matches('.gold') && (modal.matches('.gf-modal,.cr-back:not(.tw-back),.ug-recap') ||
+      modal.matches('.oc-modal') && /^(太棒了[！!]|Super\s*!|Great!)$/i.test(button.textContent.trim()) ||
+      modal.querySelector('.dc-head .shiny-mk') && modal.querySelector('.dc-hero.caught') && /^(继续|繼續|continue|continuer|continuar|weiter|fortfahren|계속|続ける|続行)$/i.test(button.textContent.trim()));
+    if (!(update ? set.update : set.results && result)) return;
+    checkingDialog = true;
+    try {
+      const net = await globalThis.SpiderMain('net-state');
+      if (!net?.ready || !net.owner) return;
+      if (update) {
+        if (net.risky || globalThis.SpiderOffline?.busy() || !navigator.onLine) return;
+        const saved = await globalThis.SpiderMain('save-now');
+        if (!saved?.ok || !set.update || !button.isConnected || !takeReload('update')) return;
+        markReload();
+      }
+      if (button.isConnected && !button.disabled && modal.closest('#modal-root.open') && (update ? set.update : set.results)) {
+        note(update ? '游戏更新，点击重新加载' : '确认游戏结算：' + button.textContent.trim());
+        button.click();
+        lastButton = null;
+      }
+    } catch (error) { note('等待游戏弹窗就绪：' + error.message); }
+    finally { checkingDialog = false; }
   }
 
   /* ---------- 加载失败 ---------- */
@@ -172,6 +205,7 @@
     checkTitle();
     checkActive();
     void checkBoot();
+    void checkDialog();
   }, 1000);
   setInterval(() => { if (ready && globalThis.SpiderMain) void checkNet(); }, 10000);
 })();

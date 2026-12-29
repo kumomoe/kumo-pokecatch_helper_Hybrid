@@ -316,7 +316,9 @@ body.ui .ban-tile>*{min-width:0;overflow:hidden;text-overflow:ellipsis;backgroun
 body.ui .ban-tile>:last-child{flex:none;color:var(--ink2);font-size:11.5px;font-weight:500}
 body.ui .ban-detail{background:var(--surf);border:1px solid var(--acc);border-radius:10px;color:var(--ink);box-shadow:none}
 /* 设置、指南、更新 */
-body.ui .log-export-list{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 0}
+body.ui .log-export-list{display:grid;gap:9px;margin:7px 0 0}
+body.ui .log-group{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-width:0}
+body.ui .log-group-label{width:100%;color:var(--ink2);font-size:12px;font-weight:600}
 body.ui .log-export-button{border-radius:99px;min-height:26px;padding:1px 11px;background:none;box-shadow:none!important}
 body.ui .help-section{margin:0;padding:0 11px;border:1px solid var(--line);border-radius:9px;background:var(--surf);box-shadow:none;color:var(--ink)}
 body.ui .help-section>summary{min-height:32px;padding:0;background:none;color:var(--ink);font-size:13px;font-weight:600}
@@ -821,6 +823,11 @@ body.ui .berry-keep-box h4{margin:0 0 6px;font-size:12.5px;font-weight:500;color
 @media(max-width:480px){.task-item.is-back{grid-template-columns:minmax(0,1fr) auto}.task-item.is-back .task-note{grid-column:1/-1;grid-row:2}}
 /* 每日团闪借谁的好友 */
 .daily-borrow{margin-top:8px}
+#titan-away .line+.line{margin-top:8px}
+#titan-away .line{justify-content:space-between}
+#titan-away .seg{max-width:100%;flex-wrap:wrap}
+#titan-away .seg button{white-space:normal}
+@media(max-width:480px){#titan-away .seg{width:100%}#titan-away .seg button{flex:1 1 auto}}
 .daily-borrow .line{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .daily-borrow p{margin:4px 0 0}
 body.ui .daily-borrow p.daily-borrow-warn{color:var(--danger);font-size:12.5px}

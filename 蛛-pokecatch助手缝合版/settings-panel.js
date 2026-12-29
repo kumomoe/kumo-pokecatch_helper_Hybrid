@@ -13,7 +13,14 @@
     { key: 'sell', name: '道具售卖', file: '道具售卖日志', settings: /^spiderSell/ },
     { key: 'loop', name: '定点循环', file: '定点循环日志', settings: /^spiderLoop/ },
     { key: 'candy', name: '自动喂糖', file: '自动喂糖日志', settings: /^spiderCandy/ },
-    { key: 'filter', name: '优化', file: '优化日志', settings: /^spider(Trade|Pc|Pen|Friend(?!PinnedUids)|Filter|Family|Battle|Berry|Timeline|Mega\w+Scale|MineReturnEta)/ },
+    { key: 'trade', name: '自动交换与重挂', file: '自动交换日志', settings: /^spiderTrade(Auto|Lists)/ },
+    { key: 'tradeList', name: '交换清单', file: '交换清单日志', settings: /^spiderTrade(Auto|Lists)/ },
+    { key: 'daily', name: '一键日常与战斗任务', file: '日常任务日志', settings: /^spider(TaskQueue|Raid|Titan|Daily)/ },
+    { key: 'offline', name: '离线捕捉与助战', file: '离线捕捉日志', settings: /^spider(Offline|TitanNormalAway|TitanAway|RaidAway|EliteLend|EliteSweep|TaskQueue)/ },
+    { key: 'road', name: '路闪与垫步', file: '路闪日志', settings: /^(spiderRoad(?!Trial)|spiderTaskQueue|pct)/ },
+    { key: 'pen', name: '孵蛋托管', file: '孵蛋日志', settings: /^spider(Egg|PenTrain|TrainPicks|TeamTrain)/ },
+    { key: 'train', name: '队伍与培育屋练级', file: '练级日志', settings: /^spider(EggKeep|PenTrain|TrainPicks|TeamTrain)/ },
+    { key: 'filter', name: '优化', file: '优化日志', settings: /^spider(Pc|Pen(?!Train)|Friend(?!PinnedUids)|Filter|Family|Battle|Berry|Timeline|Mega\w+Scale|MineReturnEta)/ },
     { key: 'ban', name: '禁用技能', file: '禁用技能日志', settings: /^spiderBan/ },
     { key: 'egg', name: '异色与路闪', file: '异色日志', settings: /^(spiderEgg|spiderSpiky|spiderRoad(?!Trial)|pct)/ },
     { key: 'home', name: '总览与保活', file: '总览保活日志', settings: /^spider(KeepAlive|SaveBackup|Income|BerryKeep)/ },
@@ -103,6 +110,8 @@
     ['enter', '进游戏自动继续', '停在标题页时自动点「继续」，不会点「新游戏」', true],
     ['reconnect', '断线重连', '云存档连不上时，每隔十几秒催游戏重连一次', true],
     ['reload', '断线自动刷新', '断了 3 分钟还没好就刷新，30 分钟内最多 3 次。正在打工厂、对战塔、联盟时不刷新', true],
+    ['update', '游戏更新自动重新加载', '只点游戏的新版本提示，工厂、联盟等进行中先等结算', false],
+    ['results', '自动确认获得和结算', '确认捕获异色、超级石、晶洞和工厂等结果。需要选择或消费的弹窗留给您', false],
     ['retry', '加载失败自动重试', '游戏打不开或白屏时，等网站恢复了再自动重试', true],
     ['visible', '最小化保持在线', '最小化后游戏照常打，不转成离线。要和「静音保活」「刷新网页后接着做」一起开，更费电', false],
     ['audio', '静音保活', '放一段听不见的声音，让浏览器不给后台页面降速', false],
@@ -205,7 +214,8 @@
       status.textContent = '正在整理「' + module.name + '」的日志…';
       try {
         const log = await collect(module, send);
-        text = JSON.stringify(log);
+        // 蛋的亲代资料可能嵌有原训练家名字，导出前一并剔除。
+        text = JSON.stringify(log,(key,value)=>['ot','nickname','friendName','lentBy'].includes(key)?undefined:value);
         const name = fileName(module.file, log.version, new Date());
         save(text, name);
         copyButton.hidden = false;
@@ -218,15 +228,28 @@
       }
     }
 
-    list.append(...MODULES.map(module => {
+    const sections = [
+      ['日常与战斗', ['daily','offline','elite','mega','loop','mine']],
+      ['异色与培养', ['road','pen','train','egg','candy','pokeblock','ban']],
+      ['交换与背包', ['trade','tradeList','craft','sell','casino']],
+      ['其他', ['home','filter','coyote']],
+    ];
+    const groups = new Map(sections.map(([name,keys])=>{
+      const row=el('div','log-group');
+      row.append(el('b','log-group-label',name));
+      list.append(row);
+      return [name,row];
+    }));
+    for (const module of MODULES) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'log-export-button';
       button.textContent = module.name;
       button.title = '导出「' + module.name + '」的日志';
       button.onclick = () => exportModule(module, button);
-      return button;
-    }));
+      const group = sections.find(([,keys])=>keys.includes(module.key))?.[0] || '其他';
+      groups.get(group).append(button);
+    }
     copyButton.onclick = async () => {
       status.textContent = await copy(text) ? '日志已复制，可以直接粘贴发送。' : '复制失败，请重新导出。';
     };

@@ -6,6 +6,7 @@
   const LIMIT = 300;
   // 请求名开头 → 所属模块；写在前面的优先
   const OWNERS = [
+    [/^mega-(task|boss|daily)/, 'daily'], [/^mega-offline/, 'offline'],
     [/^mega-(casino|slot)/, 'casino'], [/^mega-mine-/, 'mine'], [/^mega-pokeblock/, 'pokeblock'],
     [/^mega-(elite|sweep|zone)/, 'elite'], [/^mega-craft/, 'craft'], [/^mega-sell/, 'sell'], [/^mega-loop/, 'loop'],
     [/^mega-home-gem/, 'craft'], [/^mega-home-candy/, 'candy'], [/^mega-home-/, 'home'],
@@ -17,7 +18,8 @@
   const SAVE_PARTS = {
     mega: ['mega', 'wildN', 'buffs', 'team', 'link', 'roam'], casino: ['casino', 'money'], pokeblock: ['tastes', 'bloc'],
     elite: ['elite', 'eliteLeague', 'legTries', 'eventTeams', 'tower'], loop: ['wildN', 'rotomForms'], candy: ['candy'],
-    egg: ['pension', 'wildN', 'legTries'],
+    egg: ['pension', 'wildN', 'legTries'], road: ['wildN','buffs'], pen: ['pension'], train: ['pension','team'],
+    daily: ['candy','bloc','eventTeams'], offline: ['legTries','eventTeams'], trade: ['money'], tradeList: ['money'],
   };
   const ITEM_MODULES = new Set(['candy', 'sell', 'pokeblock', 'egg', 'mega']);
 
@@ -93,10 +95,21 @@
   }
 
   function exportLog(module, status) {
+    const matching = {
+      trade: [['tradeList'], ['filter', /自动重挂|自动交换/]],
+      tradeList: [['trade', /清单|挂单|出错/], ['filter', /清单/]],
+      daily: [['home', /战斗任务|糖果工厂|团闪|方块|团体战/]],
+      offline: [['home', /团闪|团体战|助战|离线抓/], ['elite', /离线|助战|offline/]],
+      road: [['egg', /road|路闪/], ['home', /战斗任务/]],
+      pen: [['egg', /孵蛋|收蛋|egg|练级/]], train: [['egg', /train|练级|孵蛋/]],
+    };
+    const records = [...log[module] || []];
+    for (const [key, test] of matching[module] || []) records.push(...(log[key] || []).filter(x => !test || test.test(x.text)));
     return {
       page: { origin: location.origin, hidden: document.hidden, game: document.querySelector('script[src*="/bundle/app."]')?.src.split('/').pop() || '' },
-      status, records: log[module] || [], errors, save: savePart(module),
-      ...module === 'egg' ? { road: globalThis.PCTAuto?.debugLog?.(), parents: globalThis.SpiderEggKeeper?.parentsLog?.() } : {},
+      status, records: records.sort((a,b) => a.at - b.at).slice(-LIMIT), errors, save: savePart(module),
+      ...['road','egg'].includes(module) ? {road:globalThis.PCTAuto?.debugLog?.(), roadTask:globalThis.SpiderTaskHooks?.road?.state?.()} : {},
+      ...['pen','train','egg'].includes(module) ? {parents:globalThis.SpiderEggKeeper?.parentsLog?.(), penTask:globalThis.SpiderTaskHooks?.egg?.state?.(), trainTask:globalThis.SpiderTaskHooks?.train?.state?.()} : {},
     };
   }
 
