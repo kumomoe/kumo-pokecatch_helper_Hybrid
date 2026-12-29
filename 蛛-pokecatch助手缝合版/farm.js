@@ -2950,10 +2950,18 @@
   function pauseAfterBattle(running,halt){
     if(!running())return Promise.resolve();
     const since=Date.now();
+    let exit=null;
     pausing=true;
     return new Promise(resolve=>{
       const check=()=>{
-        const save=read(),live=save&&liveWildRoute(save);
+        const save=readNow(),zone=save?.adv?.zone;
+        // 限时 Mega 战还在场上：打完这一场，先退出来再让开。不退的话，别的任务都被「特殊战斗」挡着，谁也开不了
+        if(running()&&job?.mode==='raid'&&zone&&raidKeyOf(zone)===job.key&&Date.now()-since<75000){
+          if(!exit&&(save.adv.battle||save.adv.pending)&&Date.now()-since<60000)return void setTimeout(check,200);
+          exit||=completedExit(zone,'先让别的任务');
+          if(!exitCompletedZone(save,Date.now(),exit))return void setTimeout(check,200);
+        }
+        const live=save&&liveWildRoute(save);
         const free=!live||!live.battle&&!live.pending||Date.now()-since>15000&&askPredict(save,'route')?.leave;
         if(!free&&running())return void setTimeout(check,200);
         pausing=false;

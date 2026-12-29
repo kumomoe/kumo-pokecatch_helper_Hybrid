@@ -8,7 +8,8 @@
   const HOLD = 4000, guarded = who => !!guard && guard.who !== who && Date.now() < guard.until;
   const mark = who => { owner = who; usedAt = Date.now(); };
 
-  const here = () => document.querySelector('.screen.active')?.id.slice(7) || '';
+  // 仓库、图鉴、背包、地下通道这几页不带「当前页」的记号，要问游戏；认不出来的话，借走以后就送不回去
+  const here = () => document.querySelector('.screen.active')?.id.slice(7) || ask('where').id || '';
   // 插件自己的点击不是真人操作，isTrusted 为假
   for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) {
     window.addEventListener(type, event => { if (event.isTrusted) touched = Date.now(); }, { capture: true, passive: true });

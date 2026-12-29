@@ -55,6 +55,7 @@
       const now = ns.Adventure.state;
       return now.chapter === ch && !now.zone && !now.event && (!restart || now.nodes !== before) ? {} : { why: '游戏没有换到这一章' };
     },
+    where: ns => ({ id: ns.App.current || '' }),
     show(ns, { id }) {
       if (ns.App.current !== id) ns.App.show(id);
       return {};
