@@ -45,12 +45,12 @@
 
   const show = (now, {k, at, starf, eats, count, dead, choice, pick, why}) => ({k, left:k - now.wildN, at, starf, eats, count, dead, why,
     pick:pick && {id:pick.id, name:pick.name, problem:pick.problem},
-    choice:choice && {id:choice.id, name:choice.name, p:choice.p, by:choice.by, wish:choice.wish, berry:choice.berry, place:choice.chapter + ' · ' + choice.route, hold:choice.hold || null}});
+    choice:choice && {berryKeys:choice.berryKeys, sourceNote:choice.sourceNote, placeReg:choice.placeReg, id:choice.id, name:choice.name, p:choice.p, by:choice.by, wish:choice.wish, berry:choice.berry, place:choice.chapter + ' · ' + choice.route, hold:choice.hold || null}});
   async function read() {
     const now = PCTLive.now || await PCTLive.refresh(), {target} = PCTAuto;
     const list = await PCTPlan.update(PCTAuto.auto);
     return {
-      at:Date.now(), auto:PCTAuto.auto, wildN:now.wildN, pace:PCTLive.pace, stock:now.stock, starfUntil:now.starfUntil, capture:now.capture, met:now.met, reg:now.reg,
+      at:Date.now(), chapter:now.chapter, revision:PCTLive.revision, auto:PCTAuto.auto, wildN:now.wildN, pace:PCTLive.pace, stock:now.stock, starfUntil:now.starfUntil, capture:now.capture, met:now.met, reg:now.reg,
       // 只有新地区旅程还没结束时才分两边
       side:now.side && (now.onNew ? now.side : '原来地区'),
       points:list.filter(x => x.k >= now.wildN).map(x => show(now, x)), target:target && {k:target.k, name:target.choice.name, id:target.choice.id}, note:PCTAuto.note,
@@ -70,9 +70,11 @@
     if (type === 'pick') {
       await PCTLive.refresh();
       const entry = (await PCTPlan.update(PCTAuto.auto)).find(x => x.k === k);
-      const row = entry && (await PCTLive.info(entry, {keep:PCTPlan.settings.keep, full:true})).rows.find(x => x.id === id);
+      const item = entry && (await PCTLive.info(entry,{keep:PCTPlan.settings.keep,full:true})).rows.find(x=>x.id===id);
+      const row = input.here ? item?.hereOption : input.placeReg ? Object.hasOwn(item?.regionOptions || {},input.placeReg) && item.regionOptions[input.placeReg] : item;
       if (!row) return {ok:false, text:'这一场的情况变了，请重新选'};
-      await PCTPlan.pick(k, row);
+      if (row.requirements) return {ok:false,text:row.requirements};
+      await PCTPlan.pick(k,row,{placeReg:input.placeReg || '',placeCh:input.here ? row.placeCh : null});
       return {ok:true, text:'这一场抓' + row.name};
     }
     if (type === 'unpick') { await PCTPlan.unpick(k); return {ok:true, text:'已取消'}; }

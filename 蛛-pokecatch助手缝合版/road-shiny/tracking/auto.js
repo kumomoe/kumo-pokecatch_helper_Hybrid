@@ -31,19 +31,35 @@
   void chrome.storage.local.get(LOG).then(({[LOG]:saved}) => { if (Array.isArray(saved?.list)) history = saved; }).catch(() => {});
   const REASONS = {fail:'捕获率不够', duplicate:'家族放满了，换成了经验', full:'仓库满了', settings:'自动捕捉没开', success:'没打赢'};
   async function watch(now) {
-    if (history.account !== now.account) { history = {account:now.account, list:[]}; open = null; }
+    if (history.account !== now.account) { history={account:now.account, list:[]}; open=null; target=null; tries.clear(); }
     const {met} = now;
-    if (met && open?.k !== met.k) {
-      open = {k:met.k, id:met.id, name:met.name, at:Date.now(), place:met.chapter + ' · ' + met.route, status:met.status,
-        by:target?.k === met.k ? target.choice.by : ''};
-      log('遇到异色 ' + met.name + '（第 ' + met.k + ' 场，' + open.place + '）');
-    } else if (!met && open) {
+    // 连续两场都闪也要先结算上一场；后台短暂挂起时，按野怪序号再核对一次捕获记录。
+    const passed = target && target.k < now.wildN && target.k !== open?.k && target.k !== met?.k ? target : null;
+    if (open && met?.k !== open.k) {
       const {status, ...row} = open;
       open = null;
       const {got} = await PCTLive.call('caught', {k:row.k});
       history.list = [{...row, got:got !== null, why:got !== null ? '' : REASONS[status] || ''}, ...history.list.filter(x => x.k !== row.k)].slice(0, 80);
       log((got !== null ? '抓到了 ' : '没抓到 ') + row.name + (got !== null ? '' : '：' + (REASONS[status] || '')));
       void chrome.storage.local.set({[LOG]:history}).catch(() => {});
+    }
+    if (passed && !history.list.some(x=>x.k===passed.k)) {
+      const {got} = await PCTLive.call('caught',{k:passed.k});
+      const chosen = passed.choice;
+      log('第 '+passed.k+' 场已过，计划 '+chosen.name+'，'+(got==null?'未观测到捕获记录':'仓库核对到 #'+got)+'，上次状态 '+note);
+      if (got!=null) {
+        history.list=[{k:passed.k,id:got,name:chosen.ids.includes(got)&&got===chosen.id?chosen.name:'#'+got,
+          at:Date.now(),place:'按场次核对',by:chosen.by,got:true,why:''},...history.list].slice(0,80);
+        void chrome.storage.local.set({[LOG]:history}).catch(()=>{});
+      }
+    }
+    if (met && open?.k !== met.k) {
+      open = {k:met.k, id:met.id, name:met.name, at:Date.now(), place:met.chapter + ' · ' + met.route, status:met.status,
+        by:target?.k === met.k ? target.choice.by : ''};
+      if (target?.k===met.k && !target.choice.ids.includes(met.id)) {
+        log('实际异色与目标不同：'+JSON.stringify({k:met.k,actual:met.id,expected:target.choice.ids,route:target.choice.route,berries:target.choice.berryKeys}));
+      }
+      log('遇到异色 ' + met.name + '（第 ' + met.k + ' 场，' + open.place + '）');
     }
   }
 
@@ -85,12 +101,14 @@
   }
 
   /* ---------- 吃果 ---------- */
-  const BERRIES = {'starf-berry':'星桃果', 'razz-berry':'蔓莓果', 'golden-razz-berry':'金色蔓莓果', 'cheri-berry':'樱子果', 'bluk-berry':'墨莓果', 'nanab-berry':'蕉香果'};
+  const BERRIES = {'enigma-berry':'谜芝果', 'starf-berry':'星桃果', 'razz-berry':'蔓莓果', 'golden-razz-berry':'金色蔓莓果', 'cheri-berry':'樱子果', 'bluk-berry':'墨莓果', 'nanab-berry':'蕉香果'};
   async function eat({k, choice}, {eat:key, eatTo, left:rest}) {
+    const permission=key==='starf-berry'?'starf':key==='enigma-berry'?'enigma':key.endsWith('razz-berry')?'catch':'rare';
+    if (!PCTPlan.settings[permission]) return false;
     const last = eaten[key] || {at:0, fails:0};
     if (Date.now() - last.at < (last.fails >= 3 ? 600000 : 2500)) return false;
-    const {ok, enough, before, left, was} = await PCTLive.call('eat', {account:PCTLive.now.account, key, eatTo, keep:PCTPlan.settings.keep});
-    if (enough) return true;
+    const {ok, enough, before, left, was} = await PCTLive.call('eat', {account:PCTLive.now.account, k, key, eatTo, keep:PCTPlan.settings.keep});
+    if (enough) return false;
     eaten[key] = {at:Date.now(), fails:ok ? 0 : last.fails >= 3 ? 1 : last.fails + 1};
     log((ok ? '吃了 1 个' : '没吃成') + BERRIES[key] + '，为第 ' + k + ' 场的' + choice.name + '，还差 ' + rest + ' 场，库存 ' + before + '→' + left +
       '，上一颗' + (was > Date.now() ? '还剩 ' + Math.round((was - Date.now()) / 1000) + ' 秒，管不到' : '没有在生效'));
@@ -102,13 +120,15 @@
     special:'正在打活动、传说或联盟，打完再出发', pending:'请先处理游戏里的选择'
   };
   const give = (k, text) => { say(text); PCTPlan.drop(k); target = null; };
-  const swap = ({k, choice}, text) => { say(text); PCTPlan.avoid(k, choice.fam); target = null; };
+  const swap = ({k, choice}, text) => { say(text); PCTPlan.avoid(k, choice.id); target = null; };
   function handle(entry, result) {
     const {k, choice} = entry;
     if (result.route) { choice.chapter = result.chapter; choice.route = result.route; }
     switch (result.state) {
       case 'busy': return say(BUSY[result.busy]);
       case 'met': return say('正在打异色' + result.met.name);
+      case 'prepare': return say('准备吃' + (BERRIES[result.eat] || '树果') + '，确认生效后再进图');
+      case 'blocked': return choice.by==='pick' ? say('捕获条件已变，正在重新核对') : swap(entry,'捕获条件变化，重新选择');
       case 'none': return choice.by === 'pick' ? say('现在的天气或时间遇不到它') : swap(entry, result.far ? '只在另一边的地区，换一只' : '现在的天气或时间遇不到它了，换一只');
       case 'late': return choice.by === 'pick' ? say('这一轮赶不上它的路线了') : swap(entry, '这一轮赶不上它的路线了，换一只');
       case 'stay': return say('已在路上，还有 ' + result.left + ' 场');
@@ -123,14 +143,23 @@
     }
   }
   async function steer(entry) {
-    const {now, pace, call} = PCTLive, {starf, catch:ball, rare, keep} = PCTPlan.settings;
-    const ask = go => call('steer', {account:now.account, k:entry.k, ids:entry.choice.ids, pace, go,
-      // 清单上写明要星桃果的场次才准吃它；不用吃的场次就算换路也不吃
-      eat:{starf:starf && entry.starf !== '', catch:ball, rare, keep}});
+    const {now, pace, call} = PCTLive, {choice,k} = entry;
+    const active = () => (auto || PCTPlan.hasPicks()) && target===entry && !paused && PCTLive.now?.account===now.account && !!globalThis.SpiderRoadEnabled?.();
+    const ask = go => call('steer', {account:now.account,k,ids:choice.ids,pace,go,
+      placeReg:choice.lockReg,placeCh:choice.lockCh,eat:PCTPlan.settings});
     let result = await ask(false);
-    // 先吃果再进图，免得进去第一场就是它
-    if (result.eat && result.left <= EAT_AHEAD && await eat(entry, result)) result = await ask(false);
-    if (result.state === 'ready' && mayEnter() && (tries.get(entry.k) || 0) < MAX_ENTERS) result = await ask(true);
+    // 一颗一核对。每次从游戏重读效果，禁止在果子没生效、库存不足或已停止时强行进图。
+    for (let n=0;n<4 && result.eat && result.left<=EAT_AHEAD;n++) {
+      if (!active()) return;
+      if (n) await new Promise(resolve=>setTimeout(resolve,350));
+      if (!active() || !await eat(entry,result)) {
+        if (active()) say('等' + (BERRIES[result.eat] || '树果') + '生效，暂不进图');
+        return;
+      }
+      if (!active()) return;
+      result = await ask(false);
+    }
+    if (active() && result.state==='ready' && mayEnter() && (tries.get(k)||0)<MAX_ENTERS) result=await ask(true);
     if (target === entry) handle(entry, result);
   }
   async function hold({choice}) {
@@ -164,8 +193,9 @@
     try {
       const now = await PCTLive.refresh();
       await watch(now);
+      for (const k of tries.keys()) if (k<now.wildN) tries.delete(k);
       if (Date.now() - savedPace > 60000) { savedPace = Date.now(); void PCTPlan.savePace(); }
-      const list = await PCTPlan.update(auto);
+      const list = await PCTPlan.update(auto,active());
       PCTPlan.tidy();
       remind(now, list);
       if (!active() || paused || globalThis.SpiderLoopActive?.()) { target = null; if (active()) say(paused ? '等战斗任务调度' : '等待定点循环让出战斗'); return; }
@@ -176,13 +206,14 @@
       const left = next ? next.k - now.wildN : null;
       // 另有异色正在打，或就在眼前，不去打扰
       if (now.met && now.met.k !== next?.k) return say('正在打异色' + now.met.name);
-      if (next && left <= NEAR) {
+      if (next && next.choice.sourceNote) return await steer(next);
+      if (next && left <= Math.max(NEAR,next.choice.startAt||0)) {
         const {hold:when} = next.choice;
         if (when && Date.now() < when.from + 1000) return left <= when.left ? await hold(next) : say(clock(when.from) + ' 起才遇得到它，还差 ' + when.left + ' 场时去联盟等');
-        if (left <= FAR || PCTPlan.settings.far === 'none' || !auto) return await steer(next);
+        if (left <= Math.max(FAR,next.choice.startAt||0) || PCTPlan.settings.far === 'none' || !auto) return await steer(next);
       }
       if (auto && PCTPlan.settings.far === 'farm') return await grind(left);
-      say(next ? '还有 ' + left + ' 场，快到时出发' : auto ? '24 小时内没有能抓的，情况变了会再看' : '');
+      say(next ? '还有 ' + left + ' 场，快到时出发' : auto ? '当前这批闪点暂未排到可抓目标，条件变化后再看' : '');
     } finally { busy = false; }
   }
 
@@ -191,7 +222,7 @@
     !!PCTLive.now && PCTPlan.list.some(x => x.choice && x.k >= PCTLive.now.wildN);
   const near = () => {
     const now = PCTLive.now, next = now && PCTPlan.list.find(entry => entry.choice && entry.k >= now.wildN);
-    return !!next && next.k - now.wildN <= FAR;
+    return !!next && (!!next.choice.sourceNote || next.k - now.wildN <= Math.max(FAR,next.choice.startAt||0));
   };
   globalThis.PCTAuto = {
     tick,
@@ -206,6 +237,8 @@
     isActing:() => !paused && !!globalThis.SpiderRoadEnabled?.() && active(),
     debugLog:() => [
       '[环境] 助手 v' + chrome.runtime.getManifest().version_name + ' · 野怪序号 ' + PCTLive.now?.wildN + ' · 每场约 ' + Math.round(PCTLive.pace / 1000) + ' 秒',
+      '[洛托姆] ' + JSON.stringify(PCTLive.now?.rotom || []),
+      '[路线] ' + JSON.stringify({chapter:PCTLive.now?.chapter,reg:PCTLive.now?.reg,selected:target?.choice}),
       '[设置] 全自动 ' + (auto ? '开' : '关') + ' · ' + JSON.stringify(PCTPlan.settings) + ' · 愿望单 ' + PCTPlan.wishes.map(SpiderWish.label).join('、'),
       '[计划] ' + PCTPlan.list.slice(0, 8).map(x => x.k + (x.starf ? '(' + x.starf + ')' : '') + ' ' + (x.choice ? x.choice.name + ' ' + Math.round(x.choice.p * 100) + '% ' + x.choice.by : x.why || '没选')).join('；'),
       ...events

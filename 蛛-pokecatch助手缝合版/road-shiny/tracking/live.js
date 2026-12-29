@@ -23,8 +23,8 @@
     });
   }
 
-  const LIMIT = 20, HOUR = 3600000;
-  let now = null;
+  const LIMIT = 32, SLICE = 1800000;
+  let now = null, revision = 0, routeRevision = 0;
   let pace = 12000;      // 平均几毫秒打一场野怪，用来估计到时的天气和昼夜
   let mark = null, places = {};
   let list = null, listPace = 0, listAt = 0;
@@ -49,7 +49,8 @@
   async function refresh() {
     const state = await call('live');
     measurePace(state);
-    if (state.stamp !== now?.stamp || state.wildN < now.wildN) { list = null; infos.clear(); }
+    if (state.stamp !== now?.stamp || state.wildN < now.wildN) { list = null; infos.clear(); revision++; }
+    if (state.routeStamp !== now?.routeStamp) routeRevision++;
     now = state;
     return now;
   }
@@ -63,22 +64,29 @@
     }
     const left = list.filter(point => point.k >= now.wildN);
     if (left.length < list.length) list = null;   // 过了一个，下次往后补
-    return left;
+    return left.map(x=>x.k-now.wildN<=60 ? {...x,at:now.now+(x.k-now.wildN)*pace} : x);
   }
 
-  async function info({k, at, starf}, {keep = 0, full = false} = {}) {
-    // 快到时，剩几场决定哪些路还来得及
-    const key = [k, Math.floor(at / HOUR), starf === 'need', keep, full, Math.min(40, k - now.wildN)].join('|');
+  const revisionOf = () => revision + ':' + routeRevision;
+  const timeKey = at => Math.floor(at/SLICE);
+  async function info({k, at, forecast}, {keep = 0, full = false, settings = globalThis.PCTPlan?.settings || {}} = {}) {
+    const allow={starf:!!settings.starf, rare:!!settings.rare, enigma:!!settings.enigma, catch:!!settings.catch};
+    const left=k-now.wildN, near=left<=60;
+    const eta = near ? now.now + Math.max(0,left)*pace : Math.max(now.now,at);
+    const effects=forecast?.buffs || {};
+    const buffs=Object.fromEntries(Object.entries(effects).map(([family,b])=>[family,[b.key,b.until>eta+pace, full ? timeKey(b.until):0]]));
+    const key=JSON.stringify([revision,near||full?routeRevision:null,k,timeKey(eta),keep,full,allow,buffs,forecast?.spent,Math.min(60,left)]);
     if (!infos.has(key)) {
-      // 每个闪点单独算，中间让出主线程
       await new Promise(resolve => setTimeout(resolve));
-      infos.set(key, await call('point', {k, at, starf:starf === 'need', keep, full}));
+      const result = await call('point',{k,at:eta,keep,full,allow,forecast,pace});
+      if (infos.size >= 128) infos.delete(infos.keys().next().value);
+      infos.set(key,result);
     }
     return infos.get(key);
   }
 
   globalThis.PCTLive = {
-    call, refresh, points, info,
+    call, refresh, points, info, timeKey, get revision() { return revisionOf(); },
     get now() { return now; },
     get pace() { return pace; },
     set pace(value) { if (value > 0) pace = value; },

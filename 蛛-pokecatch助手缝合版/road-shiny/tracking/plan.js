@@ -3,25 +3,25 @@
   'use strict';
   if (globalThis.PCTPlan) return;
   const SETTINGS = 'spiderRoadPlanV1', PICKS = 'spiderRoadPicksV1', WISH = SpiderWish.KEYS.road, PACE = 'spiderRoadPaceV1', HOUR = 3600000;
-  const DEFAULTS = {fallback:'new', far:'none', starf:false, catch:false, rare:false, keep:10, young:false, hold:false, remind:0, sound:false};
+  const DEFAULTS = {fallback:'new', far:'none', starf:false, catch:false, rare:false, enigma:false, keep:10, young:false, hold:false, remind:0, sound:false};
   let settings = {...DEFAULTS}, wishes = [], picks = {}, owner = null, hot = {at:0, list:[]};
   // settled 为假时说明玩家刚改过设置或愿望单，要从头重排
   let list = [], stamp = '', dirty = true, settled = false, building = null;
-  const dropped = new Set(), avoided = new Set();   // 试过不行的闪点；某个闪点里试过不行的家族
+  const dropped = new Set(), avoided = new Set();   // 试过不行的闪点，以及该场刚刚核对过的精灵
 
   function setSettings(value) {
     const next = {...DEFAULTS, ...value};
     settings = {
-      ...Object.fromEntries(['starf','catch','rare','young','hold','sound'].map(key => [key, next[key] === true])),
+      ...Object.fromEntries(['starf','catch','rare','enigma','young','hold','sound'].map(key => [key, next[key] === true])),
       fallback:['new','any','skip'].includes(next.fallback) ? next.fallback : 'new', far:next.far === 'farm' ? 'farm' : 'none',
       keep:Math.min(999, Math.max(0, Math.floor(Number(next.keep)) || 0)), remind:Math.min(500, Math.max(0, Math.floor(Number(next.remind)) || 0))
     };
-    dirty = true; settled = false;
+    dirty = true; settled = false; avoided.clear();
   }
   function setPicks(value) {
     owner = value?.account || null;
     picks = Object.fromEntries(Object.entries(value?.picks || {}).filter(([k, row]) => /^\d+$/.test(k) && Number.isSafeInteger(row?.id))
-      .map(([k, row]) => [k, {id:row.id, name:String(row.name || '#' + row.id)}]));
+      .map(([k, row]) => [k, {id:row.id, name:String(row.name || '#' + row.id),placeReg:typeof row.placeReg==='string'?row.placeReg:'',placeCh:Number.isInteger(row.placeCh)?row.placeCh:null}]));
     dirty = true;
   }
   const savePicks = () => chrome.storage.local.set({[PICKS]:{account:owner, picks}}).catch(() => {});
@@ -40,10 +40,10 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes[SETTINGS]) setSettings(changes[SETTINGS].newValue);
-    if (changes[WISH]) { wishes = SpiderWish.clean(changes[WISH].newValue); dirty = true; settled = false; }
+    if (changes[WISH]) { wishes = SpiderWish.clean(changes[WISH].newValue); dirty = true; settled = false; avoided.clear(); }
   });
 
-  const catches = row => !row.late && (row.capture.status === 'success' || !!row.capture.berry && settings.catch);
+  const catches = row => !row.requirements && !row.late && (row.capture.status === 'success' || !!row.capture.berry && settings.catch);
   const first = row => settings.young && globalThis.SpiderIsFirstStage ? Number(SpiderIsFirstStage(row.id)) : 0;
   const tier = row => SpiderWish.TIER_RANK[row.tier] ?? 3;
   const easy = (x, y) => Number(y.capture.status === 'success') - Number(x.capture.status === 'success') || first(y) - first(x) || y.p - x.p || y.places - x.places || x.id - y.id;
@@ -61,12 +61,15 @@
     return {row:fit[0], ids:same.map(row => row.id), p:same.length > 1 ? Math.max(fit[0].p, fit[0].pf) : fit[0].p};
   }
   const choice = ({row, ids, p}, by, wish) => ({id:row.id, name:row.name, ids, p, by, wish, berry:row.capture.berry || null,
-    chapter:row.chapter, route:row.route, fam:row.fam});
+    chapter:row.chapter, route:row.route, fam:row.fam, berryKeys:row.berryKeys||[], placeReg:row.placeReg,
+    sourceNote:row.sourceNote,startAt:row.startAt,lockReg:row.lockReg || '',lockCh:row.lockCh ?? null});
 
   function fromWishes(rows, used) {
     for (const fresh of [true, false]) {
       for (const wish of wishes) {
-        const found = bestOf(rows, row => SpiderWish.match(wish, row, hot.list) && !(fresh && used.has(row.fam)), wish.hot ? wanted : wish.t === 'rule' ? worth : family);
+        const pool = wish.reg ? rows.map(x=>x.regionOptions?.[wish.reg] || (x.placeReg===wish.reg ? x : null))
+          .filter(row=>row && catches(row)).map(row=>({...row,lockReg:wish.reg})) : rows;
+        const found = bestOf(pool, row => SpiderWish.match(wish, row, hot.list) && !(fresh && used.has(row.fam)), wish.hot ? wanted : wish.t === 'rule' ? worth : family);
         if (found) return choice(found, 'wish', SpiderWish.label(wish));
       }
     }
@@ -92,10 +95,19 @@
   }
 
   // 选好的这只现在行不行，不行说明原因
+  function pickAt(pick, info) {
+    const item=info.rows.find(x=>x.id===pick.id);
+    if (!item) return null;
+    const row = pick.placeCh!=null
+      ? [item.hereOption,item,...Object.values(item.regionOptions||{})].find(x=>x?.placeCh===pick.placeCh)
+      : pick.placeReg ? item.regionOptions?.[pick.placeReg] || (item.placeReg===pick.placeReg ? item : null) : item;
+    return row && {...row, lockCh:pick.placeCh,lockReg:pick.placeReg};
+  }
   function checkPick(pick, info, noBerry) {
-    const row = info.rows.find(x => x.id === pick.id);
-    if (noBerry) return {problem:noBerry};
+    const row = pickAt(pick,info);
+    if (noBerry && !row) return {problem:noBerry};
     if (!row) return {problem:info.far ? '只在另一边的地区' : '到时的天气或时段遇不到它', missing:true};
+    if (row.requirements) return {problem:row.requirements};
     if (row.late) return {problem:'来不及去它的路线了'};
     if (row.capture.status === 'fail' && !row.capture.berry) return {problem:row.capture.short ? '蔓莓果不够' : '抓不住'};
     if (row.capture.berry && !settings.catch) return {problem:'要先允许吃蔓莓果'};
@@ -108,74 +120,110 @@
   // 快到了就不换来换去：上次定的还抓得到，就还是它
   function stay(k, rows, left) {
     const last = settled && left <= 60 && list.find(x => x.k === k)?.choice;
-    if (!last || last.by === 'pick') return null;
+    if (!last || last.by === 'pick' || last.lockReg || last.lockCh!=null) return null;
     const same = rows.filter(row => last.ids.includes(row.id)), row = same.find(x => x.id === last.id);
     return row ? choice({row, ids:same.map(x => x.id), p:last.ids.length > 1 ? Math.max(row.p, row.pf) : row.p}, last.by, last.wish) : null;
   }
 
-  async function build(auto) {
+  async function build(auto, points, urgent=false) {
     const {now} = PCTLive, next = [], used = new Set();
     if (wishes.some(wish => wish.hot) && Date.now() - hot.at > 4 * HOUR) hot = {at:Date.now(), list:await PCTLive.call('hot').catch(() => [])};
-    let berries = (now.stock['starf-berry'] || 0) - settings.keep, cover = now.starfUntil;
-    for (const point of await PCTLive.points()) {
-      const need = point.starf === 'need', eats = need && !(cover > point.at + 60000);
-      const noBerry = !eats ? '' : !settings.starf ? '要先允许吃星桃果' : berries <= 0 ? '星桃果不够' : '';
-      const info = await PCTLive.info(point, {keep:settings.keep});
-      const rows = info.rows.filter(row => catches(row) && !avoided.has(point.k + '|' + row.fam)), entry = {k:point.k, at:point.at, starf:point.starf, eats, count:rows.length, choice:null, why:'',
-        dead:!info.rows.some(row => !row.late && (row.capture.status === 'success' || row.capture.berry))};
-      const pick = picks[point.k];
+    // 预算随已排场次推进，前面刚吃的果在时限内复用，不能把同一颗库存排给多个时段。
+    const forecast={buffs:{},spent:{}};
+    for (const point of points) {
+      const missingStar = point.starf==='need' && !(forecast.buffs.shiny?.until>point.at+PCTLive.pace);
+      let noBerry = !missingStar ? '' : !settings.starf ? '要先允许吃星桃果' :
+        (now.stock['starf-berry']||0)-(forecast.spent['starf-berry']||0) <= settings.keep ? '星桃果不够' : '';
+      const entry = {...point,forecast:{buffs:{...forecast.buffs},spent:{...forecast.spent}},eats:missingStar,count:0,choice:null,why:''};
+      const info=await PCTLive.info(entry,{keep:settings.keep,settings});
+      if (info.rows.length) noBerry='';
+      const rows=info.rows.filter(row=>catches(row) && !avoided.has(point.k+'|'+row.id));
+      entry.count=rows.length;
+      entry.dead=!info.rows.some(row=>!row.late && (row.capture.status==='success'||row.capture.berry));
+      const pick=picks[point.k];
       if (pick) {
-        const {choice:chosen, problem, missing} = checkPick(pick, info, noBerry);
-        entry.pick = {...pick, problem:problem || ''};
-        entry.choice = chosen || null;
+        const {choice:chosen,problem,missing}=checkPick(pick,info,noBerry);
+        entry.pick={...pick,problem:problem||''};
+        entry.choice=chosen||null;
         if (missing && settings.hold) {
-          // 等得到的话，记下它的时段，快到时先去联盟等。它的草丛在第几场，就要留几场
-          const row = (await PCTLive.info(point, {keep:settings.keep, full:true})).rows.find(x => x.id === pick.id && x.wait && catches(x));
-          if (row) entry.choice = {...choice({row, ids:[row.id], p:row.p}, 'pick'), hold:{from:row.from, until:row.until, left:Math.max(2, row.patch[0])}};
+          const row=pickAt(pick,await PCTLive.info(entry,{keep:settings.keep,full:true,settings}));
+          if (row?.wait && catches(row)) {
+            entry.choice={...choice({row,ids:[row.id],p:row.p},'pick'),hold:{from:row.from,until:row.until||point.at+24*HOUR,left:Math.max(2,row.patch[0])}};
+            entry.pick.problem='';
+          }
         }
       }
-      if (!entry.choice && auto && !noBerry && !dropped.has(point.k)) entry.choice = stay(point.k, rows, point.k - now.wildN) || fromWishes(rows, used) || fromFallback(rows, used);
-      if (!entry.choice) entry.why = noBerry || (dropped.has(point.k) ? '刚才没成功' : rows.length && !auto ? '' : whyNot(info, rows));
+      if (!entry.choice && auto && !noBerry && !dropped.has(point.k)) {
+        const wish=fromWishes(rows,used), prior=stay(point.k,rows,point.k-now.wildN);
+        entry.choice=wish || (prior?.by==='fallback' ? prior : null) || fromFallback(rows,used);
+      }
+      if (!entry.choice) entry.why=entry.pick?.problem || noBerry || (dropped.has(point.k)?'刚才没成功':rows.length&&!auto?'':whyNot(info,rows));
       else {
-        if (entry.choice.p >= 0.5) used.add(entry.choice.fam);
-        if (eats) { berries--; cover = Math.max(cover, point.at) + 0.9 * HOUR; }
+        const picked=entry.choice;
+        if (picked.p>=0.5) used.add(picked.fam);
+        entry.eats=picked.berryKeys.includes('starf-berry');
+        if (entry.eats) entry.starf='need';
+        const at=picked.hold?.from || point.at;
+        for (const key of [...picked.berryKeys,...picked.berry?[picked.berry]:[]]) {
+          const group=key==='starf-berry'?'shiny':key==='enigma-berry'?'dex':key.endsWith('razz-berry')?'capture':'rare';
+          forecast.spent[key]=(forecast.spent[key]||0)+1;
+          forecast.buffs[group]={key,until:at+Math.max(0,(now.buffMinutes||60)*60000 - PCTLive.pace*4)};
+        }
       }
       next.push(entry);
+      if (urgent && entry.choice) break;
     }
-    settled = true;
+    if (!urgent) settled = true;
     return next;
   }
 
-  // 有变化才重算；auto 是全自动开着没有
-  async function update(auto) {
+  // 靠近闪点优先算首个可以执行的选择，面板的远期排表独立完成，避免等几十次跨页面读取。
+  let immediate=null, avoidStamp='';
+  async function update(auto, urgent=false) {
     await ready;
     const {now} = PCTLive;
-    if (owner !== now.account) { picks = {}; owner = now.account; dropped.clear(); avoided.clear(); dirty = true; }
-    const key = [now.stamp, auto, ...(await PCTLive.points()).map(x => x.k + x.starf + Math.floor(x.at / HOUR) + ':' + Math.min(40, x.k - now.wildN))].join('|');
-    if (!dirty && key === stamp) return list;
-    if (!building) {
-      dirty = false; stamp = key;
-      building = build(auto).then(next => { list = next; }, error => { dirty = true; throw error; }).finally(() => { building = null; });
+    if (owner !== now.account) { picks={}; owner=now.account; list=[]; immediate=null; dropped.clear(); avoided.clear(); dirty=true; }
+    const points=await PCTLive.points(), revision=PCTLive.revision;
+    if (avoidStamp!==revision) { avoided.clear(); avoidStamp=revision; }
+    const key=[revision,auto,...points.map(x=>x.k+':'+x.starf+':'+PCTLive.timeKey(x.at)+':'+Math.min(60,x.k-now.wildN))].join('|');
+    if (!dirty && key===stamp && !building) { immediate=null; return list; }
+    if (urgent && points.length && points[0].k-now.wildN<=60) {
+      const soon=await build(auto,points.filter(x=>x.k-now.wildN<=60),true);
+      if (now.account!==PCTLive.now.account) return [];
+      if (soon.some(x=>x.choice)) { immediate=soon; return soon; }
     }
-    await building;
+    if (building) await building;
+    if (now.account!==PCTLive.now.account) return [];
+    if (dirty || key!==stamp) {
+      dirty=false;
+      const task=build(auto,points).then(next=>{
+        if (revision===PCTLive.revision && owner===now.account) {
+          stamp=key; list=next; immediate=null;
+        } else dirty=true;
+      },error=>{dirty=true;throw error;}).finally(()=>{ if(building===task) building=null; });
+      building=task;
+      await task;
+    }
     return list;
   }
   const forget = k => { delete picks[k]; dirty = true; return savePicks(); };
 
   globalThis.PCTPlan = {
     ready, update, catches,
-    get list() { return list; },
+    get list() {
+      return immediate ? immediate.concat(list.filter(row=>row.k>immediate.at(-1).k)) : list;
+    },
     get settings() { return settings; },
     get wishes() { return wishes; },
     hasPicks: () => Object.keys(picks).some(k => Number(k) >= (PCTLive.now?.wildN ?? Infinity)),
     async change(patch) { setSettings({...settings, ...patch}); await chrome.storage.local.set({[SETTINGS]:settings}); },
-    pick(k, row) { owner = PCTLive.now.account; dropped.delete(k); picks[k] = {id:row.id, name:row.name}; dirty = true; return savePicks(); },
+    pick(k, row, locks={}) { owner = PCTLive.now.account; dropped.delete(k); picks[k] = {id:row.id, name:row.name, ...locks}; dirty = true; return savePicks(); },
     unpick:forget,
     clearPicks() { picks = {}; dirty = true; return savePicks(); },
     drop(k) { dropped.add(k); if (picks[k]) void forget(k); dirty = true; },
     savePace:() => chrome.storage.local.set({[PACE]:{pace:PCTLive.pace, places:PCTLive.places}}).catch(() => {}),
-    // 情况变了抓不成这一家，同一场换一家
-    avoid(k, fam) { avoided.add(k + '|' + fam); dirty = true; },
+    // 只排除本次复核失败的具体形态，不连带跳过同家族的其他精灵。
+    avoid(k, id) { avoided.add(k + '|' + id); dirty = true; },
     tidy() { const {wildN} = PCTLive.now; for (const k of Object.keys(picks)) if (Number(k) < wildN) void forget(k); for (const k of dropped) if (k < wildN) dropped.delete(k); for (const key of avoided) if (parseInt(key) < wildN) avoided.delete(key); }
   };
 })();
