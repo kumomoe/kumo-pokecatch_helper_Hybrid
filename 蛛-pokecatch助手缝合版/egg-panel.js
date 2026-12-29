@@ -68,7 +68,7 @@
     const colToggles = [...document.querySelectorAll('[data-egg-col]')];
     /* ---------- 孵蛋托管 ---------- */
     const $ = id => document.getElementById(id), make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text != null) el.textContent = text; return el; };
-    const keepOn = $('egg-keep-on'), keepNote = $('egg-keep-note'), chips = [...document.querySelectorAll('[data-egg-set]')], keepLeft = $('egg-keep-left'), speedLeft = $('egg-speed-left'), within = $('egg-within');
+    const keepOn = $('egg-keep-on'), keepNote = $('egg-keep-note'), chips = [...document.querySelectorAll('[data-egg-set]')], keepLeft = $('egg-keep-left'), speedLeft = $('egg-speed-left');
     let keeper = null, drawn = {}, marketAt = 0;
     const changed = (name, value) => { const key = JSON.stringify(value); if (drawn[name] === key) return false; drawn[name] = key; return true; };
     const change = async patch => { await send('mega-egg-action', {patch}); await refreshKeeper(); };
@@ -81,7 +81,6 @@
     for (const input of chips) input.onchange = () => void change({[input.dataset.eggSet]:input.checked});
     keepLeft.onchange = () => void change({keep:Number(keepLeft.value)});
     speedLeft.onchange = () => void change({speedKeep:Number(speedLeft.value)});
-    within.onchange = () => void change({within:Number(within.value)});
     /* ---------- 收蛋带上差不多娃娃 ---------- */
     const nurseOn = $('egg-nurse-on'), nurseNote = $('egg-nurse-note');
     nurseOn.onchange = async () => { await send('mega-egg-nurse-action', {patch:{on:nurseOn.checked}}); await refreshKeeper(); };
@@ -111,12 +110,11 @@
       if (!pace) return '';
       // 收蛋带差不多娃娃时，孵好的也会自动打开
       const settings = {...chosen, hatch:chosen.hatch || !!nurse?.on};
-      const idle = state.ditto ? '' : '培育屋里没有百变怪，现在不下蛋，时间从' + (settings.on && settings.swapIn ? '换上' : '放进') + '百变怪后算起。';
+      const idle = state.ditto ? '' : '培育屋里没有百变怪，现在不下蛋，时间从' + (settings.on ? '换上' : '放进') + '百变怪后算起。';
       const full = pace.waits ? '孵化器 ' + pace.slots + ' 格放满后，要等孵好的' + (settings.hatch ? '自动打开' : '打开') + '才会下下一颗' + (settings.hatch ? '。' : '；这里按孵好马上打开算，没打开就会往后推。') : '';
-      if (settings.speed && !settings.on) return idle + '要先打开「孵蛋托管」才会喂加速果，现在按自然下蛋算。' + full;
       if (settings.speed && !pace.feeds) return idle + full;
       if (settings.speed && !pace.used) return idle + '加速果没有超过保留数的，不会喂，现在按自然下蛋算。' + full;
-      if (pace.used) return idle + '时间按喂加速果算：' + (pace.fed >= pace.count ? '后面 ' + pace.count + ' 颗都够喂' : '库存喂到第 ' + pace.fed + ' 颗，之后每颗约 4 小时') + '。' + full;
+      if (pace.used) return idle + '预计按喂加速果计算，实际喂果需开启托管。' + (pace.fed >= pace.count ? '后面 ' + pace.count + ' 颗都够喂' : '库存喂到第 ' + pace.fed + ' 颗，之后每颗约 4 小时') + '。' + full;
       return idle + full;
     }
     function drawKeeper() {
@@ -131,7 +129,6 @@
       for (const input of chips) input.checked = settings[input.dataset.eggSet];
       if (document.activeElement !== keepLeft) keepLeft.value = settings.keep;
       if (document.activeElement !== speedLeft) speedLeft.value = settings.speedKeep;
-      if (document.activeElement !== within) within.value = settings.within;
       keepNote.textContent = error || (settings.on ? note || '正在看下一颗蛋' : '打开后，只在会闪的蛋之前换亲代、喂靛莓果，让它落到愿望单上。不用打开培育屋，不影响战斗。');
       wish.refresh();
       const stock = $('egg-stock');

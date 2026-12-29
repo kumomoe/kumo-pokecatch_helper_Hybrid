@@ -3,10 +3,10 @@
   'use strict';
   if (globalThis.SpiderEggRequest) return;
   const SETTINGS = 'spiderEggKeepV1', RUN = 'spiderEggKeepRunV1', TRAIN = 'spiderPenTrainV1', TRAINED = 'spiderPenTrainRunV1', NURSE = 'spiderEggNurseV1', NURSED = 'spiderEggNurseRunV1', PICKS = 'spiderTrainPicksV1', STAY = 'spiderEggStayV1', WISH = SpiderWish.KEYS.egg, HOUR = 3600000;
-  const DEFAULTS = {on:false, account:null, feed:false, keep:5, back:true, hatch:false, speed:false, speedKeep:20, swapIn:false, within:6};
+  const DEFAULTS = {on:false, account:null, feed:false, keep:5, back:true, hatch:false, speed:false, speedKeep:20};
   // stay：替玩家换进百变怪和亲代时，记下培育屋原来是哪几只、等的是第几颗蛋
   let stay = null;
-  let settings = {...DEFAULTS}, wishes = [], runs = [], note = '', busy = false, hot = {at:0, list:[]}, done = [], restUntil = 0, hatching = new Set(), sped = 0, laidEggs = 0;
+  let settings = {...DEFAULTS}, wishes = [], runs = [], note = '', busy = false, hot = {at:0, list:[]}, done = [], restUntil = 0, hatching = new Map(), sped = 0, laidEggs = 0;
   // 培育屋自动练级：wide 有等阶的异色练完后接着练别的；mine 是它放进去的
   let train = {on:false, account:null, wide:true}, mine = {account:null, uids:[]}, picks = {account:null, uids:[]}, trainNote = '', trainRest = 0;
   const applyTrain = value => { train = {on:value?.on === true, account:value?.account || null, wide:value?.wide !== false}; if (!train.on) trainNote = ''; trainRest = 0; };
@@ -29,7 +29,7 @@
   }).catch(() => {});
   function apply(value) {
     const next = {...DEFAULTS, ...value};
-    settings = {on:next.on === true, account:next.account || null, feed:next.feed === true, back:next.back !== false, hatch:next.hatch === true, speed:next.speed === true, swapIn:next.swapIn === true, within:Math.min(24, Math.max(1, Math.floor(Number(next.within)) || 6)),
+    settings = {on:next.on === true, account:next.account || null, feed:next.feed === true, back:next.back !== false, hatch:next.hatch === true, speed:next.speed === true,
       speedKeep:Math.min(9999, Math.max(0, Math.floor(Number(next.speedKeep)) || 0)), keep:Math.min(999, Math.max(0, Math.floor(Number(next.keep)) || 0))};
     if (!settings.on) note = '';
     restUntil = 0;
@@ -86,10 +86,11 @@
       const needs = level.startsWith('shiny'), berry = level.endsWith('Berry');
       const eats = berry && state.bx <= i, row = {k, index:i, level, at:Date.now() + state.left + i * state.each, feed:false, move:null, result:'none', name:''};
       if (!level) return row;
+      if (!wishes.length) { row.why = '愿望单已空，保留这颗闪光机会'; return row; }
       const slot = laying.length ? Math.floor(turn * laying.length) : 0, who = laying[slot];
       row.result = berry ? 'berry' : 'yes';
       if (eats && (!feed || spare <= 0)) { row.why = !feed ? '没允许喂靛莓果' : '靛莓果不够'; return row; }
-      if (!who && !state.room) { row.why = '培育屋没有空位放亲代'; return row; }
+      if (!who && !state.room && !state.mons.some(x => !x.ditto)) { row.why = '培育屋没有空位放亲代'; return row; }
       // 谁下都闪的蛋很少，先留给还没有异色亲代的
       const order = needs ? wishes : [...wishes.filter(x => !hasShiny(x)), ...wishes.filter(hasShiny)];
       for (const wish of order) {
@@ -99,12 +100,10 @@
           .sort((x, y) => (wish.hot ? hotList.indexOf(x.fam) - hotList.indexOf(y.fam) : tier(x) - tier(y)) || Number(suits(y)) - Number(suits(x)) || Number(y.inPen) - Number(x.inPen) || x.id - y.id);
         if (!best) continue;
         used.add(best.fam);
-        if (!suits(best)) row.move = {uid:best.uid, name:best.monName, shiny:best.shiny, slot, out:who?.uid || null, outName:who?.name || '', inPen:best.inPen};
+        if (!suits(best)) row.move = {uid:best.uid, name:best.monName, shiny:best.shiny, slot, out:who?.uid || (!state.room && state.mons.find(x => !x.ditto)?.uid) || null, outName:who?.name || '', inPen:best.inPen};
         return Object.assign(row, {id:best.id, name:best.name, wish:SpiderWish.label(wish), feed:eats && spare-- > 0});
       }
-      // 愿望单都不合适：不换亲代。原来就会闪、又不算重复的，还是值得喂
-      if (who && (who.shiny || !needs) && !who.dup) return Object.assign(row, {id:who.egg, name:who.name, feed:eats && spare-- > 0});
-      row.why = !who ? '没有会下蛋的亲代' : who.dup && (who.shiny || !needs) ? '这家族的异色已经集齐' : needs ? '轮到的亲代不是异色' : '';
+      row.why = '暂时没有符合愿望单的亲代，保留这颗闪光机会';
       return row;
     });
   }
@@ -125,7 +124,7 @@
   const look = count => {
     const state = call('egg-state', {count, parents:true});
     // 培育屋里没有百变怪、又准许自己换上：按「换上以后」来排
-    const seen = !state.ditto && settings.swapIn ? {...state, room:true, mons:[]} : state;
+    const seen = !state.ditto ? {...state, room:true, mons:[]} : state;
     const plan = decide(seen, wishes, settings, hotList()), pace = timeline(state, settings, count, Date.now());
     for (const row of plan) row.at = pace.at[row.index] ?? row.at;
     return {state, plan, pace};
@@ -142,8 +141,8 @@
 
   // 接下来每颗蛋什么时候下：会喂加速果就按喂完马上下算，喂完库存改回自然下蛋。
   // 加速果不缩短孵化，孵化器放满了要等最早那颗孵好、打开，才会下下一颗；等的时候下蛋进度照常走
-  function timeline(state, {on, speed, speedKeep, swapIn}, count, now) {
-    const feeds = on && speed && (state.ditto || swapIn), stock = (state.speed || []).map(x => ({...x})), at = [];
+  function timeline(state, {speed, speedKeep}, count, now) {
+    const feeds = speed, stock = (state.speed || []).map(x => ({...x})), at = [];
     let time = now, left = state.left, ripe = (state.eggs || []).map(egg => Math.max(now, egg.at || now)), used = 0, fed = 0, waits = false;
     for (let i = 0; i < count; i++) {
       ripe = ripe.filter(x => x > time).sort((x, y) => x - y);
@@ -171,18 +170,30 @@
     if (!result.ok) restUntil = Date.now() + 60000;
     return result.ok;
   };
+  function ordinaryParent(state) {
+    const list = [...state.parents].sort((a,b) => Number(b.shiny) - Number(a.shiny) || Number(b.inPen) - Number(a.inPen) || tier(a) - tier(b));
+    for (const wish of wishes) {
+      const chosen = list.find(x => x.shiny && SpiderWish.match(wish, x, hotList()));
+      if (chosen) return chosen;
+    }
+    return list[0];
+  }
   function bringIn(state, plan) {
     if (state.full) { note = '孵化器满了，先不换百变怪'; return; }
-    const target = plan.slice(0, settings.within).find(row => row.name && row.move && !(stay?.skip === row.k));
-    if (!target) { note = '后面 ' + settings.within + ' 颗里没有想要的闪光，先让它们吃经验'; restUntil = Date.now() + 15000; return; }
-    const [ditto] = state.dittos, parent = target.move, before = state.mons.map(x => x.uid), act = acting(state);
-    if (!ditto) { note = '想孵' + target.name + '，但仓库里没有能用的百变怪（在队伍、预设或今天排班里的不动）'; restUntil = Date.now() + 15000; return; }
+    const target = plan[0];
+    const [ditto] = state.dittos;
+    if (!ditto) { note = '没有可用的百变怪，请检查仓库、队伍、预设和排班'; restUntil = Date.now() + 15000; return; }
+    const best = ordinaryParent(state);
+    const parent = target.move || best && {...best, name:best.monName};
+    if (!parent) { note = '没有能下蛋的亲代'; restUntil = Date.now() + 15000; return; }
+    const before = state.mons.map(x => x.uid), act = acting(state);
+    const purpose = target.name || '普通蛋';
     // 位置不够才换下来：先换已经满级、吃不到经验的，再换等级高的
     const free = Math.max(0, state.slots - state.mons.length), need = parent.inPen ? 1 : 2;
     const out = state.mons.filter(x => x.uid !== parent.uid).sort((x, y) => Number(y.top) - Number(x.top) || y.level - x.level).slice(0, Math.max(0, need - free));
     if (out.length + free < need) { note = '培育屋位置不够放百变怪和亲代'; restUntil = Date.now() + 60000; return; }
-    saveStay({account:state.account, before, k:target.k, name:target.name});
-    const enter = (uid, name) => { const old = out.shift(); return act(old ? {act:'swap', uid, out:old.uid} : {act:'put', uid}, '为了孵' + target.name + '，放入' + name + (old ? '，' + old.name + '先出来' : '')); };
+    saveStay({account:state.account, before, k:target.k, name:purpose});
+    const enter = (uid, name) => { const old = out.shift(); return act(old ? {act:'swap', uid, out:old.uid} : {act:'put', uid}, '为了孵' + purpose + '，放入' + name + (old ? '，' + old.name + '先出来' : '')); };
     if (!enter(ditto, '百变怪')) { saveStay(null); return; }
     return parent.inPen || enter(parent.uid, (parent.shiny ? '异色' : '') + parent.name);
   }
@@ -192,11 +203,11 @@
     for (const mon of extra) {
       let done = false;
       while (!done && missing.length) done = act({act:'swap', uid:missing.shift(), out:mon.uid}, '孵完了，' + mon.name + '出来，换回原来的');
-      if (!done) act({act:'take', uid:mon.uid}, '孵完了，' + mon.name + '出来');
+      if (!done && !act({act:'take', uid:mon.uid}, '孵完了，' + mon.name + '出来')) return false;
     }
     saveRuns(runs.filter(x => x.account !== state.account));
     saveStay(null);
-    restUntil = 0;
+    trainRest = restUntil = 0;
     return true;
   }
 
@@ -207,30 +218,49 @@
     if (!settings.account) void save({account});
     if (state.server) { note = '现在由游戏服务器决定蛋闪不闪，没法预测，托管先停着'; return; }
     if (state.busy) { note = state.busy === 'tab' ? '游戏已在别的页面打开，这里先停着' : '游戏正在补算离开期间的进度'; return; }
-    for (const uid of hatching) if (!state.eggs.some(egg => egg.uid === uid)) hatching.delete(uid);
+    for (const [uid, at] of hatching) if (Date.now()-at > 30000 || !state.eggs.some(egg => egg.uid === uid)) hatching.delete(uid);
     // 能带上差不多娃娃时，蛋留给那边开
     const ripe = settings.hatch && !(nurse.on && nurseCan) && state.eggs.find(egg => egg.ready && !hatching.has(egg.uid));
-    if (stay && stay.account === account && !stay.skip) {
-      // 玩家自己把百变怪拿走了：这一颗就不再替他换
-      if (!state.ditto) saveStay({...stay, skip:stay.k});
-      else if (first > stay.k) {
-        // 紧接着还有想要的就接着孵，不来回换；孵化器满了下不了蛋，就先换回去吃经验
-        const more = !state.full && plan.slice(0, settings.within).find(row => row.name);
-        if (more) saveStay({...stay, k:more.k, name:more.name}); else return putBack(state);
+    if (stay && (stay.account !== account || stay.skip)) saveStay(null);
+    const [next] = plan;
+    // 空愿望单、亲代不可用或缺果时，撤下百变怪，防止自然倒计时消耗闪点。
+    const stop = next?.level && !next.name;
+    if (state.full || stop) {
+      note = state.full ? '孵化器已满，空出位置再下蛋' : next.why;
+      if (state.ditto) {
+        if (stay) return putBack(state);
+        const ditto = state.mons.find(x => x.ditto);
+        if (ditto) {
+          trainRest = 0;
+          return acting(state)({act:'take', uid:ditto.uid}, '撤下百变怪，' + note);
+        }
       }
     }
-    if (ripe) { hatching.add(ripe.uid); if (call('egg-do', {account, first, act:'hatch', uid:ripe.uid}).ok) log('打开了 1 颗孵好的蛋'); return; }
-    if (!state.ditto) {
-      if (settings.swapIn) return bringIn(state, plan);
-      note = '培育屋里没有百变怪，不会下蛋。想让插件自己换上，打开下面的「没有百变怪时自己换上」';
+    if (ripe) {
+      const result = call('egg-do', {account, first, act:'hatch', uid:ripe.uid});
+      if (result.ok) { hatching.set(ripe.uid, Date.now()); log('打开了 1 颗孵好的蛋'); }
       return;
     }
-    if (state.full) { note = '孵化器满了，打开孵好的蛋以后才会继续下蛋'; return; }
-    const [next] = plan;
-    // 马上就要下蛋了，等它下完再看
-    if (state.left < 4000) return;
+    if (state.full || stop) { if (stay) return putBack(state); return; }
+    if (!state.ditto) return bringIn(state, plan);
+    if (!stay) saveStay({account, before:state.mons.filter(x => !x.ditto).map(x => x.uid), k:first, name:next.name || '普通蛋'});
     const act = acting(state);
-    const {move} = next;
+    let {move} = next;
+    if (!next.level) {
+      const parent = ordinaryParent(state);
+      if (!parent) { note = '没有能下蛋的亲代'; return; }
+      const layers = state.mons.filter(x => x.lays);
+      if (!layers.length || parent.shiny && !layers.some(x => x.shiny)) {
+        const out = state.room ? null : state.mons.filter(x => !x.ditto).sort((a,b) => b.level-a.level)[0];
+        if (!state.room && !out) { note = '培育屋需要至少两个位置'; return; }
+        if (!parent.inPen) return act({act:out ? 'swap' : 'put', uid:parent.uid, out:out?.uid}, '放入亲代' + parent.monName);
+      }
+      // 普通蛋优先使用愿望单里可用的异色亲代，没有时沿用现有异色。
+      const slot = Math.floor(state.next[0].turn * layers.length), who = layers[slot];
+      if (parent.shiny && who && who.uid !== parent.uid && (!who.shiny || wishes.length)) {
+        move = {...parent,name:parent.monName,slot,out:who.uid,outName:who.name};
+      }
+    }
     if (move) {
       if (move.inPen) {
         const at = placeFor(state.mons, move.uid, move.slot);
@@ -256,6 +286,7 @@
       if (settings.back && inPen(over.uid) && !inPen(over.out) && act({act:'swap', uid:over.out, out:over.uid}, '蛋下好了，换回' + over.outName)) return true;
     }
     // 加速果：算好这颗蛋要几个，一口气喂完。亲代和靛莓果都安排好了才轮到它，蛋一下来就回头重新看，所以不会生错
+    if (state.left < 4000) return;
     if (settings.speed) {
       const berries = speedPlan(state.speed, state.left, settings.speedKeep);
       if (berries.length) {
@@ -285,7 +316,10 @@
     if (!train.account) { void saveTrain({account:eggs.account}); trainRest = Date.now() + 60000; }
     if (eggs.busy) { trainNote = eggs.busy === 'tab' ? '游戏已在别的页面打开，这里先停着' : '游戏正在补算离开期间的进度'; trainRest = Date.now() + 5000; return false; }
     // 换了里面的精灵，下一颗蛋就会变成别的，所以要闪的那颗先等它下来
-    if (eggs.ditto && plan[0]?.name && (settings.on || !plan[0].move)) { trainNote = '下一颗蛋会是闪光' + plan[0].name + '，等它下来再换'; trainRest = Date.now() + 15000; return false; }
+    if (settings.on && !eggs.full && !(plan[0]?.level && !plan[0].name) && (eggs.ditto || eggs.dittos.length && eggs.parents.length)) {
+      trainNote = '孵蛋优先，孵化器满后继续练级'; trainRest = Date.now() + 3000; return false;
+    }
+    if (!eggs.full && eggs.ditto && plan[0]?.name && (settings.on || !plan[0].move)) { trainNote = '下一颗蛋会是闪光' + plan[0].name + '，等它下来再换'; trainRest = Date.now() + 15000; return false; }
     if (mine.account !== eggs.account) mine = {account:eggs.account, uids:[]};
     const reply = call('pen-train', {account:eggs.account, wide:train.wide, picks:picks.account === eggs.account ? picks.uids : [], mine:mine.uids, guard:runs.filter(x => x.account === eggs.account).flatMap(x => [x.uid, x.out]), apply:true}), {next, working = [], best, stuck = []} = reply;
     if (next) {
@@ -353,7 +387,7 @@
 
   async function tick() {
     // 关掉托管时，要是还占着原来吃经验的位置，先换回去
-    const owed = !settings.on || !settings.swapIn;
+    const owed = !settings.on;
     const keeps = (settings.on || stay && !stay.skip) && Date.now() >= restUntil, trains = train.on && Date.now() >= trainRest, nurses = nursing || nurse.on && Date.now() >= nurseRest;
     if (busy || document.hidden || !keeps && !trains && !nurses) return;
     busy = true;
@@ -363,7 +397,7 @@
       if (nursing) return;
       if (keeps && owed && stay && !stay.skip) {
         const {state} = look(1);
-        if (state.account === stay.account && !state.busy) { if (state.ditto) putBack(state); else saveStay(null); }
+        if (state.account === stay.account && !state.busy) { putBack(state); }
       }
       // 做成一步就接着做下一步，不等下一轮；中间让页面喘口气
       for (let i = 0; i < 40 && keeps && settings.on && step(); i++) await new Promise(resolve => setTimeout(resolve, 80));

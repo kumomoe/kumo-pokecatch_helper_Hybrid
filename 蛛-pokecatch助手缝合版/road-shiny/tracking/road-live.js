@@ -932,7 +932,7 @@
       eggSlots: g.penOpen('eggs'), hatch: P.HATCH_MIN * 6e4,
       eggs: pen.eggs.map(egg => ({uid: egg.uid, ready: g.eggReady(egg, now), at: egg.hatchAt, fam: famOf(c, egg.id),
         shiny: 'shiny' in egg ? !!egg.shiny : !P.SHINY_LOCK?.includes(+egg.id) && Number.isInteger(egg.k) && g.fixedRoll('egg', egg.k, 0) < g.eggRate(egg)})),
-      mons: pen.mons.map(({mon}) => ({uid: mon.uid, id: mon.id, egg: eggOf(c, mon.id), name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, lays: lays.has(mon.uid), level: g.lvl?.(mon) ?? mon.level, top: !!g.capped?.(mon),
+      mons: pen.mons.map(({mon}) => ({uid: mon.uid, id: mon.id, ditto: mon.id === g.DITTO, egg: eggOf(c, mon.id), name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, lays: lays.has(mon.uid), level: g.lvl?.(mon) ?? mon.level, top: !!g.capped?.(mon),
         dup: lays.has(mon.uid) && isDup(c, eggOf(c, mon.id), g.regOf(mon))})),
       rates: {plain: P.SHINY_RATE, parent: P.SHINY_PARENT_RATE, berry: P.SHINY_BERRY_MULT},
       next: Array.from({length: count}, (_, i) => ({k: first + i, roll: g.fixedRoll('egg', first + i, 0), turn: g.fixedRoll('egg', first + i, 1)})),
@@ -1031,23 +1031,32 @@
     const keyOf = mon => g.sideOf(g.regOf(mon)) + '|' + g.candyFamily(mon.id), grade = mon => gradeOf(c, mon), {pickOf, first} = trainOrder(c, picks), picked = mon => pickOf(mon) < Infinity;
     const tell = mon => ({uid: mon.uid, name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, rank: g.rankOf(mon), level: mon.level});
     // 每一家最该练的那只
-    const want = new Map();
+    const want = new Map(), team = new Set(s.team), linked = new Map();
     for (const mon of g.ownedMons()) {
       if (mon.lent || mon.id === g.DITTO || g.capped(mon)) continue;
       const key = keyOf(mon), old = want.get(key);
+      if (team.has(mon.uid)) { if (!linked.has(key) || first(mon,linked.get(key)) < 0) linked.set(key,mon); continue; }
       if (!old || first(mon, old) < 0) want.set(key, mon);
     }
-    const workers = pen.mons.map(x => x.mon).filter(mon => mon.id !== g.DITTO), working = new Set(workers.map(keyOf).filter(key => want.has(key)));
+    // 队员自己留在队伍。同家族只有可用的异色才享受联动优先级。
+    for (const [key, mon] of linked) if (!want.has(key)) want.set(key, mon);
+    const workers = pen.mons.map(x => x.mon).filter(mon => mon.id !== g.DITTO), working = new Set(workers.filter(mon => {
+      const key = keyOf(mon), goal = want.get(key);
+      // 老版本放进来的普通替身不再占着训练位。它自己需要练级时仍可按默认顺序入选。
+      return goal && (mon.shiny || !linked.has(key) || mon.uid === goal.uid && !g.capped(mon));
+    }).map(keyOf));
     // 放谁进去：异色的给得多；一样时放要练的那只自己
     const helper = new Map(), better = (a, b, goal) => Number(!!b.shiny) - Number(!!a.shiny) || Number(b === goal) - Number(a === goal) || Number(g.capped(a)) - Number(g.capped(b));
     for (const mon of s.mons) {
       const key = keyOf(mon), goal = want.get(key);
       if (!goal || working.has(key) || mon.lent || mon.id === g.DITTO || kept.has(mon.uid) || held.has(mon.uid) || !g.onSide(mon)) continue;
+      if (!mon.shiny && (team.has(goal.uid) || goal.shiny || linked.has(key) && mon.uid !== goal.uid)) continue;
       if (!helper.has(key) || better(mon, helper.get(key), goal) < 0) helper.set(key, mon);
     }
-    const line = [...want].filter(([key, mon]) => !working.has(key) && (wide || picked(mon) || grade(mon) === 0))
-      // 同一档里，能放异色进去的先练：只能让普通的替时经验只有十分之一，会占着位置很久
-      .sort(([x, a], [y, b]) => (picked(a) || picked(b) ? first(a, b) : 0) || grade(a) - grade(b) || Number(!helper.get(x)?.shiny) - Number(!helper.get(y)?.shiny) || first(a, b));
+    const pair = key => linked.has(key) && !!helper.get(key)?.shiny;
+    const line = [...want].filter(([key, mon]) => !working.has(key) && (wide || picked(mon) || pair(key) || grade(mon) === 0))
+      // 自选优先，其次同家族异色，再按默认档位排序
+      .sort(([x, a], [y, b]) => (picked(a) || picked(b) ? first(a, b) : 0) || Number(pair(y)) - Number(pair(x)) || grade(a) - grade(b) || Number(!helper.get(x)?.shiny) - Number(!helper.get(y)?.shiny) || first(a, b));
     const [top] = line.filter(([key]) => helper.has(key)), free = mon => !held.has(mon.uid) && !ns.Mega?.nurseWaits?.(mon);
     const state = {
       account: c.account, working: workers.filter(mon => working.has(keyOf(mon))).map(mon => ({...tell(want.get(keyOf(mon))), by: want.get(keyOf(mon)) === mon ? '' : zh(c, g.DEX[mon.id].name)})),
@@ -1058,7 +1067,7 @@
     // 有空位直接放；没有就换下已经没人可练的；自选的在排队时，不是自选的让位；有等阶的异色在排队时，先前替补进来的也让位
     const goalOf = mon => want.get(keyOf(mon)), last = (a, b) => first(goalOf(b), goalOf(a));
     const room = pen.mons.length < g.penOpen('slots'), out = room ? null : workers.find(mon => free(mon) && !working.has(keyOf(mon))) ||
-      (picked(top[1]) ? workers.filter(mon => free(mon) && !picked(goalOf(mon))).sort(last)[0] : grade(top[1]) === 0 ? workers.filter(mon => free(mon) && mine.includes(mon.uid) && !picked(goalOf(mon)) && grade(goalOf(mon)) > 0).sort(last)[0] : null);
+      (picked(top[1]) ? workers.filter(mon => free(mon) && !picked(goalOf(mon))).sort(last)[0] : pair(top[0]) ? workers.filter(mon => free(mon) && mine.includes(mon.uid) && !picked(goalOf(mon)) && !linked.has(keyOf(mon))).sort(last)[0] : grade(top[1]) === 0 ? workers.filter(mon => free(mon) && mine.includes(mon.uid) && !picked(goalOf(mon)) && !(linked.has(keyOf(mon)) && mon.shiny) && grade(goalOf(mon)) > 0).sort(last)[0] : null);
     if (!room && !out) return state;
     const goal = top[1], mon = helper.get(top[0]);
     state.next = {...tell(goal), enter: mon.uid, by: mon === goal ? '' : (mon.shiny ? '异色' : '') + zh(c, g.DEX[mon.id].name), out: out ? zh(c, g.DEX[out.id].name) : ''};
