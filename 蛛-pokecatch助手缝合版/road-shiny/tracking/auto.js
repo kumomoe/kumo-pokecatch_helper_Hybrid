@@ -11,9 +11,24 @@
 
   let auto = false, paused = false, listed = false, mine = false, busy = false, nextEnterAt = 0, note = '', target = null, lastStage = '';
   const tries = new Map(), eaten = {}, events = [];
+  let editing=0, editVersion=0, lastDecision='';
+  // 玩家在改选当前目标时，旧的异步规划、吃果和进图回调都不能再执行。
+  function beginEdit(k) {
+    const w=PCTLive.now?.wildN;
+    if (!Number.isSafeInteger(k) || w==null || k<w || k-w>NEAR || (target && target.k>=w && target.k<k)) return null;
+    editing++; editVersion++;
+    return changed=>{
+      editing--;
+      if (changed) {
+        tries.delete(k);
+        target=null; note=''; lastDecision='';
+      }
+    };
+  }
   function log(text) {
     events.push('[' + new Date().toLocaleTimeString('zh-CN', {hour12:false}) + '] ' + text);
     if (events.length > 400) events.shift();
+    if (/^遇到异色|^核对捕获记录|^实际异色与目标不同|^临近闪点|^第 \d+ 场已过/.test(text)) globalThis.SpiderLog?.note?.('road',text);
   }
   function say(text) {
     if (text === note) return;
@@ -149,11 +164,20 @@
     paused:'游戏已暂停，暂不垫步', tab:'游戏已在别的页面打开，这里先停着', catchup:'游戏正在补算离开期间的进度',
     special:'正在打活动、传说或联盟，打完再出发', pending:'请先处理游戏里的选择'
   };
-  const give = (k, text) => { say(text); PCTPlan.drop(k); target = null; };
+  const give = ({k,choice}, text) => {
+    if (choice.by==='pick') return say(text+'，可临时改选');
+    say(text); PCTPlan.drop(k); target=null;
+  };
   const swap = ({k, choice}, text) => { say(text); PCTPlan.avoid(k, choice.id); target = null; };
   function handle(entry, result) {
     const {k, choice} = entry;
     if (result.route) { choice.chapter = result.chapter; choice.route = result.route; }
+    const left=result.left ?? k-PCTLive.now.wildN;
+    if (left<=3) {
+      const decision=JSON.stringify({k,left,ch:PCTLive.now.chapter,id:choice.id,state:result.state,
+        busy:result.busy,route:result.route,fits:result.fits,actual:result.met?.id,tries:tries.get(k)||0});
+      if (decision!==lastDecision) { log('临近闪点 '+decision); lastDecision=decision; }
+    }
     switch (result.state) {
       case 'busy': return say(BUSY[result.busy]);
       case 'met': return say('正在打异色' + result.met.name);
@@ -164,17 +188,21 @@
       case 'stay': return say('已在路上，还有 ' + result.left + ' 场');
       case 'wait': return say('再打 ' + result.wait + ' 场后出发');
       case 'fight': return say('等这场打完就出发');
-      case 'ready': return (tries.get(k) || 0) < MAX_ENTERS ? say('马上出发') : give(k, '重进 ' + MAX_ENTERS + ' 次路线都对不上，这一场先放弃');
+      case 'ready': return (tries.get(k) || 0) < MAX_ENTERS ? say('马上出发') : give(entry, '重进 ' + MAX_ENTERS + ' 次路线都对不上');
+      case 'passed': return say('这一场已结束，正在核对实际捕获');
+      case 'unchanged':
       case 'entered':
         tries.set(k, (tries.get(k) || 0) + 1);
         entered();
+        if (result.state==='unchanged') return say('换图未生效，正在重新核对路线');
         return say(result.fits ? '已进图，还有 ' + result.left + ' 场' : '草丛排得不对，准备重进（第 ' + tries.get(k) + ' 次）');
-      case 'unavailable': return give(k, '游戏更新后进不了图，请等插件更新');
+      case 'unavailable': return give(entry, '当前无法进入目标地图');
     }
   }
   async function steer(entry) {
     const {now, pace, call} = PCTLive, {choice,k} = entry;
-    const active = () => (auto || PCTPlan.hasPicks()) && target===entry && !paused && PCTLive.now?.account===now.account && !!globalThis.SpiderRoadEnabled?.();
+    const version=editVersion;
+    const active = () => !editing && version===editVersion && (auto || PCTPlan.hasPicks()) && target===entry && !paused && PCTLive.now?.account===now.account && !!globalThis.SpiderRoadEnabled?.();
     const ask = go => call('steer', {account:now.account,k,ids:choice.ids,pace,go,
       placeReg:choice.lockReg,placeCh:choice.lockCh,eat:PCTPlan.settings});
     let result = await ask(false);
@@ -190,7 +218,7 @@
       result = await ask(false);
     }
     if (active() && result.state==='ready' && mayEnter() && (tries.get(k)||0)<MAX_ENTERS) result=await ask(true);
-    if (target === entry) handle(entry, result);
+    if (active()) handle(entry, result);
   }
   async function hold({choice}) {
     const result = await PCTLive.call('park', {account:PCTLive.now.account, go:mayEnter()});
@@ -236,12 +264,12 @@
     PCTLive.shortLap=false;
   }
   async function grind(left) {
-    const {places,now}=PCTLive, scope=now.grindScope, at=Date.now();
+    const {places,now}=PCTLive, scope=now.grindScope, at=Date.now(), version=editVersion;
     if (grounds.scope!==scope || at-grounds.at>1800000) {
       grounds={scope,at,list:await PCTLive.call('grounds')};
       endGrind();
     }
-    if (!auto || paused || PCTPlan.settings.far!=='farm' || now.account!==PCTLive.now.account) return endGrind();
+    if (!auto || paused || editing || version!==editVersion || PCTPlan.settings.far!=='farm' || now.account!==PCTLive.now.account) return endGrind();
     if (PCTLive.grindBook.scope!==scope) PCTLive.grindBook={scope,stats:{}};
     const stats=PCTLive.grindBook.stats;
     if (lap && (at-lap.seen>15000 || now.chapter!==lap.ch || now.wildN<lap.wildN)) lap=null;
@@ -280,17 +308,27 @@
     if (document.hidden) { endGrind(); return; }
     if (busy) return;
     busy = true;
+    const version=editVersion;
     try {
       const now = await PCTLive.refresh();
       try { await watch(now); }
       catch (error) { globalThis.SpiderLog?.note?.('road','遇闪记录核对失败，将重试',String(error.message)); }
       for (const k of tries.keys()) if (k<now.wildN) tries.delete(k);
       if (Date.now() - savedPace > 60000) { savedPace = Date.now(); void PCTPlan.savePace(); }
-      const list = await PCTPlan.update(auto,active());
+      if (editing || version!==editVersion) return;
+      const picks=PCTPlan.pickVersion;
+      const list = await PCTPlan.update(auto,active(),FAR);
+      if (editing || version!==editVersion || picks!==PCTPlan.pickVersion) return;
       PCTPlan.tidy();
       remind(now, list);
       if (!active() || paused || globalThis.SpiderLoopActive?.()) { endGrind(); target = null; if (active()) say(paused ? '等战斗任务调度' : '等待定点循环让出战斗'); return; }
       const next = list.find(entry => entry.choice && entry.k >= now.wildN) || null;
+      // 手选暂不可执行时，不能因为下一只很远又把玩家带回垫步图。
+      const blocked=list.find(entry=>entry.pick?.problem && entry.k>=now.wildN && entry.k-now.wildN<=FAR && (!next || entry.k<next.k));
+      if (blocked && !now.met) {
+        endGrind(); target=null;
+        return say('已选'+blocked.pick.name+'，'+blocked.pick.problem+'，可临时改选');
+      }
       if (target?.k !== next?.k) nextEnterAt = 0;
       target = next;
       grinding = '';
@@ -313,11 +351,13 @@
   const wantsBattle = () => near() || auto && PCTPlan.settings.far === 'farm' &&
     !!PCTLive.now && PCTPlan.list.some(x => x.choice && x.k >= PCTLive.now.wildN);
   const near = () => {
-    const now = PCTLive.now, next = now && PCTPlan.list.find(entry => entry.choice && entry.k >= now.wildN);
-    return !!next && (!!next.choice.sourceNote || next.k - now.wildN <= Math.max(FAR,next.choice.startAt||0));
+    const now=PCTLive.now;
+    if (!now) return false;
+    const next=PCTPlan.list.find(entry=>entry.k>=now.wildN && (entry.choice || entry.pick && entry.k-now.wildN<=FAR));
+    return !!next && (!!next.choice?.sourceNote || next.k-now.wildN<=Math.max(FAR,next.choice?.startAt||0));
   };
   globalThis.PCTAuto = {
-    tick,
+    tick, beginEdit,
     get auto() { return auto; },
     set auto(value) { auto = value === true; if (!listed) paused = false; if (!auto) { endGrind(); target = null; note = ''; } },
     get target() { return target; },

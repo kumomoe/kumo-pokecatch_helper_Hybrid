@@ -415,3 +415,110 @@ test('清空遇闪记录不会复活上一场，捕获核对失败可以重试�
   state.at+=16000;s.mons.push(wild(78));await c.PCTAuto.tick();
   assert.equal(c.PCTAuto.history.length,1);assert.equal(c.PCTAuto.history[0].got,true);
 });
+
+function lastWildWorld() {
+  const world=fixture([['kanto','原地',{base:{39:1}}],['kanto','单格',{base:{25:1}}],['sinnoh','连续草丛',{base:{25:1}}],['johto','换选',{base:{123:1}}]]);
+  const {c,ns,g,s,current,state,load,storage}=world;
+  g.DEX[39].name='胖丁';g.DEX[25].name='皮卡丘';g.DEX[123].name='飞天螳螂';
+  ns.STORY.CHAPTERS[1].steps[0].wild=1;
+  const original=g.fixedRoll;
+  g.fixedRoll=(key,k,i)=>key==='wild'?(k===77||k===150?.001:.95):original(key,k,i);
+  current(0);
+  s.adv.nodes.push({...s.adv.nodes[0]});
+  c.SpiderGo.chapter=(_ns,ch)=>{
+    state.seen.push(ch);
+    if(s.adv.battle?.wk!=null) s.wildN=s.adv.battle.wk;
+    Object.assign(s.adv,{battle:null,node:0});
+    current(ch);
+    s.adv.nodes=Array.from({length:ns.STORY.CHAPTERS[ch].steps[0].wild},()=>({...s.adv.nodes[0]}));
+  };
+  storage.spiderRoadPredictEnabled=true;
+  storage.spiderRoadWishV1=[{t:'mon',id:25,name:'皮卡丘'}];
+  world.start=async()=>{
+    for(const f of ['live','plan','auto'])load('road-shiny/tracking/'+f+'.js');
+    load('road-shiny/content.js');await c.PCTPlan.ready;await c.PCTLive.refresh();
+    c.PCTAuto.auto=true;
+  };
+  world.pick=id=>c.SpiderRoadRequest({type:'mega-road-action',action:{type:'pick',k:77,id}});
+  return world;
+}
+test('还差一场时优先立即换图，连续草丛足够时再提前一场；不把换图失败报成进图',()=>{
+  const {s,steer,state,c}=lastWildWorld();
+  s.wildN=76;assert.equal(steer([25]).state,'ready');assert.equal(steer([25]).route,'连续草丛');
+  s.wildN=75;assert.equal(steer([25]).state,'ready');
+  s.wildN=76;c.SpiderGo.chapter=()=>{};
+  assert.equal(steer([25],{go:true}).state,'unchanged');assert.deepEqual(state.seen,[]);
+});
+test('上一场普通野怪已开战，进图后按退回的野怪序号核对落点，不原地打胖丁',async()=>{
+  const {s,c,state,start}=lastWildWorld();
+  s.wildN=77;s.adv.battle={kind:'wild',wk:76,enemies:[{id:39,shiny:false}]};
+  await start();await c.PCTAuto.tick();
+  assert.deepEqual(state.seen,[2]);assert.equal(s.wildN,76);assert.equal(s.adv.battle,null);
+  assert.equal(c.PCTAuto.target.choice.id,25);assert.match(c.PCTAuto.note,/已进图/);
+  await c.PCTAuto.tick();assert.equal(state.seen.length,1);assert.match(c.PCTAuto.note,/已在路上/);
+});
+test('面板显示还要 1 场时临时改选，立即放弃旧路线的重进等待，已经出闪则保留实战',async()=>{
+  const {s,c,start,state,pick,storage}=lastWildWorld();await start();
+  await c.PCTAuto.tick();assert.deepEqual(state.seen,[1]);
+  const info=c.PCTLive.info;
+  let full=0;
+  c.PCTLive.info=(entry,opts)=>{if(opts.full)full++;return info(entry,opts);};
+  assert.equal((await pick(123)).data.ok,true);
+  await waitUntil(()=>state.seen.length===2);
+  assert.deepEqual(state.seen,[1,3]);assert.equal(full,0);assert.equal(c.PCTAuto.target.choice.id,123);
+  s.adv.battle={kind:'wild',wk:77,enemies:[{id:39,shiny:true}]};s.wildN=78;
+  const denied=await pick(25);assert.equal(denied.data.ok,false);assert.match(denied.data.text,/已遇到异色胖丁/);
+  assert.equal(storage.spiderRoadPicksV1.picks[77].id,123);
+  await waitUntil(()=>c.PCTAuto.history[0]?.id===39);
+  assert.deepEqual(state.seen,[1,3]);assert.equal(c.PCTAuto.history[0].by,'');
+});
+async function waitUntil(test) {
+  for(let i=0;i<100 && !test();i++)await new Promise(resolve=>setTimeout(resolve,5));
+  assert.ok(test(),'调度未按预期完成');
+}
+test('改选与旧调度并发时旧路线不得抢跑，旧响应返回后只执行新目标',async()=>{
+  const {c,state,start,pick}=lastWildWorld();await start();
+  const call=c.PCTLive.call;
+  let resume;
+  c.PCTLive.call=async(cmd,args)=>{
+    if(cmd==='steer' && args.ids[0]===25 && !args.go) await new Promise(resolve=>{resume=resolve;});
+    return call(cmd,args);
+  };
+  c.document.dispatchEvent(new Event('visibilitychange'));
+  await waitUntil(()=>!!resume);
+  assert.equal((await pick(123)).data.ok,true);
+  resume();await waitUntil(()=>state.seen.length>0);
+  assert.deepEqual(state.seen,[3]);assert.equal(c.PCTAuto.target.choice.id,123);
+});
+test('手选临近闪点临时不可抓，不回垫步图刷掉场次',async()=>{
+  const {c,state,s,storage,start}=lastWildWorld();
+  storage.spiderRoadPicksV1={account:'42:5',picks:{77:{name:'洛托姆',id:479}}};
+  storage.spiderRoadPlanV1.far='farm';s.wildN=76;
+  await start();await c.PCTAuto.tick();
+  assert.deepEqual(state.seen,[]);assert.match(c.PCTAuto.note,/已选洛托姆.*可临时改选/);
+  assert.equal(c.SpiderTaskHooks.road.state().urgent,true);
+});
+
+test('换图连续未生效也不删自选，换选后立刻重新核对并进入可走的路线',async()=>{
+  const {s,c,state,start,pick,storage}=lastWildWorld();
+  storage.spiderRoadPicksV1={account:'42:5',picks:{77:{id:25,name:'皮卡丘'}}};
+  c.Date=class extends Date {static now(){return state.at;}};
+  const enter=c.SpiderGo.chapter;
+  c.SpiderGo.chapter=()=>{};
+  await start();
+  for(let i=0;i<9;i++){await c.PCTAuto.tick();state.at+=3000;}
+  assert.match(c.PCTAuto.note,/可临时改选/);assert.equal(storage.spiderRoadPicksV1.picks[77].id,25);
+  assert.equal(s.adv.chapter,0);c.SpiderGo.chapter=enter;
+  assert.equal((await pick(123)).data.ok,true);
+  await waitUntil(()=>s.adv.chapter===3);
+  assert.equal(c.PCTAuto.target.choice.id,123);
+});
+test('临场改选在任务待命时只刷新紧急状态，获得战斗位后再去新图',async()=>{
+  const {c,start,pick,state}=lastWildWorld();await start();
+  const task=c.SpiderTaskHooks.road;
+  task.arm();assert.equal((await pick(123)).data.ok,true);
+  await waitUntil(()=>task.state().urgent);
+  assert.deepEqual(state.seen,[]);assert.equal(task.state().running,false);
+  task.resume();await c.PCTAuto.tick();
+  assert.deepEqual(state.seen,[3]);
+});

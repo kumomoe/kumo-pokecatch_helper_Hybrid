@@ -843,7 +843,8 @@
   function approach(c, site, left, now) {
     if (site.actual) return {site, before:0, wait:0, stops:false};
     const phase=phaseIn(c,site.place,now), before=wildBefore(site.place,phase,now.low);
-    const patch=Math.min(left+1,before+Math.min(2,site.wild)), wait=left+1-patch;
+    // 有连续草丛时在第 3 格前就能入图，给重排和临时改选留出一场。
+    const patch=Math.min(left+1,before+Math.min(3,site.wild)), wait=left+1-patch;
     if (before>left || !isOpenStep(site.place.step,phase,now.low) && !wait) return null;
     return {site,before,wait,stops:waitsForPlayer(c,site.place.ch)};
   }
@@ -898,7 +899,8 @@
     if (!options.length) return {state:chosen.some(site=>approach(c,site,left,now))?'blocked':'late',left};
     const best=Math.max(...options.map(x=>x.p));
     const [pick]=options.filter(x=>x.p>best-0.05).sort((x,y)=>
-      Number(y.site.actual)-Number(x.site.actual) || Number(x.stops)-Number(y.stops) ||
+      Number(y.site.actual)-Number(x.site.actual) ||
+      Number(x.stops)-Number(y.stops) || (left<=2 ? Number(!!x.wait)-Number(!!y.wait) : 0) ||
       x.fruits.length-y.fruits.length || y.p-x.p || x.site.place.fights-y.site.place.fights ||
       Number(y.site.place.ch===c.a.chapter)-Number(x.site.place.ch===c.a.chapter));
     const {place}=pick.site, info={left,wait:pick.wait,eatTo,eat:pick.fruits[0]||null,berryKeys:pick.fruits,...placeText(c,place)};
@@ -906,13 +908,14 @@
     if (pick.wait>0) return {state:'wait',...info};
     // 同一闪点可能需要连续吃多种不同类别的果。全部生效再进图。
     if (info.eat && left<=4) return {state:'prepare',...info};
-    const stop = enter(c, place.ch, go);
-    if (stop) return {state: stop, ...info};
-    const after = ctx(), result = landing(after, k);
-    return {
-      state: 'entered', ...info,
-      fits: nextWild(after) === w && !!result?.plain && result.place === place
-    };
+    const previous=c.a.nodes, stop=enter(c,place.ch,go);
+    if (stop) return {state:stop,...info};
+    const after=ctx();
+    if (after.account!==account) return {state:'account'};
+    if (nextWild(after)>k) return {state:'passed'};
+    if (after.a.chapter!==place.ch || after.a.nodes===previous) return {state:'unchanged',...info};
+    const result=landing(after,k);
+    return {state:'entered',...info,fits:nextWild(after)===w && !!result?.plain && result.place===place};
   }
 
   // 联盟里只有训练家，不会用掉场次，适合等时段

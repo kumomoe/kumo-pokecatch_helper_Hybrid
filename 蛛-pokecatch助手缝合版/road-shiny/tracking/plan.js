@@ -6,7 +6,7 @@
   const DEFAULTS = {fallback:'new', far:'none', starf:false, catch:false, rare:false, enigma:false, keep:10, young:false, hold:false, remind:0, sound:false};
   let settings = {...DEFAULTS}, wishes = [], picks = {}, owner = null, hot = {at:0, list:[]};
   // settled 为假时说明玩家刚改过设置或愿望单，要从头重排
-  let list = [], stamp = '', dirty = true, settled = false, building = null;
+  let list = [], stamp = '', dirty = true, settled = false, building = null, pickVersion = 0;
   const dropped = new Set(), avoided = new Set();   // 试过不行的闪点，以及该场刚刚核对过的精灵
 
   function setSettings(value) {
@@ -41,6 +41,7 @@
     }
     if (value) { picks[k]=value; dropped.delete(k); }
     else delete picks[k];
+    pickVersion++;
     immediate=null;
     dirty=true;
   }
@@ -199,25 +200,26 @@
 
   // 靠近闪点优先算首个可以执行的选择，面板的远期排表独立完成，避免等几十次跨页面读取。
   let immediate=null, avoidStamp='';
-  async function update(auto, urgent=false) {
+  async function update(auto, urgent=false, protectLeft=0) {
     await ready;
     const {now} = PCTLive;
     if (owner !== now.account) { picks={}; owner=now.account; list=[]; immediate=null; dropped.clear(); avoided.clear(); dirty=true; }
     const points=await PCTLive.points(), revision=PCTLive.revision;
     if (avoidStamp!==revision) { avoided.clear(); avoidStamp=revision; }
-    const key=[revision,auto,...points.map(x=>x.k+':'+x.starf+':'+PCTLive.timeKey(x.at)+':'+Math.min(60,x.k-now.wildN))].join('|');
+    const version=pickVersion;
+    const key=[revision,version,auto,...points.map(x=>x.k+':'+x.starf+':'+PCTLive.timeKey(x.at)+':'+Math.min(60,x.k-now.wildN))].join('|');
     if (!dirty && key===stamp && !building) { immediate=null; return list; }
     if (urgent && points.length && points[0].k-now.wildN<=60) {
       const soon=await build(auto,points.filter(x=>x.k-now.wildN<=60),true);
-      if (now.account!==PCTLive.now.account) return [];
-      if (soon.some(x=>x.choice)) { immediate=soon; return soon; }
+      if (now.account!==PCTLive.now.account || version!==pickVersion) return [];
+      if (soon.some(x=>x.choice || x.pick && x.k-now.wildN<=protectLeft)) { immediate=soon; return soon; }
     }
     if (building) await building;
-    if (now.account!==PCTLive.now.account) return [];
+    if (now.account!==PCTLive.now.account || version!==pickVersion) return [];
     if (dirty || key!==stamp) {
       dirty=false;
       const task=build(auto,points).then(next=>{
-        if (revision===PCTLive.revision && owner===now.account) {
+        if (revision===PCTLive.revision && owner===now.account && version===pickVersion) {
           stamp=key; list=next; immediate=null;
         } else dirty=true;
       },error=>{dirty=true;throw error;}).finally(()=>{ if(building===task) building=null; });
@@ -230,6 +232,7 @@
 
   globalThis.PCTPlan = {
     ready, update, catches,
+    get pickVersion() { return pickVersion; },
     get list() {
       return immediate ? immediate.concat(list.filter(row=>row.k>immediate.at(-1).k)) : list;
     },
@@ -239,7 +242,7 @@
     async change(patch) { setSettings({...settings, ...patch}); await chrome.storage.local.set({[SETTINGS]:settings}); },
     pick(k, row, locks={}) { return changePick(k,{id:row.id,name:row.name,...locks}); },
     unpick:k=>changePick(k,null),
-    clearPicks() { picks={}; immediate=null; dirty=true; return savePicks().catch(()=>{}); },
+    clearPicks() { pickVersion++; picks={}; immediate=null; dirty=true; return savePicks().catch(()=>{}); },
     drop(k) { dropped.add(k); if (picks[k]) void forget(k); dirty = true; },
     savePace:() => chrome.storage.local.set({[PACE]:{pace:PCTLive.pace, places:PCTLive.places, grindBook:PCTLive.grindBook}}).catch(() => {}),
     // 只排除本次复核失败的具体形态，不连带跳过同家族的其他精灵。

@@ -73,11 +73,25 @@
       await PCTPlan.ready;
       const entry = (await PCTLive.points()).find(x=>x.k===k);
       if (!entry) return {ok:false,text:k<PCTLive.now.wildN?'这个闪点已过去，请选下一场。':'这个闪点已超出当前预测范围，请重新选择。'};
-      const forecast=PCTPlan.list.find(x=>x.k===k)?.forecast;
-      const item=(await PCTLive.info({...entry,forecast},{keep:PCTPlan.settings.keep,full:true})).rows.find(x=>x.id===id);
-      const row = input.here ? item?.hereOption : input.placeReg ? Object.hasOwn(item?.regionOptions || {},input.placeReg) && item.regionOptions[input.placeReg] : item;
+      if (PCTLive.now.met?.k===k) return {ok:false,text:'已遇到异色'+PCTLive.now.met.name+'，这一场不能再换图。'};
+      const forecast=PCTPlan.list.find(x=>x.k===k)?.forecast, near=k-PCTLive.now.wildN<=60;
+      const lookup=async full=>{
+        const item=(await PCTLive.info({...entry,forecast},{keep:PCTPlan.settings.keep,full})).rows.find(x=>x.id===id);
+        if (input.here) return item?.hereOption || (item?.here ? item : null);
+        if (input.placeReg) return Object.hasOwn(item?.regionOptions||{},input.placeReg) ? item.regionOptions[input.placeReg] :
+          item?.placeReg===input.placeReg ? item : null;
+        return item;
+      };
+      // 近场先查当前能走的路线，不必等未来 24 小时所有天气算完。
+      const row=(near && await lookup(false)) || await lookup(true);
       if (!row) return {ok:false, text:'这一场的情况变了，请重新选'};
       if (row.requirements) return {ok:false,text:row.requirements};
+      if (near) {
+        const fresh=await PCTLive.refresh();
+        if (k<fresh.wildN) return {ok:false,text:'这个闪点已过去，请选下一场。'};
+        if (fresh.met?.k===k) return {ok:false,text:'已遇到异色'+fresh.met.name+'，这一场不能再换图。'};
+        if (row.late) return {ok:false,text:'剩余场次不够走到这条路线，原选择未变。'};
+      }
       await PCTPlan.pick(k,row,{placeReg:input.placeReg || '',placeCh:input.here ? row.placeCh : null});
       return {ok:true, text:'这一场抓' + row.name};
     }
@@ -96,22 +110,42 @@
       }
       if (request.type === 'mega-road-regions') return {data:await PCTLive.call('regions')};
       if (request.type !== 'mega-road-action') return {error:'未知路闪操作'};
-      return {data:await action(request.action)};
+      const input=request.action;
+      const finish=['pick','unpick'].includes(input?.type) && PCTAuto.beginEdit(Number(input.k));
+      let data;
+      try {
+        data=await action(input);
+        return {data};
+      } finally {
+        if (finish) {
+          finish(data?.ok===true);
+          // 排队待命也要立刻刷新计划，让战斗任务看见新的紧急目标。
+          if (PCTAuto.auto || PCTPlan.hasPicks()) void runTick(true);
+        }
+      }
     } catch (error) {
       return {error:String(error.message || error)};
     }
   };
 
-  let ticking = false, lastRun = 0;
-  setInterval(async () => {
-    if (ticking || document.hidden || !enabled || Date.now() - lastRun < PCTAuto.rest) return;
-    ticking = true;
-    lastRun = Date.now();
+  let ticking=false, lastRun=0, rerun=false;
+  async function runTick(force=false) {
+    if (document.hidden || !enabled) return;
+    if (ticking) { if (force) rerun=true; return; }
+    if (!force && Date.now()-lastRun<PCTAuto.rest) return;
+    ticking=true;
+    lastRun=Date.now();
     try {
       await PCTAuto.tick();
       if (PCTAuto.auto && account && PCTLive.now.account !== account) setAuto(false);
       account ??= PCTAuto.auto ? PCTLive.now.account : undefined;
-    } catch { /* 等游戏准备好 */ }
-    finally { ticking = false; }
-  }, 300);
+    } catch (error) {
+      if (PCTLive.now) globalThis.SpiderLog?.note?.('road','路闪调度失败，将重试',String(error.message));
+    } finally {
+      ticking=false;
+      if (rerun) { rerun=false; void runTick(true); }
+    }
+  }
+  setInterval(()=>void runTick(),300);
+  document.addEventListener('visibilitychange',()=>{ if (!document.hidden) void runTick(true); });
 })();
