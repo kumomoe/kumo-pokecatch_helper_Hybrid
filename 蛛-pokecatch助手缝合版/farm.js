@@ -1004,13 +1004,13 @@
     if(plan.act==='stay'||!plan.leave||live.pending){
       if(plan.act==='stay')eatBerries(save);
       if(followBattle(save))return;
-      message=next+(plan.act==='stay'?'':'这一场打完后去 ')+place;
+      message=plan.empty?'后面没有目标，等这场结束再重开 · '+place:next+(plan.act==='stay'?'':'这一场打完后去 ')+place;
       return;
     }
     const same=live.chapter===plan.ch;
     if(job.heading!==plan.ch){job.heading=plan.ch;lastStage='';}
     retryChapter(D.chapters[plan.ch],same,700);
-    if(job)message=next+(same?'重开 ':'前往 ')+place;
+    if(job)message=plan.empty?'后面没有目标，重开 '+place+' · K '+plan.k:next+(same?'重开 ':'前往 ')+place;
   }
   // 穿插进来的野外目标：定点的冷却补满了，就交还给定点
   function finishGuest(save){

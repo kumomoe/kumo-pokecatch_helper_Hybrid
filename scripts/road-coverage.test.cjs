@@ -522,3 +522,20 @@ test('临场改选在任务待命时只刷新紧急状态，获得战斗位后�
   task.resume();await c.PCTAuto.tick();
   assert.deepEqual(state.seen,[3]);
 });
+
+test('Mega 石只保留有目标的剩余路径，打完最后一只后同 K 多次空图仍重开',()=>{
+  const {s,c,ns,g,current,load}=fixture([['hoenn','104号道路',{base:{258:1}}],['hoenn','101号道路',{base:{263:1}}]]);
+  ns.Mega={DROPS:[{gem:'swampertite',fam:[258,259,260],at:['hoenn:104号道路']}]};
+  current(0);s.adv.nodes[0].ch=0;load('predict-core.js');
+  const plan=()=>{const result=c.SpiderPredict.command({cmd:'plan',gem:'swampertite'});assert.ok(result.ok,result.text);return result.data};
+  assert.equal(plan().act,'stay');
+  s.adv.battle={kind:'wild',wk:77,enemies:[{id:259}]};s.wildN=78;
+  assert.equal(plan().act,'stay');
+  s.adv.battle=null;s.adv.node=1;
+  for(let i=0;i<8;i++){
+    s.adv.nodes=s.adv.nodes.slice();
+    const result=plan();assert.equal(result.act,'restart');assert.equal(result.leave,true);assert.equal(result.empty,true);
+  }
+  s.adv.node=0;s.adv.battle={kind:'wild',wk:78,enemies:[{id:263,shiny:true}]};s.wildN=79;
+  assert.equal(plan().leave,false);
+});
