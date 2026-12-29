@@ -109,7 +109,10 @@
   let tab;
   let filter='all';
   let variantFilter='both';
-  let state;
+  let state, megaRevision=0;
+  // 单颗、批量和地点循环都以游戏页上报的执行状态为准。排队时仍可在刷取页取消。
+  const megaRunning=()=>!!state?.job || state?.queue?.running===true;
+  window.SpiderMegaRunning=megaRunning;
   let fingerprint='';
   let cardsFingerprint='';
   let busy=false;
@@ -665,7 +668,7 @@
     byId('task-note').textContent=running?(cycle?'地点循环剩余 ':'队列剩余 ')+state.queue.remaining+' 项'+(state?.job?' · 操作 '+state.turns+' 次':'')
       :state?.job?'保持游戏标签页可见 · 操作计数 '+state.turns:refusal();
     if(state?.side&&!refusal())byId('task-note').append((byId('task-note').textContent?' · ':'')+state.side);
-    byId('stop').hidden=!state?.job&&!running&&!/轮到时|抓完接着|排着队/.test(state?.side||'');
+    byId('stop').hidden=!megaRunning()&&!state?.queue?.queued;
     predictPanel.update(state);
     if(megaModule.hidden)return;
     byId('queue-count').textContent=cycle?'地点循环 · '+state.queue.remaining+' 项待取得':
@@ -775,16 +778,20 @@
     if(!banModule.hidden)void banPanel.refresh();
     if(!byId('total-plan-module').hidden)void home.refresh();
     if(!settingsModule.hidden)void settings.refresh();
-    const requestedOverview=filter==='overview';
+    const requestedOverview=filter==='overview', revision=megaRevision;
     const result=await send(requestedOverview?'mega-overview':'mega-status');
-    if(!busy&&requestedOverview===(filter==='overview'))sync(result);
+    if(!busy&&revision===megaRevision&&requestedOverview===(filter==='overview'))sync(result);
   }
-  function sync(result){state=result;render();}
+  function sync(result){megaRevision++;state=result;render();}
   // 没能开始的原因留 20 秒，不让下一次刷新马上盖成「待机」
   var refused='',refusedAt=0;
   function started(result){refused=result?.error||'';refusedAt=Date.now();sync(result);}
   function refusal(){return refused&&Date.now()-refusedAt<20000?refused:'';}
-  byId('stop').addEventListener('click',async()=>sync(await send('mega-stop')));
+  byId('stop').addEventListener('click',async()=>{
+    const result=await send('mega-stop');
+    refused='';
+    sync(result);
+  });
   byId('select-all').onclick=()=>{editTargets(addTargets(visibleTargets));byId('queue-details').open=true;};
   byId('select-both').onclick=()=>{editTargets(addTargets(allTargets));byId('queue-details').open=true;};
   byId('clear-selection').onclick=()=>editTargets([]);

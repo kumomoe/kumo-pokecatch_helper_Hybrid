@@ -175,11 +175,11 @@
   });
 
   /* ---------- 总览：哪些任务在跑 ---------- */
-  // 三种循环共用一个程序，面板没打开那一页时按钮也不更新，所以看任务自己报的状态；其余从各模块现有的状态文字和停止按钮读取
+  // 刷石和三种循环按任务的实际执行状态显示；停止按钮还会用于取消排队，不能当作运行标记。
   const task = key => window.SpiderTaskPanel?.task(key);
   const loop = (key, stop) => [key, () => !!task(key)?.running, () => task(key).note, stop];
   const TASKS = [
-    ['mega', () => shown('stop'), () => text('task'), 'stop'], loop('loop', 'loop-custom-stop'), loop('quest', 'loop-quest-stop'), loop('rotom', 'loop-rotom-stop'),
+    ['mega', () => !!window.SpiderMegaRunning?.(), () => text('task'), 'stop'], loop('loop', 'loop-custom-stop'), loop('quest', 'loop-quest-stop'), loop('rotom', 'loop-rotom-stop'),
     ['sweep', () => $('elite-autogo-btn').classList.contains('is-running') || /停止/.test(text('elite-autogo-btn')), () => text('elite-status'), 'elite-autogo-btn'],
     ['road', () => !!$('road-auto-on')?.checked, () => text('road-status'), 'road-auto-on'], ['egg', () => !!$('egg-keep-on')?.checked, () => text('egg-keep-note'), 'egg-keep-on'],
     ['candy', () => shown('candy-stop'), () => text('candy-status'), 'candy-stop'], ['craft', () => shown('craft-stop'), () => text('craft-status'), 'craft-stop'], ['sell', () => shown('sell-stop'), () => text('sell-status'), 'sell-stop'], ['casino', () => shown('casino-auto-stop'), () => text('casino-auto-status'), 'casino-auto-stop'],

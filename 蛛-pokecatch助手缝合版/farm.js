@@ -530,10 +530,11 @@
     const save=read(),now=Date.now(),env=environment();
     const bundle=bundleSeen();
     const compatible=gameLoaded(bundle);
+    const queued=!job && queueTimer===null && !!globalThis.SpiderTasks?.queued?.('mega');
     return {
-      build:compatible,actualBuild:bundle,unadapted:compatible&&bundle!==R.build,connected:!!save?.adv,gate:gate(save),message,job:job?.key||'',jobVariant:job?.variant||'',turns,side:globalThis.SpiderTasks?.side(['mega'])||'',
+      build:compatible,actualBuild:bundle,unadapted:compatible&&bundle!==R.build,connected:!!save?.adv,gate:gate(save),message,job:job?.key||'',jobVariant:job?.variant||'',turns,side:(job||queueTimer!==null||queued)?globalThis.SpiderTasks?.side(['mega'])||'':'',
       predictNote:save?.adv&&compatible?predictState(save).note:'',berry:autoEatBerry&&job?.key===berryState?.key?berryState:null,
-      queue:{running:queueTimer!==null,mode:spotCycle?'spot':'normal',targets:queueTargets,remaining:queueTargets.filter(target=>missing(save,target)).length},
+      queue:{running:queueTimer!==null,queued,mode:spotCycle?'spot':'normal',targets:queueTargets,remaining:queueTargets.filter(target=>missing(save,target)).length},
       stones:stones.map(stone=>{
         const key=stone.k;
         const prediction=gate(save)&&compatible?M.predict(save,key):null;

@@ -408,7 +408,8 @@
       if (current && current !== best) { note = '等「' + TASKS[current] + '」打完这一场，再换成「' + TASKS[best] + '」'; await hooks[current].pause(); paused.add(current); }
       if (!config.on && !together) return;
       await readDaily();
-      if (dailyState && !dailyState.ready || dailyState?.candy.why === 'running' || blocBusy) return;
+      // 等上一场结束或读取日常期间，玩家可能已经取消了正要切换的任务。
+      if (!uses(best) || failed.get(best)>Date.now() || dailyState && !dailyState.ready || dailyState?.candy.why === 'running' || blocBusy) return;
       const reply = await (paused.delete(best) && hooks[best].resume ? hooks[best].resume() : hooks[best].start());
       if (reply?.error) throw Error(reply.error);
       if (current !== best) log('开始「' + TASKS[best] + '」');
@@ -447,6 +448,8 @@
       rush = key; startedAt = 0;
       return first === 'road' && stateOf('road').urgent ? '离异色只差几场，先让路闪抓，抓完马上开始。' : '「' + name + '」打完这一场就换过来，这个做完再接着它。';
     },
+    // 只表示实际加入临时轮转的任务，路闪待命提示不等于其他任务在排队。
+    queued(key) { return !config.on && !!together?.includes(key); },
     // 在某一页上说明它和别的怎么轮着来
     side(keys) {
       const s = stateOf('road');
