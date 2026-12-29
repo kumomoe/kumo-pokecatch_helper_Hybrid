@@ -100,6 +100,7 @@
     // 喂加速果时可能几分钟就一颗，一小时内的写分钟
     const later = at => { const hours = (at - Date.now()) / 3600000; return hours < 1 / 30 ? '马上' : hours < 1 ? '约 ' + Math.round(hours * 60) + ' 分钟后' : hours < 48 ? '约 ' + Math.round(hours) + ' 小时后' : '约 ' + Math.round(hours / 24) + ' 天后'; };
     function todo(row) {
+      if (row.ordinary) return '补家族 · 还需 '+row.remaining+' 颗'+(row.weather?' · 形态看孵化天气':'');
       if (row.result === 'none') return '不动亲代';
       if (!row.name) return row.why || '不动亲代';
       const {move} = row;
@@ -122,6 +123,7 @@
       const pace = paceText(keeper);
       if ($('egg-pace').textContent !== pace) $('egg-pace').textContent = pace;
       keepOn.checked = settings.on;
+      $('egg-fill-hint').hidden=!settings.fill;
       if (keeper.nurse) {
         nurseOn.checked = keeper.nurse.on;
         nurseNote.textContent = keeper.nurse.on ? keeper.nurse.note || '正在看培育屋' : '蛋孵好时，先换上普通和异色的差不多娃娃，再打开蛋，进度涨了马上换回原来的。';
@@ -144,7 +146,7 @@
       if (changed('plan', rows.map(row => [row.k, row.index, row.result, row.name, row.id, todo(row), later(row.at)]))) {
         $('egg-plan').replaceChildren(...rows.map(row => {
           const el = make('div', 'row egg-row'), [text, tone] = RESULT[row.result], who = make('span', 'egg-who');
-          if (row.name) { who.append(row.name); window.SpiderSprite?.(who, row.id, true); }
+          if (row.name) { who.append(row.name); window.SpiderSprite?.(who, row.id, !row.ordinary); }
           el.append(make('span', 'egg-no', row.index ? '再过 ' + row.index + ' 颗' : '下一颗'), make('small', '', later(row.at)), make('span', 'road-tag ' + tone, text), who, make('small', 'egg-todo', todo(row)));
           return el;
         }));

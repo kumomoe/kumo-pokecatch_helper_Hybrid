@@ -1326,9 +1326,74 @@
     parentCache = {key, list, taken};
     return list;
   }
-  function eggState(c, {count = 24, parents}) {
+  // 只统计普通个体。每只最多补一个位置，已经进化的个体不能再回填前置阶段或另一条分支。
+  function openFamilySlots(g,forms,id,owned) {
+    const slots=new Set(g.famPlaces(id)), children=new Map(), assigned=new Map();
+    for (const slot of slots) if (forms.isMega(slot)) {
+      const base=forms.baseOf(slot);
+      if (!children.has(base)) children.set(base,[]);
+      children.get(base).push(slot);
+    }
+    const paths=new Map();
+    function possible(from) {
+      if (paths.has(from)) return paths.get(from);
+      const order=[],seen=new Set(),queue=[from];
+      for (const node of queue) {
+        if (seen.has(node)) continue;
+        seen.add(node);
+        if (slots.has(node)) order.push(node);
+        if (!forms.isMega(node)) queue.push(...g.familyKids(node),...children.get(node)||[]);
+      }
+      paths.set(from,order);
+      return order;
+    }
+    function seat(from,seen) {
+      for (const slot of possible(from)) {
+        if (seen.has(slot)) continue;
+        seen.add(slot);
+        if (!assigned.has(slot) || seat(assigned.get(slot),seen)) {
+          assigned.set(slot,from);return true;
+        }
+      }
+      return false;
+    }
+    for (const mon of owned) seat(mon,new Set());
+    let missing=0;
+    while (assigned.size<slots.size && seat(id,new Set())) missing++;
+    return missing;
+  }
+  // 按游戏实际蛋种分组。南瓜尺寸等继承形态各自核算，天气形态以孵化时为准。
+  function familyParents(c,list,eggs) {
+    const {g,ns}=c, forms=ns.FORMS, owned=new Map(), demand=new Map(), pendingWeather=new Set();
+    const remember=id=>{
+      const fam=g.famRoot(id);
+      if (!owned.has(fam)) owned.set(fam,[]);
+      owned.get(fam).push(id);
+    };
+    const weatherBases=new Set(forms.LIST.filter(row=>row.weather?.length).map(row=>row.base));
+    for (const mon of g.famPool(undefined,false)) if (!mon.lent && !mon.shiny) remember(mon.id);
+    for (const egg of eggs) {
+      if (egg.shiny || !egg.here) continue;
+      if (weatherBases.has(egg.id)) pendingWeather.add(egg.id);
+      const hatch=forms.hatchForm?.(egg.id) ?? egg.id;
+      remember(forms.femaleHere?.(hatch,'h'+egg.uid) ?? hatch);
+    }
+    return list.map(row=>{
+      const hatch=forms.hatchForm?.(row.id) ?? row.id, fam=g.famRoot(hatch);
+      if (!demand.has(hatch)) {
+        const held=owned.get(fam)||[];
+        const need=pendingWeather.has(row.id) ? 0 : openFamilySlots(g,forms,hatch,held);
+        demand.set(hatch,{need,family:fam,held:held.length,hatch,name:roadName(c,hatch),weather:weatherBases.has(row.id)});
+      }
+      return {...row,fill:demand.get(hatch)};
+    });
+  }
+  function eggState(c, {count = 24, parents, fill=false}) {
     const {g, s, ns} = c, P = ns.CONFIG.PENSION, pen = g.pension(), kept = parents ? keptOf(c) : null, lays = new Set(g.pensionLayers().map(x => x.mon.uid)), now = c.now;
     const laid = Number.isFinite(pen.laid) ? pen.laid : (+s.stats?.hatched || 0) + pen.eggs.length, first = laid + g.eggsWaitingN();
+    const eggs=pen.eggs.map(egg=>({uid:egg.uid,id:egg.id,here:!s.link || g.onSide(egg),ready:g.eggReady(egg,now),at:egg.hatchAt,fam:famOf(c,egg.id),
+      shiny:'shiny' in egg ? !!egg.shiny : !P.SHINY_LOCK?.includes(+egg.id) && (Number.isInteger(egg.so) ? egg.so===1 : Number.isInteger(egg.k) && g.fixedRoll('egg',egg.k,0)<g.eggRate(egg))}));
+    const options=parents ? parentsOf(c) : [];
     return {
       account: c.account, busy: busyReason(c) === 'tab' ? 'tab' : busyReason(c) === 'catchup' ? 'catchup' : '',
       // 以后要是又改回由服务器抽，这里就停手
@@ -1341,13 +1406,13 @@
       room: pen.mons.length < g.penOpen('slots'), full: pen.eggs.length >= g.penOpen('eggs'), // 没有会下蛋的亲代时游戏给的是 0，按一整颗算，不然会当成马上要下蛋
       left: Math.max(0, (g.pensionEggGoal() || P.EGG_MIN * 6e4) - (pen.egg || 0)), each: P.EGG_MIN * 6e4,
       eggSlots: g.penOpen('eggs'), hatch: P.HATCH_MIN * 6e4,
-      eggs: pen.eggs.map(egg => ({uid: egg.uid, ready: g.eggReady(egg, now), at: egg.hatchAt, fam: famOf(c, egg.id),
-        shiny: 'shiny' in egg ? !!egg.shiny : !P.SHINY_LOCK?.includes(+egg.id) && Number.isInteger(egg.k) && g.fixedRoll('egg', egg.k, 0) < g.eggRate(egg)})),
+      eggs,
       mons: pen.mons.map(({mon}) => ({uid: mon.uid, id: mon.id, ditto: mon.id === g.DITTO, egg: eggOf(c, mon.id), name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, lays: lays.has(mon.uid), level: g.lvl?.(mon) ?? mon.level, top: !!g.capped?.(mon),
         dup: lays.has(mon.uid) && isDup(c, eggOf(c, mon.id), g.regOf(mon))})),
       rates: {plain: P.SHINY_RATE, parent: P.SHINY_PARENT_RATE, berry: P.SHINY_BERRY_MULT},
-      next: Array.from({length: count}, (_, i) => ({k: first + i, roll: g.fixedRoll('egg', first + i, 0), turn: g.fixedRoll('egg', first + i, 1)})),
-      ...parents && {parents: parentsOf(c), taken: parentCache.taken || {}}
+      next: Array.from({length: count}, (_, i) => ({k: first + i, roll: g.fixedRoll('egg', first + i, 0), turn: g.fixedRoll('egg', first + i, 1),
+        ...(fill && P.SPIKY_PICHU && g.fixedRoll('egg',first+i,2)<P.SPIKY_PICHU.rate && {spikyParents:P.SPIKY_PICHU.parents})})),
+      ...parents && {parents:fill ? familyParents(c,options,eggs) : options, taken: parentCache.taken || {}}
     };
   }
   // 一次只做一步，用的都是培育屋页面里同样的功能。first 对不上说明情况变了，不做

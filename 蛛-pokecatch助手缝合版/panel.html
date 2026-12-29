@@ -1164,10 +1164,12 @@
         <section class="set-group">
           <header><h3>孵蛋托管</h3><input id="egg-keep-on" type="checkbox" class="filter-toggle" role="switch" aria-label="孵蛋托管"></header>
           <p class="quiet">自动安排百变怪和亲代，孵化器满后腾位练级。愿望单为空时，继续下普通蛋，遇到闪光机会就暂停。</p>
+          <p id="egg-fill-hint" class="quiet" hidden>普通蛋优先补家族，已拥有的普通精灵和待孵的普通蛋都计入。只安排孵蛋，不自动进化。没有可补的家族时照常托管，闪光机会仍按愿望单处理。</p>
           <p id="egg-keep-note" class="quiet" role="status"></p>
           <div class="chips egg-sets">
             <label class="chip-check" title="有的蛋喂了靛莓果才会闪，轮到它之前喂 1 个"><input type="checkbox" data-egg-set="feed"><span>可以喂靛莓果</span></label>
             <label class="road-number"><span>至少留</span><input id="egg-keep-left" type="number" min="0" max="999" inputmode="numeric"><span>个</span></label>
+            <label class="chip-check"><input type="checkbox" data-egg-set="fill"><span>普通蛋补齐家族</span></label>
             <label class="chip-check" title="会闪的蛋下好以后，把原来的亲代放回培育屋"><input type="checkbox" data-egg-set="back"><span>下好后换回原亲代</span></label>
             <label class="chip-check" title="孵化器满了就不会再下蛋。打开后，孵好的蛋会自动打开"><input type="checkbox" data-egg-set="hatch"><span>自动打开孵好的蛋</span></label>
           </div>

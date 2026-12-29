@@ -268,3 +268,28 @@ test('上个游戏日的单次日常不自动消耗今天的次数',async()=>{
   await new Promise(resolve=>setImmediate(resolve));await c.resume.readDaily();
   assert.equal(c.resume.on(),false);
 });
+
+test('普通蛋只补尚能到达的家族位置，分支重复和异色不占用普通缺口',()=>{
+  const c=env();
+  vm.runInContext(section('road-shiny/tracking/road-live.js','function openFamilySlots','function eggState('),c);
+  const family={172:[172,25,26],133:[133,134,135,136,196,197,470,471,700],710:[710,711],71001:[71001,71101],351:[351],35101:[35101]};
+  const root=id=>Number(Object.keys(family).find(k=>family[k].includes(id)));
+  const children={172:[25],25:[26],133:family[133].slice(1),710:[711],71001:[71101]};
+  const forms={LIST:[{base:351,weather:['sun']}],isMega:()=>false,hatchForm:id=>id===351?35101:id};
+  const g={famPlaces:id=>family[root(id)],famRoot:root,familyKids:id=>children[id]||[],famPool:()=>[172,133,134,134,711,71001,351].map(id=>({id})).concat([{id:26,shiny:true},{id:71101,lent:true}])};
+  c.roadName=(_,id)=>String(id);
+  const counts=eggs=>Array.from(c.familyParents({g,ns:{FORMS:forms}},[172,133,710,71001,351].map(id=>({id})),eggs),r=>r.fill.need);
+  assert.deepEqual(counts([]),[2,7,1,1,1]);
+  assert.deepEqual(counts([{id:172,here:true},{id:172,here:true},{id:710,shiny:true,here:true},{id:351,here:true}]),[0,7,1,1,0]);
+});
+test('普通蛋补家族默认关闭，开启时先安排闪光愿望，扣除已规划的普通蛋后改换亲代',()=>{
+  const c=env();vm.runInContext(read('wishlist.js'),c);vm.runInContext(read('egg-keeper.js'),c);
+  const make=(id,shiny,held,need)=>({id,mon:id,name:'蛋'+id,uid:'p'+id,monName:'亲代'+id,shiny,fam:id,fill:{need,hatch:id,name:'蛋'+id,family:id,held}});
+  const state={berries:0,bx:0,room:true,eggs:[],rates:{plain:.001,parent:.0625,berry:2},mons:[],
+    parents:[make(4,true,0,5),make(172,false,1,2),make(133,false,1,8)],next:[.02,.7,.7,.7].map((roll,k)=>({roll,k,turn:.1}))};
+  const decide=(fill,wishes=[{t:'fam',fam:4}])=>c.SpiderEggKeeper.decide(state,wishes,{feed:false,keep:0,fill},[]);
+  assert.deepEqual(Array.from(decide(false),x=>x.id||0),[4,0,0,0]);
+  const result=decide(true);
+  assert.deepEqual(Array.from(result,x=>x.id),[4,172,172,133]);assert.equal(result[1].remaining,2);assert.equal(result[2].remaining,1);
+  assert.ok(result.slice(1).every(x=>x.ordinary&&!x.feed));assert.ok(decide(true,[])[0].hold);
+});

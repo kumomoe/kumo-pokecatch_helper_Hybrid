@@ -531,6 +531,8 @@ body.ui .wish-grip{flex:none;width:20px;min-height:26px;padding:0;border:0;backg
 @media (max-width:520px){.wish-row{flex-wrap:wrap}.wish-row .wish-note{order:9;flex:1 0 100%;margin-top:-6px;padding:0 0 4px 50px;text-align:left}.wish-row .wish-note:empty{display:none}}
 @media (min-width:521px){.wish-name{flex:1 0 auto}}
 .wish-note.is-good{color:var(--ok)}
+body.ui #road-wish .wish-quick{max-width:100%;white-space:normal;height:auto}
+body.ui #road-wish .wish-name b{white-space:normal;overflow-wrap:anywhere}
 .wish-add{display:flex;flex-direction:column;gap:6px;margin-top:7px;padding-top:7px;border-top:1px solid var(--line)}
 body.ui .wish-add input[type=search]{flex:1 1 150px;min-width:0}
 .wish-results{display:flex;flex-wrap:wrap;gap:5px}
@@ -551,14 +553,15 @@ body.ui .egg-sets{margin-top:6px;align-items:center}
 .egg-row{display:grid;grid-template-columns:64px 84px 58px minmax(96px,.8fr) minmax(0,1fr);gap:8px;min-height:30px;font-size:12.5px}
 .egg-row small{font-size:11.5px;color:var(--ink2)}
 .egg-no{color:var(--ink);font-variant-numeric:tabular-nums}
-.egg-who{display:flex;align-items:center;gap:6px;min-width:0;color:var(--ink);font-weight:600;white-space:nowrap}
+.egg-who{display:flex;align-items:center;gap:6px;min-width:0;color:var(--ink);font-weight:600;white-space:normal;overflow-wrap:anywhere}
 .egg-who .mini{width:28px;height:24px;object-fit:contain}
 body.ui #egg-market-hot+p{margin-top:6px}
 @media (max-width:460px){
   body.ui .road-point{grid-template-columns:minmax(92px,1fr) minmax(0,1.4fr);padding-block:4px;gap:2px 8px}
   .road-when{order:3}.road-who{grid-row:span 2}
   .egg-row{grid-template-columns:62px 1fr auto;padding-block:5px;gap:2px 8px}
-  .egg-todo{grid-column:1/-1}
+  .egg-who,.egg-todo{grid-column:1/-1}
+  .egg-who:empty{display:none}
   .road-own{display:none}
 }
 /* 总览：任务列表 */
