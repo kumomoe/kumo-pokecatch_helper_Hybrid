@@ -632,7 +632,9 @@
         input.checked=excluded.has(choice.key);
         input.dataset.key=choice.key;
         if(choice.key===focusKey)focus=input;
-        label.append(input,node('span',choice.label));
+        const caption=node('span',choice.title);
+        caption.append(node('small',choice.details));
+        label.append(input,caption);
         rows.append(label);
       }
       if(allAvail.length>MAX_SHOW){
@@ -688,9 +690,11 @@
       }
       return box;
     }
-    async function readBox(sweepTarget,lendTarget){
+    async function readBox(sweepTarget,lendTarget,task){
       await saved;
-      const options={includeMining:activeMode==='tower'||activeMode!=='sweep'&&!autoGoRunning&&withMining,sweepTarget,...(lendTarget?{lent:true,lendTarget}:{})};
+      const options={includeMining:!task&&(activeMode==='tower'||activeMode!=='sweep'&&!autoGoRunning&&withMining),
+        sweepTarget,...(lendTarget?{lent:true,lendTarget}:{})};
+      if(task?.mode==='mega_raid')options.taskRaidId=task.zoneId;
       const box=await untilAnswered(()=>askBox(options));
       if(box.daily){
         if(box.daily.candy?.type)daily.candy=box.daily.candy;
@@ -715,14 +719,16 @@
         };
         rebuildClearedDropdowns();
       }
-      if(sweepTarget)return box;
+      if(sweepTarget||task)return box;
       const seen=new Set();
       choices=(box.choices||[]).flatMap(({key,name,mining},index)=>{
         const mon=box.mons[index];
         if(typeof key!=='string'||!mon||mon.lent||seen.has(key))return [];
         seen.add(key);
-        const label=(mon.shiny?'异色 ':'')+name+(mining?'（挖矿中）':'')+' · Lv.'+mon.level+'／'+mon.rank+' 阶';
-        return [{key,label,searchText:(label+' #'+mon.id).toLowerCase()}];
+        const title=(mon.shiny?'异色 ':'')+name;
+        const details='Lv.'+mon.level+' · '+(mon.rank||0)+' 阶'+(mining?' · 挖矿中':'');
+        const label=title+' · '+details;
+        return [{key,label,title,details,searchText:(label+' #'+mon.id).toLowerCase()}];
       });
       renderChoices();
       return box;
@@ -1145,20 +1151,75 @@
       }
     };
 
-    window.SpiderElitePrep?.setup({
-      send,byId,node,form,readBox,runTeam,request,regions,considerLent,lendTargetOf,pct:value=>pctFmt.format(value),
-      strategy:()=>strategy,catalog:()=>catalog,busy:()=>simulating||rosterBusy||autoGoRunning||raising,
-      setBusy:value=>{simulating=value;},
-      ready:async()=>{if(!catalog&&!load.disabled)await load.onclick();},
-      daily:()=>daily,
-      after(){
+    // 由战斗任务在出发前调用，一次只处理当前的首领或日常。
+    const taskSlots=found=>found.value?.team?.map(mon=>({
+      index:found.indices[mon.boxIndex],id:mon.id,shiny:!!mon.shiny,banKeys:[]
+    }));
+    async function teamForRaid(target,box){
+      const {mode,zoneId,foe,tier}=target;
+      const options={mode,boss:zoneId+':'+foe,tier,runs:300,keepBans:true};
+      if(!catalog?.megaZoneBosses?.some(item=>item.key===options.boss))return {error:'模拟里还没有这个首领'};
+      const found=await runTeam(options,box),slots=taskSlots(found);
+      if(!slots?.length)return {error:'没有可以用的宝可梦'};
+      const byUid=new Map(box.choices.map((item,index)=>[item.key,index]));
+      const now=(box.currentTeam||[]).map(uid=>byUid.get(uid)).filter(index=>index!=null);
+      const measure=indices=>request('measure',{...options,runs:1000,seed:8123,strategy,autoSwitch:box.autoSwitch,
+        mons:indices.map(index=>box.mons[index]),groups:indices.map((_,i)=>i),bonus:box.bonus});
+      const best=await measure(slots.map(slot=>slot.index)),old=now.length?await measure(now):null;
+      const quicker=strategy==='fast'&&old?.winRate>=.95&&best.rounds<old.rounds*.95;
+      const keep=!!old&&!quicker&&old.winRate>=best.winRate-.02;
+      const win=keep?old.winRate:best.winRate;
+      const lend=lendTargetOf(options);
+      let rosterId=box.rosterId;
+      if(lend){
+        const scope={mode,zoneId},own=await runTeam(options,await readBox(scope));
+        const result=await considerLent(own,options,lend,{sweepTarget:scope});
+        const borrowed=taskSlots(result);
+        if(borrowed?.some(slot=>result.box.mons[slot.index]?.lent)&&result.winRate>win){
+          const reply=await send('mega-elite-apply',{options:{rosterId:result.box.rosterId,slots:borrowed,lent:true,mode,zoneId,silent:true,autoBan:false}});
+          if(reply?.applied)return {win:result.winRate,applied:true,borrowed:true};
+        }
+        if(!keep&&win){
+          // 读取助战后旧快照已失效，按原队员重新定位。
+          const fresh=await readBox(null,null,target);
+          const indexes=new Map(fresh.choices.map((item,index)=>[item.key,index]));
+          rosterId=fresh.rosterId;
+          for(const slot of slots)slot.index=indexes.get(box.choices[slot.index].key);
+          if(slots.some(slot=>slot.index==null))return {error:'队员已变化，请重试'};
+        }
+      }
+      if(keep||!win)return {win,kept:keep};
+      const reply=await send('mega-elite-apply',{options:{rosterId,slots,mode,zoneId,silent:true,autoBan:false}});
+      return reply?.applied?{win,applied:true}:{win,error:reply?.error||'没有回应'};
+    }
+    window.SpiderElitePanel.teamForTask=async target=>{
+      const busy=()=>simulating||rosterBusy||autoGoRunning||raising;
+      for(let i=0;i<40&&busy();i++)await new Promise(resolve=>setTimeout(resolve,500));
+      if(busy())return {error:'面板正忙'};
+      const {mode}=target;
+      if(!['mega_raid','world_boss','candy','bloc'].includes(mode))return {error:'不支持的战斗任务'};
+      simulating=true;
+      try{
+        if(!catalog&&!load.disabled)await load.onclick();
+        const box=await readBox(null,null,target);
+        if(mode==='mega_raid')return await teamForRaid(target,box);
+        const options={mode,keepBans:true};
+        if(mode==='candy')Object.assign(options,{candyType:daily.candy?.type||'',candyDay:daily.candy?.day||'',candyMaxDex:daily.candy?.maxDex||0});
+        if(mode==='bloc')Object.assign(options,{blocBossId:daily.bloc?.boss||0,blocTaste:daily.bloc?.taste||''});
+        if(mode==='world_boss')options.runs=300;
+        const slots=taskSlots(await runTeam(options,box,{useExclusions:mode==='world_boss'}));
+        if(!slots?.length)return {error:'没有可以用的宝可梦'};
+        const reply=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,mode,silent:true,autoBan:false}});
+        return reply?.applied?{applied:true,count:slots.length}:{error:reply?.error||'没有回应'};
+      }finally{
+        simulating=false;
         if(!pendingApply)applyBtn.disabled=true;
         updateChromaTier(boss,tier,catalog?.legendBosses);
         updateLeagueTier();
         updateChromaTier(megaBoss,megaTier,catalog?.megaZoneBosses);
         updateSweepStartLabel();
       }
-    });
+    };
 
     // 扫荡中也能改，从下一次配队起生效
     const changeRate=(pct,any)=>{

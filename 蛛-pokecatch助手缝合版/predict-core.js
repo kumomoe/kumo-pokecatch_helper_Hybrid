@@ -291,7 +291,7 @@
         : sum(meet(c, node, k, time, boost)?.outs.map(x => target.id(x.id) ? x.p : 0) || []);
       hits += hit;
       k++;
-      if (hit >= 0.5) next ??= {steps: cost, fights: k - k0, i, place};
+      if (req.gem ? hit>0 : hit>=0.5) next ??= {steps: cost, fights: k - k0, i, place};
       stay = Math.max(stay, per * hits - cost + after(k));
     }
     const go = after(k0), n = k0 - from, stayHere = at >= 0 && value[at][n] >= top[n] - TRAVEL;
@@ -300,8 +300,16 @@
     const to = heading >= 0 ? heading : stayHere ? at : maps.findIndex((x, m) => value[m][n] === top[n]);
     const again = firstHit(table, to, n), steps = x => x ? Math.round(x.steps) : null;
     const info = {route, per, battle: !!b, compare: {stay: steps(next), go: steps(again)}};
+    // 野外 Mega 石只看本轮实际剩余路线。战斗中使用真实敌人，打完最后一只后立即重开。
+    // 相同 K 可能连续生成空路线，不能套用任务道具的重开次数上限。
+    if (req.gem && at>=0) {
+      if (next) return {act:'stay',...info,ch:a.chapter,place:next.place.step.name,
+        next:{steps:steps(next),fights:next.fights,i:next.i}};
+      const place=maps[at].cells.find(x=>x.place).place.step.name;
+      return {act:'restart',...info,ch:a.chapter,place,leave:canLeave(c),empty:true,k:k0};
+    }
     // 差不多就不动，免得来回切
-    if (stay >= go - 0.3 || at >= 0 && stay > -Infinity && tries >= 3) return {act: 'stay', ...info, ch: a.chapter, next: next && {steps: steps(next), fights: next.fights, i: next.i},
+    if (!req.gem && (stay >= go - 0.3 || at >= 0 && stay > -Infinity && tries >= 3)) return {act: 'stay', ...info, ch: a.chapter, next: next && {steps: steps(next), fights: next.fights, i: next.i},
       place: (next?.place || (maps[at] || maps[0]).cells.find(x => x.place).place).step.name};
     return {act: to === at ? 'restart' : 'go', ...info, ch: maps[to].ch, next: again && {steps: steps(again), fights: again.fights},
       place: (again?.place || maps[to].cells.find(x => x.place).place).step.name, leave: canLeave(c)};
@@ -342,7 +350,8 @@
   }
   function weighBerries(c, req) {
     const target = targetOf(c, req), {g, ns} = c, all = ns.CONFIG.BUFF_BERRIES, now = c.now;
-    if (!target || special(c.a)) return null;
+    if (!target) return null;
+    if (busyReason(c) || ns.TabLock?.mine?.()===false) return {deferred:true};
     const time = timeAt(c, now), keep = Math.max(1, +req.keep || 10) * MINUTE, least = req.least || {};
     const left = family => Math.max(0, (g.buff(family, now)?.until || 0) - now), active = family => g.buff(family, now)?.key || null;
     const have = key => g.itemCount(key) - Math.max(0, +least[key] || 0) > 0;
@@ -390,13 +399,15 @@
     const again = Math.max(1e4, Math.min(5 * MINUTE, ...['rare', 'dex', 'horde'].filter(left).map(family => left(family) - keep + 1000)));
     return {eat, again, best: {rare: best.rare || null, dex: best.dex || null, horde: crowd?.key || null}, before: {per: rows[0].per, share: rows[0].share}, after: {per: best.per, share: best.share}};
   }
-  function eat(c, key) {
-    const {g, ns} = c;
-    if (busyReason(c) === 'tab' || ns.TabLock?.mine?.() === false || !ns.CONFIG.BUFF_BERRIES[key]) return {ate: false};
-    const done = g.useBuffBerry?.(key);
-    if (!done) return {ate: false};
+  function eat(c, {key, account, least}) {
+    const {g, ns} = c, family=ns.CONFIG.BUFF_BERRIES[key]?.family;
+    if (account !== JSON.stringify([c.s.trainer.id,c.s.trainer.since]) || busyReason(c) || ns.TabLock?.mine?.()===false ||
+        !['rare','dex','horde'].includes(family) || g.itemCount(key)<=Math.max(0,Number(least)||0)) return {ate:false};
+    const done=g.useBuffBerry?.(key);
+    if (!done) return {ate:false};
     try { g.save(); ns.App?.refresh?.(); } catch {}
-    return {ate: true, until: done.until};
+    const active=g.buff(family);
+    return {ate:active?.key===key && active.until>=done.until,until:active?.until};
   }
 
   /* ---------- 任务道具 ---------- */
@@ -514,7 +525,7 @@
   const COMMANDS = {
     ahead, plan, berries, route, spots,
     stone: (c, {key}) => c.ns.Mega?.byKey?.[key]?.mega || 0,
-    eat: (c, req) => eat(c, req.key),
+    eat,
     quest: (c, req) => Object.fromEntries(req.keys.map(key => [key, (/^(soul|zygarde-cell)$/.test(key) ? wildSpot(c, key) : questSpots(c, key)[0]) || null])),
     ready: () => true,
     sizes: c => c.ns.STORY.CHAPTERS.map((chapter, ch) => nodesIn(c, ch))

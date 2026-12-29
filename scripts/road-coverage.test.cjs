@@ -522,3 +522,207 @@ test('临场改选在任务待命时只刷新紧急状态，获得战斗位后�
   task.resume();await c.PCTAuto.tick();
   assert.deepEqual(state.seen,[3]);
 });
+
+test('Mega 石只保留有目标的剩余路径，打完最后一只后同 K 多次空图仍重开',()=>{
+  const {s,c,ns,g,current,load}=fixture([['hoenn','104号道路',{base:{258:1}}],['hoenn','101号道路',{base:{263:1}}]]);
+  ns.Mega={DROPS:[{gem:'swampertite',fam:[258,259,260],at:['hoenn:104号道路']}]};
+  current(0);s.adv.nodes[0].ch=0;load('predict-core.js');
+  const plan=()=>{const result=c.SpiderPredict.command({cmd:'plan',gem:'swampertite'});assert.ok(result.ok,result.text);return result.data};
+  assert.equal(plan().act,'stay');
+  s.adv.battle={kind:'wild',wk:77,enemies:[{id:259}]};s.wildN=78;
+  assert.equal(plan().act,'stay');
+  s.adv.battle=null;s.adv.node=1;
+  for(let i=0;i<8;i++){
+    s.adv.nodes=s.adv.nodes.slice();
+    const result=plan();assert.equal(result.act,'restart');assert.equal(result.leave,true);assert.equal(result.empty,true);
+  }
+  s.adv.node=0;s.adv.battle={kind:'wild',wk:78,enemies:[{id:263,shiny:true}]};s.wildN=79;
+  assert.equal(plan().leave,false);
+});
+
+test('地区独有使用全图野外来源，另一地区当前抽不到大牙狸也算共有',()=>{
+  const {rows,ns}=fixture([['kalos','3号道路',{base:{399:1}}],['sinnoh','201号道路',{base:{25:1},night:{399:4}}],['kalos','草丛',{base:{659:1}}]]);
+  ns.STORY.REGIONS[1].open=false;
+  const list=rows({full:true});
+  assert.equal(list.find(x=>x.id===399).exclusiveRegion,'');
+  assert.equal(list.find(x=>x.id===659).exclusiveRegion,'kalos');
+});
+test('按图鉴排除重复形态只影响新规则，原未收集、手选及不同进化阶段保持独立',()=>{
+  const {c,g,s,ns,rows}=fixture([['sinnoh','清洗形态',{base:{47902:1}}],['kalos','草丛',{base:{26:1}}]]);
+  s.dex[47901]={shiny:true};s.dex[25]={shiny:true};
+  const list=rows(),wash=list.find(x=>x.id===47902);
+  const [exact,entry]=c.SpiderWish.clean([{t:'rule',need:'dex'},{t:'rule',need:'entry'}]);
+  assert.ok(c.SpiderWish.match(exact,wash));assert.ok(!c.SpiderWish.match(entry,wash));
+  assert.ok(c.SpiderWish.match({t:'mon',id:47902},wash));assert.ok(c.SpiderWish.match(entry,list.find(x=>x.id===26)));
+});
+
+test('亲代在队伍、伙伴或排班中仍可登记借用，不改动原来的位置',()=>{
+  const {s,c,g,ns,ask}=fixture();
+  const mon={id:70062,uid:'fire',shiny:true,level:82,reg:'kanto'};
+  g.DEX[70062]={...g.DEX[6],name:'超级喷火龙Y'};
+  Object.assign(g,{DITTO:132,regOf:m=>m.reg,onSide:()=>true,rankOf:()=>0,pension:()=>({mons:[],eggs:[]}),penOpen:()=>4,
+    pensionLayers:()=>[],pensionHasDitto:()=>false,pensionEggGoal:()=>0,eggsWaitingN:()=>0});
+  Object.assign(ns.CONFIG,{PENSION:{BERRIES:{},EGG_MIN:30,HATCH_MIN:10},SOLO:true});
+  ns.FORMS.baseOf=id=>id===70062?6:id;g.PREVO={6:{from:5},5:{from:4}};
+  ns.STORY.REGIONS[0].dex=[1,721];
+  Object.assign(s,{mons:[mon],team:[],eventTeams:{},teamAway:{'zone:150':[['fire',2]]}});
+  const view=()=>ask('egg-state',{count:1,parents:true});
+  function verify(){
+    const state=view();
+    assert.ok(state.parents.some(x=>x.id===4&&x.mon===70062&&x.borrow));
+    assert.equal(state.taken[4],undefined);
+  }
+  verify();s.team=['fire'];verify();assert.deepEqual(s.team,['fire']);
+  s.team=[];s.buddy={uid:'fire'};verify();
+  s.buddy=null;c.SpiderMineReservedUids=()=>['fire'];verify();
+  c.SpiderMineReservedUids=()=>[];s.adv.zone={id:150};verify();
+  s.adv.zone=null;s.teamAway={};assert.equal(view().parents[0].borrow,false);
+});
+
+function wishParentWorld(){
+  const {s,c,g,ns,ask,load,storage}=fixture();
+  const fire={id:70062,uid:'parent',shiny:true,level:80,reg:'kanto'};
+  const mon=(id,uid)=>({id,uid,level:30,reg:'kanto'});
+  const water=mon(7,'water'),pen={laid:29,eggs:[],mons:[{mon:mon(132,'ditto')},{mon:water}]};
+  const heroes=['lead','parent'];
+  Object.assign(s,{team:[...heroes],road:[...heroes],teamSets:{list:[[...heroes]],on:0},eventTeams:{'zone:150':[...heroes]},teamAway:{},
+    mons:[mon(25,'lead'),fire,mon(9,'sub')]});
+  g.DEX[70062]={...g.DEX[6],name:'超级喷火龙 Y'};
+  Object.assign(g,{DITTO:132,regOf:m=>m.reg,onSide:()=>true,rankOf:()=>0,can:()=>null,holdsOne:()=>false,curHp:()=>5,
+    getMon:uid=>s.mons.find(m=>m.uid===uid),pension:()=>pen,penOpen:()=>4,
+    pensionLayers:()=>pen.mons.filter(x=>x.mon.id!==132),pensionHasDitto:()=>pen.mons.some(x=>x.mon.id===132),
+    pensionEggGoal:()=>600000,eggsWaitingN:()=>0,eggReady:()=>false,fixedRoll:()=>.015,eggRate:()=>.0625,
+    swapPension(uid,out){
+      if(s.team.includes(uid))return {error:'仍在出战队伍'};
+      const i=s.mons.findIndex(m=>m.uid===uid),j=pen.mons.findIndex(x=>x.mon.uid===out);
+      if(i<0||j<0)return {error:'找不到亲代'};
+      [s.mons[i],pen.mons[j].mon]=[pen.mons[j].mon,s.mons[i]];return {};
+    },
+    fromPension(uid){
+      const i=pen.mons.findIndex(x=>x.mon.uid===uid);if(i<0)return {error:'不存在'};
+      s.mons.push(pen.mons.splice(i,1)[0].mon);return {};
+    }
+  });
+  Object.assign(ns.CONFIG,{PENSION:{BERRIES:{},EGG_MIN:10,HATCH_MIN:10,SHINY_RATE:.001,SHINY_PARENT_RATE:.0625,SHINY_BERRY_MULT:2},SOLO:true});
+  ns.FORMS.baseOf=id=>id===70062?6:id;g.PREVO={6:{from:5},5:{from:4}};
+  ns.STORY.REGIONS[0].dex=[1,721];
+  storage.spiderEggWishV1=[{t:'fam',fam:4,id:4,name:'小火龙'}];storage.spiderEggKeepV1={on:true,back:false};
+  const start=async()=>{c.SpiderEggRequest=null;load('egg-keeper.js');await new Promise(r=>setImmediate(r));return c.SpiderEggKeeper;};
+  return {s,c,g,ns,ask,pen,storage,heroes,start};
+}
+test('愿望单从队伍暂借异色亲代，重载后按蛋序还原本队、预设、冒险队与专属队伍',async()=>{
+  const {s,pen,storage,heroes,start}=wishParentWorld();
+  const keep=await start();await keep.tick();
+  assert.equal(keep.borrowing(),true);assert.equal(pen.mons[1].mon.uid,'parent');
+  assert.deepEqual(s.team,['lead','sub']);assert.equal(s.teamSets.on,null);
+  assert.ok(storage.spiderEggParentLoansV1['42:5']);assert.deepEqual(s.teamSets.list[0],heroes);
+  s.eventTeams['zone:150']=['lead'];s.teamAway['zone:150']=[['parent',1]];
+  pen.eggs.push({id:4,shiny:true,uid:'egg',hatchAt:baseline+600000});pen.laid++;
+  const resumed=await start();await resumed.tick();
+  assert.equal(resumed.borrowing(),false,resumed.note);assert.deepEqual(s.team,heroes);assert.deepEqual(s.road,heroes);
+  assert.deepEqual(s.eventTeams['zone:150'],heroes);assert.equal(s.teamAway['zone:150'],undefined);
+  assert.equal(s.teamSets.on,0);assert.equal(pen.mons[1].mon.uid,'water');assert.equal(pen.eggs.length,1);
+});
+test('关闭托管时立即回收临时亲代，不覆盖玩家中途修改的队伍',async()=>{
+  const {s,pen,c,start}=wishParentWorld();const keep=await start();await keep.tick();
+  assert.ok(keep.borrowing());s.team=['lead'];s.road=['lead'];
+  await c.SpiderEggRequest({type:'mega-egg-action',patch:{on:false}});await keep.tick();
+  assert.ok(!keep.borrowing());assert.deepEqual(s.team,['lead']);assert.deepEqual(s.road,['lead']);
+  assert.ok(s.mons.some(m=>m.uid==='parent'));assert.ok(!pen.mons.some(x=>x.mon.uid==='parent'));
+});
+test('普通蛋和没有愿望单时不为补家族拆队，无法保存借用记录时队伍不变',async()=>{
+  const {s,g,c,heroes,start,storage}=wishParentWorld();
+  const roll=g.fixedRoll;g.fixedRoll=()=>.9;
+  const keeper=await start();await keeper.tick();assert.ok(!keeper.borrowing());assert.deepEqual(s.team,heroes);
+  g.fixedRoll=roll;
+  const set=c.chrome.storage.local.set;c.chrome.storage.local.set=async patch=>{
+    if(patch.spiderEggParentLoansV1)throw Error('无法保存');
+    return set(patch);
+  };
+  const again=await start();await again.tick();assert.deepEqual(s.team,heroes);assert.ok(!again.borrowing());
+  c.chrome.storage.local.set=set;storage.spiderEggWishV1=[];const off=await start();await off.tick();
+  assert.ok(!off.borrowing());assert.deepEqual(s.team,heroes);
+});
+
+test('任意专属队伍的异色亲代都能按真实蛋种匹配，不能按某几种队伍或某一物种放行',async()=>{
+  const {c,g,s,ns,pen,ask,storage,start}=wishParentWorld();
+  const pairs=[[409,408],[464,111],[291,290],[414,412],[687,686],[40,174],[426,425]];
+  const keys=['candy','bloc','raid','zone:150','league:kanto','card','lend','other-slot'];
+  s.team=['lead'];s.road=['lead'];s.teamSets={list:[],on:null};
+  const parent=s.mons.find(x=>x.uid==='parent');
+  for(const [species,egg] of pairs){
+    g.PREVO[species]={from:egg};parent.id=species;
+    for(const key of keys){
+      s.eventTeams={[key]:['lead',parent.uid]};
+      const state=ask('egg-state',{count:1,parents:true});
+      const row=state.parents.find(x=>x.uid===parent.uid);
+      assert.ok(row?.borrow,key);assert.equal(row.id,egg);assert.equal(state.taken[row.fam],undefined);
+      assert.deepEqual(s.eventTeams[key],['lead','parent']);
+    }
+  }
+  parent.id=409;s.eventTeams={candy:['parent'],bloc:['parent']};
+  storage.spiderEggWishV1=[{t:'fam',id:408,fam:408,name:'头盖龙'}];
+  const k=await start();await k.tick();assert.equal(pen.mons[1].mon.uid,'parent');
+  pen.laid++;pen.eggs.push({id:408,uid:'result',shiny:true});
+  s.eventTeams.candy=[];s.eventTeams.bloc=[];
+  await k.tick();assert.deepEqual(s.eventTeams,{candy:['parent'],bloc:['parent']});assert.equal(k.borrowing(),false);
+});
+test('前一颗是普通蛋且没有空闲亲代时可以推进，预览不能把普通蛋算作异色愿望',async()=>{
+  const {c,g,s,pen,start}=wishParentWorld();
+  pen.mons=pen.mons.slice(0,1);
+  g.canLay=m=>m.id===70062;
+  g.fixedRoll=(type,k,n)=>k===29?.9:.015;
+  g.toPension=uid=>{const i=s.mons.findIndex(m=>m.uid===uid);assert.ok(i>=0);
+    const mon=s.mons.splice(i,1)[0];pen.mons.push({mon});return {mon}};
+  const keep=await start();
+  const data=await c.SpiderEggRequest({type:'mega-egg-read'});
+  assert.ok(data.plan[0].advance);assert.equal(data.plan[0].wish,undefined);assert.equal(data.plan[1].wish,'小火龙');
+  await keep.tick();assert.ok(keep.borrowing());assert.ok(pen.mons.some(row=>row.mon.uid==='parent'));
+});
+test('可许愿蛋种从可生蛋亲代反推，普通形态、继承形态及特殊蛋分别处理',()=>{
+  const {g,ns,ask}=fixture();
+  Object.assign(ns.CONFIG,{PENSION:{LAYS:{489:489,490:489}}});
+  const origins=[351,35101,710,71001,71101,489,490,409,464];g.DITTO=132;
+  g.DEX[35101]=g.DEX[351];g.DEX[71001]=g.DEX[710];g.DEX[71101]=g.DEX[711];
+  g.PREVO={409:{from:408},464:{from:112},112:{from:111}};
+  g.isLegend=id=>[489,490].includes(id);g.canLay=m=>origins.includes(m.id);
+  ns.FORMS.eggOf=id=>[71001,71101].includes(id)?71001:null;
+  ns.FORMS.baseOf=id=>id===35101?351:id;
+  const catalog=ask('catalog').filter(x=>x.egg);
+  const sources=id=>Array.from(catalog.find(x=>x.id===id).eggSources,x=>x.id);
+  assert.deepEqual(sources(408),[409]);assert.deepEqual(sources(111),[464]);
+  assert.deepEqual(sources(351),[35101]);assert.deepEqual(sources(489),[490]);
+  assert.deepEqual(sources(71001),[71101]);assert.ok(!catalog.some(x=>x.id===35101||x.id===490));
+});
+
+test('盒子里的超级班基拉斯被多支专属队伍引用时，仍优先排第 4 颗幼基拉斯',async()=>{
+  const {s,c,ns,g,pen,storage,start}=wishParentWorld();
+  Object.assign(g.DEX,{72481:{...g.DEX[248],name:'超级班基拉斯'}});
+  ns.FORMS.baseOf=id=>id===72481?248:id===70062?6:id;
+  Object.assign(g.PREVO,{248:{from:247},247:{from:246},3:{from:2},2:{from:1}});
+  const tyr={id:72481,uid:'tyr',level:100,rank:5,shiny:true,reg:'johto'};
+  s.mons.push(tyr,{...tyr,id:3,uid:'grass'});
+  Object.assign(s.eventTeams,{candy:['lead','tyr'],bloc:['tyr'],'zone:64602':['tyr']});
+  g.fixedRoll=(key,k,index)=>index===0&&[pen.laid+3,pen.laid+21].includes(k)?.02:.5;
+  storage.spiderEggWishV1=[[246,'幼基拉斯'],[1,'妙蛙种子'],[4,'小火龙']].map(([id,name])=>({t:'fam',id,fam:id,name}));
+  await start();
+  const view=await c.SpiderEggRequest({type:'mega-egg-read'});
+  assert.equal(view.taken[246],undefined);assert.ok(view.borrowable.includes(246));
+  assert.equal(view.plan[3].id,246);assert.equal(view.plan[3].move.uid,'tyr');assert.equal(view.plan[3].move.borrow,true);
+  assert.equal(view.plan[21].id,1);assert.ok(s.mons.includes(tyr));
+});
+
+test('亲代资格以电脑和培育屋实物为准，同一只离开电脑后旧名单不能让它继续入选',()=>{
+  const {s,pen,ask,g}=wishParentWorld();
+  const parent=s.mons.find(m=>m.uid==='parent');
+  const read=()=>ask('egg-state',{count:1,parents:true});
+  const find=()=>read().parents.find(x=>x.uid===parent.uid);
+  assert.equal(find().borrow,true);
+  s.mons=s.mons.filter(m=>m!==parent);
+  g.underMons=()=>[parent];assert.equal(find(),undefined);assert.match(read().taken[4].text,/地下通道/);
+  g.underMons=()=>[];g.tradingMons=()=>[parent];assert.equal(find(),undefined);assert.match(read().taken[4].text,/交换/);
+  s.mons.push(parent);assert.ok(find());assert.equal(read().taken[4],undefined);
+  parent.lent=true;assert.equal(find(),undefined);parent.lent=false;
+  s.mons=s.mons.filter(m=>m!==parent);pen.mons.push({mon:parent});
+  assert.equal(find().inPen,true);assert.equal(find().borrow,false);
+});

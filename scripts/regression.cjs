@@ -268,3 +268,77 @@ test('上个游戏日的单次日常不自动消耗今天的次数',async()=>{
   await new Promise(resolve=>setImmediate(resolve));await c.resume.readDaily();
   assert.equal(c.resume.on(),false);
 });
+
+test('普通蛋只补尚能到达的家族位置，分支重复和异色不占用普通缺口',()=>{
+  const c=env();
+  vm.runInContext(section('road-shiny/tracking/road-live.js','function openFamilySlots','function eggState('),c);
+  const family={172:[172,25,26],133:[133,134,135,136,196,197,470,471,700],710:[710,711],71001:[71001,71101],351:[351],35101:[35101]};
+  const root=id=>Number(Object.keys(family).find(k=>family[k].includes(id)));
+  const children={172:[25],25:[26],133:family[133].slice(1),710:[711],71001:[71101]};
+  const forms={LIST:[{base:351,weather:['sun']}],isMega:()=>false,hatchForm:id=>id===351?35101:id};
+  const g={famPlaces:id=>family[root(id)],famRoot:root,familyKids:id=>children[id]||[],famPool:()=>[172,133,134,134,711,71001,351].map(id=>({id})).concat([{id:26,shiny:true},{id:71101,lent:true}])};
+  c.roadName=(_,id)=>String(id);
+  const counts=eggs=>Array.from(c.familyParents({g,ns:{FORMS:forms}},[172,133,710,71001,351].map(id=>({id})),eggs),r=>r.fill.need);
+  assert.deepEqual(counts([]),[2,7,1,1,1]);
+  assert.deepEqual(counts([{id:172,here:true},{id:172,here:true},{id:710,shiny:true,here:true},{id:351,here:true}]),[0,7,1,1,0]);
+});
+test('普通蛋补家族默认关闭，开启时先安排闪光愿望，扣除已规划的普通蛋后改换亲代',()=>{
+  const c=env();vm.runInContext(read('wishlist.js'),c);vm.runInContext(read('egg-keeper.js'),c);
+  const make=(id,shiny,held,need)=>({id,mon:id,name:'蛋'+id,uid:'p'+id,monName:'亲代'+id,shiny,fam:id,fill:{need,hatch:id,name:'蛋'+id,family:id,held}});
+  const state={berries:0,bx:0,room:true,eggs:[],rates:{plain:.001,parent:.0625,berry:2},mons:[],
+    parents:[make(4,true,0,5),make(172,false,1,2),make(133,false,1,8)],next:[.02,.7,.7,.7].map((roll,k)=>({roll,k,turn:.1}))};
+  const decide=(fill,wishes=[{t:'fam',fam:4}])=>c.SpiderEggKeeper.decide(state,wishes,{feed:false,keep:0,fill},[]);
+  assert.deepEqual(Array.from(decide(false),x=>x.id||0),[4,0,0,0]);
+  const result=decide(true);
+  assert.deepEqual(Array.from(result,x=>x.id),[4,172,172,133]);assert.equal(result[1].remaining,2);assert.equal(result[2].remaining,1);
+  assert.ok(result.slice(1).every(x=>x.ordinary&&!x.feed));assert.ok(decide(true,[])[0].hold);
+});
+
+function wildBerryTask(guest=false) {
+  const calls=[],c=env();
+  Object.assign(c,{autoEatBerry:true,berryAt:0,berryRules:{least:{'nanab-berry':7}},berryState:null,
+    job:{key:'swampertite',queued:true},message:'',lastStage:'',D:{placeName:x=>x,chapters:[{i:0}]},
+    accountOf:()=> 'test',predictState:()=>({state:'on'}),isInterleaveGuest:()=>guest,
+    wait:()=>{},liveWildRoute:()=>({chapter:0}),blockingBattle:()=>false,finishGuest:()=>false,
+    followBattle:()=>{calls.push('stay');return false},retryChapter:()=>calls.push('restart'),
+    ready:{eat:['nanab-berry'],again:300000},current:{act:'restart',leave:true,empty:true,ch:0,route:1,k:1022},
+    askPredict(save,cmd,args){
+      calls.push(cmd);
+      if(cmd==='berries')return c.ready;
+      if(cmd==='eat'){assert.equal(args.account,'test');assert.equal(args.least,7);return {ate:!c.failed};}
+      if(cmd==='plan')return c.current;
+    }});
+  vm.runInContext(section('farm.js','function eatBerries(save)','function finishGuest(save)'),c);
+  return {c,calls,tick:()=>c.wildJob({adv:{}},{ready:true})};
+}
+test('野外 Mega 空图先选果，计算中不重开，生效后按新预测走到目标',()=>{
+  const {c,calls,tick}=wildBerryTask();
+  const ready=c.ready;c.ready={busy:true};tick();assert.deepEqual(calls,['berries']);
+  c.ready=ready;tick();assert.deepEqual(calls,['berries','berries','eat']);
+  c.current={act:'stay',route:1,ch:0,next:{fights:11}};tick();
+  assert.deepEqual(calls,['berries','berries','eat','plan','stay']);
+  assert.match(c.message,/11 场/);
+});
+test('多颗树果逐颗核对，吃完仍无目标才持续重开，失败后不重复扣库存',()=>{
+  const {c,calls,tick}=wildBerryTask();
+  c.ready.eat.push('enigma-berry');tick();
+  c.ready={eat:['nanab-berry'],again:10000};c.failed=true;tick();
+  assert.deepEqual(calls,['berries','eat','berries','eat']);
+  tick();tick();assert.deepEqual(calls.slice(4),['plan','restart','plan','restart']);
+});
+test('关闭吃果、没有可用树果或穿插任务已结束时不消费',()=>{
+  const {c,calls,tick}=wildBerryTask();
+  c.autoEatBerry=false;tick();assert.deepEqual(calls,['plan','restart']);
+  c.autoEatBerry=true;c.ready.eat=[];tick();assert.deepEqual(calls.slice(2),['berries','plan','restart']);
+  const guest=wildBerryTask(true);guest.c.finishGuest=()=>true;guest.tick();assert.deepEqual(guest.calls,['plan']);
+  guest.c.finishGuest=()=>false;guest.tick();assert.deepEqual(guest.calls.slice(1),['plan','berries','eat']);
+});
+test('自动吃果再次检查存档、保留数和生效结果',()=>{
+  const c=env();c.busyReason=()=>'';vm.runInContext(section('predict-core.js','function eat(c, {key, account, least})','/* ---------- 任务道具'),c);
+  let n=8,effect=null;const key='nanab-berry',account=JSON.stringify([1,2]),args={key,account,least:7};
+  const game={s:{trainer:{id:1,since:2}},g:{itemCount:()=>n,useBuffBerry(){n--;return {until:90}},buff:()=>effect,save(){}},ns:{CONFIG:{BUFF_BERRIES:{[key]:{family:'rare'}}}}};
+  assert.equal(c.eat(game,{...args,account:'different'}).ate,false);
+  assert.equal(c.eat(game,{...args,least:8}).ate,false);assert.equal(n,8);
+  assert.equal(c.eat(game,args).ate,false);assert.equal(n,7);
+  n=8;effect={key,until:90};assert.equal(c.eat(game,args).ate,true);assert.equal(n,7);
+});

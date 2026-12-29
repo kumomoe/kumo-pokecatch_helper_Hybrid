@@ -312,23 +312,6 @@
           <p id="elite-raise-status" class="quiet" role="status" hidden></p>
           <div id="elite-raise-result" class="elite-raise-result" aria-live="polite"></div>
         </section>
-        <section id="elite-prep" class="set-group elite-prep" data-modes="legend_elite league_elite mega_raid" hidden>
-          <header><h3>没打的神兽一键预配队</h3><small class="quiet">只换队伍，不开打</small></header>
-          <div class="line">
-            <span class="opt-name btn-has-tip">算哪些 <span class="info-tip" aria-hidden="true" data-tip="给还没打的神兽、传说团体战和精英联盟各算一支最好的队伍，放进它们自己的专属队伍里。每处算下一个要打的那一档。上面的打法、挖矿中的精灵选不选、禁用宝可梦都会照用，不借助战，也不改禁招。">ⓘ</span></span>
-            <div class="seg" role="group" aria-label="算哪些">
-              <button type="button" data-prep-want="all" aria-pressed="true">都要</button><button type="button" data-prep-want="catch" aria-pressed="false">没抓到的</button><button type="button" data-prep-want="tier" aria-pressed="false">没打过的难度</button>
-            </div>
-            <button id="elite-prep-run" class="primary" type="button">算一遍</button>
-          </div>
-          <p id="elite-prep-status" class="quiet" role="status" hidden></p>
-          <ol id="elite-prep-list" class="prep-list"></ol>
-          <div id="elite-prep-tools" class="row prep-tools" hidden>
-            <button id="elite-prep-all" type="button">全选</button><button id="elite-prep-none" type="button">全不选</button>
-            <button id="elite-prep-put" class="primary" type="button" disabled>先勾选要换的队伍</button>
-          </div>
-          <button id="elite-prep-undo" class="ghost" type="button" hidden>换回原来的队伍</button>
-        </section>
         <div id="elite-autogo-wrap" class="elite-autogo-wrap" data-modes="sweep" hidden>
           <div class="elite-autogo-rates" role="group" aria-label="胜率多少才打">
             <label class="elite-rate-min"><span>胜率至少</span><input id="elite-rate-min" type="number" min="1" max="100" step="1" inputmode="numeric" value="75" aria-label="胜率至少百分之几才打"><span>%</span></label>
@@ -1163,12 +1146,14 @@
         </div>
         <section class="set-group">
           <header><h3>孵蛋托管</h3><input id="egg-keep-on" type="checkbox" class="filter-toggle" role="switch" aria-label="孵蛋托管"></header>
-          <p class="quiet">自动安排百变怪和亲代，孵化器满后腾位练级。愿望单为空时，继续下普通蛋，遇到闪光机会就暂停。</p>
+          <p class="quiet">自动安排百变怪和亲代，孵化器满后腾位练级。愿望单需要的亲代在队伍中时，会临时借用，可能影响当前战斗。下出目标蛋就归还，不用等孵化。愿望单为空时，继续下普通蛋，遇到闪光机会就暂停。</p>
+          <p id="egg-fill-hint" class="quiet" hidden>普通蛋优先补家族，已拥有的普通精灵和待孵的普通蛋都计入。只安排孵蛋，不自动进化。没有可补的家族时照常托管，闪光机会仍按愿望单处理。</p>
           <p id="egg-keep-note" class="quiet" role="status"></p>
           <div class="chips egg-sets">
             <label class="chip-check" title="有的蛋喂了靛莓果才会闪，轮到它之前喂 1 个"><input type="checkbox" data-egg-set="feed"><span>可以喂靛莓果</span></label>
             <label class="road-number"><span>至少留</span><input id="egg-keep-left" type="number" min="0" max="999" inputmode="numeric"><span>个</span></label>
-            <label class="chip-check" title="会闪的蛋下好以后，把原来的亲代放回培育屋"><input type="checkbox" data-egg-set="back"><span>下好后换回原亲代</span></label>
+            <label class="chip-check"><input type="checkbox" data-egg-set="fill"><span>普通蛋补齐家族</span></label>
+            <label class="chip-check" title="会闪的蛋下好以后，把原来的亲代放回培育屋。临时借用的队员无论是否勾选都会归还。"><input type="checkbox" data-egg-set="back"><span>下好后换回原亲代</span></label>
             <label class="chip-check" title="孵化器满了就不会再下蛋。打开后，孵好的蛋会自动打开"><input type="checkbox" data-egg-set="hatch"><span>自动打开孵好的蛋</span></label>
           </div>
           <div class="chips egg-sets">
@@ -1182,7 +1167,11 @@
           <p id="egg-nurse-note" class="quiet" role="status"></p>
         </section>
         <section class="set-group"><header><h3>接下来的蛋</h3><span id="egg-stock" class="road-stock"></span></header><div id="egg-plan"></div><p id="egg-pace" class="quiet"></p><div id="egg-log"></div></section>
-        <section class="set-group"><header><h3>孵蛋愿望单</h3><span class="quiet">排在前面的先孵</span></header><div id="egg-wish" class="wish"></div></section>
+        <section class="set-group">
+          <header><h3>孵蛋愿望单</h3><span class="quiet">排在前面的先孵</span></header>
+          <p class="quiet">可搜亲代名字或编号，按实际能下的蛋加入。孵化器里已有同家族异色蛋时会先排别的愿望，开蛋后重新按顺序安排。</p>
+          <div id="egg-wish" class="wish"></div>
+        </section>
         <section class="set-group"><header><h3>市场热门</h3><span id="egg-market-time" class="quiet"></span></header><div id="egg-market-hot" class="opt-grid"></div><p class="quiet">今天异色交换里最抢手的，点一下加入愿望单。</p></section>
       </details>
       <input id="egg-predict-toggle" type="checkbox" class="filter-toggle shiny-master-switch" role="switch" aria-label="蛋闪预测">
@@ -1421,7 +1410,6 @@
           <li><strong>本地内置，不用联网</strong> 计算核心来自 Ranni 模拟站 2026-12-27 的版本（原作者：<strong>Shiao Quranni0225</strong>），在您的浏览器里算，不用梯子。找队伍的办法由本插件调整过，结果可能和网站略有不同。会按您 6 个地区的异色图鉴加成计算。</li>
           <li><strong>7 种对战和一键扫荡</strong> 覆盖 <strong>传说精英、精英联盟、世界首领（阿尔宙斯）、传说团体战、糖果工厂、宝可方块首领、对战塔，以及单独一页的「一键扫荡」</strong>。结果表紧凑单行展示，顶部同步原站红色「⚡ 变化技优化提醒」。</li>
           <li><strong>打法 ⓘ</strong> 用于传说精英、精英联盟、世界首领、传说团体战和一键扫荡。「稳定」选胜率最高的队伍；「速杀」在胜率保持 95% 以上时选回合最少的，到不了 95% 就按稳定选。</li>
-          <li><strong>没打的神兽一键预配队</strong> 在传说精英、精英联盟、团体战页下方。给每个还没打的神兽、团体战和精英联盟各算一支队伍，先列出来给您看，勾选后放进它们自己的专属队伍，不会开打；放错了可以一键换回原来的队伍。</li>
           <li><strong>主线</strong> 在「战斗」里。还没打完主线时，算出接下来的道馆、四天王和冠军的胜率，告诉您用哪六只、练到几级最省、再抓谁最有用。</li>
           <li><strong>对战塔</strong> 按这一周固定的对手和您现在的禁招算全盒冲刺，挖矿中的也算。会写出平均能打到第几层，以及十次里有八次落在哪几层之间。</li>
           <li><strong>开塔前提醒</strong> 开塔前，培育屋里还有 90 级以上、能帮上忙的精灵时，对战塔页面的「开始挑战」上面会提醒是哪几只，点「去培育屋」自己拿出来。同一种在电脑里已有更强的不提醒。「配队模拟 → 对战塔」的结果下面也会写，并算出带上平均多打约几层。不想看可在「页面 → 培育屋页面」关掉。</li>
@@ -1523,7 +1511,7 @@
           <li><strong>寻找洛托姆</strong> 在路闪的精灵列表里搜 479，可查看本体和五个家电形态的地点、时段、天气和定点解锁条件。只想要本体时，在愿望单选「只要这一种」。已获得某种家电形态的异色不代表已获得普通形态。选地区时按遇到精灵的地点筛选。</li>
           <li><strong>路闪树果</strong> 路闪会按每个地区的闪光率选择星桃果，比较稀有度果子与谜芝果的组合。只自动使用在「怎么抓」里点亮且超过保留数量的树果。当前路线的特殊现象和城镇问号格可能随换图消失。列表展示接下来最多 32 个闪点，没有排到不等于全天都没有机会。</li>
           <li><strong>路闪：全自动和愿望单</strong> 打开「全自动」后，每只异色先抓您为那一场选定的，没选就按愿望单从上往下找。愿望单可以按家族、未收集、市场热门加入。同一个家族的异色放满以后，再抓会被游戏换成经验，所以这样的会自动跳过，改抓下一个；您选定的那只遇到这种情况也会写明。不会改动您的队伍，吃果子要另外点亮。第一次打开会先说明封号风险。选择「去最快的图刷场次」后，先试灰色徽章前三场野怪就重开的跑法，再和整图路线比较。每种至少测 12 场，按含重开在内的每 K 用时自动择快。靠近闪点时优先抓目标。当前路线已经生成的特殊现象会优先保留。「有图鉴但没留的家族」指图鉴里有过异色、现在整个家族一只异色都没留的；愿望单能加，选人时也能排在前面。全自动会记住上次开没开，重新打开网页后照样接着。</li>
-          <li><strong>孵蛋托管</strong> 只在会闪的蛋之前，把亲代换成愿望单里的精灵；下好后可以换回原来的两只。喂靛莓果默认关闭。「喂加速果」也默认关闭，打开后算好这颗蛋要几个就一口气喂完，剩几分钟的零头也喂，一直下到孵化器满；每颗蛋下来都会重新看下一颗要不要换亲代，不会下错。每种留够您填的数量。它只缩短下蛋，不缩短孵化。自动放入百变怪和亲代，孵化器满后撤下百变怪练级，收蛋后再补满。愿望单为空时继续下普通蛋，在下一颗闪光机会前暂停。只有超级形态是异色也能当亲代。没在队伍里的先用；在神兽、联盟队伍里的也会借来，出来后游戏自己放回原位；在出战队伍、预设、地下排班或保留名单里的不动。有异色却用不上时，愿望单会写明原因，比如在哪支队伍里、在地下通道里、在交换里，或者是赌场奖品不能下蛋。「接下来的蛋」的时间跟着设置走：勾上「喂加速果」时，按喂果子的速度算，库存喂完改回每颗约 4 小时；加速果不缩短孵化，孵化器放满后要等孵好的打开，才会下下一颗。</li>
+          <li><strong>孵蛋托管</strong> 会闪的蛋优先按愿望单选择亲代。开启「普通蛋补齐家族」后，普通蛋也可以换亲代。喂靛莓果默认关闭。「喂加速果」也默认关闭，打开后算好这颗蛋要几个就一口气喂完，剩几分钟的零头也喂，一直下到孵化器满；每下完一颗蛋都会重新核对亲代。每种留够您填的数量。它只缩短下蛋，不缩短孵化。自动放入百变怪和亲代，孵化器满后撤下百变怪练级，收蛋后再补满。愿望单为空时继续下普通蛋，在下一颗闪光机会前暂停。只有超级形态是异色也能当亲代。同种亲代优先用空闲的。需要时会临时借用队员，可能影响正在进行的战斗。下出目标蛋后立即归还，不受「下好后换回原亲代」影响。没有合法替补时会保留最后一名可出战队员。有异色却用不上时，愿望单会写明原因，比如在哪支队伍里、在地下通道里、在交换里，或者是赌场奖品不能下蛋。「接下来的蛋」的时间跟着设置走：勾上「喂加速果」时，按喂果子的速度算，库存喂完改回每颗约 4 小时；加速果不缩短孵化，孵化器放满后要等孵好的打开，才会下下一颗。</li>
         <li><strong>收蛋带上差不多娃娃</strong> 在「异色 → 蛋闪」里打开。差不多娃娃进化石要在点开蛋的那一刻、差不多娃娃在培育屋里才涨进度，普通和异色各满 25 次各得一颗。打开后，蛋一孵好，插件就换上普通和异色的差不多娃娃，把蛋打开，进度涨了马上换回原来的，次序也不变；百变怪会先请出来、最后放回去，免得中间下错蛋。打开它就会自动打开孵好的蛋。只有一种颜色时就先带那一种；在队伍、预设或保留名单里的不动。两颗都拿到后自动关掉。通关卡洛斯以后才会计数。</li>
         <li><strong>自动练级：自选名单</strong> 在「培养 → 自动练级」。队伍和培育屋共用一份「先练这些」，点一下加入，用箭头排先后，排在前面的先练。没有自选，或自选的都练满了，就按默认的次序：有等阶的异色、其他异色、有等阶的普通、其余的，同一档里阶数高、等级高的在前。</li>
           <li><strong>自动练级：队伍</strong> 野外打赢一场，队里每只都拿一整份经验。选好同时练几只，插件就把队里练满的、最弱的几只换成要练的，练满一只换下一只，其余的当打手不动。自选的在排队时，会顶掉队里没满级、又不是自选的。这是游戏的规则：路上换的队员，到下个宝可梦中心或重开这一章时才上场，在那之前换下来的照常打。「伙伴也跟着换」打开时，伙伴练满了就换成队里最该练的那只。十分钟里打输两次会自动少带一只。关掉时，原来的队伍、预设和伙伴都放回去；您自己换过队伍，就按您换的来。打神兽、联盟、活动和爬塔时不给经验，它也不动队伍。</li>
@@ -1680,5 +1668,5 @@
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
 <script src="compat.js"></script><script src="compat-panel.js"></script>
-<script src="elite-site.js"></script><script src="elite-raise.js"></script><script src="elite-prep.js"></script><script src="elite-story.js"></script><script src="tower-pen-panel.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="home-panel.js"></script><script src="settings-panel.js"></script><script src="predict-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="gem-plan.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-plan.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="wishlist.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="dex-panel.js"></script><script src="train-panel.js"></script><script src="settings-file.js"></script><script src="task-panel.js"></script><script src="panel.js"></script><script src="shell.js"></script>
+<script src="elite-site.js"></script><script src="elite-raise.js"></script><script src="elite-story.js"></script><script src="tower-pen-panel.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="home-panel.js"></script><script src="settings-panel.js"></script><script src="predict-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="gem-plan.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-plan.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="wishlist.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="dex-panel.js"></script><script src="train-panel.js"></script><script src="settings-file.js"></script><script src="task-panel.js"></script><script src="panel.js"></script><script src="shell.js"></script>
 </body></html>

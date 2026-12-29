@@ -99,7 +99,7 @@
     const rateTag = (label, value) => { const tag = make('span', 'story-rate-tag'); tag.append(make('small', '', label), make('b', '', value == null ? '…' : pct(value))); if (value != null) tag.dataset.band = value >= .75 ? 'good' : value >= .4 ? 'mid' : 'low'; return tag; };
 
     function drawRow(row) {
-      const { stage, el, looked } = row, foe = stage.foes.at(-1), art = make('span', 'prep-art'), info = make('span', 'story-info'), side = make('span', 'story-rates');
+      const { stage, el, looked } = row, foe = stage.foes.at(-1), art = make('span', 'story-art'), info = make('span', 'story-info'), side = make('span', 'story-rates');
       window.SpiderSprite?.(art, foe.id, false);
       info.append(make('strong', '', stage.league ? stage.title : stage.leader + (stage.badge ? ' · ' + stage.badge : '')),
         make('small', '', (stage.fights > 1 ? '连打 ' + stage.fights + ' 场不回血，' : '') + '对手最高 ' + Math.max(...stage.foes.map(one => one.level)) + ' 级'));
@@ -152,7 +152,7 @@
       const lacks = [...new Set(found.flatMap(({ mon }) => scan.types[mon.id] || []).filter(type => !have.has(type)))].map(type => scan.typeNames[type]);
       const box = make('ul', 'story-catch');
       for (const { mon, win } of found) {
-        const { from } = mon, li = make('li'), art = make('span', 'prep-art'), info = make('span', 'story-info');
+        const { from } = mon, li = make('li'), art = make('span', 'story-art'), info = make('span', 'story-info');
         window.SpiderSprite?.(art, from.id, false);
         const when = (from.when || []).map(key => WHEN[key]).filter(Boolean);
         info.append(make('strong', '', from.name + (mon.id !== from.id ? '（' + mon.level + ' 级是' + scan.names[mon.id] + '）' : '') + ' · ' + (scan.types[mon.id] || []).map(type => scan.typeNames[type]).join('／')),

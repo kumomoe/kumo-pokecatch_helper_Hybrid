@@ -204,7 +204,7 @@
       const keepBans=mode==='tower'||mode==='story'||options.keepBans===true;
       const importedBox=(options?.mons||[]).map((mon,index)=>({
         id:mon.id,uid:'box-'+index,level:mon.level,rank:mon.rank,shiny:mon.shiny,taste:mon.taste,
-        // 平时会另外推荐禁招；对战塔、主线和预配队不动玩家的禁招，按现在的算
+        // 平时会另外推荐禁招；对战塔、主线和战斗任务不动玩家的禁招，按现在的算
         ...(keepBans&&mon.ban?.length?{ban:mon.ban}:{})
       }));
       const lentUids=new Set((options?.mons||[]).flatMap((mon,index)=>mon.lent?['box-'+index]:[]));

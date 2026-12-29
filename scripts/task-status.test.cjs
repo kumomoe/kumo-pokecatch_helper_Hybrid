@@ -158,3 +158,35 @@ test('停止后才返回的旧 Mega 石状态不能重新点亮总览',async()=>
   const pending=c.pollOnce();c.mark({job:'',queue:{running:false}});finish({job:'x'});await pending;
   assert.equal(c.SpiderMegaRunning(),false);
 });
+
+test('战斗任务一次只给当前目标配队，读取团体战旧队时遵循游戏上阵限制',async()=>{
+  const c=fixture();
+  const prior=['a','b','c','d','e','f'];
+  const received=[];
+  Object.assign(c,{
+    options:{taskRaidId:71501},save:{eventTeams:{'zone:71501':prior,'zone:71502':['other']}},
+    seenUids:new Set(['a','b','c','d','e','other']),
+    game:{eliteTeam:uids=>{received.push([...uids]);return uids.slice(0,3)}}
+  });
+  vm.runInContext(section('mine-engine.js','const taskRaidId=options?.taskRaidId;','return {mons,bonus,rosterId,choices,lent,')+
+    'globalThis.selected=currentTeam;',c);
+  assert.deepEqual(received,[['a','b','c','d','e']]);
+  assert.deepEqual(c.selected,['a','b','c']);
+  assert.deepEqual(prior,['a','b','c','d','e','f']);
+  const calls=[];
+  Object.assign(c,{
+    SpiderElitePanel:{},simulating:false,rosterBusy:false,autoGoRunning:false,raising:false,
+    catalog:{megaZoneBosses:[{key:'71501:71501'}]},strategy:'stable',
+    readBox:async (scope,lend,target)=>{calls.push(target.mode);return {currentTeam:c.selected,rosterId:'active',choices:prior.map(key=>({key})),mons:prior.map((uid,i)=>({id:i+1}))}},
+    runTeam:async()=>({value:{team:[{id:4,boxIndex:0}]},indices:[3]}),
+    request:async (op,args)=>{calls.push([op,args.mons.length]);return {winRate:args.mons.length===1?.9:.3}},
+    lendTargetOf:()=>null,send:async(op,{options:o})=>{calls.push([op,o.zoneId,o.slots[0].index]);return {applied:true}},
+    pendingApply:null,applyBtn:{},boss:{},tier:{},megaBoss:{},megaTier:{},updateChromaTier(){},updateLeagueTier(){},updateSweepStartLabel(){}
+  });
+  vm.runInContext(section('elite-panel.js','const taskSlots=found=>','// 扫荡中也能改'),c);
+  const result=await c.SpiderElitePanel.teamForTask({mode:'mega_raid',zoneId:71501,foe:71501,tier:1});
+  assert.equal(result.applied,true);assert.equal(c.simulating,false);
+  assert.deepEqual(calls,['mega_raid',['measure',1],['measure',3],['mega-elite-apply',71501,3]]);
+  assert.ok((await c.SpiderElitePanel.teamForTask({mode:'legend_elite'})).error);
+  assert.equal(calls.length,4);
+});

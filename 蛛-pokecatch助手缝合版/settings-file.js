@@ -15,7 +15,7 @@
     ['交换', `p:spiderTradeFilterEnabled p:spiderTradeEstimateEnabled p:spiderTradeFavEnabled p:spiderTradeFirstStageEnabled p:spiderTradeHeatEnabled p:spiderTradeKeepEnabled p:spiderTradeMarketEnabled
       p:spiderTradeRegionEnabled p:spiderTradeUncollectedEnabled p:spiderTradeVerdictEnabled p:spiderTradeRegion o:spiderTradeAuto o:spiderTradeLists`],
     ['战斗和扫荡', `p:spiderEliteActiveMode p:spiderEliteAutoBan p:spiderEliteCatchMethod a:spiderEliteExclusions p:spiderEliteHideCleared p:spiderEliteHideTiers p:spiderEliteIgnoreMining p:spiderEliteLend
-      p:spiderEliteLendRate *:spiderElitePrepWant p:spiderEliteRuns p:spiderEliteSkipGem p:spiderEliteStrategy p:spiderEliteSweepBerry p:spiderEliteSweepCatchNormal p:spiderEliteSweepCatchShiny
+      p:spiderEliteLendRate p:spiderEliteRuns p:spiderEliteSkipGem p:spiderEliteStrategy p:spiderEliteSweepBerry p:spiderEliteSweepCatchNormal p:spiderEliteSweepCatchShiny
       a:spiderEliteSweepLeagues a:spiderEliteSweepLegends p:spiderEliteSweepRaid p:spiderEliteSweepRate p:spiderEliteSweepAnyRate p:spiderEliteSweepStreak p:spiderOfflineGap p:spiderOfflineWait p:spiderStoryRate p:megaAutoOptimizeRaid`],
     ['刷取', 'a:megaBatchTargets *:megaQueueSort p:megaAutoConfirmReward p:megaAutoEatBerry *:megaBerryRules o:spiderLoopCustom a:spiderLoopQuests'],
     ['地下通道', `p:mineDeepMode p:mineTenDeepMode p:mineFromSlots p:mineFromTen p:mineLendSlotsEnabled p:mineLendTenEnabled a:mineManualExcludedUids *:mineManualReservedTeam p:minePaceHours p:minePaceSlots

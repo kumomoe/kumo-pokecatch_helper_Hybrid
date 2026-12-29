@@ -576,6 +576,12 @@
     .filter(mon => mon?.shiny && !mon.lent).map(mon => Number(mon.id)));
   const separate = id => ROTOM.has(id) || id === 421 || id === 555 || id === 42101 || id === 55501;
   const hasShiny = (c, id) => !!c.s.dex?.[id]?.shiny || (separate(id) ? exactShiny(c).has(id) : !!c.g.shinyGot?.(id));
+  // 图鉴的一个条目可以涵盖多种形态；手选和原来的逐形态愿望仍按精确编号匹配。
+  const dexEntry = (c,id) => c.ns.UNOWN?.isUnown?.(id) ? 201 : c.ns.FORMS.baseOf(id) ?? id;
+  function entryCollected(c,id) {
+    const base=dexEntry(c,id);
+    return !!c.g.shinyGot?.(base) || hasShiny(c,id) || hasShiny(c,base);
+  }
   const roadName = (c, id) => ROTOM.has(id) ? '洛托姆·' + ROTOM.get(id)[0] + '形态' : zh(c, c.g.DEX[id].name);
   const rotomHints = c => [...ROTOM].map(([id,[form,key,place]]) =>
     form + '形态（' + id + '） · ' + place + (c.a.gifts?.[key] ? ' · 已解锁' : ' · 需先完成对应定点捕获'));
@@ -590,7 +596,7 @@
   // 挑选和筛选要用到的精灵资料。famGone：图鉴里有过这家族的异色，现在一只都没留
   const describe = (c, id) => ({
     id, fam: famOf(c, id), name: roadName(c, id), reg: dexReg(c, id), tier: c.g.tierOf(id)?.key, types: c.g.DEX[id].types,
-    collected: hasShiny(c, id), famNew: !famShiny(c, id), famGone: famShiny(c, id) && !keptFams(c).has(famOf(c, id)), owned: c.s.dex?.[id]?.caught > 0, mega: megaIds(c).has(famOf(c, id))
+    collected: hasShiny(c, id), entryCollected:entryCollected(c,id), famNew: !famShiny(c, id), famGone: famShiny(c, id) && !keptFams(c).has(famOf(c, id)), owned: c.s.dex?.[id]?.caught > 0, mega: megaIds(c).has(famOf(c, id))
   });
 
   /* 抓到这只异色，地区异色图鉴能多点亮几种：它自己和往上进化的，还没点亮的都算。一只只能走一条进化路，分支取最多的那条。
@@ -634,6 +640,54 @@
     const phase = c.ns.DAYTIME.PHASES.find(x => x.key === phaseIn(c, place, time)), weather = !place.indoor && weatherIn(c, place, time);
     return [phase && zh(c, phase.name), weather && zh(c, c.ns.WEATHER.info(weather)?.name)].filter(Boolean).join('·');
   };
+
+  // 地区独有按全图的物种来源判断。其他地区即使本次 K 抽不到、尚未解锁或不在当前时段，也算共有。
+  let wildIndex;
+  function wildRegions(c) {
+    const routes=places(c), {ns,g}=c;
+    if (wildIndex?.routes===routes) return wildIndex.byId;
+    const byId=new Map();
+    const mark=(id,reg)=>{
+      if (!g.DEX[id]) return;
+      if (!byId.has(id)) byId.set(id,new Set());
+      byId.get(id).add(reg);
+    };
+    for (const place of routes) {
+      const {node,ch,reg,habitat,step}=place, table=ns.HABITATS?.[habitat];
+      const add=(id,max=node.lv?.[1]||0)=>{
+        if (!g.DEX[id] || g.isLegend(id)) return;
+        const ceiling=ns.STORY.regionOf(ch)?.dex?.[1]??Infinity;
+        if (dexEntry(c,id)>ceiling) return;
+        const prev=g.PREVO?.[id];
+        if (prev?.level>1 && max && max<prev.level && !g.DEX[prev.from]?.baby) id=prev.from;
+        for (const form of familyAt(c,id,max,ch)) mark(form,reg);
+      };
+      const addPool=pool=>{for(const [key,w] of Object.entries(pool||{})) if (+key>0 && w>0) add(+key);};
+      if (table) {
+        for (const [key,pool] of Object.entries(table)) if (key!=='lv' && key!=='allow' && !key.startsWith('quest:')) addPool(pool);
+      } else {
+        for(const id of node.species||[]) add(id);
+        for(const row of node.pool||[]) add(row.id,row.max);
+        if (node.areas?.length && !node.species && !node.pool) {
+          for(const phase of ['day','night','morning']) for(const row of fallbackPool(c,place,phase,null,timeAt(c,c.now))) add(row.id,row.max);
+        }
+      }
+      const phenomena=ns.CONFIG.PHENOMENA;
+      if (phenomena?.REGIONS?.includes(reg)) for(const kind of Object.values(phenomena.KINDS||{})) {
+        if (kind.bg?.includes(node.bg)) addPool(kind.pool);
+      }
+      for(const extra of Object.values(step.phenom||{})) addPool(extra);
+      for(const spot of ns.CONFIG.DAILY_SPOTS||[]) if(spot.zones?.some(zone=>covers(zone,habitat))) {
+        if (spot.id) add(spot.id); addPool(spot.pool);
+      }
+      for(const [zone,extra] of Object.entries(ns.CONFIG.ZONE_EXTRAS||{})) if(covers(zone,habitat)) {
+        addPool(extra.pool);
+        for(const pool of Object.values(extra.when||{})) addPool(pool);
+      }
+    }
+    wildIndex={routes,byId};
+    return byId;
+  }
 
   // 先按可达性、捕获条件挑路线，再看概率和成本。独立保留本章及各地区的最佳结果。
   function point(c, {k, at, keep=0, full=false, allow={}, forecast, pace=0}) {
@@ -702,6 +756,11 @@
     const result = new Map();
     for (const [id,group] of rows) {
       const data={...describe(c,id), ...ROTOM.has(id) && {roadFam:479}, ...full && {dex:dexGain(c,id)}};
+      if (full) {
+        const index=wildRegions(c), sources=index.get(id) || index.get(dexEntry(c,id)) || [];
+        data.exclusiveRegion=sources.size>1 || group.regions.size>1 ? '' :
+          [...group.regions.keys()].find(reg=>!sources.size || sources.has(reg)) || '';
+      }
       const render = ({rank,place,before,wild,time:t,...row}) => ({
         ...data,...row,...placeText(c,place),placeReg:place.reg,placeCh:place.ch,startAt:before+2,places:group.places.size||1,
         ...(row.until >= time.at + DAY_MS && {until:undefined}),
@@ -757,9 +816,21 @@
     }
     for (const id of [...wild]) if (g.DEX[id] && !ns.FORMS.isForm(id)) for (const x of g.familyOf(id)) if (!ns.FORMS.isMega(x)) wild.add(x);
     const score = id => ns.WorldTrade?.shinyScore?.(id) || 0;
-    return Object.keys(g.DEX).map(Number).filter(id => !ns.FORMS.isMega(id) && !g.isLegend(id) && open.has(dexReg(c, id)))
-      .map(id => ({...describe(c, id), ...ROTOM.has(id) && {roadFam:479}, form: ns.FORMS.isForm(id), wild: wild.has(id), egg: !g.PREVO[id] && id !== g.DITTO && g.canLay({id}), score: score(id)}))
-      .filter(x => x.wild || x.egg);
+    const ids=Object.keys(g.DEX).map(Number), eggs=new Map();
+    // 亲代的图鉴编号不一定是蛋的编号。按实际产蛋结果去重，保留进化型和特殊形态的搜索名。
+    for (const id of ids) {
+      if (id===g.DITTO || !open.has(dexReg(c,id)) || !g.canLay({id})) continue;
+      const egg=eggOf(c,id);
+      if (!g.DEX[egg]) continue;
+      if (!eggs.has(egg)) eggs.set(egg,[]);
+      if (egg!==id) eggs.get(egg).push({id,name:zh(c,g.DEX[id].name)});
+    }
+    // 共用目录仍保留亲代形态的资料供图鉴判断，只有真正能产出的蛋才进入孵蛋候选。
+    const sources=new Set([...eggs.values()].flat().map(x=>x.id));
+    return ids.filter(id => !ns.FORMS.isMega(id) && open.has(dexReg(c,id)) &&
+        (eggs.has(id) || !g.isLegend(id) && (wild.has(id) || sources.has(id) && !g.PREVO[id])))
+      .map(id => ({...describe(c,id),...ROTOM.has(id) && {roadFam:479},form:ns.FORMS.isForm(id),
+        wild:!g.isLegend(id)&&wild.has(id),egg:eggs.has(id),eggSources:eggs.get(id),score:score(id)}));
   }
   const regions = c => c.ns.STORY.REGIONS.filter(r => r.key && r.open).map(r => {
     const dex = c.g.shinyDex(r.key);
@@ -1173,14 +1244,14 @@
    * 第几颗蛋由谁下、会不会闪，点数都早就定了；亲代和靛莓果决定闪不闪得成 */
   const isRegionOpen = (c, id) => c.ns.STORY.REGIONS.some(r => r.open && r.dex && id >= r.dex[0] && id <= r.dex[1]);
   function eggOf(c, id) {
-    const {FORMS, CONFIG} = c.ns, own = CONFIG.PENSION.LAYS?.[id] ?? FORMS.eggOf?.(id);
+    const {FORMS, CONFIG} = c.ns, own = CONFIG.PENSION?.LAYS?.[id] ?? FORMS.eggOf?.(id);
     if (own != null) return own;
     let base = FORMS.baseOf(id) ?? id;
     for (let from; (from = c.g.PREVO[base]?.from) && isRegionOpen(c, c.g.DEX[from]?.num ?? from);) base = from;
     return base;
   }
   let parentCache = {};
-  // 每种蛋、普通和异色各留一只最合适当亲代的。在队伍、预设、神兽等专属队伍、冒险队里的，和今天排班还要用的，都不动
+  // 常规练级、普通蛋和收蛋保留原有占用保护。仅愿望单选定的亲代可临时借用。
   function keptOf({s}) {
     const sets = [s.teamSets, s.link?.stash?.teamSets].flatMap(x => x?.list || []).flat();
     return new Set([...s.team, ...window.SpiderTrainHeld || [], ...sets, ...Object.values(s.eventTeams || {}).flat(), ...Object.values(s.teamAway || {}).flat().map(row => row?.[0]), ...(s.road || []), ...(s.link?.stash?.team || []), s.buddy?.uid, ...window.SpiderMineReservedUids?.() || []].filter(Boolean));
@@ -1195,49 +1266,137 @@
     const held = new Set(others);
     return new Set(free.filter(uid => uid && !held.has(uid)));
   }
+  // 所有队伍共用同一条借用规则。占用只影响是否要保存原位，不决定能否当亲代。
+  function parentSeats(c) {
+    const reserved=keptOf(c);
+    for (const uid of c.a.league?.team||[]) reserved.add(uid);
+    return reserved;
+  }
+  // 候选只取电脑和培育屋的真实个体。存档里的队伍引用本身不能证明精灵还在电脑。
+  const canParent=(c,mon)=>!!mon?.uid && !!c.g.DEX[mon.id] && mon.id!==c.g.DITTO &&
+    !mon.lent && c.g.onSide(mon) && c.g.canLay(mon);
+  const pcParent=(c,uid)=>c.s.mons.find(m=>m.uid===uid && canParent(c,m));
   // 有异色却不能当亲代的原因，写给玩家看。数字小的先写（最容易腾出来的）
-  function whyNot({s, g, ns}, mon, place) {
+  function whyNot({g, ns}, mon, place) {
     if (g.noEgg?.(mon)) return [5, mon.noEgg ? '是赌场奖品，游戏不让它下蛋' : '不能下蛋'];
     if (!g.canLay(mon) && !ns.Mega?.nurseWaits?.(mon)) return [5, '不能下蛋'];
     if (place === 'under') return [2, '在地下通道里，回来后就能当亲代'];
     if (place === 'trade') return [3, '在交换里，拿回来才能当亲代'];
     if (!g.onSide(mon)) return [4, '在另一个地区，到那边才能当亲代'];
     if (!g.canLay(mon)) return [5, '现在还不能下蛋'];
-    if (s.buddy?.uid === mon.uid && !s.team.includes(mon.uid)) return [1, '正在当伙伴，换下来才能当亲代'];
-    const uid = mon.uid, at = s.team.includes(uid) ? '出战队伍' : [s.teamSets, s.link?.stash?.teamSets].some(x => (x?.list || []).flat().includes(uid)) ? '预设队伍'
-      : (window.SpiderMineReservedUids?.() || []).includes(uid) ? '地下通道的排班或保留名单' : '别的队伍';
-    return [1, '在' + at + '里，拿出来才能当亲代'];
+    return [1,'暂时无法借作亲代，稍后再核对'];
   }
   function parentsOf(c) {
-    const {g, s} = c, pen = g.pension(), inPen = new Set(pen.mons.map(x => x.mon.uid)), kept = keptOf(c), loan = loanOf(c);
-    const key = [c.account, boxOf(c), [...inPen], [...kept], [...loan], s.link?.side, g.ownedMons().length, g.tradingMons().length].join('|');
+    const {g,s}=c, pen=g.pension(), inPen=new Set(pen.mons.map(x=>x.mon.uid));
+    const stored=new Map(s.mons.map(m=>[m.uid,m]));
+    for(const {mon} of pen.mons) stored.set(mon.uid,mon);
+    const local=[...stored.values()];
+    const under=g.underMons?.() || g.ownedMons().filter(m=>!stored.has(m.uid));
+    const trading=g.tradingMons();
+    const stamp=m=>[m.uid,m.id,!!m.shiny,!!m.noEgg,!!m.lent,m.reg];
+    const eligible=new Set(local.filter(m=>canParent(c,m)));
+    // 名单确定后，才标注哪些个体取用时需要记住原位。
+    const kept=parentSeats(c);
+    const key=JSON.stringify([c.account,boxOf(c),[...inPen],[...kept],s.link?.side,giftStamp(c),[...eligible].map(m=>m.uid),
+      c.ns.STORY.REGIONS.map(r=>!!r.open),local.map(stamp),under.map(stamp),trading.map(stamp)]);
     if (parentCache.key === key) return parentCache.list;
-    // 没在任何队伍里的先用，其次才借神兽、联盟队伍里的
+    // 同一种蛋先选在培育屋的亲代，其次选空闲的，愿望单最后才借用队员。
     const best = new Map(), taken = {}, rank = mon => Number(inPen.has(mon.uid)) * 1e6 - (kept.has(mon.uid) ? 1e5 : 0) - (mon.fav ? 1e4 : 0) - (mon.level || 0) - g.rankOf(mon) * 100;
     const miss = (mon, place) => {
       if (!mon?.shiny || mon.lent || mon.id === g.DITTO || !g.DEX[mon.id]) return;
       const fam = famOf(c, eggOf(c, mon.id)), [order, text] = whyNot(c, mon, place);
       if (!taken[fam] || order < taken[fam].order) taken[fam] = {name: zh(c, g.DEX[mon.id].name), order, text};
     };
-    for (const mon of [...pen.mons.map(x => x.mon), ...s.mons]) {
-      if (mon.id === g.DITTO) continue;
-      if (!g.onSide(mon) || !g.canLay(mon) || kept.has(mon.uid) && !(mon.shiny && loan.has(mon.uid)) && !inPen.has(mon.uid)) { miss(mon); continue; }
+    for (const mon of local) {
+      if (!eligible.has(mon)) { miss(mon); continue; }
       const egg = eggOf(c, mon.id), slot = egg + (mon.shiny ? 's' : 'n');
       if (!best.has(slot) || rank(mon) > rank(best.get(slot).mon)) best.set(slot, {egg, mon});
     }
-    const near = new Set([...pen.mons.map(x => x.mon), ...s.mons]);
-    for (const mon of g.ownedMons()) if (!near.has(mon)) miss(mon, 'under');
-    for (const mon of g.tradingMons()) miss(mon, 'trade');
+    for (const mon of under) if(!stored.has(mon.uid)) miss(mon,'under');
+    for (const mon of trading) if(!stored.has(mon.uid)) miss(mon,'trade');
     const list = [...best.values()].map(({egg, mon}) => ({
       ...describe(c, egg), uid: mon.uid, mon: mon.id, monName: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, inPen: inPen.has(mon.uid),
+      borrow:kept.has(mon.uid) && !inPen.has(mon.uid),
       dup: isDup(c, egg, g.regOf(mon))
     }));
+    for (const parent of list) if (parent.shiny) delete taken[parent.fam];
     parentCache = {key, list, taken};
     return list;
   }
-  function eggState(c, {count = 24, parents}) {
+  // 只统计普通个体。每只最多补一个位置，已经进化的个体不能再回填前置阶段或另一条分支。
+  function openFamilySlots(g,forms,id,owned) {
+    const slots=new Set(g.famPlaces(id)), children=new Map(), assigned=new Map();
+    for (const slot of slots) if (forms.isMega(slot)) {
+      const base=forms.baseOf(slot);
+      if (!children.has(base)) children.set(base,[]);
+      children.get(base).push(slot);
+    }
+    const paths=new Map();
+    function possible(from) {
+      if (paths.has(from)) return paths.get(from);
+      const order=[],seen=new Set(),queue=[from];
+      for (const node of queue) {
+        if (seen.has(node)) continue;
+        seen.add(node);
+        if (slots.has(node)) order.push(node);
+        if (!forms.isMega(node)) queue.push(...g.familyKids(node),...children.get(node)||[]);
+      }
+      paths.set(from,order);
+      return order;
+    }
+    function seat(from,seen) {
+      for (const slot of possible(from)) {
+        if (seen.has(slot)) continue;
+        seen.add(slot);
+        if (!assigned.has(slot) || seat(assigned.get(slot),seen)) {
+          assigned.set(slot,from);return true;
+        }
+      }
+      return false;
+    }
+    for (const mon of owned) seat(mon,new Set());
+    let missing=0;
+    while (assigned.size<slots.size && seat(id,new Set())) missing++;
+    return missing;
+  }
+  // 按游戏实际蛋种分组。南瓜尺寸等继承形态各自核算，天气形态以孵化时为准。
+  function familyParents(c,list,eggs) {
+    const {g,ns}=c, forms=ns.FORMS, owned=new Map(), demand=new Map(), pendingWeather=new Set();
+    const remember=id=>{
+      const fam=g.famRoot(id);
+      if (!owned.has(fam)) owned.set(fam,[]);
+      owned.get(fam).push(id);
+    };
+    const weatherBases=new Set(forms.LIST.filter(row=>row.weather?.length).map(row=>row.base));
+    for (const mon of g.famPool(undefined,false)) if (!mon.lent && !mon.shiny) remember(mon.id);
+    for (const egg of eggs) {
+      if (egg.shiny || !egg.here) continue;
+      if (weatherBases.has(egg.id)) pendingWeather.add(egg.id);
+      const hatch=forms.hatchForm?.(egg.id) ?? egg.id;
+      remember(forms.femaleHere?.(hatch,'h'+egg.uid) ?? hatch);
+    }
+    return list.map(row=>{
+      const hatch=forms.hatchForm?.(row.id) ?? row.id, fam=g.famRoot(hatch);
+      if (!demand.has(hatch)) {
+        const held=owned.get(fam)||[];
+        const need=pendingWeather.has(row.id) ? 0 : openFamilySlots(g,forms,hatch,held);
+        demand.set(hatch,{need,family:fam,held:held.length,hatch,name:roadName(c,hatch),weather:weatherBases.has(row.id)});
+      }
+      return {...row,fill:demand.get(hatch)};
+    });
+  }
+  function eggState(c, {count = 24, parents, fill=false, wishIds=[]}) {
     const {g, s, ns} = c, P = ns.CONFIG.PENSION, pen = g.pension(), kept = parents ? keptOf(c) : null, lays = new Set(g.pensionLayers().map(x => x.mon.uid)), now = c.now;
     const laid = Number.isFinite(pen.laid) ? pen.laid : (+s.stats?.hatched || 0) + pen.eggs.length, first = laid + g.eggsWaitingN();
+    const eggs=pen.eggs.map(egg=>({uid:egg.uid,id:egg.id,here:!s.link || g.onSide(egg),ready:g.eggReady(egg,now),at:egg.hatchAt,fam:famOf(c,egg.id),
+      shiny:'shiny' in egg ? !!egg.shiny : !P.SHINY_LOCK?.includes(+egg.id) && (Number.isInteger(egg.so) ? egg.so===1 : Number.isInteger(egg.k) && g.fixedRoll('egg',egg.k,0)<g.eggRate(egg))}));
+    const options=parents ? parentsOf(c) : [];
+    // 曾按特殊形态编号保存的家族愿望也按游戏实际产蛋种类核对。
+    const wishEggs={};
+    for (const id of wishIds) if (Number.isSafeInteger(id) && g.DEX[id]) {
+      const egg=eggOf(c,id);
+      if (egg!==id && g.DEX[egg]) wishEggs[id]={id:egg,fam:famOf(c,egg),name:roadName(c,egg)};
+    }
     return {
       account: c.account, busy: busyReason(c) === 'tab' ? 'tab' : busyReason(c) === 'catchup' ? 'catchup' : '',
       // 以后要是又改回由服务器抽，这里就停手
@@ -1250,15 +1409,134 @@
       room: pen.mons.length < g.penOpen('slots'), full: pen.eggs.length >= g.penOpen('eggs'), // 没有会下蛋的亲代时游戏给的是 0，按一整颗算，不然会当成马上要下蛋
       left: Math.max(0, (g.pensionEggGoal() || P.EGG_MIN * 6e4) - (pen.egg || 0)), each: P.EGG_MIN * 6e4,
       eggSlots: g.penOpen('eggs'), hatch: P.HATCH_MIN * 6e4,
-      eggs: pen.eggs.map(egg => ({uid: egg.uid, ready: g.eggReady(egg, now), at: egg.hatchAt, fam: famOf(c, egg.id),
-        shiny: 'shiny' in egg ? !!egg.shiny : !P.SHINY_LOCK?.includes(+egg.id) && Number.isInteger(egg.k) && g.fixedRoll('egg', egg.k, 0) < g.eggRate(egg)})),
+      eggs,
       mons: pen.mons.map(({mon}) => ({uid: mon.uid, id: mon.id, ditto: mon.id === g.DITTO, egg: eggOf(c, mon.id), name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, lays: lays.has(mon.uid), level: g.lvl?.(mon) ?? mon.level, top: !!g.capped?.(mon),
         dup: lays.has(mon.uid) && isDup(c, eggOf(c, mon.id), g.regOf(mon))})),
       rates: {plain: P.SHINY_RATE, parent: P.SHINY_PARENT_RATE, berry: P.SHINY_BERRY_MULT},
-      next: Array.from({length: count}, (_, i) => ({k: first + i, roll: g.fixedRoll('egg', first + i, 0), turn: g.fixedRoll('egg', first + i, 1)})),
-      ...parents && {parents: parentsOf(c), taken: parentCache.taken || {}}
+      next: Array.from({length: count}, (_, i) => ({k: first + i, roll: g.fixedRoll('egg', first + i, 0), turn: g.fixedRoll('egg', first + i, 1),
+        ...(fill && P.SPIKY_PICHU && g.fixedRoll('egg',first+i,2)<P.SPIKY_PICHU.rate && {spikyParents:P.SPIKY_PICHU.parents})})),
+      ...parents && {parents:fill ? familyParents(c,options,eggs) : options, taken:parentCache.taken||{},wishEggs}
     };
   }
+  // 愿望单临时借用。先把受影响的席位交给扩展保存，拿到回执后再核对并操作。
+  const sameSeats=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((x,i)=>x===b[i]);
+  function planParentLoan(c,{account,first,uid,out},preflight=false) {
+    const {g,s,a,ns}=c, state=eggState(c,{count:0});
+    if (account!==c.account || state.first!==first || state.busy || state.server || state.full || !preflight && !state.ditto ||
+        ns.TabLock?.mine?.()===false) return {error:'培育屋状态变化，稍后重试'};
+    const mon=pcParent(c,uid);
+    if (!mon) return {error:'亲代已离开电脑或现在不能下蛋'};
+    const pen=g.pension(), single=ns.FORMS.single?.(mon.id);
+    const conflict=single && pen.mons.find(x=>ns.FORMS.single(x.mon.id)===single);
+    if (conflict) out=conflict.mon.uid;
+    if (!preflight && (out ? !state.mons.some(m=>m.uid===out&&!m.ditto) : !state.room)) return {error:'培育屋的位置已变化'};
+    const member=list=>Array.isArray(list)&&list.includes(uid);
+    const seats=list=>member(list)?[...list]:null;
+    // 还没出发时，游戏第一次检查存活成员就会从计划队伍生成 road。
+    const team=seats(s.team), road=seats(s.road?.length ? s.road : g.plannedTeam?.()||s.team);
+    const saved={account,first,uid,out:out||null,id:mon.id,name:zh(c,g.DEX[mon.id].name),side:s.link?.side||'',
+      team,road,zone:a.zone?.id??null,league:a.league?.reg||'',event:a.event?.id??null,
+      preset:team?s.teamSets?.on??null:null,sets:[],events:[],leagueTeam:seats(a.league?.team),
+      buddy:s.buddy?.uid===uid?{uid,ko:s.buddy.ko||0}:null,sub:null};
+    for(const [i,list] of (s.teamSets?.list||[]).entries())if(member(list))saved.sets.push([i,[...list]]);
+    for(const [key,list] of Object.entries(s.eventTeams||{}))if(member(list))saved.events.push([key,[...list]]);
+    // 队伍只剩一只时先找合法替补。其余情况也优先填上空位，避免捕获入队占用原位。
+    if (team || road) {
+      const busy=parentSeats(c), other=ids=>(ids||[]).filter(x=>x!==uid);
+      const usable=m=>m && m.uid!==uid && !m.lent && m.id!==g.DITTO && g.onSide(m) && g.curHp(m)>0 &&
+        (!team || !g.can(m)&&!g.holdsOne(other(team),m)) &&
+        (!road || !g.holdsOne(other(road),m) && (a.zone ? !g.can(m,'zone',a.zone.id) : a.league ?
+          !g.can(m,'region',a.league.reg) : !g.can(m)) &&
+          (!(a.zone?.elite||a.league) || g.eliteTeam([...other(road),m.uid]).length===road.length));
+      const last=team?.length===1 || road && !other(road).some(x=>{
+        const otherMon=g.getMon(x);return otherMon && g.curHp(otherMon)>0;
+      });
+      // 没有闲置替补时，盒子里仅被预设引用的精灵也能临时顶上，不改它原来的预设。
+      const sub=s.mons.filter(m=>(last||!busy.has(m.uid))&&usable(m)).sort((x,y)=>
+        Number(busy.has(x.uid))-Number(busy.has(y.uid)) || y.level-x.level || g.rankOf(y)-g.rankOf(x))[0];
+      saved.sub=sub?.uid||null;
+      if(!sub && last)return {error:'亲代是队伍最后可用的队员，暂无合法替补'};
+    }
+    return {ticket:saved};
+  }
+
+  function returnParent(c,ticket) {
+    const {s,g,a,ns}=c,{uid,out,sub}=ticket;
+    const busy=busyReason(c);
+    if(c.account!==ticket.account || (s.link?.side||'')!==ticket.side || busy==='tab' || busy==='catchup' || ns.TabLock?.mine?.()===false)
+      return {error:'等待原存档恢复后归还亲代'};
+    const pen=g.pension();
+    if (pen.mons.some(x=>x.mon.uid===uid)) {
+      const swap=out && s.mons.some(m=>m.uid===out) && !s.team.includes(out) && !s.road?.includes(out);
+      let result=swap?g.swapPension(out,uid):g.fromPension(uid);
+      if(swap && result?.error)result=g.fromPension(uid);
+      if(result?.error)return {error:'亲代尚未取回，稍后重试'};
+    }
+    const mon=s.mons.find(m=>m.uid===uid);
+    if(!mon)return {error:'等待原亲代回到盒子后归位'};
+    let changed=false;
+    // 只还借出的那一个位置。队伍被玩家重新编排时不把旧快照整队写回。
+    function restore(list,before,hadSub=false) {
+      if(!before || !Array.isArray(list) || list.includes(uid))return;
+      const at=before.indexOf(uid), rest=before.filter(x=>x!==uid);
+      const vacant=(!hadSub || !sub || !list.length)&&sameSeats(list,rest);
+      const replaced=hadSub && sub && list[at]===sub;
+      if(at<0 || !vacant&&!replaced || g.holdsOne(replaced?list.filter(x=>x!==sub):list,mon)){changed=true;return;}
+      list.splice(at,replaced?1:0,uid);
+    }
+    restore(s.team,ticket.team,true);
+    if(ticket.zone===(a.zone?.id??null)&&ticket.league===(a.league?.reg||'')&&ticket.event===(a.event?.id??null))
+      restore(s.road,ticket.road,true);
+    if(ticket.league&&ticket.league===a.league?.reg)restore(a.league.team,ticket.leagueTeam);
+    for(const [i,ids] of ticket.sets)restore(s.teamSets?.list?.[i],ids);
+    for(const [key,ids] of ticket.events) {
+      const current=s.eventTeams?.[key];
+      restore(current,ids);
+      if(current?.includes(uid)&&Array.isArray(s.teamAway?.[key])){
+        const left=s.teamAway[key].filter(pair=>pair[0]!==uid);
+        if(left.length)s.teamAway[key]=left;else delete s.teamAway[key];
+      }
+    }
+    if(ticket.preset!=null && s.teamSets?.on==null && sameSeats(s.teamSets?.list?.[ticket.preset],s.team))
+      s.teamSets.on=ticket.preset;
+    if(ticket.buddy && !s.buddy?.uid)s.buddy={uid,ko:ticket.buddy.ko};
+    g.save();
+    try{ns.App?.refresh?.();}catch{}
+    return {ok:true,changed};
+  }
+
+  function borrowParent(c,req) {
+    const {s,g,ns}=c,{ticket}=req;
+    if(req.phase==='check')return planParentLoan(c,req,true);
+    if(req.phase==='plan')return planParentLoan(c,req);
+    if(!ticket || ticket.account!==c.account)return {error:'存档已切换'};
+    if(req.phase==='return')return returnParent(c,ticket);
+    const check=planParentLoan(c,ticket);
+    if(req.phase!=='take' || !check.ticket || encode(check.ticket)!==encode(ticket))return {error:check.error||'队伍已变化，重新安排'};
+    const {uid,sub,out}=ticket;
+    const remove=list=>{
+      const i=list.indexOf(uid);
+      if(i>=0)list.splice(i,1,...(sub?[sub]:[]));
+    };
+    try{
+      if(ticket.team){
+        if(s.teamSets)s.teamSets.on=null;
+        remove(s.team);
+      }
+      if(ticket.road){
+        if(!s.road?.length)s.road=ticket.road.slice();
+        remove(s.road);
+      }
+      const result=out?g.swapPension(uid,out):g.toPension(uid);
+      if(result?.error || !g.pension().mons.some(x=>x.mon.uid===uid))throw Error(result?.error||'亲代没有进入培育屋');
+      try{ns.App?.refresh?.();}catch{}
+      return {ok:true};
+    }catch(e){
+      const back=returnParent(c,ticket);
+      return {error:back.error||String(e.message||e),returned:!!back.ok};
+    }
+  }
+
   // 一次只做一步，用的都是培育屋页面里同样的功能。first 对不上说明情况变了，不做
   function eggDo(c, {account, first, act, uid, out, at, berries}) {
     const {g, ns} = c, state = eggState(c, {count: 0});
@@ -1523,7 +1801,7 @@
       if (req.cmd === 'mega-farm-progress') return {ok:true,data:FARM_PROGRESS(ctx())};
       if (req.cmd === 'egg-layers') return {ok:true,data:eggLayers()};
       const run = {live, points, point, steer, park, grounds, grind, catalog, regions, eat: eatBerry, caught: caughtAt,
-        hot, market, 'egg-state': eggState, 'egg-do': eggDo, 'pen-train': penTrain, 'team-train': teamTrain, 'train-box': trainBox, 'nurse-state': nurseState, 'nurse-in': nurseIn, 'nurse-back': nurseBack}[req.cmd] || root.PCTravMain.more?.[req.cmd];
+        hot, market, 'egg-state': eggState, 'egg-do': eggDo, 'egg-parent-loan': borrowParent, 'pen-train': penTrain, 'team-train': teamTrain, 'train-box': trainBox, 'nurse-state': nurseState, 'nurse-in': nurseIn, 'nurse-back': nurseBack}[req.cmd] || root.PCTravMain.more?.[req.cmd];
       if (run) return {ok:true,data:run(ctx(),req)};
       throw Error('未知读取命令');
     } catch (e) {

@@ -36,6 +36,7 @@
   }
   async function step() {
     const stopping = !set.on;
+    if (globalThis.SpiderEggKeeper?.borrowing?.()) { note='孵蛋托管暂借队员，归还后恢复练级'; nextAt=Date.now()+1000; return; }
     if (globalThis.SpiderFarmTeamBusy?.()) { note = '正在为石头换队员，换完再接着练'; nextAt = Date.now() + LOOK; return; }
     const ask = apply => call('team-train', { account: stopping ? undefined : set.account || undefined, seats: Math.max(0, set.seats - ease), wide, picks: picks.uids, buddy: set.buddy, run, stop: stopping, apply });
     const reply = ask(true);

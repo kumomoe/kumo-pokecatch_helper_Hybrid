@@ -90,20 +90,32 @@
       quick:[{text:'全部未收集', title:'所有还没有异色的，先孵稀有的', wish:{t:'rule', need:'dex'}}],
       note(item) {
         if (!keeper?.plan) return null;
-        const next = keeper.plan.find(row => row.wish === SpiderWish.label(item));
-        if (next) return {text:next.index ? '再过 ' + next.index + ' 颗，第 ' + (next.index + 1) + ' 颗就是' : '下一颗就是', good:true};
-        if (item.t === 'rule') return null;
-        return {text:keeper.full.includes(item.fam) ? '异色已集齐' : keeper.shinyParents.includes(item.fam) ? '有异色亲代，等合适的蛋' : keeper.taken?.[item.fam] ? '异色' + keeper.taken[item.fam].name + keeper.taken[item.fam].text : keeper.have.includes(item.fam) ? '缺异色亲代，很少能闪' : '仓库里没有能当亲代的'};
+        const next=keeper.plan.find(row=>row.wish && (row.wishKey ? row.wishKey===SpiderWish.keyOf(item) : row.wish===SpiderWish.label(item)));
+        if(next) {
+          const when=next.index?'预计第 '+(next.index+1)+' 颗':'下一颗就是';
+          return {text:when+(next.move?.borrow?' · 临时借用'+next.move.name:''),good:true};
+        }
+        if (item.t==='rule') return null;
+        const egg=keeper.state?.wishEggs?.[item.id];
+        if (egg && item.t==='mon') return {text:'游戏下出的是'+egg.name+'的蛋，不能直接指定此形态'};
+        const fam=egg?.fam??item.fam, unavailable=keeper.taken?.[fam];
+        if (keeper.full.includes(fam)) return {text:'异色已集齐'};
+        if (keeper.borrowable?.includes(fam)) return {text:'可临时借用异色亲代，等合适的蛋'};
+        if (keeper.shinyParents.includes(fam)) return {text:'有异色亲代，等合适的蛋'};
+        if (unavailable) return {text:'异色'+unavailable.name+unavailable.text};
+        return {text:keeper.have.includes(fam)?'缺异色亲代，很少能闪':'仓库里没有能当亲代的'};
       }
     });
     const RESULT = {none:['不闪', ''], berry:['喂果才闪', 'is-berry'], yes:['会闪', 'is-sure']};
     // 喂加速果时可能几分钟就一颗，一小时内的写分钟
     const later = at => { const hours = (at - Date.now()) / 3600000; return hours < 1 / 30 ? '马上' : hours < 1 ? '约 ' + Math.round(hours * 60) + ' 分钟后' : hours < 48 ? '约 ' + Math.round(hours) + ' 小时后' : '约 ' + Math.round(hours / 24) + ' 天后'; };
     function todo(row) {
+      if (row.advance) return '没有空闲亲代，暂借下普通蛋，之后归还';
+      if (row.ordinary) return '补家族 · 还需 '+row.remaining+' 颗'+(row.weather?' · 形态看孵化天气':'');
       if (row.result === 'none') return '不动亲代';
       if (!row.name) return row.why || '不动亲代';
       const {move} = row;
-      return [move && (move.inPen ? '把' + move.name + '排到这一颗' : '换上' + (move.shiny ? '异色' : '') + move.name), row.feed && '喂 1 个靛莓果'].filter(Boolean).join('，') || '现在的亲代正好';
+      return [move && (move.inPen ? '把' + move.name + '排到这一颗' : move.borrow ? '暂借'+move.name+'，下蛋后归还' : '换上' + (move.shiny ? '异色' : '') + move.name), row.feed && '喂 1 个靛莓果'].filter(Boolean).join('，') || '现在的亲代正好';
     }
     // 上面的时间是怎么算的
     function paceText({settings:chosen, pace, state, nurse}) {
@@ -122,6 +134,7 @@
       const pace = paceText(keeper);
       if ($('egg-pace').textContent !== pace) $('egg-pace').textContent = pace;
       keepOn.checked = settings.on;
+      $('egg-fill-hint').hidden=!settings.fill;
       if (keeper.nurse) {
         nurseOn.checked = keeper.nurse.on;
         nurseNote.textContent = keeper.nurse.on ? keeper.nurse.note || '正在看培育屋' : '蛋孵好时，先换上普通和异色的差不多娃娃，再打开蛋，进度涨了马上换回原来的。';
@@ -144,7 +157,7 @@
       if (changed('plan', rows.map(row => [row.k, row.index, row.result, row.name, row.id, todo(row), later(row.at)]))) {
         $('egg-plan').replaceChildren(...rows.map(row => {
           const el = make('div', 'row egg-row'), [text, tone] = RESULT[row.result], who = make('span', 'egg-who');
-          if (row.name) { who.append(row.name); window.SpiderSprite?.(who, row.id, true); }
+          if (row.name) { who.append(row.name); window.SpiderSprite?.(who, row.id, !row.ordinary); }
           el.append(make('span', 'egg-no', row.index ? '再过 ' + row.index + ' 颗' : '下一颗'), make('small', '', later(row.at)), make('span', 'road-tag ' + tone, text), who, make('small', 'egg-todo', todo(row)));
           return el;
         }));

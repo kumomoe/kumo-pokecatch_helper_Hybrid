@@ -4387,59 +4387,15 @@
         if(key)openLeague[key]=NS.LegendZones?.leagueOpen?!!NS.LegendZones.leagueOpen(key):true;
       }
     }catch{}
-    return {mons,bonus,rosterId,choices,lent,autoSwitch:save.autoSwitch!==false,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,shinyFoes,openElite,openChroma,chromaStage,normalState,normalFoe,isRoam,eliteLock,opensAt,openLeague}};
-  }
-  // 预配队：每个神兽、团体战、精英联盟的专属队伍里现在放着谁，下一个要打的是哪一档。只读，不动存档
-  function eliteSlots(){
-    const game=NS?.Game,save=game?.S,zones=NS?.LegendZones;
-    if(!Array.isArray(save?.mons)||!save.trainer||!zones)return {error:'等待游戏载入仓库。'};
-    const name=id=>game.DEX[id]?.name||'#'+id, teamOf=slot=>[...save.eventTeams?.[slot]||[]];
-    const targets=[], skipped=[];
-    const add=(slot,data)=>targets.push({slot,team:teamOf(slot),...data});
-    for(const zone of [...zones.ZONES,...zones.ROAM_ZONES,...zones.MEGA_ZONES]){
-      const {id}=zone, state=zones.state(zone);
-      if(zone.wb||zone.mch||state==='locked')continue;
-      const foe=Number(zones.eliteFoe(zone))||id, best=Number(zones.eliteBest(id))||0, stage=Number(zones.chromaStage(id))||0;
-      const target={mode:zone.mega?'mega_raid':'legend_elite',zoneId:id,foe,name:name(foe)};
-      // 异色：打完精英 V 才轮到；抓到过异色的不再列
-      const shiny=()=>{if(stage===1||stage===2)add('zone:'+id,{...target,tier:6,shiny:true});};
-      if(zone.mega&&!NS.MegaRaid?.capDone?.(id))add('zone:'+id,{...target,tier:0,fresh:true});
-      else if(state!=='done'){
-        if(zone.roam)skipped.push({name:name(foe),why:'游走神兽没有专属队伍'});
-        else{const now=Number(zones.foe?.(zone))||foe;add('zone:'+id,{...target,mode:'legend_capture',foe:now,name:name(now),tier:0,fresh:true});}
-      }
-      else if(zone.chromaOf)shiny();
-      else if(zones.eliteShown?.(zone)===false)skipped.push({name:name(foe),why:'精英挑战还没有解锁'});
-      else if(best<5)add('zone:'+id,{...target,tier:best+1});
-      else shiny();
+    // 战斗任务只读取本次团体战能上场的队员，不修改存档里的队伍。
+    const taskRaidId=options?.taskRaidId;
+    let currentTeam;
+    if(Number.isSafeInteger(taskRaidId)&&taskRaidId>0){
+      const team=(save.eventTeams?.['zone:'+taskRaidId]||[]).filter(uid=>seenUids.has(uid));
+      // 团体战的抓捕档也使用精英 I 的上阵限制。
+      currentTeam=game.eliteTeam(team);
     }
-    for(const {key} of NS.STORY.REGIONS){
-      if(!key||!zones.leagueOpen?.(key))continue;
-      const best=Number(zones.leagueBest?.(key)??save.eliteLeague?.[key]?.t)||0;
-      if(best<5)add('league:'+key,{mode:'league_elite',region:key,name:'',tier:best+1});
-    }
-    return {account:trainerKey(),targets,skipped};
-  }
-  // 预配队的撤销：队伍还是当时放进去的那几只才换回去，玩家自己又改过的不动
-  function restoreEliteSlots({account,slots}={}){
-    const save=NS?.Game?.S;
-    if(!Array.isArray(save?.mons)||!save.trainer)return {error:'等待游戏载入仓库。'};
-    if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页操作。'};
-    if(account!==trainerKey())return {error:'这些队伍属于另一个存档。'};
-    const owned=new Set(save.mons.map(mon=>mon.uid));
-    let restored=0, changed=0;
-    for(const [slot,{before,after}] of Object.entries(slots||{})){
-      const team=save.eventTeams?.[slot];
-      if(!/^(zone|league):/.test(slot)||!Array.isArray(team))continue;
-      if(JSON.stringify(team)!==JSON.stringify(after)){changed++;continue;}
-      team.splice(0,team.length,...before.filter(uid=>owned.has(uid)));
-      restored++;
-    }
-    if(restored){
-      NS.Game.save();
-      try{NS.App?.refresh?.();}catch{}
-    }
-    return {done:true,restored,changed};
+    return {mons,bonus,rosterId,choices,lent,currentTeam,autoSwitch:save.autoSwitch!==false,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,shinyFoes,openElite,openChroma,chromaStage,normalState,normalFoe,isRoam,eliteLock,opensAt,openLeague}};
   }
   // 抓游走神兽要换上当前队伍，这里记下玩家原来的队伍和正在用的预设，抓完再换回去，五个预设都不动。
   // 旅途中两边地区各有一支队伍，分开记
@@ -5731,7 +5687,7 @@
       scanDepth:ugScanDepthOf(msg.scanDepth),capDepth:msg.capDepth===true,lend:msg.lend===true,bans:msg.bans===true,excludedUids,skipTeam:msg.skipTeam===true,
       ten:msg.ten===true||op==='plan-ten'||op==='plan-next'||op==='verify-ten'};
   }
-  const operations=new Set(['apply-preset','reports','pokeblock','elite-box','elite-slots','elite-slots-restore','elite-apply','elite-restore-bans','elite-restore-team','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','zone-enter']);
+  const operations=new Set(['apply-preset','reports','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-restore-team','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
@@ -5800,7 +5756,6 @@
     let data;
     try{
       if(op==='elite-box')data=eliteBox(options);
-      else if(op==='elite-slots')data=eliteSlots();
       else if(op==='candy-stop'){candyFeedCancelled=true;rememberMine('candy',null);data={cancelled:true};}
       else if(!nativeReady())data={error:isCalculation?'计算版尚未读到游戏数据，请刷新官网并打开游戏内的地下通道。':'暂未读到游戏运行数据，请刷新游戏页。'};
       else if(op==='candy-state')data=candyState();
@@ -5812,7 +5767,6 @@
       else if(op==='elite-battle-state')data=eliteBattleState(options);
       else if(op==='elite-restore-bans')data=restoreEliteTempBans();
       else if(op==='elite-restore-team')data=restoreOwnTeam(options?.backup);
-      else if(op==='elite-slots-restore')data=restoreEliteSlots(options);
       else if(op==='elite-leave-catch')data=eliteLeave(options);
       else if(op==='zone-enter')data=zoneEnter(options);
       else if(op==='spiky-pichu')data={...spikyPichu(),tower:window.SpiderTowerEggs.read(NS),server:window.SpiderTowerEggs.byServer(NS)};
