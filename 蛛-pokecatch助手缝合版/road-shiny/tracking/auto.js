@@ -116,7 +116,7 @@
   }
 
   const BUSY = {
-    tab:'游戏已在别的页面打开，这里先停着', catchup:'游戏正在补算离开期间的进度',
+    paused:'游戏已暂停，暂不垫步', tab:'游戏已在别的页面打开，这里先停着', catchup:'游戏正在补算离开期间的进度',
     special:'正在打活动、传说或联盟，打完再出发', pending:'请先处理游戏里的选择'
   };
   const give = (k, text) => { say(text); PCTPlan.drop(k); target = null; };
@@ -170,25 +170,85 @@
   }
 
   /* ---------- 离得远时刷场次 ---------- */
-  let grounds = {at:0, list:[]}, grinding = '';
+  const SAMPLE_K = 12, DAY = 86400000;
+  let grounds = {at:0,list:[]}, grinding = '', lap = null;
+  const lane = row => row.firstThree ? 'gray3' : 'map-'+row.ch;
+  const usable = (x,at) => x?.n>0 && Number.isFinite(x.ms) && x.ms>0 && at>=x.at && at-x.at<DAY;
+  // 灰色徽章前三战和原来的整图打法分开测，避免混合两种跑法的用时。
+  function fastest(routes,stats,places,left,at) {
+    const gray=routes.find(x=>x.firstThree), maps=routes.filter(x=>!x.firstThree);
+    const previous=maps.filter(x=>usable(places[x.ch],at) && places[x.ch].n>=SAMPLE_K)
+      .sort((a,b)=>places[a.ch].ms-places[b.ch].ms)[0];
+    const tests=[...new Set([gray,previous,...maps.slice(0,3)].filter(Boolean))];
+    const known=routes.filter(x=>usable(stats[lane(x)],at) && stats[lane(x)].n>=SAMPLE_K)
+      .sort((a,b)=>stats[lane(a)].ms-stats[lane(b)].ms);
+    // 已接近闪点时不切去试新图。没有测速记录时优先灰色前三战。
+    if (left!=null && left<=NEAR) return known[0] || gray || previous || maps[0];
+    return tests.find(x=>!known.includes(x)) || known[0] || tests[0];
+  }
+  function finishLap(row,stats,wildN,at) {
+    const key=lane(row), prior=lap;
+    lap={key,ch:row.ch,wildN,at,seen:at};
+    if (!prior || prior.key!==key) return;
+    const count=wildN-prior.wildN, elapsed=at-prior.at;
+    if (count<=0 || (row.firstThree ? count!==3 : count>row.wild+5) || elapsed<=0 || elapsed/count>=180000) return;
+    const old=usable(stats[key],at)?stats[key]:null;
+    const weight=Math.min(60,old?.n||0);
+    stats[key]={name:row.name,n:(old?.n||0)+count,ms:((old?.ms||0)*weight+elapsed)/(weight+count),at};
+    if ((old?.n||0)<SAMPLE_K && stats[key].n>=SAMPLE_K) {
+      log(row.name+' 实测 '+(stats[key].ms/1000).toFixed(2)+' 秒/K（含重开）');
+      void PCTPlan.savePace();
+    }
+  }
+  function endGrind() {
+    lap=null;
+    grinding='';
+    PCTLive.shortLap=false;
+  }
   async function grind(left) {
-    if (Date.now() - grounds.at > 1800000) grounds = {at:Date.now(), list:await PCTLive.call('grounds')};
-    const {places, now} = PCTLive, tested = x => places[x.ch]?.n >= 12;
-    // 先把看起来最快的三张图各试一会儿，之后一直用实测最快的
-    const known = grounds.list.filter(tested).sort((x, y) => places[x.ch].ms - places[y.ch].ms), here = known.find(x => x.ch === now.chapter);
-    // 差不多快就不换来换去
-    const pick = grounds.list.slice(0, 3).find(x => !tested(x)) || (here && places[here.ch].ms < places[known[0].ch].ms * 1.15 ? here : known[0]);
-    if (!pick) return say('没有合适的图可以刷场次');
-    const result = await PCTLive.call('grind', {account:now.account, ch:pick.ch, go:mayEnter()});
-    if (result.state === 'entered') entered();
-    grinding = pick.name;
-    say(result.state === 'busy' ? BUSY[result.busy] : '在' + pick.name + '刷场次' + (left === null ? '' : '，离下一只还有 ' + left + ' 场'));
+    const {places,now}=PCTLive, scope=now.grindScope, at=Date.now();
+    if (grounds.scope!==scope || at-grounds.at>1800000) {
+      grounds={scope,at,list:await PCTLive.call('grounds')};
+      endGrind();
+    }
+    if (!auto || paused || PCTPlan.settings.far!=='farm' || now.account!==PCTLive.now.account) return endGrind();
+    if (PCTLive.grindBook.scope!==scope) PCTLive.grindBook={scope,stats:{}};
+    const stats=PCTLive.grindBook.stats;
+    if (lap && (at-lap.seen>15000 || now.chapter!==lap.ch || now.wildN<lap.wildN)) lap=null;
+    const pick=fastest(grounds.list,stats,places,left,at);
+    if (!pick) {endGrind();return say('没有合适的图可以刷场次');}
+    const returnAt=target ? target.k-Math.max(FAR,target.choice.startAt||0) : null;
+    const result=await PCTLive.call('grind',{account:now.account,ch:pick.ch,firstThree:!!pick.firstThree,go:mayEnter(),returnAt});
+    if (result.state==='unavailable') {
+      grounds.list=grounds.list.filter(x=>x!==pick);
+      endGrind();
+      return say(pick.name+' 暂不能用，改试其他路线');
+    }
+    if (result.state==='busy' || result.state==='account' || result.state==='near') {
+      endGrind();
+      return say(BUSY[result.busy]||'正在核对下一场路线');
+    }
+    const key=lane(pick);
+    if (lap && lap.key!==key) {
+      // 同图刚重开时可以直接开始另一种跑法。中途切图则放弃不完整的样本。
+      if (lap.ch===pick.ch && lap.wildN===now.wildN) lap.key=key;
+      else lap=null;
+    }
+    if (result.state==='entered') {
+      entered();
+      finishLap(pick,stats,result.wildN,Date.now());
+    } else if (lap) lap.seen=at;
+    PCTLive.shortLap=!!pick.firstThree;
+    grinding=pick.name;
+    const sample=stats[key], speed=usable(sample,Date.now()) && sample.n>=SAMPLE_K ? (sample.ms/1000).toFixed(2)+' 秒/K' : '测速中';
+    say('在'+pick.name+'垫步 · '+speed+(left===null?'':'，离下一只还有 '+left+' 场'));
   }
 
   const active = () => auto || PCTPlan.hasPicks();
   let savedPace = 0;
   async function tick() {
-    if (busy || document.hidden) return;
+    if (document.hidden) { endGrind(); return; }
+    if (busy) return;
     busy = true;
     try {
       const now = await PCTLive.refresh();
@@ -198,14 +258,15 @@
       const list = await PCTPlan.update(auto,active());
       PCTPlan.tidy();
       remind(now, list);
-      if (!active() || paused || globalThis.SpiderLoopActive?.()) { target = null; if (active()) say(paused ? '等战斗任务调度' : '等待定点循环让出战斗'); return; }
+      if (!active() || paused || globalThis.SpiderLoopActive?.()) { endGrind(); target = null; if (active()) say(paused ? '等战斗任务调度' : '等待定点循环让出战斗'); return; }
       const next = list.find(entry => entry.choice && entry.k >= now.wildN) || null;
       if (target?.k !== next?.k) nextEnterAt = 0;
       target = next;
       grinding = '';
       const left = next ? next.k - now.wildN : null;
       // 另有异色正在打，或就在眼前，不去打扰
-      if (now.met && now.met.k !== next?.k) return say('正在打异色' + now.met.name);
+      if (now.met && now.met.k !== next?.k) {endGrind();return say('正在打异色' + now.met.name);}
+      if (!auto || PCTPlan.settings.far!=='farm' || next && (next.choice.sourceNote || left<=Math.max(FAR,next.choice.startAt||0) || next.choice.hold && left<=NEAR)) endGrind();
       if (next && next.choice.sourceNote) return await steer(next);
       if (next && left <= Math.max(NEAR,next.choice.startAt||0)) {
         const {hold:when} = next.choice;
@@ -227,7 +288,7 @@
   globalThis.PCTAuto = {
     tick,
     get auto() { return auto; },
-    set auto(value) { auto = value === true; if (!listed) paused = false; if (!auto) { target = null; note = ''; } },
+    set auto(value) { auto = value === true; if (!listed) paused = false; if (!auto) { endGrind(); target = null; note = ''; } },
     get target() { return target; },
     get note() { return note; },
     get history() { return history.list; },
@@ -237,6 +298,7 @@
     isActing:() => !paused && !!globalThis.SpiderRoadEnabled?.() && active(),
     debugLog:() => [
       '[环境] 助手 v' + chrome.runtime.getManifest().version_name + ' · 野怪序号 ' + PCTLive.now?.wildN + ' · 每场约 ' + Math.round(PCTLive.pace / 1000) + ' 秒',
+      '[垫步实测] ' + JSON.stringify({route:grinding,stats:PCTLive.grindBook?.stats}),
       '[洛托姆] ' + JSON.stringify(PCTLive.now?.rotom || []),
       '[路线] ' + JSON.stringify({chapter:PCTLive.now?.chapter,reg:PCTLive.now?.reg,selected:target?.choice}),
       '[设置] 全自动 ' + (auto ? '开' : '关') + ' · ' + JSON.stringify(PCTPlan.settings) + ' · 愿望单 ' + PCTPlan.wishes.map(SpiderWish.label).join('、'),
@@ -260,7 +322,7 @@
       return {on, urgent:on && near(), waiting:on && !paused && !wantsBattle(), off:!globalThis.SpiderRoadEnabled?.(), ready:on && wantsBattle(), running:on && !paused && wantsBattle(), done:auto && !target && !PCTPlan.hasPicks() && PCTPlan.settings.fallback === 'skip' && !PCTPlan.wishes.length, note:note || hint()};
     },
     // 任务列表开着时先在一旁等：只算闪点，不进图、不刷场次；ready 变成真以后由列表叫它
-    arm() { if (!listed) { listed = true; mine = !active(); } if (mine && !active()) globalThis.SpiderRoadStart?.(); paused = true; target = null; grinding = note = ''; },
+    arm() { if (!listed) { listed = true; mine = !active(); } if (mine && !active()) globalThis.SpiderRoadStart?.(); paused = true; target = null; endGrind(); note = ''; },
     // 列表关了：恢复成开列表之前的样子
     disarm() { if (!listed) return; listed = false; paused = false; if (mine) globalThis.SpiderRoadOff?.(); mine = false; },
     start() { if (!active()) globalThis.SpiderRoadStart?.(); paused = false; },
@@ -270,6 +332,7 @@
       const check = () => {
         if (near() && active()) return void setTimeout(check, 1000);
         paused = true;
+        endGrind();
         target = null;
         resolve();
       };

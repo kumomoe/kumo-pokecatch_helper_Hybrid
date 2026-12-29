@@ -282,3 +282,77 @@ test('过期或损坏的测速记录重新采样，统计失败也不能阻止�
   Object.freeze(live.places);
   at+=4500;s.wildN++;assert.equal((await live.refresh()).wildN,s.wildN);
 });
+function grayWorld(){
+  const f=fixture([['kanto','Route 1',{base:{25:1}}],['johto','Route 20',{base:{123:1}}]]);
+  const {ns,c,s,state}=f,gray=ns.STORY.CHAPTERS[0];
+  gray.name='Badge Roche';
+  const route=Object.assign(gray.steps[0],{bg:'prairie',trainers:0,item:true});
+  gray.steps=[{kind:'gift',gift:{key:'starter'}},route,{kind:'heal'}, {...route,name:'Route 2',wild:2},{...route,name:'Forêt de Jade',wild:4,trainers:2}];
+  ns.STORY.CHAPTERS[1].steps[0].wild=9;
+  s.adv.gifts.starter=true;
+  const createNodes=()=>[{type:'item'},{type:'wild',name:'Route 1'},{type:'item'},{type:'wild',name:'Route 1'},{type:'wild',name:'Route 1'},{type:'heal'},{type:'wild',name:'Route 2'}];
+  s.adv.nodes=createNodes();
+  c.SpiderGo.chapter=(ns,ch,restart)=>{
+    state.seen.push({ch,restart});
+    if(s.adv.battle?.wk!=null)s.wildN=s.adv.battle.wk;
+    Object.assign(s.adv,{chapter:ch,node:0,nodes:createNodes(),battle:null});
+  };
+  f.grind=opts=>f.ask('grind',{account:'42:5',ch:0,go:true,firstThree:true,...opts});
+  return f;
+}
+test('灰色徽章首段固定三战才启用，忽略道具格，第三战尚未结算不重开',()=>{
+  const {s,ask,grind,state}=grayWorld();
+  const routes=ask('grounds');
+  assert.equal(routes[0].firstThree,true);
+  assert.ok(routes.find(x=>x.ch===0&&!x.firstThree&&x.wild===9));
+  for(const node of [0,1,2,3,4]){s.adv.node=node;assert.equal(grind().state,'stay');}
+  s.wildN=80;s.adv.battle={kind:'wild',wk:79,enemies:[{shiny:false}]};
+  assert.equal(grind().state,'stay');assert.equal(state.seen.length,0);
+  s.adv.battle=null;s.adv.node=5;
+  assert.equal(grind({firstThree:false}).state,'stay');assert.equal(grind({go:false}).state,'ready');
+  const done=grind();assert.equal(done.state,'entered');assert.equal(done.wildN,80);assert.deepEqual(state.seen,[{ch:0,restart:true}]);
+});
+test('灰色垫步不会打断闪光、训练家、游戏选择、等待操作和目标切图；地图变化时退回原跑法',()=>{
+  const {s,ns,grind,state,ask}=grayWorld();s.adv.node=5;
+  assert.equal(grind({returnAt:s.wildN}).state,'near');
+  assert.equal(grind({account:'other'}).state,'account');
+  s.adv.battle={kind:'wild',wk:s.wildN,enemies:[{shiny:true}]};assert.equal(grind().state,'fight');
+  s.adv.battle={kind:'trainer'};assert.equal(grind().state,'fight');
+  s.adv.battle=null;s.adv.pending={type:'gift'};assert.equal(grind().state,'busy');
+  s.adv.pending=null;s.adv.paused=true;assert.equal(grind().state,'busy');
+  s.adv.paused=false;ns.TabLock={mine:()=>false};assert.equal(grind().state,'busy');
+  ns.TabLock=null;delete s.adv.gifts.starter;assert.equal(grind().state,'unavailable');
+  s.adv.gifts.starter=true;s.adv.nodes[2]={type:'trainer'};assert.equal(grind().state,'unavailable');
+  ns.STORY.CHAPTERS[0].steps[1].trainers=1;
+  assert.ok(!ask('grounds').some(x=>x.firstThree));assert.equal(state.seen.length,0);
+});
+test('测速按实际 K 增量计入重开，灰色前三战和整图两种跑法均能胜出',async()=>{
+  for(const shortWins of [true,false]){
+    const {load,c,storage}=grayWorld();
+    let time=baseline, count=100, chapter=1;
+    c.Date=class extends Date{static now(){return time;}};
+    const routes=[{ch:0,name:'灰色前三战',firstThree:true,wild:3},{ch:0,name:'灰色整图',wild:6}];
+    const entry={k:1200,choice:{id:95,ids:[95],name:'大岩蛇'}};
+    const calls=[];
+    const clock={account:'T',grindScope:'T/1',wildN:count,chapter,met:null};
+    c.PCTLive={places:{},now:clock,grindBook:{scope:'',stats:{}},refresh:async()=>Object.assign(clock,{wildN:count,chapter}),
+      call:async(cmd,args)=>{
+        if(cmd==='grounds')return routes;
+        if(cmd==='steer')return {state:'stay',left:5};
+        assert.equal(cmd,'grind');calls.push(args.firstThree);chapter=0;
+        return {state:'entered',wildN:count};
+      }};
+    c.PCTPlan={settings:{far:'farm'},list:[entry],hasPicks:()=>false,savePace:async()=>{},update:async()=>[entry],tidy(){}};
+    c.SpiderRoadEnabled=()=>true;load('road-shiny/tracking/auto.js');c.PCTAuto.auto=true;
+    await c.PCTAuto.tick();
+    const shortMs=shortWins?6000:12000;
+    for(let i=0;i<4;i++){count+=3;time+=shortMs;await c.PCTAuto.tick();}
+    // 切换整图试跑。首轮尚未形成完整同线路样本。
+    for(let i=0;i<3;i++){count+=6;time+=13200;await c.PCTAuto.tick();}
+    const {gray3:short,'map-0':long}=c.PCTLive.grindBook.stats;
+    assert.equal(short.n,12);assert.equal(short.ms,shortMs/3);assert.equal(long.ms,2200);
+    time+=3000;await c.PCTAuto.tick();assert.equal(calls.at(-1),shortWins);
+    const n=calls.length;entry.k=count+5;await c.PCTAuto.tick();assert.equal(calls.length,n);
+    c.PCTPlan.settings.far='none';entry.k=count+200;await c.PCTAuto.tick();assert.equal(calls.length,n);
+  }
+});

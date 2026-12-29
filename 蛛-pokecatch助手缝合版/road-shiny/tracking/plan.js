@@ -55,6 +55,7 @@
     }
     PCTLive.pace = saved[PACE]?.pace ?? old?.pace;
     PCTLive.places = saved[PACE]?.places;
+    PCTLive.grindBook = saved[PACE]?.grindBook;
   }).catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
@@ -240,7 +241,7 @@
     unpick:k=>changePick(k,null),
     clearPicks() { picks={}; immediate=null; dirty=true; return savePicks().catch(()=>{}); },
     drop(k) { dropped.add(k); if (picks[k]) void forget(k); dirty = true; },
-    savePace:() => chrome.storage.local.set({[PACE]:{pace:PCTLive.pace, places:PCTLive.places}}).catch(() => {}),
+    savePace:() => chrome.storage.local.set({[PACE]:{pace:PCTLive.pace, places:PCTLive.places, grindBook:PCTLive.grindBook}}).catch(() => {}),
     // 只排除本次复核失败的具体形态，不连带跳过同家族的其他精灵。
     avoid(k, id) { avoided.add(k + '|' + id); dirty = true; },
     tidy() { const {wildN} = PCTLive.now; for (const k of Object.keys(picks)) if (Number(k) < wildN) void forget(k); for (const k of dropped) if (k < wildN) dropped.delete(k); for (const key of avoided) if (parseInt(key) < wildN) avoided.delete(key); }

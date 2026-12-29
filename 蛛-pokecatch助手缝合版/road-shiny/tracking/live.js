@@ -26,7 +26,7 @@
   const LIMIT = 32, HOUR = 3600000, SLICE = HOUR / 2, DAY = 24 * HOUR;
   let now = null, revision = 0, routeRevision = 0;
   let pace = 12000;      // 平均几毫秒打一场野怪，用来估计到时的天气和昼夜
-  let mark = null, places = {};
+  let mark = null, places = {}, grindBook = {scope:'',stats:{}}, shortLap = false;
   let list = null, listPace = 0, listAt = 0;
   const infos = new Map();
 
@@ -40,12 +40,12 @@
     if (mark?.account === state.account && fought > 0 && fought <= 5 && each > 0 && each < 180000) {
       pace += (Math.max(1000, each) - pace) * 0.1;
       // 每张图各记一份，刷场次时挑最快的
-      if (mark.chapter === state.chapter) {
+      if (mark.chapter === state.chapter && !mark.shortLap && !shortLap) {
         const old = places[state.chapter], fresh = validPace(old,at) ? old : {ms:each,n:0};
         places[state.chapter] = {ms:fresh.ms + (each - fresh.ms) / Math.min(20, fresh.n + 1), n:fresh.n + 1, at};
       }
     }
-    mark = {account:state.account, wildN:state.wildN, chapter:state.chapter, at};
+    mark = {account:state.account, wildN:state.wildN, chapter:state.chapter, at, shortLap};
   }
 
   async function refresh() {
@@ -97,6 +97,11 @@
     get now() { return now; },
     get pace() { return pace; },
     set pace(value) { if (Number.isFinite(value) && value > 0 && value < 180000) pace = value; },
+    get grindBook() { return grindBook; },
+    set grindBook(value) {
+      if (typeof value?.scope==='string' && value.stats && typeof value.stats==='object' && !Array.isArray(value.stats)) grindBook=value;
+    },
+    set shortLap(value) { shortLap=!!value; },
     get places() { return places; },
     set places(value) { if (value && typeof value === 'object') places = {...value}; }
   };

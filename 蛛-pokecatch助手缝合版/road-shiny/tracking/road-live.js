@@ -800,6 +800,7 @@
       account: c.account, wildN: nextWild(c), stamp: stampOf(c), busy: busyReason(c), now: c.now,
       routeStamp:encode([c.a.chapter, c.a.nodes.map(n=>[n.type,n.name,n.phenom,n.special,n.way,n.roamer,n.megaRaid])]),
       rotom:rotomState(c), buffMinutes:c.ns.CONFIG.BUFF_MIN || 60,
+      grindScope: encode([c.account,c.s.link?.side,c.a.speed,c.a.unlocked,c.ns.CONFIG.VERSION]),
       chapter: c.a.chapter, league: !!c.ns.STORY.CHAPTERS[c.a.chapter]?.league, met: shinyFight(c), capture: !!c.a.capture?.on, reg: c.ns.STORY.regionOf(c.a.chapter).key,
       stock: Object.fromEntries(BERRY_KEYS.map(key => [key, c.g.itemCount(key)])), starfUntil: c.g.buff('shiny')?.until || 0,
       side: c.s.link ? zh(c, c.ns.STORY.REGIONS.find(r => r.key === c.s.link.to)?.name) : '',
@@ -926,7 +927,12 @@
     return {state: stop || 'entered', place: zh(c, CHAPTERS[ch].name)};
   }
 
-  // 刷场次用的章：野外战占比越高，每场越快
+  // 灰色徽章的第一条路线固定有三场野怪。只在游戏仍符合这一布局时加入候选。
+  function grayStart(c) {
+    const ch=c.ns.STORY.CHAPTERS[0], first=ch?.steps.find(x=>x.kind==='route');
+    return c.ns.STORY.regionOf(0)?.key==='kanto' && ch.name==='Badge Roche' &&
+      first?.wild===3 && !first.trainers && first.bg==='prairie' ? first : null;
+  }
   function grounds(c) {
     const now = timeAt(c, c.now), byCh = new Map();
     for (const place of places(c)) {
@@ -936,16 +942,41 @@
       row.other = Math.max(row.other, place.fights);
       byCh.set(place.ch, row);
     }
-    return [...byCh.values()].filter(x => x.wild >= 6).sort((x, y) => x.other / x.wild - y.other / y.wild || x.ch - y.ch).slice(0, 8);
+    const list = [...byCh.values()].filter(x => x.wild >= 6).sort((x, y) => x.other / x.wild - y.other / y.wild || x.ch - y.ch).slice(0, 8);
+    if (byCh.has(0) && grayStart(c)) list.unshift({ch:0,firstThree:true,name:'灰色徽章前三战',wild:3,other:0});
+    return list;
   }
-  // 在 ch 这一章刷场次：野外战打完就重开，不去打后面的道馆
-  function grind(c, {account, ch, go}) {
-    if (c.account !== account) return {state: 'account'};
-    const busy = busyReason(c);
-    if (busy) return {state: 'busy', busy};
-    const more = c.a.nodes.some((node, i) => node.type === 'wild' && i >= c.a.node);
-    if (c.a.chapter === ch && more) return {state: 'stay'};
-    return {state: enter(c, ch, go) || 'entered'};
+
+  // 游戏开战就预占一个 K，中途离开会退还。用已走过的野怪格判断第三战是否已结算。
+  function grind(c, {account, ch, go, firstThree=false, returnAt}) {
+    if (c.account !== account) return {state:'account'};
+    const busy = busyReason(c), {a,ns}=c, w=nextWild(c);
+    if (busy || ns.TabLock?.mine?.()===false || a.paused) return {state:'busy',busy:busy || (a.paused?'paused':'tab')};
+    if (Number.isSafeInteger(returnAt) && w>=returnAt) return {state:'near'};
+    if (a.battle?.enemies?.some(mon=>mon.shiny)) return {state:'fight'};
+    const place=places(c).find(x=>x.ch===ch);
+    if (!place || !isOpenPlace(c,place) || isFarSide(c,place.reg) || waitsForPlayer(c,ch)) return {state:'unavailable'};
+    const gray=firstThree && ch===0 && grayStart(c);
+    if (firstThree && !gray) return {state:'unavailable'};
+    if (a.chapter===ch) {
+      if (gray) {
+        let count=0, end=-1;
+        for (const [i,node] of a.nodes.entries()) {
+          if (node.type==='item') continue;
+          if (node.type!=='wild' || node.name!==gray.name || node.special || node.way || node.event ||
+              node.roamer && ns.Roaming?.free?.(node.roamer) || node.megaRaid && ns.MegaChapters?.active?.(node.megaRaid)) break;
+          if (++count===3) {end=i;break;}
+        }
+        if (end<0) return {state:'unavailable'};
+        if (a.node<=end) return {state:'stay'};
+      } else if (a.nodes.some((node,i)=>node.type==='wild' && i>=a.node)) return {state:'stay'};
+    }
+    const before=a.nodes;
+    const stop=enter(c,ch,go);
+    if (stop) return {state:stop};
+    const after=ctx();
+    if (after.a.chapter!==ch || after.a.nodes===before) return {state:'unavailable'};
+    return {state:'entered',wildN:nextWild(after)};
   }
 
   // 吃一颗，和背包里点一下是同一个功能。成不成看库存和生效时间。

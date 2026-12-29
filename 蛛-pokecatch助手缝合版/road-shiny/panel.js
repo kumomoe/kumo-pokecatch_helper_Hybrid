@@ -127,7 +127,7 @@
       return el;
     }));
     choices('road-fallback', 'fallback', [['new', '抓没收集的', '挑一只还没有异色的'], ['any', '什么都抓', '挑一只抓得到的'], ['skip', '跳过', '这一场不管，照常打']]);
-    choices('road-far', 'far', [['none', '照常打', '不换图，离得近了才出发'], ['farm', '去最快的图刷场次', '先试三张图各打一会儿，之后一直在最快的那张打，场次涨得最快']]);
+    choices('road-far', 'far', [['none', '照常打', '不换图，离得近了才出发'], ['farm', '去最快的图刷场次', '优先试灰色徽章前三战，与整图跑法比较每增加 1 K 的实际用时，计入重开耗时，自动用更快的路线']]);
     const toggles = [...host.querySelectorAll('[data-set]')], numbers = [[$('road-keep'), 'keep'], [$('road-remind'), 'remind']];
     for (const input of toggles) input.onchange = () => void send({type:'settings', patch:{[input.dataset.set]:input.checked}});
     for (const [input, key] of numbers) input.onchange = () => void send({type:'settings', patch:{[key]:Number(input.value)}});
