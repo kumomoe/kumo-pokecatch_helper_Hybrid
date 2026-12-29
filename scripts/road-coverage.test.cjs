@@ -555,3 +555,22 @@ test('按图鉴排除重复形态只影响新规则，原未收集、手选及�
   assert.ok(c.SpiderWish.match(exact,wash));assert.ok(!c.SpiderWish.match(entry,wash));
   assert.ok(c.SpiderWish.match({t:'mon',id:47902},wash));assert.ok(c.SpiderWish.match(entry,list.find(x=>x.id===26)));
 });
+
+test('盒子里的喷火龙 Y 只有专属队伍留位时仍可做亲代，真实出战、伙伴和排班继续保护',()=>{
+  const {s,c,g,ns,ask}=fixture();
+  const mon={id:70062,uid:'fire',shiny:true,level:82,reg:'kanto'};
+  g.DEX[70062]={...g.DEX[6],name:'超级喷火龙Y'};
+  Object.assign(g,{DITTO:132,regOf:m=>m.reg,onSide:()=>true,rankOf:()=>0,pension:()=>({mons:[],eggs:[]}),penOpen:()=>4,
+    pensionLayers:()=>[],pensionHasDitto:()=>false,pensionEggGoal:()=>0,eggsWaitingN:()=>0});
+  Object.assign(ns.CONFIG,{PENSION:{BERRIES:{},EGG_MIN:30,HATCH_MIN:10},SOLO:true});
+  ns.FORMS.baseOf=id=>id===70062?6:id;g.PREVO={6:{from:5},5:{from:4}};
+  ns.STORY.REGIONS[0].dex=[1,721];
+  Object.assign(s,{mons:[mon],team:[],eventTeams:{},teamAway:{'zone:150':[['fire',2]]}});
+  const view=()=>ask('egg-state',{count:1,parents:true});
+  assert.ok(view().parents.some(x=>x.id===4&&x.mon===70062));
+  s.team=['fire'];assert.match(view().taken[4].text,/出战队伍/);
+  s.team=[];s.buddy={uid:'fire'};assert.match(view().taken[4].text,/伙伴/);
+  s.buddy=null;c.SpiderMineReservedUids=()=>['fire'];assert.match(view().taken[4].text,/排班/);
+  c.SpiderMineReservedUids=()=>[];s.adv.zone={id:150};assert.equal(view().parents.length,0);
+  s.adv.zone=null;assert.equal(view().parents[0].id,4);
+});

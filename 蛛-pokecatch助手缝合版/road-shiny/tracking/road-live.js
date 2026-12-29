@@ -1254,6 +1254,28 @@
     const held = new Set(others);
     return new Set(free.filter(uid => uid && !held.has(uid)));
   }
+  // 从培育屋取回后，游戏在下次读取专属队伍时才清理 teamAway。
+  // 只放行已经回到盒子的亲代；绝不改写队伍、预设或预留记录。
+  function parentLoans(c) {
+    const {s,g}=c, ids=new Set(), away=s.teamAway||{};
+    const isActive=key=>key==='zone:'+s.adv?.zone?.id || key.startsWith('league:') && !!s.adv?.league;
+    const blocked=new Set([...s.team,...(s.road||[]),...(s.link?.stash?.team||[]),s.buddy?.uid,
+      ...window.SpiderTrainHeld||[], ...window.SpiderMineReservedUids?.()||[],
+      ...[s.teamSets,s.link?.stash?.teamSets].flatMap(x=>x?.list||[]).flat()]);
+    for(const [key,team] of Object.entries(s.eventTeams||{})) {
+      if (g.isShownTeam?.(key) && key!=='lend') {
+        for(const uid of team||[]) ids.add(uid);
+      } else if (!/^(zone|league):/.test(key) || isActive(key)) {
+        for(const uid of team||[]) blocked.add(uid);
+      } else for(const uid of team||[]) ids.add(uid);
+    }
+    for(const [key,rows] of Object.entries(away)) {
+      const set=/^(zone|league):/.test(key) && !isActive(key) ? ids : blocked;
+      for(const row of rows||[]) if (row?.[0]) set.add(row[0]);
+    }
+    for(const uid of blocked) ids.delete(uid);
+    return ids;
+  }
   // 有异色却不能当亲代的原因，写给玩家看。数字小的先写（最容易腾出来的）
   function whyNot({s, g, ns}, mon, place) {
     if (g.noEgg?.(mon)) return [5, mon.noEgg ? '是赌场奖品，游戏不让它下蛋' : '不能下蛋'];
@@ -1263,13 +1285,23 @@
     if (!g.onSide(mon)) return [4, '在另一个地区，到那边才能当亲代'];
     if (!g.canLay(mon)) return [5, '现在还不能下蛋'];
     if (s.buddy?.uid === mon.uid && !s.team.includes(mon.uid)) return [1, '正在当伙伴，换下来才能当亲代'];
-    const uid = mon.uid, at = s.team.includes(uid) ? '出战队伍' : [s.teamSets, s.link?.stash?.teamSets].some(x => (x?.list || []).flat().includes(uid)) ? '预设队伍'
-      : (window.SpiderMineReservedUids?.() || []).includes(uid) ? '地下通道的排班或保留名单' : '别的队伍';
-    return [1, '在' + at + '里，拿出来才能当亲代'];
+    const uid=mon.uid;
+    if (s.team.includes(uid)) return [1,'在出战队伍里，换下来才能当亲代'];
+    if (s.road?.includes(uid)) return [1,'仍在本轮冒险队伍里，换图后再核对'];
+    if (window.SpiderTrainHeld?.has(uid)) return [1,'正由队伍自动练级保留，暂不借用'];
+    if ([s.teamSets,s.link?.stash?.teamSets].some(x=>(x?.list||[]).flat().includes(uid))) return [1,'在预设队伍里，暂不借用'];
+    if ((window.SpiderMineReservedUids?.()||[]).includes(uid)) return [1,'在地下通道的排班或保留名单里'];
+    if (s.link?.stash?.team?.includes(uid)) return [1,'由另一地区的队伍保留'];
+    if (s.eventTeams?.lend?.includes(uid)) return [1,'已设置为好友助战'];
+    if (Object.values(s.eventTeams||{}).some(team=>team?.includes(uid))) return [1,'由专属队伍占用，暂不借用'];
+    return [1,'暂时无法借作亲代，稍后再核对'];
   }
   function parentsOf(c) {
-    const {g, s} = c, pen = g.pension(), inPen = new Set(pen.mons.map(x => x.mon.uid)), kept = keptOf(c), loan = loanOf(c);
-    const key = [c.account, boxOf(c), [...inPen], [...kept], [...loan], s.link?.side, g.ownedMons().length, g.tradingMons().length].join('|');
+    const {g, s} = c, pen = g.pension(), inPen = new Set(pen.mons.map(x => x.mon.uid)), kept = keptOf(c), loan = parentLoans(c);
+    const key = JSON.stringify([c.account,boxOf(c),[...inPen],[...kept],[...loan],s.team,s.road,s.buddy?.uid,s.teamSets?.list,
+      [...window.SpiderTrainHeld||[]],window.SpiderMineReservedUids?.(),s.eventTeams,s.teamAway,s.link?.side,
+      s.adv?.zone?.id,s.adv?.league?.reg,g.ownedMons().length,g.tradingMons().length,
+      (s.mons||[]).map(m=>[m.uid,m.id,!!m.shiny,!!m.noEgg])]);
     if (parentCache.key === key) return parentCache.list;
     // 没在任何队伍里的先用，其次才借神兽、联盟队伍里的
     const best = new Map(), taken = {}, rank = mon => Number(inPen.has(mon.uid)) * 1e6 - (kept.has(mon.uid) ? 1e5 : 0) - (mon.fav ? 1e4 : 0) - (mon.level || 0) - g.rankOf(mon) * 100;
