@@ -124,7 +124,6 @@
   let autoEatBerry=false;
   let berryRules={};
   let berryAt=0;
-  let berryFor='';
   let berryState=null;
   try{
     const applyBerry=(on,rules)=>{autoEatBerry=on===true;berryRules=rules||{};berryAt=0;berryState=null;};
@@ -943,16 +942,30 @@
     nextScan=cooldown=0;
     queueRetry.clear();
   }
-  // 自动挑树果：看目标的真实出现率，差别很小就用更省的，一次只吃一个
+  // 返回 true 时本次不能再换图。分批计算要等下一批，吃果后必须按实际效果重算路线。
   function eatBerries(save){
     const now=Date.now();
-    if(!autoEatBerry||berryFor===job.key&&now<berryAt)return;
-    berryFor=job.key;
-    const best=askPredict(save,'berries',{gem:job.key,...berryRules});
-    if(!best||best.busy){berryAt=now+(best?400:20000);return;}
+    if(!autoEatBerry||now<berryAt)return false;
+    const best=askPredict(save,'berries',{...berryRules,gem:job.key});
+    if(!best){berryAt=now+20000;berryState=null;return false;}
+    if(best.deferred)return false;
+    if(best.busy){wait('正在比较树果效果，算完再看路线',400);return true;}
     berryState=best.none?null:{...best,key:job.key};
-    const ate=best.eat.length&&askPredict(save,'eat',{key:best.eat[0]})?.ate;
-    berryAt=now+(ate?2500:best.again);
+    if(!best.eat.length){berryAt=now+best.again;return false;}
+    const key=best.eat[0];
+    const result=askPredict(save,'eat',{key,account:accountOf(save),least:berryRules.least?.[key]});
+    // 同步请求后游戏状态可能已经变化，即使没吃成也不能执行刚才的旧路线。
+    if(!result?.ate){
+      berryAt=now+20000;
+      berryState=null;
+      wait('树果未生效，按当前状态重新核对路线',600);
+      return true;
+    }
+    const more=best.eat.length>1;
+    berryAt=more?0:now+2500;
+    job.ahead=null;
+    wait(more?'树果已生效，正在核对下一种':'树果已生效，正在重新预测路线',more?2500:400);
+    return true;
   }
   // 刷野外目标：后面每一场在哪片草丛会遇到谁都算得出，每打完一场比较继续走和重开，选快的
   function wildJob(save,decision){
@@ -972,18 +985,25 @@
     }
     const state=predictState(save);
     if(state.state==='proving'){proveWild(save,D.chapters[decision.target.i],state);return;}
+    // 穿插任务先确认是否要交还战斗位，避免即将离开时消耗树果。
+    const guest=isInterleaveGuest(job);
+    if(!guest&&eatBerries(save))return;
     const plan=askPredict(save,'plan',{gem:job.key,heading:job.heading});
     if(!plan){wait('正在读取游戏数据',1500);return;}
     if(plan.act==='lost'){stopQueue('存档正在别的标签页使用，已停止');return;}
     job.ahead=plan.next?.fights??null;
     if(plan.act==='none'){
-      eatBerries(save);
+      if(guest){
+        const live=liveWildRoute(save);
+        if(!live.pending&&!blockingBattle(live)&&finishGuest(save))return;
+        if(!live.pending&&eatBerries(save))return;
+      }
       const reason=plan.blocked?'正在生效的树果让它不会出现':'现在没有能遇到它的草丛';
       if(plan.blocked&&autoEatBerry||!job.queued){followBattle(save);wait(reason+'，先等着',plan.blocked&&autoEatBerry?2500:12000);}
       else stop('暂时跳过 '+names.get(job.key)+' · '+reason);
       return;
     }
-    walkWild(save,plan);
+    walkWild(save,plan,guest);
   }
   // 游戏刚更新：在目标那张图上照常打，只拿每场遇到的和预测对，对上几场再按预测走
   function proveWild(save,chapter,{ok,need}){
@@ -992,7 +1012,7 @@
     else followBattle(save);
     if(job)message='正在核对预测 '+ok+'/'+need+' · '+D.placeName(chapter.n);
   }
-  function walkWild(save,plan){
+  function walkWild(save,plan,guest){
     const place=D.placeName(plan.place),live=liveWildRoute(save);
     job.place=place;
     const next=plan.next?'还有 '+plan.next.fights+' 场遇到 · ':'';
@@ -1000,9 +1020,9 @@
     if(job.route!==plan.route){job.route=plan.route;job.heading=null;lastStage='';}
     // 穿插时定点冷却满了就回去，目标马上就到（3 场内）才先打完
     if(!(plan.act==='stay'&&plan.next?.fights<=3)&&!blockingBattle(live)&&!live.pending&&finishGuest(save))return;
+    if(guest&&!live.pending&&eatBerries(save))return;
     // 有弹窗时游戏在后面照常打，所以不等弹窗关掉
     if(plan.act==='stay'||!plan.leave||live.pending){
-      if(plan.act==='stay')eatBerries(save);
       if(followBattle(save))return;
       message=plan.empty?'后面没有目标，等这场结束再重开 · '+place:next+(plan.act==='stay'?'':'这一场打完后去 ')+place;
       return;
@@ -1449,6 +1469,8 @@
     if(!queued)enteredBattle();
     lastStage='';
     cooldown=turns=consecutive=0;
+    berryAt=0;
+    berryState=null;
     message='开始刷取 '+(variant?variantName(variant)+' ':'')+names.get(key);
     tick();
     if(job)scheduleTick();

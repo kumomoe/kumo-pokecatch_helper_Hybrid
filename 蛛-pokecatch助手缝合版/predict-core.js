@@ -350,7 +350,8 @@
   }
   function weighBerries(c, req) {
     const target = targetOf(c, req), {g, ns} = c, all = ns.CONFIG.BUFF_BERRIES, now = c.now;
-    if (!target || special(c.a)) return null;
+    if (!target) return null;
+    if (busyReason(c) || ns.TabLock?.mine?.()===false) return {deferred:true};
     const time = timeAt(c, now), keep = Math.max(1, +req.keep || 10) * MINUTE, least = req.least || {};
     const left = family => Math.max(0, (g.buff(family, now)?.until || 0) - now), active = family => g.buff(family, now)?.key || null;
     const have = key => g.itemCount(key) - Math.max(0, +least[key] || 0) > 0;
@@ -398,13 +399,15 @@
     const again = Math.max(1e4, Math.min(5 * MINUTE, ...['rare', 'dex', 'horde'].filter(left).map(family => left(family) - keep + 1000)));
     return {eat, again, best: {rare: best.rare || null, dex: best.dex || null, horde: crowd?.key || null}, before: {per: rows[0].per, share: rows[0].share}, after: {per: best.per, share: best.share}};
   }
-  function eat(c, key) {
-    const {g, ns} = c;
-    if (busyReason(c) === 'tab' || ns.TabLock?.mine?.() === false || !ns.CONFIG.BUFF_BERRIES[key]) return {ate: false};
-    const done = g.useBuffBerry?.(key);
-    if (!done) return {ate: false};
+  function eat(c, {key, account, least}) {
+    const {g, ns} = c, family=ns.CONFIG.BUFF_BERRIES[key]?.family;
+    if (account !== JSON.stringify([c.s.trainer.id,c.s.trainer.since]) || busyReason(c) || ns.TabLock?.mine?.()===false ||
+        !['rare','dex','horde'].includes(family) || g.itemCount(key)<=Math.max(0,Number(least)||0)) return {ate:false};
+    const done=g.useBuffBerry?.(key);
+    if (!done) return {ate:false};
     try { g.save(); ns.App?.refresh?.(); } catch {}
-    return {ate: true, until: done.until};
+    const active=g.buff(family);
+    return {ate:active?.key===key && active.until>=done.until,until:active?.until};
   }
 
   /* ---------- 任务道具 ---------- */
@@ -522,7 +525,7 @@
   const COMMANDS = {
     ahead, plan, berries, route, spots,
     stone: (c, {key}) => c.ns.Mega?.byKey?.[key]?.mega || 0,
-    eat: (c, req) => eat(c, req.key),
+    eat,
     quest: (c, req) => Object.fromEntries(req.keys.map(key => [key, (/^(soul|zygarde-cell)$/.test(key) ? wildSpot(c, key) : questSpots(c, key)[0]) || null])),
     ready: () => true,
     sizes: c => c.ns.STORY.CHAPTERS.map((chapter, ch) => nodesIn(c, ch))
