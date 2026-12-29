@@ -4244,6 +4244,7 @@
     }
     return {xp,candies,gems};
   }
+  let lastWeekRequest=0;
   function eliteBox(options){
     const game=NS?.Game,save=game?.S;
     if(!Array.isArray(save?.mons)||!game.DEX)return {error:'等待游戏载入仓库。'};
@@ -4254,7 +4255,7 @@
     if(sweepTarget){
       const {mode,zoneId,region}=sweepTarget;
       const valid=mode==='roam_team'||(mode==='league_elite'&&typeof region==='string'&&region)||
-        (mode==='legend_elite'&&Number.isSafeInteger(zoneId)&&zoneId>0);
+        ((mode==='legend_elite'||mode==='mega_raid')&&Number.isSafeInteger(zoneId)&&zoneId>0);
       if(!valid)return {error:'无法确认扫荡目标的上阵条件。'};
     }
     const unavailable=sweepTarget?sweepUnavailable(game,sweepTarget):null;
@@ -4340,6 +4341,21 @@
         const hasShiny=!!shinyFoes[foe];
         if(hasShiny)shinyCaught[String(zid)]=true;
         chromaStage[String(zid)]=stage;
+        if(z.mega){
+          const raid=NS.MegaRaid, reason=raid?.why?.(zid), done=!!raid?.capDone?.(zid);
+          const waiting=raid?.on?.() && raid.unlocked?.() && !raid.closed?.() && !raid.boss?.();
+          if(waiting && Date.now()-lastWeekRequest>10000){
+            lastWeekRequest=Date.now();
+            void Promise.resolve(raid.loadWeek?.()).catch(()=>{});
+          }
+          const active=!!raid?.on?.() && raid.boss?.()===zid && !raid.closed?.() && !reason;
+          normalState[zid]=done?'done':active?'open':'locked';
+          normalFoe[zid]=foe;
+          if(active&&done){openElite[zid]=foe;if(stage===2&&!hasShiny)openChroma[zid]=true;}
+          if(waiting)eliteLock[zid]={pending:true,text:'正在读取本周首领'};
+          else if(!active)eliteLock[zid]={text:reason==='base'?'需要先拥有普通形态':reason==='done'?'本周已完成':'等待本周传说超级团体战开放'};
+          continue;
+        }
         const zState=String(NS.LegendZones?.state?.(z)||'locked');
         if(z.roam){
           isRoam[String(zid)]=true;
@@ -4610,9 +4626,16 @@
         if(!manualRestore)watchEliteTempBans();
       }
     }
-    try{game.save();}
+    try{
+      if(lentUid){
+        NS.FriendLend.keep();
+        if(!target.includes(lentUid)||!NS.FriendLend.st().copies[lentUid])throw Error('好友助战已撤回，请重新配队');
+      }
+      game.save();
+    }
     catch(error){
       target.splice(0,target.length,...previous);
+      if(lentUid){eliteLentApplied=null;NS.FriendLend?.keep?.();}
       if(swap){save.teamSets.on=swap.on;roamSwap=null;}
       throw error;
     }
@@ -5525,6 +5548,14 @@
         const zid=Number(options?.zoneId);
         const z=NS.LegendZones?.get?.(zid);
         if(!z)return {error:'找不到目标传说神兽'};
+        if(z.mega){
+          const raid=NS.MegaRaid;
+          if(raid?.capDone?.(zid))return {caught:true};
+          if(!raid?.open?.(zid)||raid.boss()!==zid||raid.nextStep(zid)!==7)return {error:'本周没有开放这只首领的普通捕捉'};
+          window.SpiderGo.zone(NS,zid,7);
+          const active=NS.Game.S.adv?.zone;
+          return active?.id===zid&&active.mcap?{started:true,zoneId:zid}:{error:'没有进入传说团体战普通捕捉'};
+        }
         const st=String(NS.LegendZones?.state?.(z)||'locked');
         if(st==='done')return {caught:true};
         if(st!=='open')return {error:st==='sealed'?'该神兽需先解谜开门':(st==='closed'||st==='wait')?'该神兽当前时段/天气未开放':'该神兽尚未解锁'};
@@ -5563,6 +5594,7 @@
             Number(NS.LegendZones?.eliteFoe?.(z))!==options.foeId){
           return {error:'当前首领形态已变化，请重新模拟。'};
         }
+        if(z.mega&&(!NS.MegaRaid?.open?.(zid)||NS.MegaRaid.boss()!==zid||NS.MegaRaid.nextStep(zid)!==tier))return {error:'本周团体战首领或阶段变化，请重新配队'};
         if(tier<=5&&NS.LegendZones?.eliteCan&&!NS.LegendZones.eliteCan(zid,tier))return {error:'该首领档位尚未开放'};
         if(tier===6&&NS.LegendZones?.chromaStage){
           const liveStage=Number(NS.LegendZones.chromaStage(zid))||0;
@@ -5600,7 +5632,7 @@
   // 普通神兽战输了，游戏不留任何记录。每场对手的编号都不同，换了对手就说明上一场打完了，
   // 打完的场数减去扔出的球就是输的场数。有的区域前面还有几场野怪，输给它们会记在章节的失败次数里
   let zoneWatch=null;
-  const zoneBalls=zone=>Number(zone.chroma?NS.LegendZones?.cxOf?.(zone.id,zone.foe)?.tries:NS.Game.S.legTries?.[Number(zone.foe)||Number(zone.id)])||0;
+  const zoneBalls=zone=>Number(zone.mcap?NS.Game.S.elite?.[zone.id]?.mc?.tries:zone.chroma?NS.LegendZones?.cxOf?.(zone.id,zone.foe)?.tries:NS.Game.S.legTries?.[Number(zone.foe)||Number(zone.id)])||0;
   function watchZone(zone){
     const key=zone.id+':'+(zone.elite||0)+':'+(zone.chroma||0);
     if(zoneWatch?.key===key)return zoneWatch;
@@ -5631,13 +5663,13 @@
     if(!adv)return {error:'游戏冒险界面尚未就绪'};
     const zone=adv.zone,league=adv.league,roam=Number(options?.roam)||0;
     const chroma=Number(zone?.chroma)||0;
-    const throws=chroma?Number(NS.LegendZones?.cxOf?.(zone.id,zone.foe)?.tries)||0:0;
+    const throws=zone?.mcap?zoneBalls(zone):chroma?Number(NS.LegendZones?.cxOf?.(zone.id,zone.foe)?.tries)||0:0;
     const state={inBattle:!!(zone||league||adv.battle||adv.pending),zoneId:zone?.id||0,leagueReg:league?.reg||'',chroma,throws,
       busy:!!adv.battle,fights:zone&&!zone.riddle?watchZone(zone).fights:0};
     if(league)state.losses=Math.max(0,(Number(league.tries)||1)-1);
     else if(zone?.elite){
       state.losses=watchZone(zone).losses(throws);
-      if(chroma){state.balls=throws;state.rate=Number(NS.CONFIG?.ELITE?.CHROMA?.CATCH)||0;}
+      if(chroma||zone.mcap){state.balls=throws;state.rate=Number(NS.CONFIG?.ELITE?.CHROMA?.CATCH)||0;}
     }else if(zone&&!zone.riddle||roam){
       const foe=roam||Number(zone.foe)||Number(zone.id);
       if(!roam&&options?.captureBerry)ensureCaptureBerry();
@@ -5659,11 +5691,13 @@
   // 离线抓要核对的状态。save 为真时先用游戏自己的存档功能存一次，免得刷新时丢东西
   function offlineState({zoneId,raid,foe,shiny,save}){
     const game=NS.Game,S=game.S,zone=S.adv.zone,L=NS.LegendZones,event=S.adv.event;
-    const here=raid?!!event?.raid&&!event.fete&&event.reg===raid&&Number(event.id)===foe:Number(zone?.id)===zoneId&&(Number(zone.foe)||zoneId)===foe&&!!zone.chroma===!!shiny&&(shiny||!zone.elite);
-    const caught=raid?!!NS.Raids?.done?.(raid,event?.raid&&event.reg===raid?event.date:undefined,foe):shiny?L.cxOf?.(zoneId,foe)?.caught>0||L.cxOf?.(zoneId,foe)?.caught===true:!!S.dex?.[foe];
-    if(save&&NS.TabLock?.mine?.()!==false)try{game.save();}catch{}
+    const here=raid?!!event?.raid&&!event.fete&&event.reg===raid&&Number(event.id)===foe:Number(zone?.id)===zoneId&&(Number(zone.foe)||zoneId)===foe&&!!zone.chroma===!!shiny&&(shiny||!!zone.mcap||!zone.elite);
+    const caught=raid?!!NS.Raids?.done?.(raid,event?.raid&&event.reg===raid?event.date:undefined,foe):shiny?L.cxOf?.(zoneId,foe)?.caught>0||L.cxOf?.(zoneId,foe)?.caught===true:L.get?.(zoneId)?.mega?!!NS.MegaRaid?.capDone?.(zoneId):!!S.dex?.[foe];
+    if(save&&NS.TabLock?.mine?.()===false)return {here:false,error:'当前标签页不负责存档'};
+    if(save&&here&&!caught)try{game.save();}catch{return {here:false,error:'未能保存助战队伍'};}
     // 队伍里还在的、向好友借来的那只
-    const lent=raid||!NS.FriendLend?.isCopy?[]:(S.eventTeams?.['zone:'+zoneId]||[]).filter(uid=>NS.FriendLend.isCopy(uid)&&game.getMon(uid));
+    const key=raid?NS.Raids?.teamKey?.(raid):'zone:'+zoneId;
+    const lent=!NS.FriendLend?.isCopy?[]:(S.eventTeams?.[key]||[]).filter(uid=>NS.FriendLend.isCopy(uid)&&game.getMon(uid));
     return {here,caught,lent,clock:game.time(),syncing:NS.Cloud?.checking===true,ready:!NS.CatchUp?.busy&&!NS.CatchUp?.launching&&!NS.CatchUp?.pending&&!NS.CatchUp?.held&&NS.TabLock?.mine?.()!==false,
       mark:{tick:Number(S.lastTick)||0,battles:(Number(S.stats?.battles)||0)+(Number(S.stats?.wins)||0),money:Number(S.money)||0,mons:S.mons.length}};
   }

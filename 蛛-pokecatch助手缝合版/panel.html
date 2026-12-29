@@ -236,7 +236,7 @@
                 </div>
               </div>
               <label class="elite-mining-toggle elite-hide-cleared-wrap btn-has-tip" id="elite-lend-wrap" data-modes="legend_elite league_elite mega_raid sweep">
-                <span>借助战 <span class="info-tip tip-right" aria-hidden="true" data-tip="先只用自己的宝可梦模拟。胜率低于所选数值时，才读取好友放出的助战再算一次，胜率更高才借；达到所选数值就不借。一键应用和一键扫荡都按这个规则；扫荡时想靠助战达到胜率要求，请选不低于扫荡胜率的数值。一支队伍最多带一只，借来的不能禁招。打赢这一关后归还，当天不能再借同一只；每位好友每天最多借 3 只，与地下通道、每日团闪共用次数。">ⓘ</span></span>
+                <span>借助战 <span class="info-tip tip-right" aria-hidden="true" data-tip="先只用自己的宝可梦模拟。胜率低于所选数值时，才读取好友放出的助战再算一次，胜率更高才借；达到所选数值就不借。一键应用、一键扫荡和传说超级团体战都按这个规则。离线捕捉会在离开前配好助战；扫荡时想靠助战达到胜率要求，请选不低于扫荡胜率的数值。一支队伍最多带一只，借来的不能禁招。打赢这一关后归还，当天不能再借同一只；每位好友每天最多借 3 只，与地下通道、每日团闪共用次数。">ⓘ</span></span>
                 <select id="elite-lend-rate" aria-label="胜率低于多少时借助战">
                   <option value="0">不借</option><option value="30">胜率低于30%</option><option value="50">胜率低于50%</option>
                   <option value="70">胜率低于70%</option><option value="100">胜率低于100%</option>
@@ -1036,6 +1036,7 @@
     </section>
     <section class="set-group">
       <header><h3>培育屋</h3><input id="pen-train-on" type="checkbox" class="filter-toggle" role="switch" aria-label="培育屋自动练级"></header>
+      <p class="quiet">孵蛋优先。队员未满级时，优先放入同家族的另一只异色。没有可用异色时，按自选和默认顺序练级。</p>
       <p id="pen-train-note" class="quiet" role="status"></p>
     </section>
     <section class="set-group">
@@ -1162,13 +1163,12 @@
         </div>
         <section class="set-group">
           <header><h3>孵蛋托管</h3><input id="egg-keep-on" type="checkbox" class="filter-toggle" role="switch" aria-label="孵蛋托管"></header>
+          <p class="quiet">自动安排百变怪和亲代，孵化器满后腾位练级。愿望单为空时，继续下普通蛋，遇到闪光机会就暂停。</p>
           <p id="egg-keep-note" class="quiet" role="status"></p>
           <div class="chips egg-sets">
             <label class="chip-check" title="有的蛋喂了靛莓果才会闪，轮到它之前喂 1 个"><input type="checkbox" data-egg-set="feed"><span>可以喂靛莓果</span></label>
             <label class="road-number"><span>至少留</span><input id="egg-keep-left" type="number" min="0" max="999" inputmode="numeric"><span>个</span></label>
             <label class="chip-check" title="会闪的蛋下好以后，把原来的亲代放回培育屋"><input type="checkbox" data-egg-set="back"><span>下好后换回原亲代</span></label>
-            <label class="chip-check" title="培育屋里放的是吃经验的、没有百变怪时：后面几颗蛋里有想要的闪光，就从仓库换上百变怪和亲代去孵，孵完再把原来的换回来。先换下已经满级的。换上期间，换下来的那两只吃不到经验"><input type="checkbox" data-egg-set="swapIn"><span>没有百变怪时自己换上，孵完换回</span></label>
-            <label class="road-number" title="每颗蛋约 4 小时。离想要的那颗越远，原来的就要让位越久；喂加速果能快很多"><span>最多提前</span><input id="egg-within" type="number" min="1" max="24" inputmode="numeric"><span>颗蛋换</span></label>
             <label class="chip-check" title="孵化器满了就不会再下蛋。打开后，孵好的蛋会自动打开"><input type="checkbox" data-egg-set="hatch"><span>自动打开孵好的蛋</span></label>
           </div>
           <div class="chips egg-sets">
@@ -1257,7 +1257,8 @@
       <p id="task-queue-note" class="quiet" role="status"></p>
       <ol id="task-list"></ol>
       <div id="titan-away" class="daily-borrow" hidden>
-        <div class="line"><span class="btn-has-tip">超级团体战抓异色 <span class="info-tip" aria-hidden="true" data-tip="离线抓只管抓异色这一步：抓普通的和精英 1～5 阶仍在线打。页面会自己反复刷新；这次没抓到就自动改回在线接着打。最多等几分钟，和「一键扫荡」里填的一样。">ⓘ</span></span><div id="titan-away-pick" class="seg" role="group" aria-label="超级团体战抓异色用什么方式"><button type="button" data-away="0" aria-pressed="true">在线反复打</button><button type="button" class="risk" data-away="1" aria-pressed="false">离线抓（有封号风险）</button></div></div>
+        <div class="line"><span class="btn-has-tip">超级团体战抓普通 <span class="info-tip" aria-hidden="true" data-tip="首次捕捉本周首领。按「战斗模拟」里的借助战门槛配队，精英 1～5 阶仍在线打。">ⓘ</span></span><div id="titan-normal-pick" class="seg" role="group" aria-label="超级团体战普通捕捉方式"><button type="button" data-away="0" aria-pressed="true">在线反复打</button><button type="button" class="risk" data-away="1" aria-pressed="false">离线抓（有封号风险）</button></div></div>
+        <div class="line"><span class="btn-has-tip">超级团体战抓异色 <span class="info-tip" aria-hidden="true" data-tip="单独设置异色捕捉方式，精英 1～5 阶仍在线打。页面会自己反复刷新；这次没抓到就自动改回在线接着打。最多等几分钟，和「一键扫荡」里填的一样。">ⓘ</span></span><div id="titan-away-pick" class="seg" role="group" aria-label="超级团体战抓异色用什么方式"><button type="button" data-away="0" aria-pressed="true">在线反复打</button><button type="button" class="risk" data-away="1" aria-pressed="false">离线抓（有封号风险）</button></div></div>
       </div>
     </section>
     <section class="set-group"><header><h3>一键日常</h3><button id="daily-go" type="button" class="primary" disabled>现在就打</button></header>
@@ -1269,7 +1270,7 @@
         <div class="line"><span class="btn-has-tip">团闪怎么抓 <span class="info-tip" aria-hidden="true" data-tip="离线抓：配好队开打后，页面会自己反复刷新，算出很快能抓到的那一次再等着上线。这次没抓到就自动改回在线接着打。最多等几分钟、隔几秒刷新，和「一键扫荡」里填的一样。">ⓘ</span></span><div id="raid-away-pick" class="seg" role="group" aria-label="每日团闪用什么方式抓"><button type="button" data-away="0" aria-pressed="true">在线反复打</button><button type="button" class="risk" data-away="1" aria-pressed="false">离线抓（有封号风险）</button></div></div>
       </div>
       <div id="daily-mine" class="daily-borrow" hidden>
-        <div class="line"><span class="btn-has-tip">地下通道自动派出 <span class="info-tip" aria-hidden="true" data-tip="糖果工厂和方块首领要用您最强的几只。选「等糖果和方块打完」：每天早上重置后，先把点亮的这两项打完，再排班派队，不会把强的先派去挖矿。要在「战斗任务」里点亮一键日常，或点「现在就打」，才会等。">ⓘ</span></span><div id="daily-mine-pick" class="seg" role="group" aria-label="地下通道自动派出要不要等日常"><button type="button" data-last="1">等糖果和方块打完</button><button type="button" data-last="0">不等，照常派</button></div></div>
+        <div class="line"><span class="btn-has-tip">地下通道自动派出 <span class="info-tip" aria-hidden="true" data-tip="等待已开启的一键日常中的糖果工厂、方块首领，以及当前能打的传说超级团体战，避免占用强力队员。未开放或已完成的团体战不影响挖矿。">ⓘ</span></span><div id="daily-mine-pick" class="seg" role="group" aria-label="地下通道自动派出要不要等日常"><button type="button" data-last="1">等日常和传说团战</button><button type="button" data-last="0">不等，照常派</button></div></div>
       </div>
       <p id="daily-note" class="quiet" role="status">正在读取今天的次数…</p>
     </section>
@@ -1385,7 +1386,7 @@
           <li><strong>自动配队</strong> 「自选层数」有至尊时默认填本趟最深的至尊层加 5。没有至尊时留空，可自行填写。有目标层时优先选模拟通过层数最接近目标的达标队伍，同层时选更省战力的队伍。计算完成后可应用队伍，出发在游戏内确认。未出发前可以切换起始层，返回时会恢复同一路线和目标层的搜队结果。</li>
           <li><strong>保留宝可梦（不参与配队）</strong> 都可搜索并点亮宝可梦。保留的宝可梦和「保留配队」里的队伍，空闲排班、十次排班和手动排班都不会派出。「手动排班」还可在搜队结果点「保留此队」，三只成员会暂时退出搜队。保留栏会显示原趟次，默认选中模拟时的主题，也可从全部主题中另选。一键应用时会检查所选主题的空闲栏位。取消整队保留后，单独保留的精灵仍会留在名单里。</li>
           <li><strong>显示归来时间</strong> 在「派遣与预测」的标题右侧开启。游戏里地下通道每一栏的右上角会多一根金条，写明几点归来，颜色随时间填满；队伍回来后变成绿色的「可以领取了」。</li>
-          <li><strong>计算核心</strong> 在「栏位排班计划」标题右侧选择 25%、50%、75% 或 100%，默认 100%。用于限制空闲排班、十次排班和手动排班占用的计算核心，并记住选择；正在进行的计算不会被打断，下一轮生效。</li>
+          <li><strong>计算核心</strong> 在「栏位排班计划」标题右侧选择 25%、50%、75% 或 100%，默认 100%。多核设备预留一个逻辑核心给游戏，单核设备用一个线程。计算遇到超时会减少并发。用于限制空闲排班、十次排班和手动排班占用的计算核心，并记住选择；正在进行的计算不会被打断，下一轮生效。</li>
           <li><strong>透视上限层数</strong> 「空闲排班」「十次排班」和「手动排班」都有各自的「上限层数」按钮。点亮后可在右侧数字框填写正整数（如 350、500），该页签的透视与收益只计算到所填层数（含）：例如填 350，则 351 层及以上的至尊、传说等掉落不参与候选起点、优先级和最终收益。0、负数、小数或空值不生效；超过游戏总层数时按总层数计。手动排班开启后，起始层对比、掉落明细和模拟搜队都按上限计算，「自选层数」也不能超过上限。三个页签的开关和层数分别独立保存，互不跨页影响；顶部的「设置观看层数」也不受影响。关闭时恢复默认 430 层透视，实际模拟按队伍真实到达层数结算。</li>
           <li><strong>借助战</strong> 「空闲排班」「十次排班」和「手动排班」都有各自的「借助战」按钮，默认关闭。点亮后，每次计算前会读取好友名单，把当前能借的助战精灵加入候选。每队最多一只，每只每天限借一次，每位好友每天最多三只。点「一键应用」时会再核对一次，好友撤下或属性有变化时会说明原因。借用次数和每日团闪、精英的「借助战」是同一份。「十次排班」会尽量为借用助战的趟次准备只用自己精灵的备用队，需要时点「改用备用队」切换。</li>
           <li><strong>想要的奖励</strong> 平时至尊、传说优先。想要别的，就在这一排点选晶洞、糖果、进化道具、化石、树果、碎片或钱，最多三样，先点的最要紧；算完会写明比平常多了多少、少了几颗至尊和传说。「全自动」也照这里选的派队。</li>
@@ -1514,7 +1515,7 @@
           <li><strong>晶洞接下来开出什么</strong> 在游戏「地下通道 → 晶洞」的右半边。每种晶洞开出什么早就定好了，这里按顺序列出属性、会不会升档，超级晶洞还写附带的进化石；虚线左边是您手里的能开到的。可以选一种属性，看它在第几颗。开放新地区后，后面的会重新排。</li>
           <li><strong>闪光图鉴</strong> 在「异色 → 闪光图鉴」。每个进化家族一行：绿框是图鉴已点亮，黄框是手里有前一阶的异色、进化就能补，虚线灰色是没有。每只都按您手里现在实际有几只来算，一只只能走一条进化路。进化要什么写在下面，点「看这只」直接打开它。要再抓的会写去哪拿：野外哪几条路、占多少、挑不挑时间天气；手里有没有能当亲代的；今天的每日团闪、本周对战塔的蛋是不是它；神兽去哪打。上面可以按地区、按怎么拿来挑，也能一键加进路闪愿望单。神兽和任务精灵不算进游戏的图鉴数量，单独一类。</li>
           <li><strong>路闪：全自动和愿望单</strong> 打开「全自动」后，每只异色先抓您为那一场选定的，没选就按愿望单从上往下找。愿望单可以按家族、未收集、市场热门加入。同一个家族的异色放满以后，再抓会被游戏换成经验，所以这样的会自动跳过，改抓下一个；您选定的那只遇到这种情况也会写明。不会改动您的队伍，吃果子要另外点亮。第一次打开会先说明封号风险。它可以和刷石头、扫荡、定点循环等一起开：平时照常做，离异色 24 场以内自动换路闪去抓，抓完接着做。「有图鉴但没留的家族」指图鉴里有过异色、现在整个家族一只异色都没留的；愿望单能加，选人时也能排在前面。全自动会记住上次开没开，重新打开网页后照样接着。</li>
-          <li><strong>孵蛋托管</strong> 只在会闪的蛋之前，把亲代换成愿望单里的精灵；下好后可以换回原来的两只。喂靛莓果默认关闭。「喂加速果」也默认关闭，打开后算好这颗蛋要几个就一口气喂完，剩几分钟的零头也喂，一直下到孵化器满；每颗蛋下来都会重新看下一颗要不要换亲代，不会下错。每种留够您填的数量。它只缩短下蛋，不缩短孵化。培育屋里放的是吃经验的、没有百变怪时，可以打开「没有百变怪时自己换上，孵完换回」：后面几颗蛋里有想要的闪光，就从仓库换上百变怪和亲代，孵完再把原来那两只换回来。只有超级形态是异色也能当亲代。没在队伍里的先用；在神兽、联盟队伍里的也会借来，出来后游戏自己放回原位；在出战队伍、预设、地下排班或保留名单里的不动。有异色却用不上时，愿望单会写明原因，比如在哪支队伍里、在地下通道里、在交换里，或者是赌场奖品不能下蛋。「接下来的蛋」的时间跟着设置走：打开托管并勾上「喂加速果」时，按喂果子的速度算，库存喂完改回每颗约 4 小时；加速果不缩短孵化，孵化器放满后要等孵好的打开，才会下下一颗。</li>
+          <li><strong>孵蛋托管</strong> 只在会闪的蛋之前，把亲代换成愿望单里的精灵；下好后可以换回原来的两只。喂靛莓果默认关闭。「喂加速果」也默认关闭，打开后算好这颗蛋要几个就一口气喂完，剩几分钟的零头也喂，一直下到孵化器满；每颗蛋下来都会重新看下一颗要不要换亲代，不会下错。每种留够您填的数量。它只缩短下蛋，不缩短孵化。自动放入百变怪和亲代，孵化器满后撤下百变怪练级，收蛋后再补满。愿望单为空时继续下普通蛋，在下一颗闪光机会前暂停。只有超级形态是异色也能当亲代。没在队伍里的先用；在神兽、联盟队伍里的也会借来，出来后游戏自己放回原位；在出战队伍、预设、地下排班或保留名单里的不动。有异色却用不上时，愿望单会写明原因，比如在哪支队伍里、在地下通道里、在交换里，或者是赌场奖品不能下蛋。「接下来的蛋」的时间跟着设置走：勾上「喂加速果」时，按喂果子的速度算，库存喂完改回每颗约 4 小时；加速果不缩短孵化，孵化器放满后要等孵好的打开，才会下下一颗。</li>
         <li><strong>收蛋带上差不多娃娃</strong> 在「异色 → 蛋闪」里打开。差不多娃娃进化石要在点开蛋的那一刻、差不多娃娃在培育屋里才涨进度，普通和异色各满 25 次各得一颗。打开后，蛋一孵好，插件就换上普通和异色的差不多娃娃，把蛋打开，进度涨了马上换回原来的，次序也不变；百变怪会先请出来、最后放回去，免得中间下错蛋。打开它就会自动打开孵好的蛋。只有一种颜色时就先带那一种；在队伍、预设或保留名单里的不动。两颗都拿到后自动关掉。通关卡洛斯以后才会计数。</li>
         <li><strong>自动练级：自选名单</strong> 在「培养 → 自动练级」。队伍和培育屋共用一份「先练这些」，点一下加入，用箭头排先后，排在前面的先练。没有自选，或自选的都练满了，就按默认的次序：有等阶的异色、其他异色、有等阶的普通、其余的，同一档里阶数高、等级高的在前。</li>
           <li><strong>自动练级：队伍</strong> 野外打赢一场，队里每只都拿一整份经验。选好同时练几只，插件就把队里练满的、最弱的几只换成要练的，练满一只换下一只，其余的当打手不动。自选的在排队时，会顶掉队里没满级、又不是自选的。这是游戏的规则：路上换的队员，到下个宝可梦中心或重开这一章时才上场，在那之前换下来的照常打。「伙伴也跟着换」打开时，伙伴练满了就换成队里最该练的那只。十分钟里打输两次会自动少带一只。关掉时，原来的队伍、预设和伙伴都放回去；您自己换过队伍，就按您换的来。打神兽、联盟、活动和爬塔时不给经验，它也不动队伍。</li>

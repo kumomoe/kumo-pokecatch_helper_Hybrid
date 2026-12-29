@@ -48,7 +48,7 @@
       drawBack();
     }
     // 传说超级团体战抓异色、每日团闪：在线打还是离线抓
-    for (const [box, key] of [['titan-away-pick', 'spiderTitanAway'], ['raid-away-pick', 'spiderRaidAway']]) {
+    for (const [box, key] of [['titan-normal-pick', 'spiderTitanNormalAway'], ['titan-away-pick', 'spiderTitanAway'], ['raid-away-pick', 'spiderRaidAway']]) {
       const buttons = [...$(box).children];
       let awayOn = false;
       const drawAway = () => { for (const button of buttons) button.setAttribute('aria-pressed', String((button.dataset.away === '1') === awayOn)); };
@@ -72,7 +72,7 @@
       const raid = data.daily.find(part => part.key === 'raid'), row = data.tasks.find(task => task.key === 'daily');
       daily.textContent = !data.dailyReady ? '正在读取今天的次数…' : row?.note || (raid?.on && raid.note ? '每日团闪：' + raid.note : row?.done ? '点亮的都打完了' : '点亮哪几项就打哪几项');
       drawBorrow(raid);
-      $('daily-mine').hidden = !data.back.find(task => task.key === 'mine')?.on || !data.daily.some(part => part.key !== 'raid' && part.on);
+      $('daily-mine').hidden = !data.back.find(task => task.key === 'mine')?.on || !data.daily.some(part => part.key !== 'raid' && part.on) && !data.tasks.some(task => task.key === 'titan' && task.use);
       for (const button of $('daily-mine-pick').children) button.setAttribute('aria-pressed', String((button.dataset.last === '1') === data.mineLast));
       dailyGo.textContent = data.dailyOn ? '停止' : '现在就打';
       dailyGo.className = data.dailyOn ? 'danger' : 'primary';

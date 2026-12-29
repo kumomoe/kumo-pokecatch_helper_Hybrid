@@ -32,11 +32,11 @@
     const tick = Math.round(G.S.lastTick), raid = target.raid || '', zone = !raid && L.get(target.zoneId);
     const here = raid ? () => { const event = G.S.adv?.event; return event?.raid && !event.fete && event.reg === raid ? event : null; } : () => G.S.adv?.zone;
     if (raid ? Number(here()?.id) !== target.foe : !zone || Number(here()?.id) !== target.zoneId || (Number(here().foe) || target.zoneId) !== target.foe
-      || !!here().chroma !== target.shiny || !target.shiny && here().elite) return { state: 'moved', tick };
+      || !!here().chroma !== target.shiny || !target.shiny && here().elite && !here().mcap) return { state: 'moved', tick };
     const day = raid && here().date;
-    const caught = () => raid ? ns.Raids.done(raid, day, target.foe) : target.shiny ? L.cxOf(target.zoneId, target.foe)?.caught === true || L.chromaStage(target.zoneId) === 3 : !!G.S.dex[target.foe];
+    const caught = () => raid ? ns.Raids.done(raid, day, target.foe) : target.shiny ? L.cxOf(target.zoneId, target.foe)?.caught === true || L.chromaStage(target.zoneId) === 3 : zone.mega ? !!ns.MegaRaid.capDone(target.zoneId) : !!G.S.dex[target.foe];
     if (caught()) return { state: 'caught', tick };
-    const rate = raid ? ns.CONFIG.RAID.CATCH : target.shiny ? ns.CONFIG.ELITE.CHROMA.CATCH : ns.Adventure.catchProb({ mon: { id: target.foe, shiny: false }, level: here().level });
+    const rate = raid ? ns.CONFIG.RAID.CATCH : (target.shiny || here().mcap) ? ns.CONFIG.ELITE.CHROMA.CATCH : ns.Adventure.catchProb({ mon: { id: target.foe, shiny: false }, level: here().level });
     // 团闪有保底：球数攒满必中，平均要扔的球比单看机会少
     const mean = raid ? (1 - (1 - rate) ** Math.max(1, ns.CONFIG.RAID.PITY - ns.Raids.pity(raid, day))) / rate : 1 / rate;
     const thrown = G.S.stats.throws, setClock = G.setClock;

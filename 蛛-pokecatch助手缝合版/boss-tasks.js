@@ -37,6 +37,7 @@
     return {};
   }
   // 在打的时候盯着连输。连着输就离开，免得一直白打
+  const sweepOwns = (kind,s) => kind === 'titan' && !!globalThis.SpiderSweepOwnsZone?.(s?.id);
   async function guard() {
     if (!globalThis.SpiderSave?.read()?.adv) return;
     await read();
@@ -44,7 +45,7 @@
     if (state('raid')?.running && state('raid').short && ours.has('raid')) await main('boss-refill', {});
     for (const kind of ['raid', 'arceus', 'titan']) {
       const s = state(kind);
-      if (!s?.running || s.lost < LOSE || !ours.has(kind)) continue;
+      if (sweepOwns(kind,s) || !s?.running || s.lost < LOSE || !ours.has(kind)) continue;
       ours.delete(kind);
       giveUp(kind, s, '连输 ' + s.lost + ' 场，先停下。换支更强的队伍再试');
       await leave(kind);
@@ -66,11 +67,11 @@
     bySweep,
     state(who = 'daily') {
       const s = state('raid');
-      if (!s) return { note: '正在读取' };
+      if (!s) return { pending:true, note: '正在读取' };
       if (who === 'daily' && bySweep()) return { done: !!s.done, note: s.running || preparing ? '一键扫荡正在打' : s.done ? s.why : '等一键扫荡去打' };
       if (preparing) return { ready: true, note: preparing };
       const stop = !s.running && resting('raid', s), ball = s.name + ' 第 ' + ((s.tried || 0) + 1) + ' 球，最多再 ' + s.pity + ' 球必中';
-      return { running: !!s.running, ready: !s.running && !s.why && !s.done && !stop, done: !!s.done, reg: s.reg, foe: s.id, name: s.name, note: s.running ? ball + (AWAYS.raid.on && failed('raid', s) ? '（离线没抓到，改在线）' : '') : stop || (s.done || s.why ? s.why : s.tried ? ball : s.name + '，约 1% 一球') };
+      return { pending:!!s.wait, running: !!s.running, ready: !s.running && !s.why && !s.done && !stop, done: !!s.done, reg: s.reg, foe: s.id, name: s.name, note: s.running ? ball + (AWAYS.raid.on && failed('raid', s) ? '（离线没抓到，改在线）' : '') : stop || (s.done || s.why ? s.why : s.tried ? ball : s.name + '，约 1% 一球') };
     },
     // 开打前先配队：自己最强的，加上借好友的。玩家今天自己在窗口里定过的就照用
     async start({ borrow = 'hearts' } = {}) {
@@ -167,15 +168,15 @@
   globalThis.SpiderSimTeam = mode => simulate({ mode });
   // 抓异色这一步，玩家选了离线抓就交给它：它会刷新页面，抓到或放弃后回来接着排。
   // 没抓到就在线接着打，6 小时内不再离线试；玩家重新选一次算重新开始
-  const AWAYS = { titan: { on: false, at: 0, last: null, name: '传说超级团体战' }, raid: { on: false, at: 0, last: null, name: '每日团闪' } };
-  const SET = { titan: 'spiderTitanAway', raid: 'spiderRaidAway' }, LAST = { titan: 'spiderOfflineLast:titan', raid: 'spiderOfflineLast:raid' }, KINDS = Object.keys(AWAYS);
+  const AWAYS = { titanNormal: { on:false, at:0, last:null, name:'传说超级团体战·普通' }, titan: { on: false, at: 0, last: null, name: '传说超级团体战' }, raid: { on: false, at: 0, last: null, name: '每日团闪' } };
+  const SET = { titanNormal:'spiderTitanNormalAway', titan: 'spiderTitanAway', raid: 'spiderRaidAway' }, LAST = { titanNormal:'spiderOfflineLast:titanNormal', titan: 'spiderOfflineLast:titan', raid: 'spiderOfflineLast:raid' }, KINDS = Object.keys(AWAYS);
   let awayBusy = false;
   chrome.storage.local.get([...Object.values(SET), ...Object.values(LAST)]).then(saved => {
     for (const kind of KINDS) {
       Object.assign(AWAYS[kind], saved[SET[kind]]);
       AWAYS[kind].last ||= saved[LAST[kind]] || null;
       // 刚从离线抓回来、还没抓到的，接着在线打也算自己开的
-      if (AWAYS[kind].last && Date.now() - AWAYS[kind].last.at < 180000) ours.add(kind);
+      if (AWAYS[kind].last && Date.now() - AWAYS[kind].last.at < 180000) ours.add(kind === 'titanNormal' ? 'titan' : kind);
     }
   }).catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -185,14 +186,29 @@
       if (changes[LAST[kind]]) AWAYS[kind].last = changes[LAST[kind]].newValue || null;
     }
   });
-  const failed = (kind, s) => { const { last, at } = AWAYS[kind]; return !!last && !last.caught && (kind === 'raid' ? last.raid === s.reg && last.foe === s.id : last.zoneId === Number(s.id)) && last.at > at && Date.now() - last.at < 6 * HOUR; };
+  const failed = (kind, s) => { const { last, at } = AWAYS[kind]; return !!last && !last.caught && !last.again && (kind === 'raid' ? last.raid === s.reg && last.foe === s.id : last.zoneId === Number(s.id)) && last.at > at && Date.now() - last.at < 6 * HOUR; };
   async function goAway(kind) {
-    const s = state(kind), offline = globalThis.SpiderOffline, away = AWAYS[kind];
-    if (!away.on || awayBusy || !s?.running || kind === 'titan' && s.tier !== 6 || kind === 'raid' && bySweep() || failed(kind, s) || !offline || offline.busy()) return;
+    const s = state(kind), offline = globalThis.SpiderOffline, normal = kind === 'titan' && s?.tier === 7;
+    const owner = normal ? 'titanNormal' : kind, away = AWAYS[owner];
+    if (sweepOwns(kind,s) || kind === 'raid' && bySweep() || kind === 'titan' && !normal && s?.tier !== 6) return;
+    if (away.on && !awayBusy && s?.running && away.last?.again && !offline?.busy() &&
+        Date.now() - away.last.at < 180000 && (kind === 'raid' ? away.last.raid === s.reg : away.last.zoneId === Number(s.id)) && away.replanned !== away.last.at) {
+      away.replanned = away.last.at;
+      awayBusy = true;
+      try {
+        // 只消费一次撤回记录，防止新队伍离线刷新后又因同一条记录被退出。
+        await chrome.storage.local.remove(LAST[owner]);
+        if (!away.on || sweepOwns(kind,state(kind)) || kind === 'raid' && bySweep() || !ours.has(kind)) return;
+        globalThis.SpiderLog?.note('offline','原助战已离开，打完当前场再重新配队');
+        await leave(kind);
+      } finally { awayBusy = false; }
+      return;
+    }
+    if (!away.on || awayBusy || !s?.running || failed(owner, s) || !offline || offline.busy()) return;
     awayBusy = true;
     try {
-      const reply = await offline.handle({ type: 'mega-offline-start', options: { ...kind === 'raid' ? { raid: s.reg, foe: s.id } : { zoneId: s.id, foe: s.foe }, shiny: true, name: s.name, owner: kind } });
-      if (reply?.leaving) globalThis.SpiderLog?.note('home', away.name + '：抓异色改用离线抓，页面会自己刷新');
+      const reply = await offline.handle({ type: 'mega-offline-start', options: { ...kind === 'raid' ? { raid: s.reg, foe: s.id } : { zoneId: s.id, foe: s.foe }, shiny: !normal, name: s.name, owner } });
+      if (reply?.leaving) globalThis.SpiderLog?.note('home', away.name + '：改用离线抓，页面会自己刷新');
       else { away.last = { caught: false, zoneId: Number(s.id), raid: s.reg || '', foe: s.id, at: Date.now() }; globalThis.SpiderLog?.note('home', away.name + '：离线抓没有开始，在线接着打：' + (reply?.error || '没有回应')); }
     } finally { awayBusy = false; }
   }
@@ -200,17 +216,19 @@
     name: '传说超级团体战',
     state() {
       const s = state('titan');
-      if (!s) return { note: '正在读取' };
+      if (!s) return { pending:true, note: '正在读取' };
+      if (sweepOwns('titan',s)) return { foe:s.foe, reserved:!!(s.running || !s.why && !s.done && !s.closed), note:'一键扫荡正在处理该首领' };
       const stop = !s.running && resting('titan', s), tier = s.name + ' · ' + (STEPS[s.tier] || '');
       const { foe } = s;
-      if (s.running) return { foe, running: true, note: tier + ' · 第 ' + s.tries + ' 场' + (AWAYS.titan.on && s.tier === 6 && failed('titan', s) ? '（离线没抓到，改在线）' : '') };
+      if (s.running) return { foe, running: true, note: tier + ' · 第 ' + s.tries + ' 场' + ((AWAYS.titan.on && s.tier === 6 && failed('titan', s) || AWAYS.titanNormal.on && s.tier === 7 && failed('titanNormal', s)) ? '（离线没抓到，改在线）' : '') };
       if (stop) return { foe, note: stop };
       if (s.closed) return { note: opens(s.next) + (s.name ? '，下一只是' + s.name : '') };
       if (s.done) return { foe, done: true, note: s.name + '这周全打完了' };
-      return s.why ? { foe, note: s.why } : { foe, ready: true, note: tier + (s.end ? '，还剩 ' + span(s.end - now.now) : '') };
+      return s.why ? { foe, pending:!!s.wait, note: s.why } : { foe, ready: true, note: tier + (s.end ? '，还剩 ' + span(s.end - now.now) : '') };
     },
     async start() {
       const s = state('titan');
+      if (sweepOwns('titan',s)) return {error:'一键扫荡正在处理该首领'};
       if (prep) return { error: '正在算队伍' };
       if (s?.id && !s.running) {
         const { win } = await simulate({ mode: 'mega_raid', zoneId: s.id, foe: s.foe, tier: s.tier === 7 ? 0 : s.tier });
@@ -220,7 +238,7 @@
       if (!reply.error) await goAway('titan');
       return reply;
     },
-    pause: () => { ours.delete('titan'); return leave('titan'); },
+    pause: () => { ours.delete('titan'); if (!sweepOwns('titan',state('titan'))) return leave('titan'); },
   };
 
   // 刷新后接着打的，也算自己开的，照样盯着连输

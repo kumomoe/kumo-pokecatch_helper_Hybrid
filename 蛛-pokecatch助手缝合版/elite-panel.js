@@ -374,13 +374,13 @@
       const hasOpen=Object.keys(cleared.openElite||{}).length>0;
       const hasNormal=Object.keys(cleared.normalState||{}).length>0;
       const catchNormalOn=!!sweepCatchNormal?.checked;
-      for(const item of catalog.legendBosses){
+      for(const item of [...catalog.legendBosses,...(catalog.megaZoneBosses||[]).map(x=>({...x,mega:true,region:'mega'}))]){
         const [zid,fid]=String(item.key||'').split(':');
         if(!zid)continue;
         const activeFoe=cleared.openElite?.[zid];
         if(activeFoe&&Number(fid||zid)!==Number(activeFoe))continue;
-        if(bossShinyCaught(item))continue;
-        const eliteOpen=hasOpen?!!activeFoe:true;
+        if(bossShinyCaught(item)&&(!item.mega||cleared.normalState?.[zid]==='done'))continue;
+        const eliteOpen=item.mega?!!activeFoe:hasOpen?!!activeFoe:true;
         const normSt=hasNormal?(cleared.normalState?.[zid]||'locked'):'done';
         const normalOpen=normSt==='open'||normSt==='roam_open';
         const isOpen=catchNormalOn?(normSt==='done'?eliteOpen:normalOpen):eliteOpen;
@@ -446,7 +446,7 @@
           void chrome.storage.local.set({[sweepLegendsKey]:[...sweepSelectedLegends]}).catch(()=>{});
           renderSweepLists();
         };
-        head.append(node('span',(regions[regKey]||regKey)+'（'+listInReg.length+'）'),toggleBtn);
+        head.append(node('span',(regKey==='mega'?'传说超级团体战':regions[regKey]||regKey)+'（'+listInReg.length+'）'),toggleBtn);
         const chips=node('div','','elite-sweep-chips');
         for(const entry of listInReg){
           const checked=sweepSelectedLegends.has(entry.zid);
@@ -479,6 +479,7 @@
               :(best<5?(best?`已过精英 ${best}`:''):(stg===2?'异色团体战':stg===1?'闪光挑战':'已通关'));
           }
           label.append(cb,node('span',shortName.replace('游走神兽 ','')));
+          if(entry.item.mega)badge=cleared.eliteLock?.[entry.zid]?.text || (entry.normSt==='open'?'普通捕捉':badge||'精英挑战');
           if(cleared.isRoam?.[entry.zid])badge=['游走',badge].filter(Boolean).join(' · ');
           if(badge)label.append(node('small',badge));
           window.SpiderSprite?.(label,cleared.openElite?.[entry.zid]||entry.zid);
@@ -1145,7 +1146,7 @@
     };
 
     window.SpiderElitePrep?.setup({
-      send,byId,node,form,readBox,runTeam,request,regions,pct:value=>pctFmt.format(value),
+      send,byId,node,form,readBox,runTeam,request,regions,considerLent,lendTargetOf,pct:value=>pctFmt.format(value),
       strategy:()=>strategy,catalog:()=>catalog,busy:()=>simulating||rosterBusy||autoGoRunning||raising,
       setBusy:value=>{simulating=value;},
       ready:async()=>{if(!catalog&&!load.disabled)await load.onclick();},
@@ -1500,12 +1501,12 @@
           const prefix=`${posText} ${shortName} · 捕捉普通传说`;
           // 普通战的血量、威力和精英不同，代欧奇希斯还可能是另一种形态，按普通战自己的数据算
           const foe=cleared.normalFoe?.[zid]||Number(entry.item.key.split(':')[1]);
-          const simPayload={mode:'legend_capture',boss:zid+':'+foe};
+          const simPayload=entry.item.mega?{mode:'mega_raid',boss:entry.item.key,tier:0}:{mode:'legend_capture',boss:zid+':'+foe};
           const plainName=(catalog.legendBosses.find(item=>item.key===zid+':'+foe)||entry.item).name.replace(/\s*\(Lv\.\d+\).*$/,'').trim();
           liveTarget(foe,false,plainName,'抓普通的');
           const streak=countStreak();
           // 离线抓也能借助战：借来那只的资料跟着队伍存在游戏存档里，抓到以前不会归还
-          const prepare=()=>simulateAndApply(simPayload,prefix,{ignoreWinRate:true,applyMode:'legend_elite'});
+          const prepare=()=>simulateAndApply(simPayload,prefix,{ignoreWinRate:true,applyMode:entry.item.mega?'mega_raid':'legend_elite'});
           const prep=await prepare();
           if(!prep.ok||autoGoStop)return;
           let tries=0;
@@ -1563,7 +1564,7 @@
             return z===zid&&(f?Number(f)===Number(activeFoe):Number(z)===Number(activeFoe));
           })||entry.item;
 
-          const foeId=Number(activeItem.key.split(':')[1]);
+          const foeId=Number(activeItem.key.split(':')[1]), battleMode=entry.item.mega?'mega_raid':'legend_elite';
           // Phase 1: Elites 1..5 (retry indefinitely until cleared; skip for noElite Drive forms)
           let curBest=bossBestTier(activeItem);
           if(!activeItem.noElite){
@@ -1572,7 +1573,7 @@
               const prefix=`${posText} ${shortName} · 精英 ${tierNum}`;
               liveTarget(foeId,false,shortName,'精英 '+tierNum);
               const streak=countStreak();
-              const prepare=()=>simulateAndApply({mode:'legend_elite',boss:activeItem.key,tier:tierNum},prefix);
+              const prepare=()=>simulateAndApply({mode:battleMode,boss:activeItem.key,tier:tierNum},prefix);
               let prep=await prepare();
               if(!prep.ok)return;
               let tries=0;
@@ -1613,7 +1614,7 @@
             const prefix=`${posText} ${shortName} · ✦ 闪光挑战`;
             liveTarget(foeId,true,shortName,'第 6 阶闪光挑战');
             const streak=countStreak();
-            const prepare=()=>simulateAndApply({mode:'legend_elite',boss:activeItem.key,tier:6},prefix);
+            const prepare=()=>simulateAndApply({mode:battleMode,boss:activeItem.key,tier:6},prefix);
             let prep=await prepare();
             if(!prep.ok)return;
             cachedChromaPrep=prep;
@@ -1661,7 +1662,7 @@
               const prefix=`${posText} ${shortName} · ✦ 异色团体战 #${attempt}`;
               let prep=cachedChromaPrep;
               if(!prep){
-                prep=await simulateAndApply({mode:'legend_elite',boss:activeItem.key,tier:6},prefix);
+                prep=await simulateAndApply({mode:battleMode,boss:activeItem.key,tier:6},prefix);
                 if(!prep.ok)return;
                 cachedChromaPrep=prep;
               }
@@ -1812,6 +1813,7 @@
             if(t.kind==='league')return '该地区的联盟还没通关，精英联盟没有开放';
             const state=cleared.normalState?.[t.zid], lock=cleared.eliteLock?.[t.zid];
             // 要先抓到另一只的异色，而那只这次也在扫，就先等它
+            if(lock?.pending)return '';
             if(lock)return isCatchShinyOn()&&remaining.some(other=>other.zid===lock.after)?'':lock.text;
             if(!state||state==='done')return '';
             if(!sweepCatchNormal?.checked)return '还没抓到普通的。打开「捕捉普通传说」后才会去抓';
@@ -1890,6 +1892,7 @@
 
             // All remaining selected targets are currently unavailable -> wait & re-check every 10s
             const waiting=deferred.slice(0,3).map(t=>{
+              if(cleared.eliteLock?.[t.zid]?.pending)return '正在读取本周首领';
               const when=cleared.opensAt?.[t.zid];
               return nameOf(t)+(when?`（${when}开放）`:'');
             }).join('、')+(deferred.length>3?' 等':'');

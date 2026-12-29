@@ -23,9 +23,11 @@
   }
   // 存完再读回来核对，没存好就不往下走
   async function keep(change) {
+    const token = turn;
     const next = { ...job, ...change, step: (job?.step || 0) + 1, at: Date.now() };
     await chrome.storage.local.set({ [KEY]: next });
     const { [KEY]: back } = await chrome.storage.local.get(KEY);
+    if (turn !== token) throw Error('离线抓已停止');
     if (back?.step !== next.step || back.phase !== next.phase) throw Error('任务没有存好，先停下');
     job = next;
   }
@@ -127,24 +129,45 @@
   // owner：谁要抓的，结果分开记。空着是一键扫荡
   async function start({ zoneId, raid = '', foe, shiny, name, owner = '' }) {
     if (job) return { error: '已经有一个离线抓在进行' };
+    const attempt = ++turn, stopped = () => attempt !== turn;
     const save = SpiderSave.read(), target = { zoneId: Number(zoneId) || 0, raid: String(raid), foe: Number(foe), shiny: !!shiny };
     if (!save?.trainer || !target.zoneId && !target.raid || !target.foe) return { error: '读不到存档' };
     const state = await engine(target, true);
-    if (!state?.here) return { error: '还没有进到要抓的区域' };
+    if (stopped()) return {error:'离线抓已停止'};
+    if (!state?.here) return { error: state?.error || '还没有进到要抓的区域' };
+    if (state.lent?.length) {
+      // 保存可能稍后才落盘。只能用游戏已保存的借用记录，没保存就保持在线。
+      let confirmed = false;
+      for (let i=0;i<8;i++) {
+        if (stopped()) return {error:'离线抓已停止'};
+        const fresh = SpiderSave.read();
+        if (accountOf(fresh) !== accountOf(save)) return {error:'存档已切换'};
+        if (state.lent.every(uid => fresh.fl?.copies?.[uid])) { confirmed = true; break; }
+        await sleep(250);
+      }
+      if (!confirmed) return {error:'好友助战还未保存，暂不离开游戏'};
+      if (job) return {error:'已有离线任务在进行'};
+      const verified = await engine(target);
+      if (stopped()) return {error:'离线抓已停止'};
+      if (!verified?.here || verified.caught || state.lent.some(uid=>!verified.lent?.includes(uid))) return {error:'队伍或捕捉目标已变化，请重新配队'};
+    }
+    globalThis.SpiderLog?.note('offline','准备离线捕捉',{...target,lent:state.lent?.length || 0});
     if (state.caught) return { error: '已经抓到了' };
     ended = false;
     job = { ...target, owner: String(owner), name: String(name || '#' + foe), account: accountOf(save), tab: tabId(), lent: state.lent || [], rolls: 0, wrong: 0, cycles: [], startedAt: Date.now(), step: 0 };
     try {
       await keep({ phase: 'leaving', mark: state.mark, leftAt: Date.now() });
-    } catch (error) { job = null; return { error: error.message }; }
-    setTimeout(() => location.reload(), 100);
+    } catch (error) { if (!stopped()) job = null; return { error: error.message }; }
+    if (stopped()) return {error:'离线抓已停止'};
+    setTimeout(() => { if (!stopped() && job?.phase === 'leaving') location.reload(); }, 100);
     // 页面没能刷新时别一直占着，让玩家看到
-    setTimeout(() => { if (job?.phase === 'leaving') void pause('页面没有刷新'); }, 15000);
+    setTimeout(() => { if (!stopped() && job?.phase === 'leaving') void pause('页面没有刷新'); }, 15000);
     return { leaving: true };
   }
   async function finish(result) {
     const last = { ...result, zoneId: job.zoneId, raid: job.raid || '', foe: job.foe, shiny: job.shiny, name: job.name, rolls: job.rolls, ms: Date.now() - job.startedAt, at: Date.now() };
     show({ text: result.caught ? '抓到了！换了 ' + job.rolls + ' 次结果，一共用了 ' + minutes(last.ms) + '。' : result.reason, bad: !result.caught, closed: true });
+    globalThis.SpiderLog?.note('offline',result.caught?'捕捉成功':'结束离线捕捉',last);
     await chrome.storage.local.set({ [lastKey(job)]: last });
     await chrome.storage.local.remove(KEY);
     job = null;
@@ -338,7 +361,7 @@
   })();
   void ready.then(() => { if (!job) done(); });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.spiderStopAllTasksAt?.newValue && job) void stop();
+    if (area === 'local' && changes.spiderStopAllTasksAt?.newValue) void stop();
   });
   globalThis.SpiderOffline = {
     ready, settled,

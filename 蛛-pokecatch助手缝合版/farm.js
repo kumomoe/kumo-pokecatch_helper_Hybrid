@@ -225,6 +225,9 @@
   let sweepStoreReady;
   let sweepWrites=Promise.resolve();
   let sweepLease=null;
+  // 扫荡中的本周首领和独立团战共用同一块区域，调度器只能认一个执行者。
+  globalThis.SpiderSweepOwnsZone = zoneId => !!zoneId && !!sweepLease &&
+    sweepRun?.plan?.legends?.some(id => Number(id) === Number(zoneId)) === true;
   let sweepAccount=null;
   let sweepEnded='';
   // 上次扫荡换下的队伍还没换回去时，先不开始新的扫荡

@@ -23,7 +23,7 @@
     ['异色和孵蛋', 'p:spiderEggPredictEnabled p:spiderEggPredictDocked *:spiderEggPredictCols o:spiderEggKeepV1 o:spiderPenTrainV1 o:spiderEggNurseV1 o:spiderTeamTrainV1 o:spiderTrainPicksV1 a:spiderEggWishV1 p:spiderRoadPredictEnabled o:spiderRoadPlanV1 a:spiderRoadWishV1 o:spiderRoadPickSort'],
     ['培养和背包', `p:spiderPokeblockAutoSelect p:spiderPokeblockQuickMaxEnabled p:spiderSellKeep10 o:spiderCasino @:spiderGemHoldV1 #:spiderCandyMode #:spiderCandyPref #:spiderCandyRareXp
       #:spiderCandyRankedOnly #:spiderCandyShinyOnly #:spiderCandyLegendOnly #:spiderCandyTarget`],
-    ['总览任务', 'o:spiderTaskQueueV1 o:spiderBerryKeepV1 o:spiderFastPage o:spiderTitanAway o:spiderRaidAway'],
+    ['总览任务', 'o:spiderTaskQueueV1 o:spiderBerryKeepV1 o:spiderFastPage o:spiderTitanNormalAway o:spiderTitanAway o:spiderRaidAway'],
     ['保活和备份', 'o:spiderKeepAliveV1 p:spiderRefreshResume p:spiderSaveBackup'],
     ['郊狼', 'o:spiderCoyoteConditions o:spiderCoyotePanel'],
   ].map(([name, list]) => ({ name, items: list.trim().split(/\s+/).map(item => { const at = item.indexOf(':'); return { kind: item.slice(0, at), key: item.slice(at + 1) }; }) }));
@@ -44,7 +44,8 @@
     spiderBerryKeepV1: ['树果保持', v => v.on, v => ({ ...v, on: false })],
     spiderFastPage: ['不看战斗打得快', v => v.on, v => ({ ...v, on: false })],
     spiderEliteCatchMethod: ['扫荡离线抓', v => v === 'offline', () => 'online'],
-    spiderTitanAway: ['超级团体战离线抓', v => v.on, () => ({ on: false })],
+    spiderTitanNormalAway: ['超级团体战普通离线抓', v => v.on, () => ({ on: false })],
+    spiderTitanAway: ['超级团体战异色离线抓', v => v.on, () => ({ on: false })],
     spiderRaidAway: ['每日团闪离线抓', v => v.on, () => ({ on: false })],
   };
 
