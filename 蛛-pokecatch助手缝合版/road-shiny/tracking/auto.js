@@ -39,7 +39,8 @@
   }
   const clock = at => new Date(at).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit', hour12:false});
   const mayEnter = () => Date.now() >= nextEnterAt;
-  const entered = () => { nextEnterAt = Date.now() + ENTER_GAP + Math.random() * 800; };
+  // 只剩一两场、草丛又没排对时，等一秒半就错过了，快一点重进
+  const entered = left => { nextEnterAt = Date.now() + (left <= 2 ? 500 + Math.random() * 300 : ENTER_GAP + Math.random() * 800); };
 
   /* ---------- 遇闪记录 ---------- */
   let history = {account:null,list:[]}, reminded = 0, lastCheck = null, dirtyHistory = false;
@@ -193,7 +194,7 @@
       case 'unchanged':
       case 'entered':
         tries.set(k, (tries.get(k) || 0) + 1);
-        entered();
+        entered(result.left);
         if (result.state==='unchanged') return say('换图未生效，正在重新核对路线');
         return say(result.fits ? '已进图，还有 ' + result.left + ' 场' : '草丛排得不对，准备重进（第 ' + tries.get(k) + ' 次）');
       case 'unavailable': return give(entry, '当前无法进入目标地图');

@@ -988,13 +988,15 @@
   // Kyurem or Black Kyurem)
   const ugCanGo = (ps) => ps.filter((p) => p.mon.lent).length < 2 && ps.every((p, i) => !ps.slice(0, i).some((q) => ugClash(q.mon, p.mon)));
   const ugAllowedTheme = (theme, excludeDeep) => !excludeDeep || (theme !== 'ancient' && theme !== 'dark');
+  // 正在打传说超级团体战的队伍：派走一只，胜率就掉
+  const ugRaiders = () => { const S = NS.Game.S, id = S.adv?.zone?.id; return id && NS.LegendZones?.get?.(id)?.mega ? S.eventTeams?.['zone:' + id] || [] : []; };
   // 正在冒险的队伍，旅途中另一边留下的、扫荡追游走神兽时临时换下的也算；还有伙伴，派出去游戏会把它取消
   const ugParty = () => {
     const S = NS.Game.S, swapped = roamSwap?.account === trainerKey() ? Object.values(roamSwap.sides).map((own) => own.team) : [];
-    return new Set([S.team, S.road, S.link?.stash?.team, ...swapped, [S.buddy?.uid].filter(Boolean)].flatMap((team) => (Array.isArray(team) ? team : [])));
+    return new Set([S.team, S.road, S.link?.stash?.team, ugRaiders(), ...swapped, [S.buddy?.uid].filter(Boolean)].flatMap((team) => (Array.isArray(team) ? team : [])));
   };
   // 这次排班不能用的精灵：保留的，加上全自动时冒险队伍里的
-  const ugBarred = (scope) => new Set([...(scope.excludedUids || []).map(String), ...(scope.skipTeam ? ugParty() : [])]);
+  const ugBarred = (scope) => new Set([...(scope.excludedUids || []).map(String), ...(scope.skipTeam ? ugParty() : ugRaiders())]);
   function ugPlanAvoids(result, uids) {
     const st = ugState(), from = st?.day === result.day ? st.U.n || 0 : 0;
     return !(result.plan?.schedules?.scenarios || []).some((s) => s.actions.some((a) => a.kind === 'send' && a.runN >= from && a.teamKey.split('|').some((uid) => uids.has(uid))));
@@ -5884,7 +5886,7 @@
             :'无法应用，请刷新计划并检查栏位与精灵状态。';
         }
         // 正在算时面板问得勤，只回进度，省得每次都把整份排班重写一遍
-        data=options?.brief&&ugJob&&!!ugJob.ten===scope.ten?{brief:true,progress:ugProgress(ugJob),leftMs:ugLeftMs(ugJob),ordering:!!ugJob.order,startedAt:ugJob.startedAt,workers:ugJob.workers||0,lending:!!ugJob.lending}
+        data=options?.brief&&ugJob&&!!ugJob.ten===scope.ten?{brief:true,progress:ugProgress(ugJob),leftMs:ugLeftMs(ugJob),ordering:!!ugJob.order,routeDone:ugJob.order?.n||0,routeTotal:Math.max(5,ugJob.order?.of||0),recovering:!!ugJob.reopening,startedAt:ugJob.startedAt,workers:ugJob.workers||0,lending:!!ugJob.lending}
           :snapshot(typeof day==='string'?day:'',scope);
         if(blocked)data.notice=blocked;
         if(clearing)data.notice=clearBlocked?'请先停止当前排班计算，再清空保存方案。':'';

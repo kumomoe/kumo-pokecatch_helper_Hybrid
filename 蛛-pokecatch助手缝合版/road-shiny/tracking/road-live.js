@@ -454,10 +454,9 @@
     return sum(place.earlier.map(step => step.kind === 'route' && isOpenStep(step, phase, low) ? step.wild || 0 : 0));
   }
   // 查 24 小时时，天气和昼夜没变的路段不用重抽
-  function drawOnce(c, place, k, time, boost, draws) {
-    if (!draws) return drawAt(c, place, k, time, boost);
-    const key = [place.index, phaseIn(c, place, time), weatherIn(c, place, time), time.season, time.day, boost.rare, boost.dex].join('|');
-    if (!draws.has(key)) draws.set(key, drawAt(c, place, k, time, boost));
+  function drawsFor(c, place, time, draws) {
+    const key = [place.index, phaseIn(c, place, time), weatherIn(c, place, time), time.season, time.day].join('|');
+    if (!draws.has(key)) draws.set(key, new Map());
     return draws.get(key);
   }
   const RARE_KEYS = ['cheri-berry','bluk-berry','nanab-berry'], ENIGMA = 'enigma-berry';
@@ -478,18 +477,21 @@
     };
     const rareKeys = current.rare ? [current.rare] : ['',...RARE_KEYS];
     const dexKeys = current.dex ? [current.dex] : ['',ENIGMA];
-    const combos = [];
+    const combos = [], starIssue = issue(STARF);
     for (const rare of rareKeys) for (const dex of dexKeys) {
       const keys = [rare !== current.rare && rare, dex !== current.dex && dex].filter(Boolean);
       const problems = keys.map(issue).filter(Boolean);
-      if (full || !problems.length) combos.push({boost:{rare,dex},keys,problems});
+      if (full || !problems.length) combos.push({boost:{rare,dex},tag:rare + '|' + dex,
+        // 每种吃法只拼一次字，几万次比较都用同一份
+        plain:{berryKeys:keys, requirements:problems.join('、')},
+        star:{berryKeys:[STARF,...keys], requirements:[starIssue,...problems].filter(Boolean).join('、')}});
     }
-    return {combos, issue, shiny: c.ns.CONFIG.BUFF_BERRIES[current.shiny]?.mult || 1};
+    return {combos, starIssue, shiny: c.ns.CONFIG.BUFF_BERRIES[current.shiny]?.mult || 1};
   }
   // 星桃果按路段所属地区判断。某一地区自然能闪时，仍保留其他地区吃果后才会闪的候选。
   function sitesAt(c, k, time, {only, allow={}, keep=0, full=false, draws, forecast, landingHere, margin=0} = {}) {
     const roll = shinyRoll(c, k), rates = {}, sites = [], far = [];
-    const {combos, issue, shiny} = variants(c,time.at + margin,allow,keep,full,forecast);
+    const {combos, starIssue, shiny} = variants(c,time.at + margin,allow,keep,full,forecast);
     const star = starfMult(c), all=places(c);
     // 已生成的城镇问号格有独立物种池，换图即失效。传说区域前的 way 格没有野怪序号。
     const odd=landingHere?.node?.special && landingHere.node.pool?.length && landingHere.place;
@@ -497,11 +499,11 @@
       if (!isOpenPlace(c, place)) continue;
       const rate = rates[place.reg] ??= c.g.shinyRate(place.reg);
       const need = roll >= Math.min(1,rate*shiny);
-      if (need && (roll >= Math.min(1,rate*star) || !full && issue(STARF))) continue;
+      if (need && (roll >= Math.min(1,rate*star) || !full && starIssue)) continue;
       const phase = phaseIn(c, place, time), open = isOpenStep(place.step,phase,time.low);
       const landed = landingHere?.place === place ? landingHere : null;
       if (!open && !landed) continue;
-      const before = wildBefore(place,phase,time.low);
+      const before = wildBefore(place,phase,time.low), known = draws && place!==odd && drawsFor(c,place,time,draws);
       let specialPool;
       if (place===odd) {
         const tags = place.indoor ? [] : [phase==='morning'?'day':phase,time.season,weatherIn(c,place,time)];
@@ -512,12 +514,15 @@
           const outs = outcomes.filter(x => (!only || only.includes(x.id)) && !isVeiled(c,place,x.id));
           if (!outs.length) return;
           if (isFarSide(c,place.reg)) { far.push(...outs.map(x=>x.id)); return; }
-          const berryKeys = need ? [STARF,...combo.keys] : combo.keys;
-          const requirements = [...(need ? [issue(STARF)] : []),...combo.problems].filter(Boolean).join('、');
+          const {berryKeys,requirements} = need ? combo.star : combo.plain;
           sites.push({place,before,wild:place.step.wild,outs,actual,sourceNote,berryKeys,requirements,boost:combo.boost});
         };
         if (specialPool) { add(drawAt(c,place,k,time,combo.boost,specialPool),true,'当前问号格'); continue; }
-        if (open || landed?.plain) add(drawOnce(c,place,k,time,combo.boost,draws),!!landed?.plain);
+        if (open || landed?.plain) {
+          let outs = known && known.get(combo.tag);
+          if (!outs) { outs = drawAt(c,place,k,time,combo.boost); if (known) known.set(combo.tag,outs); }
+          add(outs,!!landed?.plain);
+        }
         if (landed?.node.phenom) {
           const node = landed.node;
           add(phenomenonAt(c,place,node,k,time,combo.boost),true,PHENOM[node.phenom] || '特殊现象');
@@ -635,8 +640,8 @@
     const time = timeAt(c, Math.max(at, c.now)), left = k - nextWild(c);
     const land = left < c.a.nodes.length ? landing(c,k) : null;
     const rows = new Map(), caps = new Map(), draws = full ? new Map() : null;
-    const capture = (id,reg,t) => {
-      const key = [id,reg,c.g.buff('capture',t)?.key,forecast?.buffs?.capture?.until>t].join('|');
+    const capture = (id,reg,t,stamp) => {
+      const key = id + '|' + reg + stamp;
       if (!caps.has(key)) caps.set(key, captureAt(c,id,reg,k,t,keep,forecast));
       return caps.get(key);
     };
@@ -652,16 +657,17 @@
       if (a.actual!==b.actual) return a.actual;
       return a.place.fights<b.place.fights;
     }
+    const sameKeys = (a,b) => a === b || a.length === b.length && a.every((key,i) => key === b[i]);
     let far = false;
     // 详情还会检查未来天气。只沿相同的可用窗口延长，不能把中间不可用的空档补成可用。
     const collect = (t, span, current) => {
       const found = sitesAt(c,k,t,{allow,keep,full,draws,forecast,margin:pace,landingHere:current?land:null});
       if (current) far = !!found.far.length;
+      const when = t.at + pace, stamp = '|' + c.g.buff('capture',when)?.key + '|' + (forecast?.buffs?.capture?.until > when);
       for (const site of found.sites) {
         const {place,before,wild,actual,sourceNote,berryKeys,requirements} = site;
         const late = !actual && before > left, here = place.ch === c.a.chapter;
-        const when = t.at + pace;
-        const caught = site.outs.map(x=>({...x,cap:capture(x.id,place.reg,when)}));
+        const caught = site.outs.map(x=>({id:x.id,p:x.p,cap:capture(x.id,place.reg,when,stamp)}));
         const pf = late ? 0 : sum(caught.filter(x=>viable(x.cap)).map(x=>x.p));
         for (const {id,p,cap} of caught) {
           const rank = (late ? -30 : 0) + (requirements ? -12 : 0) + (viable(cap) ? 6 : 0) + captureRank(cap);
@@ -670,11 +676,13 @@
           const update = previous => {
             if (previous && span && previous.until===span.at && previous.place===place &&
                 previous.sourceNote===sourceNote && previous.requirements===requirements &&
-                String(previous.berryKeys)===String(berryKeys) && previous.rank===rank && previous.p===p) {
+                previous.rank===rank && previous.p===p && sameKeys(previous.berryKeys,berryKeys)) {
               previous.until=span.until;
               return previous;
             }
             if (previous && previous.rank > rank) return previous;
+            // 现在就能去的，不会被「要等」的顶掉
+            if (previous && !current && !previous.wait && (previous.rank === rank || previous.rank >= 9 && rank >= 9)) return previous;
             const row={id,p,pf,capture:cap,place,rank,before,wild,actual,here,sourceNote,berryKeys,requirements,
               late,wait:!current,from:t.at,until:span?.until,time:t};
             return better(row,previous) ? row : previous;

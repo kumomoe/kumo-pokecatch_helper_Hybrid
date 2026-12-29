@@ -205,7 +205,9 @@
       if (!data || openK === null) return;
       const k = openK, entry = data.points.find(x => x.k === k);
       if (!entry) return;
-      const stamp = JSON.stringify([k, Math.min(40, entry.left), Math.floor(entry.at / 3600000), data.chapter,
+      // 算一次要几百毫秒，会让游戏画面顿一下：离得远时隔几场才更新，选定时还会再核对
+      const near = entry.left <= 6 ? entry.left : 6 + Math.ceil(Math.min(40, entry.left) / 6);
+      const stamp = JSON.stringify([k, near, Math.floor(entry.at / 3600000), data.chapter,
         data.revision, data.reg, data.capture, data.stock, data.starfUntil, data.settings, entry.starf, entry.count, entry.choice]);
       if (detailStamp === stamp) return;
       detailStamp = stamp;

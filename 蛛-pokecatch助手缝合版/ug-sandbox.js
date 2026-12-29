@@ -704,7 +704,7 @@
       if (slot.busy || !searchQueue.length) continue;
       const { payload, reply } = searchQueue.shift();
       slot.busy = true;
-      callWorker(slot, payload, 120000).then((data) => reply(true, data), (error) => {
+      callWorker(slot, payload, 300000).then((data) => reply(true, data), (error) => {
         reply(false, null, String(error?.message || error));
         return error?.broken && workers.includes(slot) ? renewWorker(slot) : null;
       }).finally(() => { slot.busy = false; pumpQueue(); });

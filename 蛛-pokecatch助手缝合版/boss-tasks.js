@@ -222,14 +222,14 @@
     state() {
       const s = state('titan');
       if (!s) return { pending:true, note: '正在读取' };
-      if (sweepOwns('titan',s)) return { foe:s.foe, reserved:!!(s.running || !s.why && !s.done && !s.closed), note:'一键扫荡正在处理该首领' };
+      if (sweepOwns('titan',s)) return { foe:s.foe, tier:s.tier, reserved:!!(s.running || !s.why && !s.done && !s.closed), note:'一键扫荡正在处理该首领' };
       const stop = !s.running && resting('titan', s), tier = s.name + ' · ' + (STEPS[s.tier] || '');
       const { foe } = s;
-      if (s.running) return { foe, running: true, note: tier + ' · 第 ' + s.tries + ' 场' + (AWAYS.titan.on && [6,7].includes(s.tier) && failed(s.tier===7?'titanNormal':'titan', s) ? '（离线没抓到，改在线）' : '') };
+      if (s.running) return { foe, tier: s.tier, running: true, note: tier + ' · 第 ' + s.tries + ' 场' + (AWAYS.titan.on && [6,7].includes(s.tier) && failed(s.tier===7?'titanNormal':'titan', s) ? '（离线没抓到，改在线）' : '') };
       if (stop) return { foe, note: stop };
       if (s.closed) return { note: opens(s.next) + (s.name ? '，下一只是' + s.name : '') };
       if (s.done) return { foe, done: true, note: s.name + '这周全打完了' };
-      return s.why ? { foe, pending:!!s.wait, note: s.why } : { foe, ready: true, note: tier + (s.end ? '，还剩 ' + span(s.end - now.now) : '') };
+      return s.why ? { foe, pending:!!s.wait, note: s.why } : { foe, tier: s.tier, ready: true, note: tier + (s.end ? '，还剩 ' + span(s.end - now.now) : '') };
     },
     async start() {
       const s = state('titan');

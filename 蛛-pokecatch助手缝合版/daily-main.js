@@ -58,7 +58,11 @@
     const { CandyRun, BlocBoss } = ns();
     const now = state();
     if (!now?.ready) return { error: '游戏还没准备好，或者存档在别的标签页里' };
+    // 打完一场会出一张结算卡，点了「OK」才能打下一场
+    const card = document.querySelector('#screen-raid.active .bb-recap .mp-go');
+    if (op === 'bloc-close') { card?.click(); return { ok: true }; }
     if (op === 'bloc') {
+      if (card) { card.click(); return { busy: true }; }
       if (now.bloc.why) return { error: '方块首领：' + now.bloc.text };
       const { Screens, App } = ns();
       if (document.hidden || now.candy.why === 'running' || Screens.bloc.playing() || document.querySelector('#modal-root.open')) return { busy:true };

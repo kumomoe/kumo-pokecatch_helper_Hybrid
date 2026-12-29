@@ -50,6 +50,7 @@
   }
   const stopDaily = text => { dailyStop = text; dailyStopAt = Date.now(); };
   // 方块首领自己一条线：出了错只停它，不耽误糖果和团闪
+  const BLOC_MS = 300000;
   let blocBusy = false, blocStop = '', blocStopAt = 0, blocRetryAt = 0;
   const dailyAllowed = () => dailyAuto || uses('daily') && !(failed.get('daily') > Date.now());
   const blocReady = () => config.daily.bloc && Date.now() >= blocRetryAt && dailyState?.candy.why !== 'running' && !blocStop && !!dailyState?.ready && fightable(dailyState.bloc);
@@ -129,20 +130,24 @@
             await new Promise(resolve => setTimeout(resolve, 600));
           }
           if (!result || result.busy) {
-            blocRetryAt = Date.now() + 6000;
+            // 隔一分钟再试，这段时间让糖果工厂先打，不互相卡着
+            blocRetryAt = Date.now() + 60000;
             say('等游戏页面空闲后继续方块首领');
             return;
           }
           if (!result.ok) return fail(result.error || '方块首领：未能确认开战');
           log('方块首领开始第 ' + (before + 1) + ' 次');
-          for (let i = 0; i < 180; i++) {
+          // 一场动画固定两分半，网页卡时更久。玩家中途走开，动画就结束，次数开打时已经记上
+          for (const until = Date.now() + BLOC_MS; Date.now() < until;) {
             await new Promise(resolve => setTimeout(resolve, 600));
             await readDaily();
             page?.lock(who,6000);
             if (!dailyState.bloc.playing && dailyState.bloc.runs > before) break;
           }
-          if (dailyState.bloc.playing || dailyState.bloc.runs <= before) return fail('方块首领结算未确认，暂停以免重复');
-          await new Promise(resolve => setTimeout(resolve, 1500));
+          if (dailyState.bloc.runs <= before) return fail('方块首领：没有确认打成，先停下，请到游戏里看一下');
+          // 结算卡留几秒给玩家看，再替他点掉
+          await new Promise(resolve => setTimeout(resolve, 5000));
+          await ask('bloc-close');
           await readDaily();
         }
       } finally {
@@ -159,7 +164,7 @@
   };
   // 地下通道自动派出来问：要不要等糖果工厂和方块首领先打完。它俩要用最强的几只，先派去挖矿就少拿糖果。
   // 只在日常确实会自动打的时候才让它等；二十分钟没有一点进展就不等了，免得一整天派不出去
-  let mineMark = '', mineSince = 0, titanWaitAt = 0;
+  let mineMark = '', mineSince = 0, titanWaitAt = 0, titanMark = '', titanSince = 0;
   function mineWait() {
     const s = dailyState, { daily: lit } = config, now = Date.now();
     const titan = stateOf('titan'), enabled = uses('titan') && !(failed.get('titan') > now);
@@ -167,7 +172,13 @@
       titanWaitAt ||= now;
       if (now - titanWaitAt < 300000) return '正在核对本周传说超级团体战';
     } else titanWaitAt = 0;
-    if (config.mineLast && (titan.reserved || titan.running || enabled && titan.ready)) return '等传说超级团体战结束再派，保留出战队员';
+    // 每一档都要重新挑最强的六只，先不派。到了抓异色这一步队伍已经定下，可能要打几个小时，
+    // 就照常派，排班时避开正在打的这支队伍。排不上号、一直没动静的也不干等
+    if (config.mineLast && titan.tier !== 6 && (titan.reserved || titan.running || enabled && titan.ready)) {
+      const mark = [titan.foe, titan.tier, !!titan.running, titan.note].join();
+      if (mark !== titanMark) { titanMark = mark; titanSince = now; }
+      if (now - titanSince < 1200000) return '等传说超级团体战打到抓异色再派，先留着强的队员';
+    } else titanMark = '';
     const above = config.on ? config.order.slice(0, config.order.indexOf('daily')) : [];
     const will = config.on ? config.use.daily && !above.some(key => key !== 'road' && config.use[key] && (stateOf(key).running || stateOf(key).ready)) : dailyAuto || !!together?.includes('daily');
     if (!config.mineLast || !will || !dailyAllowed() || !lit.candy && !lit.bloc || s?.owner === false) { mineMark = ''; return ''; }

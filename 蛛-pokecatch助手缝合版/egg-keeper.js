@@ -86,10 +86,16 @@
       const needs = level.startsWith('shiny'), berry = level.endsWith('Berry');
       const eats = berry && state.bx <= i, row = {k, index:i, level, at:Date.now() + state.left + i * state.each, feed:false, move:null, result:'none', name:''};
       if (!level) return row;
-      if (!wishes.length) { row.why = '愿望单已空，保留这颗闪光机会'; return row; }
       const slot = laying.length ? Math.floor(turn * laying.length) : 0, who = laying[slot];
       row.result = berry ? 'berry' : 'yes';
+      // 喂不了果的，这颗本来就闪不了，照常下
       if (eats && (!feed || spare <= 0)) { row.why = !feed ? '没允许喂靛莓果' : '靛莓果不够'; return row; }
+      // 愿望单空了：手里真有办法让它闪，就先停住，把机会留到玩家加了新愿望
+      if (!wishes.length) {
+        if (parents.some(x => !x.dup && !used.has(x.fam) && (x.shiny || !needs))) Object.assign(row, {hold:true, why:'愿望单空了，这颗能闪，先停下留给您。往愿望单里加想要的，就接着下'});
+        else row.why = needs ? '没有能用的异色亲代' : '';
+        return row;
+      }
       if (!who && !state.room && !state.mons.some(x => !x.ditto)) { row.why = '培育屋没有空位放亲代'; return row; }
       // 谁下都闪的蛋很少，先留给还没有异色亲代的
       const order = needs ? wishes : [...wishes.filter(x => !hasShiny(x)), ...wishes.filter(hasShiny)];
@@ -103,7 +109,9 @@
         if (!suits(best)) row.move = {uid:best.uid, name:best.monName, shiny:best.shiny, slot, out:who?.uid || (!state.room && state.mons.find(x => !x.ditto)?.uid) || null, outName:who?.name || '', inPen:best.inPen};
         return Object.assign(row, {id:best.id, name:best.name, wish:SpiderWish.label(wish), feed:eats && spare-- > 0});
       }
-      row.why = '暂时没有符合愿望单的亲代，保留这颗闪光机会';
+      // 愿望单都不合适：不换亲代，照常下。原来就会闪、又不算重复的，还是值得喂
+      if (who && (who.shiny || !needs) && !who.dup) return Object.assign(row, {id:who.egg, name:who.name, feed:eats && spare-- > 0});
+      row.why = !who ? '没有会下蛋的亲代' : who.dup && (who.shiny || !needs) ? '这家族的异色已经集齐' : needs ? '轮到的亲代不是异色' : '';
       return row;
     });
   }
@@ -223,8 +231,8 @@
     const ripe = settings.hatch && !(nurse.on && nurseCan) && state.eggs.find(egg => egg.ready && !hatching.has(egg.uid));
     if (stay && (stay.account !== account || stay.skip)) saveStay(null);
     const [next] = plan;
-    // 空愿望单、亲代不可用或缺果时，撤下百变怪，防止自然倒计时消耗闪点。
-    const stop = next?.level && !next.name;
+    // 要留住的那颗：撤下百变怪，免得时间到了自己下掉
+    const stop = !!next?.hold;
     if (state.full || stop) {
       note = state.full ? '孵化器已满，空出位置再下蛋' : next.why;
       if (state.ditto) {
@@ -246,7 +254,7 @@
     if (!stay) saveStay({account, before:state.mons.filter(x => !x.ditto).map(x => x.uid), k:first, name:next.name || '普通蛋'});
     const act = acting(state);
     let {move} = next;
-    if (!next.level) {
+    if (!next.name) {
       const parent = ordinaryParent(state);
       if (!parent) { note = '没有能下蛋的亲代'; return; }
       const layers = state.mons.filter(x => x.lays);
@@ -316,7 +324,7 @@
     if (!train.account) { void saveTrain({account:eggs.account}); trainRest = Date.now() + 60000; }
     if (eggs.busy) { trainNote = eggs.busy === 'tab' ? '游戏已在别的页面打开，这里先停着' : '游戏正在补算离开期间的进度'; trainRest = Date.now() + 5000; return false; }
     // 换了里面的精灵，下一颗蛋就会变成别的，所以要闪的那颗先等它下来
-    if (settings.on && !eggs.full && !(plan[0]?.level && !plan[0].name) && (eggs.ditto || eggs.dittos.length && eggs.parents.length)) {
+    if (settings.on && !eggs.full && !plan[0]?.hold && (eggs.ditto || eggs.dittos.length && eggs.parents.length)) {
       trainNote = '孵蛋优先，孵化器满后继续练级'; trainRest = Date.now() + 3000; return false;
     }
     if (!eggs.full && eggs.ditto && plan[0]?.name && (settings.on || !plan[0].move)) { trainNote = '下一颗蛋会是闪光' + plan[0].name + '，等它下来再换'; trainRest = Date.now() + 15000; return false; }
