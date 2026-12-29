@@ -162,6 +162,13 @@
   function openDay(own, now) {
     const day = new Date(now + 8 * HOUR).toISOString().slice(0, 10);
     if (own.day !== day) Object.assign(own, { day, used: {} });
+    // 北京时间 07:00 划分手续费账期。首次升级保留已有金额，不释放挂单占用。
+    const feeDay = new Date(now + HOUR).toISOString().slice(0, 10);
+    if (own.feeDay && own.feeDay < feeDay) {
+      own.lost = 0;
+      if (own.list) own.list.spent = 0;
+    }
+    if (!own.feeDay || own.feeDay < feeDay) own.feeDay = feeDay;
     return own;
   }
 
@@ -169,7 +176,7 @@
     const pair = pairOf(order);
     own.lost += order.paid;
     own.used[pair] = (own.used[pair] || 0) + 1;
-    own.pending = { id: order.id, uid: order.uid, want: order.want, paid: order.paid, name: titleOf(order) };
+    own.pending = { feeDay: own.feeDay, day: own.day, id: order.id, uid: order.uid, want: order.want, paid: order.paid, name: titleOf(order) };
   }
 
   // 对照游戏自己的记录，弄清正在处理的那一笔到底怎样了
@@ -184,8 +191,8 @@
   function settle(own, state) {
     const pending = own.pending, result = pendingState(state, pending);
     if (result === 'kept' || result === 'ended') {
-      own.lost = Math.max(0, own.lost - pending.paid);
-      own.used[pairOf(pending)] = Math.max(0, (own.used[pairOf(pending)] || 0) - 1);
+      if (!pending.feeDay || pending.feeDay === own.feeDay) own.lost = Math.max(0, own.lost - pending.paid);
+      if (!pending.day || pending.day === own.day) own.used[pairOf(pending)] = Math.max(0, (own.used[pairOf(pending)] || 0) - 1);
     }
     delete own.pending;
     return result;

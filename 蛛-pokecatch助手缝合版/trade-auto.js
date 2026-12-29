@@ -21,7 +21,7 @@
 
   let settings = { ...DEFAULTS };
   // 每个账号一份账本，内容见 trade-auto-model.js；另有 halted：停下的原因
-  let ledgers = {};
+  let ledgers = {}, checkedFeeDay = '';
   let loaded = false, live = null, busy = false;
   let step = '', hint = '', touchedAt = 0, nextAt = 0, editing = null;
   // desk 清单在游戏里的最新情况，choice 配对结果，shown 正在给玩家看的下一笔，skipped 玩家跳过的，misses 连续没挂上几次
@@ -37,7 +37,7 @@
   const money = value => Math.round(value).toLocaleString('zh-CN');
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const { pairOf, titleOf } = Model;
-  const log = (text, detail) => globalThis.SpiderLog?.note('filter', '自动重挂：' + text, detail && JSON.stringify(detail));
+  const log = (text, detail) => globalThis.SpiderLog?.note(text.includes('清单') ? 'tradeList' : 'trade', '自动交换：' + text, detail && JSON.stringify(detail));
 
   // 清单挂出去的单也一起问：它们的精灵还在不在
   const look = uid => {
@@ -46,7 +46,16 @@
   };
 
   // ---------- 账本 ----------
-  const ledger = () => Model.openDay(ledgers[live.account] ||= { lost: 0, used: {} }, Date.now());
+  const ledger = () => {
+    const own = ledgers[live.account] ||= { lost: 0, used: {} }, prev = own.feeDay;
+    Model.openDay(own, Date.now());
+    if (live.tabOwner && prev !== own.feeDay) {
+      if (prev) { deskAt = 0; choice = null; }
+      if (prev) log('北京时间 07:00，重挂损失和清单已花费清零', {day:own.feeDay});
+      void saveLedger().catch(error => log('保存账期失败', error.message));
+    }
+    return own;
+  };
 
   const saveSettings = change => {
     Object.assign(settings, change);
@@ -287,10 +296,10 @@
     // 有条件的名单一直开着：以后有了符合的会接着换
     if (list.want.length && !left && !list.wantRules?.length) return stopList('想换来的都换到了，清单已停');
     if (!open && !list.giveRules?.length && !desk.gives.some(give => give.where !== 'gone')) return stopList('拿出去的已经换完，还有 ' + left + ' 种没换到，清单已停');
-    if (!open && !choice.pick && choice.stops.length === 1 && choice.stops[0] === 'room') return stopList(roomText() + '，清单已停');
+    // 手续费额度用尽只等待下个账期，不改动清单开关。
   }
 
-  const roomText = () => '再挂一笔要 ' + money(choice.need) + '，会超过「最多花费手续费」';
+  const roomText = () => '再挂一笔要 ' + money(choice.need) + '，会超过手续费上限，等北京时间早 7 点清零';
   const STOPS = { left: '今天的异色次数用完了，明天接着换', money: '金钱不够付手续费', rules: '游戏的交换规则变了，先不动', skip: '剩下的都跳过了，重新打开开关再试' };
 
   function listText() {
@@ -390,7 +399,25 @@
   }
 
   async function tick() {
-    if (!loaded || busy || document.hidden) return;
+    if (!loaded || busy) return;
+    // 即使两个开关都关着，游戏页仍负责在北京时间早 7 点更新账本。
+    const now = Date.now(), day = new Date(now + 3600000).toISOString().slice(0, 10);
+    if (day !== checkedFeeDay && Object.keys(ledgers).length) {
+      const owner = look();
+      if (owner?.tabOwner) {
+        checkedFeeDay = day;
+        live = owner;
+        const expired = Object.values(ledgers).filter(own => !own.feeDay || own.feeDay < day);
+        if (expired.length) {
+          for (const own of expired) Model.openDay(own, now);
+          deskAt = 0; choice = null;
+          await saveLedger();
+          log('已核对早 7 点交换账期', {day});
+          render();
+        }
+      }
+    }
+    if (document.hidden) return;
     const here = onPage();
     if (!here && (!settings.on && !settings.list || Date.now() < peekAt)) return;
     peekAt = Date.now() + PEEK_MS;
@@ -447,7 +474,7 @@
     box.id = 'spider-trade-auto';
     box.innerHTML = `
       <label class="spider-ta-main"><input id="spider-trade-auto-on" type="checkbox" role="switch"><b>自动重挂</b></label>
-      <label>最多可损失手续费 <input id="spider-trade-auto-limit" type="text" inputmode="numeric" autocomplete="off" placeholder="必填"></label>
+      <label>每日最多损失（早 7 点清零）<input id="spider-trade-auto-limit" type="text" inputmode="numeric" autocomplete="off" placeholder="必填"></label>
       <span class="spider-ta-group">${['normal', 'shiny'].map(chip).join('')}</span>
       <span class="spider-ta-group">${COVERED.map(chip).join('')}</span>
       <span class="spider-ta-group">${chip('direct')}</span>
@@ -456,7 +483,7 @@
       <button id="spider-trade-auto-resume" type="button" hidden>继续</button>
       <div class="spider-tl">
         <label class="spider-ta-main"><input id="spider-trade-list-on" type="checkbox" role="switch"><b>自动交换清单</b></label>
-        <label>最多花费手续费 <input id="spider-trade-list-budget" type="text" inputmode="numeric" autocomplete="off" placeholder="必填"></label>
+        <label>每日最多花费（早 7 点清零）<input id="spider-trade-list-budget" type="text" inputmode="numeric" autocomplete="off" placeholder="必填"></label>
         <span class="spider-ta-lost"><span id="spider-trade-list-spent"></span><button id="spider-trade-list-reset" type="button">清零</button></span>
         <button id="spider-trade-list-fold" type="button"></button>
         <div id="spider-trade-list-next" hidden><img alt=""><i>→</i><img alt=""><span></span><button id="spider-trade-list-skip" type="button">跳过</button></div>
