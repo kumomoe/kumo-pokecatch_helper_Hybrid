@@ -1,0 +1,270 @@
+// 本地运行 node --test scripts/regression.cjs。无需登录、无需游戏存档。
+'use strict';
+const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
+const {test} = require('node:test'), assert = require('node:assert/strict');
+const dir = path.resolve(__dirname,'../蛛-pokecatch助手缝合版');
+const read = name=>fs.readFileSync(path.join(dir,name),'utf8').replace(/\r\n/g,'\n');
+function section(file,start,end) {
+  const text=read(file), a=text.indexOf(start), b=text.indexOf(end,a+1);
+  assert.ok(a>=0 && b>a,file+' '+start);
+  return text.slice(a,b);
+}
+function env(saved={}) {
+  const localStorage = new Map();
+  const c={console,Date,CustomEvent,addEventListener(){},document:Object.assign(new EventTarget(),{querySelector:()=>null}),setInterval:()=>{},setTimeout:fn=>queueMicrotask(fn),clearTimeout(){},
+    chrome:{storage:{local:{get:async()=>saved,set:async values=>Object.assign(saved,values)},onChanged:{addListener(){}}}},
+    localStorage:{setItem:(k,v)=>localStorage.set(k,v),getItem:k=>localStorage.get(k),removeItem:k=>localStorage.delete(k)}};
+  c.window=c;
+  return vm.createContext(c);
+}
+test('7 点只清已损失和已花费，保留挂单、预付和重挂次数',()=>{
+  const c=env();vm.runInContext(read('trade-auto-model.js'),c);
+  const m=c.SpiderTradeAutoModel, seven=Date.parse('2026-12-29T07:00:00+08:00');
+  const own=m.openDay({lost:10,list:{spent:20,orders:{active:{paid:3}},posting:{paid:4}}},seven-1);
+  own.used.pair=2;
+  assert.equal(own.lost,10);
+  m.openDay(own,seven);
+  assert.equal(own.lost,0);assert.equal(own.list.spent,0);assert.equal(own.used.pair,2);
+  assert.equal(m.roomOf(own.list,100),93);
+  own.lost=8;m.openDay(own,seven+5000);assert.equal(own.lost,8);
+  m.openDay(own,seven+86400000*4);assert.equal(own.lost,0);
+});
+test('矿道各档线程数与沙盒一致，单核至少一个',()=>{
+  for(const cores of [1,2,4,8,16,32]){
+    const c=env();Object.assign(c,{screen:{width:1920,height:1080},navigator:{hardwareConcurrency:cores},matchMedia:()=>({matches:false})});
+    vm.runInContext(read('mine-cores.js'),c);
+    vm.runInContext(section('ug-sandbox.js','function targetWorkerCount','// broken'),c);
+    for(const pct of [0,25,50,75,100]){
+      const n=c.SpiderMineCores.threads(pct);assert.equal(n,c.targetWorkerCount(pct));
+      assert.ok(n>0 && (cores===1||n<cores));if(pct===100)assert.equal(n,Math.max(1,cores-1));
+    }
+  }
+});
+test('快速垫步在距目标 32 场时接管，暂停后仍可恢复',()=>{
+  const c=env();Object.assign(c,{SpiderRoadEnabled:()=>true,PCTLive:{now:{wildN:100}},PCTPlan:{list:[{k:132,choice:{}}],hasPicks:()=>false,settings:{far:'none'},wishes:[]}});
+  vm.runInContext(read('road-shiny/tracking/auto.js'),c);
+  const h=c.SpiderTaskHooks.road;c.PCTAuto.auto=true;h.arm();assert.equal(h.state().ready,false);
+  c.PCTPlan.settings.far='farm';assert.equal(h.state().ready,true);assert.equal(h.state().running,false);
+  h.start();assert.equal(h.state().running,true);c.PCTPlan.list=[];assert.equal(h.state().running,false);
+});
+test('队伍同家族有第二只异色才优先，没替身按默认等级排序',()=>{
+  const c=env();Object.assign(c,{keptOf:({s})=>new Set(s.team),busyReason:()=>'',zh:(_,name)=>name});
+  vm.runInContext(section('road-shiny/tracking/road-live.js','const gradeOf =','/* 队伍自动练级'),c);
+  const mon=(uid,id,shiny,rank=0)=>({uid,id,shiny,rank,level:60});
+  const s={team:['A'],mons:[mon('A',1,true,5),mon('B',1,false),mon('C',2,true,2),mon('D',3,true)]};
+  const g={pension:()=>({mons:[]}),rankOf:m=>m.rank,regOf:()=>1,sideOf:x=>x,candyFamily:x=>x,ownedMons:()=>s.mons,capped:m=>m.level===100,onSide:()=>true,DEX:{1:{name:'甲'},2:{name:'乙'},3:{name:'丙'}},pensionHasDitto:()=>false,penOpen:()=>4};
+  const run=()=>c.penTrain({g,s,ns:{}},{wide:true}).next.enter;
+  assert.equal(run(),'C');s.mons.push(mon('E',1,true));assert.equal(run(),'E');assert.deepEqual(s.team,['A']);
+});
+test('普通蛋补满后撤百变怪，收蛋后重上，空愿望单停在闪前', async()=>{
+  const settings={account:'A',on:true,hatch:true,speed:true,speedKeep:0,swapIn:false};
+  const c=env({spiderEggKeepV1:settings});c.SpiderWish={KEYS:{egg:'wish'},clean:()=>[],TIER_RANK:{},match:()=>false};
+  const ditto={uid:'d',ditto:true,name:'百变怪'}, parent={uid:'p',shiny:true,lays:true,name:'亲代',monName:'亲代',id:1,egg:1};
+  const state={busy:false,server:false,account:'A',slots:2,eggSlots:2,left:60000,each:60000,mons:[],eggs:[],rates:{plain:.002,parent:.0625,berry:2},speed:[{key:'a',minutes:1,have:50}],first:0,bx:0,berries:8};
+  c.document.addEventListener('spider-road-request',e=>{
+    const q=JSON.parse(e.detail);let data=[];
+    if(q.cmd==='egg-state')data={...state,room:state.mons.length<2,full:state.eggs.length>=2,ditto:state.mons.includes(ditto),dittos:['d'],parents:[{...parent,inPen:state.mons.includes(parent)}],next:Array.from({length:q.count},(_,i)=>({k:i+state.first,roll:state.first+i===3?.001:.4,turn:.2}))};
+    if(q.cmd==='egg-do'){
+      data={ok:true};
+      if(q.act==='put')state.mons.push(q.uid==='d'?ditto:parent);
+      if(q.act==='take')state.mons=state.mons.filter(x=>x.uid!==q.uid);
+      if(q.act==='speed'){state.eggs.push({uid:'e'+state.first++});data={ok:true,fed:1,laid:true};}
+      if(q.act==='hatch')state.eggs=state.eggs.filter(x=>x.uid!==q.uid);
+    }
+    c.document.dispatchEvent(new CustomEvent('spider-road-result',{detail:JSON.stringify({ok:true,rid:q.rid,data})}));
+  });
+  vm.runInContext(read('egg-keeper.js'),c);await new Promise(resolve=>setImmediate(resolve));
+  const k=c.SpiderEggKeeper;await k.tick();assert.equal(state.first,2);assert.equal(state.mons.length,0);
+  state.eggs.forEach(x=>x.ready=true);for(let i=0;i<5;i++)await k.tick();
+  assert.equal(state.first,3);assert.equal(state.mons.length,0);assert.match(k.note,/愿望单/);
+  assert.equal(k.timeline(state,{speed:true,speedKeep:0,on:false,swapIn:false},1,0).at[0],0);
+  assert.equal(k.timeline(state,{speed:false,speedKeep:0,on:true,swapIn:true},1,0).at[0],60000);
+});
+test('糖果工厂借用自动替换，跨刷新恢复，保留原来开启的设置',()=>{
+  const c=env();c.__SPIDER_ROAD_NS__={};
+  vm.runInContext(read('daily-main.js'),c);
+  const game={S:{trainer:{id:'a',since:1},autoSwitch:false},save(){}};
+  c.SpiderFactorySwitch(game,true);assert.equal(game.S.autoSwitch,true);
+  vm.runInContext(read('daily-main.js'),c);c.SpiderFactorySwitch(game,false);assert.equal(game.S.autoSwitch,false);
+  game.S.autoSwitch=true;c.SpiderFactorySwitch(game,true);c.SpiderFactorySwitch(game,false);assert.equal(game.S.autoSwitch,true);
+});
+test('超级团体战首次普通捕捉识别 mcap，独立于图鉴和闪光进度',()=>{
+  const c=env(), id=73831;
+  const zone={id,foe:id,mcap:true,elite:7};
+  c.NS={Game:{S:{adv:{zone},dex:{[id]:{}},mons:[]},time:()=>0},MegaRaid:{capDone:()=>false},LegendZones:{get:()=>({mega:true}),cxOf:()=>({caught:false})}};
+  vm.runInContext(section('mine-engine.js','function offlineState','// 扫荡放弃'),c);
+  const testState=shiny=>c.offlineState({zoneId:id,foe:id,shiny});
+  assert.equal(testState(false).here,true);assert.equal(testState(false).caught,false);assert.equal(testState(true).here,false);
+  c.NS.MegaRaid.capDone=()=>true;assert.equal(testState(false).caught,true);
+  delete zone.mcap;zone.elite=5;assert.equal(testState(false).here,false);zone.chroma=2;assert.equal(testState(true).here,true);
+});
+
+test('8 个传说团战目标独立显示，未轮到的首领不能进入',()=>{
+  const c=env();
+  const items=JSON.parse(read('elite-engine/data/reachability_battles.json')).mega_zone_fights;
+  c.catalog={legendBosses:[],megaZoneBosses:items.map(x=>({key:x.zone_id+':'+x.foe_id,name:x.desc}))};
+  c.cleared={normalState:Object.fromEntries(items.map(x=>[x.zone_id,'locked'])),openElite:{}};
+  c.cleared.normalState[73831]='open';c.sweepCatchNormal={checked:true};c.bossShinyCaught=()=>false;
+  vm.runInContext(section('elite-panel.js','function getSweepLegendEntries','function getSweepLeagueEntries'),c);
+  const targets=c.getSweepLegendEntries();assert.equal(targets.length,8);assert.equal(targets[0].zid,'73831');assert.equal(targets.filter(x=>x.isOpen).length,1);
+  const adv={};
+  c.NS={Screens:{adventure:{}},Game:{S:{adv}},LegendZones:{get:id=>({id,mega:true}),chromaStage:()=>2},MegaRaid:{open:id=>id===73831,capDone:()=>false,boss:()=>73831,nextStep:()=>7}};
+  c.eliteLentGone=()=>false;
+  c.SpiderGo={zone(ns,id,tier){adv.zone={id,elite:tier,mcap:tier===7,chroma:tier===6?2:0}}};
+  vm.runInContext(section('mine-engine.js','function eliteStartBattle','function ensureCaptureBerry'),c);
+  assert.ok(c.eliteStartBattle({mode:'legend_normal',zoneId:73821}).error);
+  assert.ok(c.eliteStartBattle({mode:'legend_normal',zoneId:73831}).started);
+  assert.equal(adv.zone.mcap,true);
+  c.NS.MegaRaid.nextStep=()=>6;
+  assert.ok(c.eliteStartBattle({mode:'legend_elite',zoneId:73831,tier:6,allowCatch:true}).started);
+  assert.equal(adv.zone.chroma,2);
+});
+test('方块等待原生动画结束再进行下一次，糖果打完第一轮继续第二轮',async()=>{
+  const c=env(); c.sessionStorage=c.localStorage;
+  c.SpiderSave={read:()=>({trainer:{id:1,since:1},adv:{}})};
+  c.SpiderDailyRaid={state:()=>({ready:false}), refresh:async()=>{}};
+  c.SpiderSimTeam=async()=>{};
+  let bloc=0, playing=0, factory=0, active=false, actions=[];
+  c.document.addEventListener('spider-daily-request',e=>{
+    const {id,op}=JSON.parse(e.detail);
+    const reply={id,ok:true};
+    if(op==='state')reply.state={ready:true,owner:true,free:!active,
+      candy:{why:active?'running':factory===2?'played':'',runs:factory,perDay:2},
+      bloc:{why:bloc===2?'played':'',runs:bloc,perDay:2,playing:playing-->0}};
+    if(op==='bloc'){actions.push(playing>0?'overlap':'bloc');playing=5;bloc++;}
+    if(op==='candy'){actions.push('candy');active=true;factory++;}
+    c.document.dispatchEvent(new CustomEvent('spider-daily-result',{detail:JSON.stringify(reply)}));
+  });
+  vm.runInContext(read('task-queue.js').replace('  let sweepState =','  globalThis.test={readDaily, dailyStep, mineWait, step, enable(){dailyAuto=true;}};\n  let sweepState ='),c);
+  await new Promise(resolve=>setImmediate(resolve));
+  c.test.enable();await c.test.readDaily();await c.SpiderTaskHooks.daily.quick();
+  await c.test.dailyStep();await c.test.dailyStep();
+  assert.deepEqual(actions,['bloc','bloc','candy']);active=false;
+  await c.test.readDaily();await c.test.dailyStep();
+  assert.deepEqual(actions,['bloc','bloc','candy','candy']);
+  active=false;await c.test.readDaily();
+  assert.equal(c.SpiderTaskHooks.daily.state().done,true);
+  c.SpiderTaskHooks.titan={state:()=>({running:true})};assert.match(c.test.mineWait(),/传说/);
+  c.SpiderTaskHooks.titan={state:()=>({done:true})};assert.equal(c.test.mineWait(),'');
+});
+test('原生方块按钮仅在动画空闲时点击，菜单没打开先正常打开',()=>{
+  const c=env(),base={today:()=>({}),why:()=>'',picked:()=>[],runsToday:()=>0,perDay:()=>2};
+  let playing=false, clicked=0, opened=false;
+  c.__SPIDER_ROAD_NS__={Game:{S:{mons:[]}},BlocBoss:base,CandyRun:{...base,run:()=>null,best:()=>0},App:{current:'raid'},Screens:{bloc:{playing:()=>playing},raid:{page:()=>opened?'bloc':'home',open(){opened=true}}}};
+  c.document.querySelector=s=>s.includes('data-bb-go')?{getClientRects:()=>[1],click(){clicked++;playing=true}}:null;
+  vm.runInContext(read('daily-main.js').replace('  function act(op)', '  window.act=act;function act(op)'),c);
+  assert.equal(c.act('bloc').busy,true);assert.equal(clicked,0);
+  assert.equal(c.act('bloc').ok,true);assert.equal(c.act('bloc').busy,true);assert.equal(clicked,1);
+});
+test('只确认单按钮的结果弹窗，更新要先安全保存且有频率限制',async()=>{
+  const c=env();let modal, clicked=0, risk=false,saves=0,clock=1000000;
+  Object.assign(c,{navigator:{onLine:true},sessionStorage:c.localStorage,Date:{now:()=>clock},SpiderMain:async op=>op==='net-state'?{ready:true,owner:true,risky:risk}:{ok:!!++saves}});
+  c.document.querySelector=()=>modal;
+  const setModal=(name,cls,label)=>{
+    const btn={textContent:label,getClientRects:()=>[1],matches:s=>s===cls,isConnected:true,click:()=>clicked++};
+    modal={querySelector:s=>s.startsWith('.modal-actions')?btn:null,matches:s=>s.split(',').includes(name),closest:()=>true};
+  };
+  vm.runInContext(read('keep-alive.js').replace('  void chrome.storage.local.get(KEY)', '  window.checkDialog=checkDialog;window.setDialogSettings=()=>{set.results=set.update=true};void chrome.storage.local.get(KEY)'),c);
+  await new Promise(resolve=>setImmediate(resolve));
+  const tick=async()=>{await c.checkDialog();clock+=1300;await c.checkDialog()};
+  setModal('.up-modal','.primary','重新加载');await tick();assert.equal(clicked,0);
+  c.setDialogSettings();
+  setModal('.ot-dlg','.gold','确认交易');await tick();assert.equal(clicked,0);
+  setModal('.oc-modal','.gold','太棒了！');await tick();assert.equal(clicked,1);
+  risk=true;setModal('.up-modal','.primary','重新加载');await tick();assert.equal(clicked,1);
+  risk=false;await tick();assert.equal(clicked,2);assert.ok(saves);
+  setModal('.up-modal','.primary','重新加载');await tick();assert.equal(clicked,2);
+});
+
+test('好友门槛和队伍胜率都满足才借，离开前验证助战已存好',async()=>{
+  const c=env();
+  const own={box:{choices:[{key:'p'}]},indices:[0],value:{team:[{boxIndex:0}]},winRate:0.5};
+  const box={mons:[{}, {lent:true}],choices:[{key:'p'},{key:'q'}],lent:{count:1}};
+  let winRate=0.4;
+  Object.assign(c,{lendSelect:{value:'70'},pctFmt:new Intl.NumberFormat('zh-CN',{style:'percent'}),readBox:async()=>box,
+    runTeam:async()=>({indices:[0,1],value:{team:[{boxIndex:1}]},winRate,box})});
+  vm.runInContext(section('elite-panel.js','async function considerLent','form.onsubmit='),c);
+  const aim={mode:'mega_raid',zoneId:73831};
+  assert.equal((await c.considerLent(own,{},aim)).winRate,.5);
+  winRate=.85;assert.equal((await c.considerLent(own,{},aim)).winRate,.85);
+  c.lendSelect.value='0';assert.equal((await c.considerLent(own,{},aim)).winRate,.5);
+  const save={trainer:{id:1},fl:{copies:{}}};
+  Object.assign(c,{SpiderSave:{read:()=>save},engine:async()=>({here:true,caught:false,lent:['q']}),accountOf:s=>s.trainer.id,
+    job:null,turn:0,tabId:()=>1,keep:async()=>{},sleep:async()=>{},setTimeout(){}});
+  vm.runInContext(section('offline-legend.js','async function start({ zoneId','async function finish('),c);
+  const args={zoneId:73831,foe:73831,shiny:false};
+  assert.match((await c.start(args)).error,/还未保存/);
+  save.fl.copies.q={id:90};assert.equal((await c.start(args)).leaving,true);
+  assert.deepEqual(c.job.lent,['q']);
+});
+test('一键日常离线归来只接续同账号的待办，补算中不视作完成',async()=>{
+  const c=env();c.sessionStorage=c.localStorage;
+  const account='100:25';
+  c.sessionStorage.setItem('spiderDailyPending',JSON.stringify({account,at:Date.now()}));
+  c.SpiderSave={read:()=>({trainer:{id:25,since:100},adv:{}})};
+  c.SpiderDailyRaid={state:()=>({ready:false}),refresh:async()=>{}};
+  let ready=false;
+  c.document.addEventListener('spider-daily-request',e=>{
+    const {id}=JSON.parse(e.detail);
+    const state={owner:true,ready,free:true,candy:{why:ready?'':'day',runs:1,perDay:2},bloc:{why:'played'}};
+    c.document.dispatchEvent(new CustomEvent('spider-daily-result',{detail:JSON.stringify({id,state})}));
+  });
+  vm.runInContext(read('task-queue.js').replace('  let sweepState =','  globalThis.resume={readDaily,on:()=>dailyAuto};\n  let sweepState ='),c);
+  await new Promise(resolve=>setImmediate(resolve));await c.resume.readDaily();
+  assert.equal(c.SpiderTaskHooks.daily.state().done,false);assert.equal(c.resume.on(),false);
+  ready=true;await c.resume.readDaily();assert.equal(c.resume.on(),true);
+  assert.equal(c.SpiderTaskHooks.daily.state().ready,true);
+});
+test('日常和交换日志包含各自的操作，自动交换合并清单，路闪不带交易数据',()=>{
+  const c=env();Object.assign(c,{location:{origin:'file://test'},SpiderSave:{read:()=>({money:900,wildN:42})}});
+  vm.runInContext(read('activity-log.js'),c);
+  c.SpiderLog.note('trade','自动重挂');c.SpiderLog.note('tradeList','清单');c.SpiderLog.note('home','战斗任务：糖果工厂');c.SpiderLog.note('egg','road');
+  assert.equal(c.SpiderLog.exportLog('daily').records.length,1);
+  assert.equal(c.SpiderLog.exportLog('trade').records.length,2);
+  const road=c.SpiderLog.exportLog('road');assert.equal(road.save.money,undefined);
+  assert.equal(road.records.some(x=>x.text==='清单'),false);
+});
+
+
+test('矿道切换昼夜时只收尾已经派发的请求，不再发送旧一轮剩余项',async()=>{
+  const c=env();vm.runInContext(section('mine-engine.js','async function ugRunPool','function ugThrees'),c);
+  const calls=[], error=new Error('beyond');let settled=false;
+  await assert.rejects(c.ugRunPool([0,1,2,3],async i=>{
+    calls.push(i);if(i===0)throw error;
+    await new Promise(resolve=>setImmediate(resolve));settled=true;
+  },{},2),/beyond/);
+  assert.deepEqual(calls,[0,1]);assert.equal(settled,true);
+});
+test('不同算法档位不能沿用另一档的矿道模拟结果',()=>{
+  const c=env();Object.assign(c,{NS:{Game:{S:{}}},trainerKey:()=>1,ugLootPool:()=>[],ugMegaOpen:()=>true,ugDepthCapOf:()=>0});
+  vm.runInContext(section('mine-engine.js','let ugExact =','// ---- 派出时临时禁招'),c);
+  const memo=level=>c.ugExactMemo({U:{n:0}},{},level);
+  memo(2).set('1|b',4);assert.equal(memo(2).get('1|b'),4);assert.equal(memo(0).size,0);
+});
+test('停止时即使好友随后完成存档，也不再进入离线抓',async()=>{
+  const c=env(),save={trainer:{id:1},fl:{copies:{}}};
+  Object.assign(c,{SpiderSave:{read:()=>save},engine:async()=>({here:true,caught:false,lent:['q']}),accountOf:s=>s.trainer.id,
+    job:null,turn:0,tabId:()=>1,keep:async()=>{},sleep:async()=>{c.turn++;save.fl.copies.q={id:90}},setTimeout(){throw Error('停止后不应刷新')}});
+  vm.runInContext(section('offline-legend.js','async function start({ zoneId','async function finish('),c);
+  assert.match((await c.start({zoneId:73831,foe:73831})).error,/停止/);
+  assert.equal(c.job,null);
+});
+test('临时轮转时，日常先于远处垫步，临近闪点再交给路闪',()=>{
+  const c=env();Object.assign(c,{config:{on:false},together:['loop','road','daily'],rush:'',stateOf:()=>({urgent:false})});
+  vm.runInContext(section('task-queue.js','const active = () =>','// 单独开着的'),c);
+  assert.deepEqual([...vm.runInContext('active()',c)],['daily','road','loop']);
+  c.stateOf=()=>({urgent:true});c.rush='daily';
+  assert.deepEqual([...vm.runInContext('active()',c)],['road','daily','loop']);
+});
+test('上个游戏日的单次日常不自动消耗今天的次数',async()=>{
+  const c=env();c.sessionStorage=c.localStorage;
+  c.sessionStorage.setItem('spiderDailyPending',JSON.stringify({account:'1:a',day:'第一天',at:Date.now()-1000}));
+  c.SpiderSave={read:()=>({trainer:{id:'a',since:1},adv:{}})};
+  c.document.addEventListener('spider-daily-request',e=>{
+    const {id}=JSON.parse(e.detail);
+    c.document.dispatchEvent(new CustomEvent('spider-daily-result',{detail:JSON.stringify({id,state:{owner:true,ready:true,day:'第二天',candy:{},bloc:{}}})}));
+  });
+  vm.runInContext(read('task-queue.js').replace('  let sweepState =','  globalThis.resume={readDaily,on:()=>dailyAuto};\n  let sweepState ='),c);
+  await new Promise(resolve=>setImmediate(resolve));await c.resume.readDaily();
+  assert.equal(c.resume.on(),false);
+});
