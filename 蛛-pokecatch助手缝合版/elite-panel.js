@@ -632,7 +632,9 @@
         input.checked=excluded.has(choice.key);
         input.dataset.key=choice.key;
         if(choice.key===focusKey)focus=input;
-        label.append(input,node('span',choice.label));
+        const caption=node('span',choice.title);
+        caption.append(node('small',choice.details));
+        label.append(input,caption);
         rows.append(label);
       }
       if(allAvail.length>MAX_SHOW){
@@ -721,8 +723,10 @@
         const mon=box.mons[index];
         if(typeof key!=='string'||!mon||mon.lent||seen.has(key))return [];
         seen.add(key);
-        const label=(mon.shiny?'异色 ':'')+name+(mining?'（挖矿中）':'')+' · Lv.'+mon.level+'／'+mon.rank+' 阶';
-        return [{key,label,searchText:(label+' #'+mon.id).toLowerCase()}];
+        const title=(mon.shiny?'异色 ':'')+name;
+        const details='Lv.'+mon.level+' · '+(mon.rank||0)+' 阶'+(mining?' · 挖矿中':'');
+        const label=title+' · '+details;
+        return [{key,label,title,details,searchText:(label+' #'+mon.id).toLowerCase()}];
       });
       renderChoices();
       return box;

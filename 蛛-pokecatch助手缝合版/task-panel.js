@@ -3,7 +3,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text != null) el.textContent = text; return el; };
-  const ICONS = { daily: 'rare-candy', bloc: 'rare-candy', candy: 'exp-candy-xl', raid: '../ui/shiny-charm', mine: '../ui/explorer-kit', egg: 'mystery-egg', nurse: '../ui/mega-symbol', train: 'exp-candy-xl', team: 'exp-candy-l', trade: '../ui/coin-case', tradeList: '../ui/town-map', berry: 'lansat-berry', fast: '../ui/explorer-kit', road: '../ui/shiny-charm', mega: '../ui/mega-symbol', sweep: '../ui/medal-gold', quest: 'adamant-orb', rotom: 'rotom-fan', loop: '../ui/tallgrass-icon' };
+  const ICONS = { daily: 'rare-candy', bloc: 'rare-candy', candy: 'exp-candy-xl', raid: '../ui/shiny-charm', mine: '../ui/explorer-kit', egg: 'mystery-egg', nurse: '../ui/mega-symbol', train: 'exp-candy-xl', team: 'exp-candy-m', trade: '../ui/coin-case', tradeList: '../ui/town-map', berry: 'lansat-berry', fast: '../ui/explorer-kit', road: '../ui/shiny-charm', mega: '../ui/mega-symbol', sweep: '../ui/medal-gold', quest: 'adamant-orb', rotom: 'rotom-fan', loop: '../ui/tallgrass-icon' };
   const PAGES = { daily: 'elite', titan: 'elite', arceus: 'elite', mine: 'ten', egg: 'egg', nurse: 'egg', train: 'train', team: 'train', road: 'road', mega: 'mega', sweep: 'sweep', quest: 'quest', rotom: 'rotom', loop: 'loop' };
   const BOSS = { arceus: 493, titan: 719 };
   function setup(send) {
@@ -150,6 +150,10 @@
       backList.replaceChildren(...data.back.map(task => {
         const row = make('li', 'task-item is-back' + (task.on ? '' : ' is-off')), name = make('button', 'task-name', task.name), use = make('input', 'filter-toggle');
         window.SpiderItem?.(name, ICONS[task.key]);
+        if (task.key==='team') name.querySelector('img')?.addEventListener('error',event=>{
+          event.currentTarget.remove();
+          window.SpiderItem?.(name,'rare-candy');
+        },{once:true});
         name.type = 'button'; name.title = '打开它的设置';
         name.onclick = () => PAGES[task.key] ? window.SpiderShell.openPage(PAGES[task.key]) : task.key === 'berry' || task.key === 'fast' ? $(task.key === 'fast' ? 'fast-box' : 'berry-keep-list').scrollIntoView({ block: 'center' }) : void send('mega-home-go', { options: { id: 'trade' } });
         use.type = 'checkbox'; use.checked = !!task.on; use.setAttribute('role', 'switch'); use.setAttribute('aria-label', task.name);
