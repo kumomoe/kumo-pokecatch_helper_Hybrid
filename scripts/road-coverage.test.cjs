@@ -1,0 +1,204 @@
+// 路闪回归测试。只载入蛛的代码与下方构造的游戏接口，不读取玩家存档、游戏脚本或参考件。
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const dir=path.resolve(__dirname,'../蛛-pokecatch助手缝合版');
+const src=f=>fs.readFileSync(path.join(dir,f),'utf8');
+const baseline=Date.parse('2026-12-29T09:00:00Z');
+const allow={starf:true,rare:true,enigma:true,catch:true,keep:0};
+const routes=[
+ ['sinnoh','森之洋馆',{base:{92:80,93:8},night:{92:60,93:10,200:20,355:15,479:5},'quest:rotom-tv':{479:1}}],
+ ['kalos','荒废酒店',{base:{81:2.2,82:2.2,100:2.2,101:2.2,479:1,568:35.6,569:8.9,607:4.4},night:{92:8,607:8.8},'quest:rotom-tv':{479:1}},true],
+ ['sinnoh','227号道路',{base:{25:5},sun:{47901:5},ash:{47901:5},'quest:rotom-heat':{47901:1}}],
+ ['sinnoh','213号道路',{base:{25:5},rain:{47902:5},storm:{47902:5},'quest:rotom-wash':{47902:1}}],
+ ['sinnoh','217号道路',{base:{25:5},blizzard:{47903:5},day:{47903:0},'quest:rotom-frost':{47903:1}}],
+ ['sinnoh','山谷发电厂',{base:{25:5},storm:{47904:5},'quest:rotom-fan':{47904:1}}],
+ ['sinnoh','自豪的后院',{base:{25:5},day:{47905:5},'quest:rotom-mow':{47905:1}}]
+];
+function fixture(data=routes) {
+  const levels=[20,25], mk=(x,i)=>({name:x[1],habitat:'h'+i,kind:'route',wild:3,lv:levels,indoor:!!x[3]});
+  const chapters=data.map((x,i)=>({name:'第'+i+'章',steps:[mk(x,i)]}));
+  const regs=data.map(([key])=>({key,open:true,dex:[1,721]}));
+  const s={trainer:{id:5,since:42},wildN:77,adv:{chapter:0,unlocked:data.length-1,node:0,gifts:{},nodes:[],capture:{on:true,shiny:true}},mons:[],buffs:{},dex:{}};
+  const state={at:baseline,phase:'day',weather:'clear',rates:{},shiny:.005,roll:.97,stock:{},seen:[],balls:0};
+  const DEX=Object.fromEntries([...Array.from({length:721},(_,i)=>i+1),47901,47902,47903,47904,47905,42101,55501].map(id=>[id,{types:['electric'],name:'mon-'+id,captureRate:80}]));
+  const berries={'starf-berry':{family:'shiny',mult:2},'cheri-berry':{family:'rare',only:'common'},'bluk-berry':{family:'rare',tier:'uncommon',mult:2},'nanab-berry':{family:'rare',tier:'rare',mult:2},'enigma-berry':{family:'dex',mult:3},'razz-berry':{family:'capture',mult:1.25},'golden-razz-berry':{family:'capture',mult:1.5}};
+  const addBuff=key=>s.buffs[berries[key].family]={key,until:state.at+3600000};
+  const g={S:s,DEX,now:()=>state.at,time:()=>state.at,PREVO:{},famRoot:id=>id,isLegend:()=>false,hasRoom:()=>true,isDup:()=>false,ownedMons:()=>s.mons,canLay:()=>true,
+    regionOfDex:id=>id===479?'sinnoh':'kalos',familyOf:id=>[id],tradingMons:()=>[],tierOf:id=>({key:id===479?'rare':'common'}),shinyDex:()=>({ids:[]}),
+    shinyGot:id=>!!s.dex[id]?.shiny||id===479&&Object.entries(s.dex).some(([n,x])=>n>47900&&n<=47905&&x.shiny),
+    buff:(family,at=state.at)=>s.buffs[family]?.until>at?s.buffs[family]:null,itemCount:key=>state.stock[key]??10,
+    useBuffBerry(key){state.stock[key]=g.itemCount(key)-1;return addBuff(key)},save(){},
+    shinyRate:reg=>state.rates[reg]??.01,fixedRoll:(name,k,i)=>name==='wild'?state.shiny:name==='wildcatch'?state.balls:name==='wildsp'?(state.rolls?.[i]??state.roll):0};
+  const ns={Game:g,STORY:{CHAPTERS:chapters,REGIONS:regs,regionOf:i=>regs[i],lowTide:()=>false,MEW_CHANCE:0},
+    DAYTIME:{get forced(){return state.phase},PHASES:['day','night','morning'].map(key=>({key,name:key})),SEASONS:[],season:()=>({key:'winter'})},
+    WEATHER:{slot:()=>Math.floor(state.at/3600000),current:n=>n.indoor?null:state.weather,roll:()=>state.weather,info:()=>({name:'天气'})},
+    CONFIG:{STAGE_ODDS:[70,25,5],WEATHER:{SLOT_MS:3600000},BUFF_BERRIES:berries,CAPTURE_MAX:1,CAPTURE_BONUS:1,MAX_LEVEL:100,PHENOMENA:{KINDS:{grass:{pool:{531:5,587:5,evolved:15,local:75}}}}},
+    Adventure:{habitatKey:n=>n.habitat,setChapter(){}},HABITATS:Object.fromEntries(data.map((x,i)=>['h'+i,x[2]])),
+    EVOLUTIONS:{},FORMS:{LIST:[],isForm:id=>id>=10000,baseOf:id=>id>47900&&id<47906?479:id,seasonOf:()=>null,hourOf:()=>null,isMega:()=>false}};
+  const storage={spiderRoadPlanV1:{...allow,fallback:'skip'},spiderRoadWishV1:[{t:'rule',need:'dex'}]};
+  const c={document:new EventTarget(),console,Intl,Date,CustomEvent,setTimeout,clearTimeout,setInterval(){},addEventListener(){},sessionStorage:{getItem:()=>null},
+    __SPIDER_ROAD_NS__:ns,__SPIDER_ROAD_GAME__:()=>g,SpiderGo:{chapter:(ns,ch)=>state.seen.push(ch)},
+    chrome:{storage:{local:{get:async()=>storage,set:async values=>Object.assign(storage,values)},onChanged:{addListener(){}}}}};
+  c.window=c;vm.createContext(c);
+  const load=name=>vm.runInContext(src(name),c,{filename:name});
+  load('wishlist.js');load('road-shiny/tracking/road-live.js');
+  const ask=(cmd,options={})=>{const got=c.PCTravMain.command({cmd,...options});assert.ok(got.ok,got.text);return got.data};
+  const rows=(opts={})=>ask('point',{at:state.at,k:77,allow,...opts}).rows;
+  const steer=(ids,opts={})=>ask('steer',{k:77,pace:500,account:'42:5',ids,go:false,eat:allow,...opts});
+  const current=i=>{s.adv.chapter=i;s.adv.nodes=[{...mk(data[i],i),type:'wild'}];};
+  return {ns,g,s,c,storage,state,ask,rows,steer,load,current};
+}
+test('已收集家电异色时，洛托姆本体依然属于未收集，任务锁与图鉴互相独立',()=>{
+  const {s,state,rows,c,ask}=fixture();s.dex[47901]={shiny:true};state.phase='night';
+  assert.equal(rows().some(x=>x.id===479),false);
+  s.adv.gifts['rotom-tv']=true;
+  const row=rows().find(x=>x.id===479);assert.ok(row);assert.equal(row.collected,false);assert.ok(c.SpiderWish.match({t:'rule',need:'dex'},row));
+  s.mons.push({id:479,shiny:true,lent:true});assert.equal(rows().find(x=>x.id===479).collected,false);
+  s.mons.push({id:479,shiny:true});assert.equal(rows().find(x=>x.id===479).collected,true);
+  assert.ok(ask('catalog').find(x=>x.id===47901).collected);
+});
+test('森之洋馆仅夜间刷本体，荒废酒店按室内基础池，卡洛斯在本区筛选保留',()=>{
+  const {s,state,rows,c}=fixture();s.adv.gifts['rotom-tv']=true;
+  state.roll=.16;assert.equal(rows().find(x=>x.id===479).placeReg,'kalos');
+  assert.ok(c.SpiderWish.match({t:'rule',reg:'kalos',need:'dex'},rows().find(x=>x.id===479)));
+  state.phase='night';assert.equal(rows().find(x=>x.id===479).placeReg,'kalos');
+  state.roll=.97;assert.equal(rows().find(x=>x.id===479).placeReg,'sinnoh');
+  state.phase='day';assert.ok(!rows().find(x=>x.id===479));
+});
+test('五种洛托姆形态逐项校验独立前置、昼夜和天气',()=>{
+  for (const [index,key,weather,phase] of [[1,'heat','ash','day'],[2,'wash','rain','day'],[3,'frost','blizzard','night'],[4,'fan','storm','day'],[5,'mow','clear','day']]) {
+    const {s,state,rows}=fixture(); const id=47900+index;
+    state.weather=weather;state.phase=phase;
+    assert.ok(!rows().find(x=>x.id===id));s.adv.gifts['rotom-'+key]=true;
+    const found=rows().find(x=>x.id===id);assert.ok(found,id+'');assert.equal(found.roadFam,479);
+    state.weather=index===3?'blizzard':'clear';state.phase=index===5?'night':'day';assert.ok(!rows().find(x=>x.id===id));
+  }
+});
+test('高闪率地区自然出闪，其他地区可独立使用星桃果，库存保底受保护',()=>{
+  const {s,state,ask,rows,steer}=fixture();s.adv.gifts['rotom-tv']=true;state.roll=.16;state.shiny=.015;state.rates.sinnoh=.02;
+  assert.equal(ask('points',{limit:1,pace:500})[0].starf,'');
+  const found=rows().find(x=>x.id===479);assert.deepEqual([...found.berryKeys],['starf-berry']);
+  assert.equal(steer([479]).eat,'starf-berry');assert.equal(steer([479],{go:true}).state,'prepare');
+  assert.ok(!rows({keep:10}).find(x=>x.id===479));
+  assert.match(rows({keep:10,full:true}).find(x=>x.id===479).requirements,/保留/);
+  assert.equal(ask('eat',{account:'42:5',key:'starf-berry',keep:10,k:77,eatTo:state.at+500}).ok,false);
+});
+test('八种组合能发现基础池抽不到的目标，现有效果优先，不覆盖其他稀有果',()=>{
+  const {s,rows,state,steer}=fixture([['sinnoh','森之洋馆',{base:{25:10,479:1}}]]);s.dex[25]={regs:{sinnoh:1}};
+  state.roll=.65;
+  assert.ok(!rows({allow:{}}).some(x=>x.id===479));assert.ok(!rows({allow:{rare:true}}).some(x=>x.id===479));
+  assert.ok(!rows({allow:{enigma:true}}).some(x=>x.id===479));
+  assert.deepEqual([...rows().find(x=>x.id===479).berryKeys],['nanab-berry','enigma-berry']);
+  assert.equal(steer([479]).eat,'nanab-berry');s.buffs.rare={key:'cheri-berry',until:state.at+60000};
+  assert.ok(!rows().some(x=>x.id===479));
+});
+test('同一物种保留异地和本章备选，已赶不上的高概率路线不会淘汰可行路线',()=>{
+  const {ns,s,current,ask,rows,steer}=fixture([['sinnoh','甲',{base:{479:1}}],['kalos','乙',{base:{25:1}}]]);
+  ns.EVOLUTIONS[25]=[{to:479,level:15}];current(1);
+  const row=rows({full:true}).find(x=>x.id===479);assert.equal(row.placeReg,'sinnoh');assert.equal(row.hereOption.placeReg,'kalos');
+  assert.equal(row.regionOptions.kalos.actual,true);
+  const fresh=fixture([['sinnoh','甲',{base:{479:1}}],['kalos','乙',{base:{25:1}}]]);
+  fresh.ns.STORY.CHAPTERS[0].steps.unshift({kind:'route',name:'前置',habitat:'h2',wild:2,lv:[1,1],indoor:false});
+  fresh.ns.HABITATS.h2={base:{92:1}};fresh.ns.EVOLUTIONS[25]=[{to:479,level:15}];
+  assert.equal(fresh.steer([479]).chapter,'第1章');
+  assert.equal(fresh.steer([479],{placeReg:'sinnoh'}).state,'late');
+  assert.equal(steer([479],{placeReg:'kalos'}).state,'stay');
+});
+test('已生成的合众现象在当前路线可选，跳过道具、有效游走与限时 Mega，不把重开当保证',()=>{
+  const {ns,s,state,current,rows,steer}=fixture([['unova','草丛',{base:{25:1}}]]);current(0);
+  const route=s.adv.nodes[0];route.phenom='grass';state.rolls=[.1,.2,.01];
+  ns.Roaming={free:()=>true};ns.MegaChapters={active:()=>true};
+  s.adv.nodes.unshift({type:'item',phenom:'grass'},{type:'wild',roamer:1},{type:'wild',megaRaid:1});
+  assert.equal(rows().find(x=>x.id===531).sourceNote,'摇晃草');assert.equal(steer([531]).state,'stay');
+  delete route.phenom;assert.equal(rows().some(x=>x.id===531),false);
+});
+test('贯通游戏页、缓存、愿望单和自动规划，普通洛托姆仅在开关允许后入选',async()=>{
+  const {load,c,storage,s,state}=fixture([['sinnoh','甲',{base:{25:1}}],['kalos','乙',{base:{479:1}}]]);
+  s.dex[47901]={shiny:true};state.shiny=.015;state.rates.sinnoh=.02;
+  storage.spiderRoadWishV1=[{t:'mon',id:479,name:'洛托姆'}];storage.spiderRoadPlanV1.starf=false;
+  load('road-shiny/tracking/live.js');load('road-shiny/tracking/plan.js');
+  await c.PCTLive.refresh();await c.PCTPlan.ready;
+  assert.ok(!(await c.PCTPlan.update(true))[0].choice);
+  await c.PCTPlan.change({starf:true});const list=await c.PCTPlan.update(true);
+  assert.equal(list[0].choice.id,479);assert.equal(list[0].eats,true);assert.equal(list[1].eats,false);
+  assert.equal(list[0].choice.placeReg,'kalos');assert.equal(list[1].choice.id,479);
+});
+test('执行阶段按顺序核对星桃果、稀有度果、谜芝果与捕获果，继续时不会重复吃',async()=>{
+  const {c,g,s,state,storage,load}=fixture([['sinnoh','森之洋馆',{base:{25:10,479:1}}]]);
+  state.roll=.65;state.balls=.79;state.shiny=.015;s.dex[25]={regs:{sinnoh:1}};
+  storage.spiderRoadWishV1=[{t:'mon',id:479,name:'洛托姆'}];
+  const eaten=[],use=g.useBuffBerry;g.useBuffBerry=key=>{eaten.push(key);return use(key)};
+  c.SpiderRoadEnabled=()=>true;
+  for(const f of ['live','plan','auto'])load('road-shiny/tracking/'+f+'.js');
+  c.PCTAuto.auto=true;await c.PCTAuto.tick();
+  assert.deepEqual(eaten,['starf-berry','nanab-berry','enigma-berry','razz-berry']);
+  assert.equal(c.PCTAuto.target.choice.id,479);
+  await c.PCTAuto.tick();assert.equal(eaten.length,4);
+});
+test('已错过的序号禁止吃树果，装备新任务钥匙后识别同数量的不同解锁状态',()=>{
+  const {ask,s,state,rows}=fixture();s.adv.gifts['rotom-fan']=true;state.phase='night';
+  const before=ask('live');assert.ok(!rows().find(x=>x.id===479));
+  s.adv.gifts={'rotom-tv':true};
+  assert.notEqual(ask('live').stamp,before.stamp);assert.ok(rows().find(x=>x.id===479));
+  assert.equal(ask('eat',{k:76,key:'starf-berry',account:'42:5',keep:0,eatTo:state.at+10000}).ok,false);
+  assert.deepEqual(s.buffs,{});
+});
+test('问号格只有当前已生成时才能选，重进不能假定还能遇到',()=>{
+  const {current,s,rows,steer}=fixture([['sinnoh','路段',{base:{25:1}}]]);current(0);
+  s.adv.nodes[0]={name:'城镇',type:'wild',special:true,pool:[{id:587,min:5,max:5,w:1}]};
+  const hit=rows().find(x=>x.id===587);assert.equal(hit.actual,true);assert.match(hit.sourceNote,/问号/);
+  assert.equal(steer([587]).state,'stay');s.adv.nodes=[];assert.ok(!rows().find(x=>x.id===587));
+});
+test('按地区或本章手动选择后，跨越重读也保留目标地点',async()=>{
+  const {s,c,current,storage,load}=fixture([['sinnoh','甲',{base:{479:1}}],['kalos','乙',{base:{479:1}}]]);
+  current(1);storage.spiderRoadPredictEnabled=true;
+  for(const f of ['live','plan','auto'])load('road-shiny/tracking/'+f+'.js');
+  load('road-shiny/content.js');await c.PCTPlan.ready;await c.PCTLive.refresh();
+  const act=action=>c.SpiderRoadRequest({type:'mega-road-action',action:{type:'pick',id:479,k:77,...action}});
+  assert.equal((await act({placeReg:'sinnoh'})).data?.ok,true);
+  let result=(await c.PCTPlan.update(false))[0].choice;
+  assert.equal(result.lockReg,'sinnoh');assert.equal(result.chapter,'第0章');
+  assert.equal((await act({here:true})).data?.ok,true);
+  result=(await c.PCTPlan.update(false))[0].choice;assert.equal(result.lockCh,1);
+});
+test('选整个洛托姆家族包含家电，但仅选择本体时不会抓错',()=>{
+  const {c,s,state,rows}=fixture();s.adv.gifts['rotom-fan']=true;state.weather='storm';
+  const x=rows().find(x=>x.id===47904);assert.ok(x);
+  assert.equal(c.SpiderWish.match({t:'fam',fam:479},x),true);
+  assert.equal(c.SpiderWish.match({t:'mon',id:479},x),false);
+});
+test('临近闪点先核对第一个可抓目标，不等待整批排完',async()=>{
+  const {load,c,storage}=fixture([['sinnoh','甲',{base:{479:1}}]]);
+  storage.spiderRoadWishV1=[{t:'mon',id:479,name:'洛托姆'}];
+  load('road-shiny/tracking/live.js');load('road-shiny/tracking/plan.js');
+  await c.PCTPlan.ready;await c.PCTLive.refresh();
+  let calls=0;const info=c.PCTLive.info;c.PCTLive.info=(...args)=>{calls++;return info(...args)};
+  const soon=await c.PCTPlan.update(true,true);
+  assert.equal(calls,1);assert.equal(soon[0].choice.id,479);
+  const list=await c.PCTPlan.update(true);assert.equal(list.length,32);assert.equal(list[0].choice.id,479);
+});
+test('连续两场异色都留记录，遇到下一场不会覆盖上一场',async()=>{
+  const {load,c}=fixture();let index=0;
+  const states=[{k:77,id:479,name:'洛托姆'},{k:78,id:531,name:'差不多娃娃'},null];
+  c.PCTPlan={settings:{},hasPicks:()=>false,savePace:async()=>{},update:async()=>[],tidy(){}};
+  c.PCTLive={refresh:async()=>({account:'A',wildN:77+index,met:states[index++]}),call:async(cmd,{k})=>({got:k===77?479:531})};
+  load('road-shiny/tracking/auto.js');
+  for (let n=0;n<3;n++)await c.PCTAuto.tick();
+  assert.deepEqual(Array.from(c.PCTAuto.history,x=>x.k),[78,77]);assert.ok(c.PCTAuto.history.every(x=>x.got));
+});
+test('当前路线已经开战时，不把下一格错当成正在打的同一序号',()=>{
+  const {current,s,state,rows}=fixture([['unova','草丛',{base:{25:1}}]]);current(0);
+  s.wildN=78;s.adv.battle={kind:'wild',wk:77,enemies:[{id:25}]};
+  s.adv.nodes.push({...s.adv.nodes[0],phenom:'grass'});state.rolls=[.1,.1,.01];
+  assert.equal(rows({k:77}).some(x=>x.id===531),false);
+  assert.equal(rows({k:78}).find(x=>x.id===531).sourceNote,'摇晃草');
+});
+test('普通形态与已拥有的其他异色独立，战斗预测接口仍能读取果子效果',()=>{
+  const {c,s,rows}=fixture([['sinnoh','甲',{base:{421:1}}]]);
+  s.dex[42101]={shiny:true};c.__SPIDER_ROAD_NS__.Game.shinyGot=()=>true;
+  assert.equal(rows()[0].collected,false);
+  const core=c.PCTravMain.core;
+  assert.equal(typeof core.boostAt,'function');assert.equal(typeof core.phenomenonAt,'function');
+  assert.equal(core.boostAt(core.ctx(),baseline).dex,undefined);
+});
