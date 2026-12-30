@@ -9,7 +9,7 @@
     from:{slots:'mineFromSlots',ten:'mineFromTen'},
     pace:{slots:'minePaceSlots',ten:'minePaceTen'},
     want:{slots:'mineWantSlots',ten:'mineWantTen'},
-    hours:'minePaceHours',core:'spiderMineComputeCorePct',bans:'mineTempBans',
+    hours:'minePaceHours',core:'spiderMineCorePctV2',bans:'mineTempBans',
     excluded:'mineManualExcludedUids',reserved:'mineManualReservedTeam',auto:'spiderMineAuto',
   };
   const all=Object.values(keys).flatMap(key=>typeof key==='string'?[key]:Object.values(key));

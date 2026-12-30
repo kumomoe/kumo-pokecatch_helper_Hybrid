@@ -78,7 +78,7 @@
     const update = modal.matches('.up-modal') && button.matches('.primary');
     const result = button.matches('.gold') && (modal.matches('.gf-modal,.cr-back:not(.tw-back),.ug-recap') ||
       modal.matches('.oc-modal') && /^(太棒了[！!]|Super\s*!|Great!)$/i.test(button.textContent.trim()) ||
-      modal.querySelector('.dc-head .shiny-mk') && modal.querySelector('.dc-hero.caught') && /^(继续|繼續|continue|continuer|continuar|weiter|fortfahren|계속|続ける|続行)$/i.test(button.textContent.trim()));
+      modal.querySelector('.dc-head .shiny-mk, .dc-head .dc-new') && modal.querySelector('.dc-hero.caught') && /^(继续|繼續|continue|continuer|continuar|weiter|fortfahren|계속|続ける|続行)$/i.test(button.textContent.trim()));
     if (!(update ? set.update : set.results && result)) return;
     checkingDialog = true;
     try {

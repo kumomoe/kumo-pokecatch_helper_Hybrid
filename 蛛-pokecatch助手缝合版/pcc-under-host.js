@@ -5,7 +5,7 @@
   const PCC = root.PCC = root.PCC || {};
   const { arr } = PCC.util;
   const engine = PCC.engine, store = PCC.store, ui = PCC.ui;
-  const COMPUTE_CORE_KEY = 'spiderMineComputeCorePct';
+  const COMPUTE_CORE_KEY = 'spiderMineCorePctV2';
   const cores = root.SpiderMineCores;
 
   let gameOrigin = 'https://pokecatch-online.app';

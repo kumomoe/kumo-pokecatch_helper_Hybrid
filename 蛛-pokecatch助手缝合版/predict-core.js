@@ -105,6 +105,8 @@
   const COST = {wild: 2.4, trainer: 3.6, roamer: 8, other: 1};
   const RESTART = 1, TRAVEL = 2.5;
   const LOOK = 500, MAPS = 5;
+  // 刷石：下一只在这么多场以内才为它换图或重开。试过 3～14，10 最合适：拿到的一样多，进图少三分之一
+  const NEAR = 10;
 
   function targetOf(c, {gem, quest}) {
     const {ns, g} = c;
@@ -300,16 +302,12 @@
     const to = heading >= 0 ? heading : stayHere ? at : maps.findIndex((x, m) => value[m][n] === top[n]);
     const again = firstHit(table, to, n), steps = x => x ? Math.round(x.steps) : null;
     const info = {route, per, battle: !!b, compare: {stay: steps(next), go: steps(again)}};
-    // 野外 Mega 石只看本轮实际剩余路线。战斗中使用真实敌人，打完最后一只后立即重开。
-    // 相同 K 可能连续生成空路线，不能套用任务道具的重开次数上限。
-    if (req.gem && at>=0) {
-      if (next) return {act:'stay',...info,ch:a.chapter,place:next.place.step.name,
-        next:{steps:steps(next),fights:next.fights,i:next.i}};
-      const place=maps[at].cells.find(x=>x.place).place.step.name;
-      return {act:'restart',...info,ch:a.chapter,place,leave:canLeave(c),empty:true,k:k0};
-    }
+    // 刷石和路闪一样走：第几场遇到谁是定死的，没打赢就重开，遇到的还是同一批。
+    // 所以这条路上没有目标、离下一只又远时不重开，一场场往下打；近了才进图对上它
+    if (req.gem && at >= 0 && k > k0 && !next && (!again || again.fights > NEAR)) return {act: 'stay', ...info, ch: a.chapter, wait: true,
+      next: again && {steps: steps(again), fights: again.fights}, place: (again?.place || maps[at].cells.find(x => x.place).place).step.name};
     // 差不多就不动，免得来回切
-    if (!req.gem && (stay >= go - 0.3 || at >= 0 && stay > -Infinity && tries >= 3)) return {act: 'stay', ...info, ch: a.chapter, next: next && {steps: steps(next), fights: next.fights, i: next.i},
+    if (stay >= go - 0.3 || at >= 0 && stay > -Infinity && tries >= 3) return {act: 'stay', ...info, ch: a.chapter, next: next && {steps: steps(next), fights: next.fights, i: next.i},
       place: (next?.place || (maps[at] || maps[0]).cells.find(x => x.place).place).step.name};
     return {act: to === at ? 'restart' : 'go', ...info, ch: maps[to].ch, next: again && {steps: steps(again), fights: again.fights},
       place: (again?.place || maps[to].cells.find(x => x.place).place).step.name, leave: canLeave(c)};

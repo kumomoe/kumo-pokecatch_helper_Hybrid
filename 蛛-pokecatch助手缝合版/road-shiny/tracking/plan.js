@@ -2,17 +2,19 @@
 (() => {
   'use strict';
   if (globalThis.PCTPlan) return;
-  const SETTINGS = 'spiderRoadPlanV1', PICKS = 'spiderRoadPicksV1', WISH = SpiderWish.KEYS.road, PACE = 'spiderRoadPaceV1', HOUR = 3600000;
-  const DEFAULTS = {fallback:'new', far:'none', starf:false, catch:false, rare:false, enigma:false, keep:10, young:false, hold:false, remind:0, sound:false};
+  const SETTINGS = 'spiderRoadPlanV1', PICKS = 'spiderRoadPicksV1', WISH = SpiderWish.KEYS.road, PACE = 'spiderRoadPaceV1', TURN = 'spiderRoadTurnV1', HOUR = 3600000;
+  const DEFAULTS = {fallback:'new', far:'none', starf:false, catch:false, rare:false, enigma:false, keep:10, young:false, hold:false, turn:true, remind:0, sound:false};
   let settings = {...DEFAULTS}, wishes = [], picks = {}, owner = null, hot = {at:0, list:[]};
   // settled 为假时说明玩家刚改过设置或愿望单，要从头重排
+  // 轮着抓：每个家族轮到过几次。turning 为假时战斗正让给别的任务，这时不为轮换去打断它
+  let turns = {account:null, k:0, times:{}}, turning = true;
   let list = [], stamp = '', dirty = true, settled = false, building = null, pickVersion = 0;
   const dropped = new Set(), avoided = new Set();   // 试过不行的闪点，以及该场刚刚核对过的精灵
 
   function setSettings(value) {
     const next = {...DEFAULTS, ...value};
     settings = {
-      ...Object.fromEntries(['starf','catch','rare','enigma','young','hold','sound'].map(key => [key, next[key] === true])),
+      ...Object.fromEntries(['starf','catch','rare','enigma','young','hold','turn','sound'].map(key => [key, next[key] === true])),
       fallback:['new','any','skip'].includes(next.fallback) ? next.fallback : 'new', far:next.far === 'farm' ? 'farm' : 'none',
       keep:Math.min(999, Math.max(0, Math.floor(Number(next.keep)) || 0)), remind:Math.min(500, Math.max(0, Math.floor(Number(next.remind)) || 0))
     };
@@ -45,7 +47,7 @@
     immediate=null;
     dirty=true;
   }
-  const ready = chrome.storage.local.get([SETTINGS, PICKS, WISH, PACE, 'pctCustomRoadV1']).then(saved => {
+  const ready = chrome.storage.local.get([SETTINGS, PICKS, WISH, PACE, TURN, 'pctCustomRoadV1']).then(saved => {
     setSettings(saved[SETTINGS]);
     wishes = SpiderWish.clean(saved[WISH]);
     const old = saved.pctCustomRoadV1;
@@ -54,6 +56,7 @@
       // 上一版自己选的目标接着用
       setPicks({account:old.account, picks:Object.fromEntries([old.track, ...(old.queue || [])].filter(x => x && !x.auto && !x.done).map(x => [x.k ?? x.K, x]))});
     }
+    if (saved[TURN]?.account && saved[TURN].times) turns = {k:0, ...saved[TURN]};
     PCTLive.pace = saved[PACE]?.pace ?? old?.pace;
     PCTLive.places = saved[PACE]?.places;
     PCTLive.grindBook = saved[PACE]?.grindBook;
@@ -64,6 +67,13 @@
     if (changes[WISH]) { wishes = SpiderWish.clean(changes[WISH].newValue); dirty = true; settled = false; avoided.clear(); }
   });
 
+  const holds = row => row.capture.status !== 'fail' || !!row.capture.berry && settings.catch;
+  // 家族合计的机会里，去掉那几种抓不住的形态（多半是进化以后的），免得写着几乎必抓、去了却抓不住
+  function truly(rows, all) {
+    const lost = new Set(all.filter(row => !holds(row)).map(row => row.fam));
+    return rows.map(row => !lost.has(row.fam) ? row : {...row, pf:Math.max(row.p, Math.min(row.pf,
+      rows.filter(x => x.fam === row.fam && x.chapter === row.chapter && x.route === row.route).reduce((sum, x) => sum + x.p, 0)))});
+  }
   const catches = row => !row.requirements && !row.late && (row.capture.status === 'success' || !!row.capture.berry && settings.catch);
   const first = row => settings.young && globalThis.SpiderIsFirstStage ? Number(SpiderIsFirstStage(row.id)) : 0;
   const tier = row => SpiderWish.TIER_RANK[row.tier] ?? 3;
@@ -74,14 +84,20 @@
   const wanted = (x, y) => likely(x, y) || hot.list.indexOf(x.fam) - hot.list.indexOf(y.fam) || easy(x, y);
   const family = (x, y) => y.pf - x.pf || easy(x, y);
 
+  // 要的几种形态合起来的机会。同家族里不要的形态（比如已经有异色的）不算进去
+  function chance(row, same, rows) {
+    if (same.length < 2) return row.p;
+    if (same.length === rows.filter(x => x.fam === row.fam).length) return Math.max(row.p, row.pf);
+    return Math.max(row.p, Math.min(row.pf, same.filter(x => x.chapter === row.chapter && x.route === row.route).reduce((all, x) => all + x.p, 0)));
+  }
   function bestOf(rows, test, order) {
     const fit = rows.filter(test).sort(order);
     if (!fit.length) return null;
     // 同一处会随机出现不同进化阶段，家族里合要求的都算抓对
     const same = fit.filter(row => row.fam === fit[0].fam);
-    return {row:fit[0], ids:same.map(row => row.id), p:same.length > 1 ? Math.max(fit[0].p, fit[0].pf) : fit[0].p};
+    return {row:fit[0], ids:same.map(row => row.id), p:chance(fit[0], same, rows)};
   }
-  const choice = ({row, ids, p}, by, wish) => ({id:row.id, name:row.name, ids, p, by, wish, berry:row.capture.berry || null,
+  const choice = ({row, ids, p}, by, wish) => ({id:row.id, name:row.name, ids, p, own:row.p, by, wish, berry:row.capture.berry || null,
     chapter:row.chapter, route:row.route, fam:row.fam, berryKeys:row.berryKeys||[], placeReg:row.placeReg,
     sourceNote:row.sourceNote,startAt:row.startAt,lockReg:row.lockReg || '',lockCh:row.lockCh ?? null});
 
@@ -103,6 +119,19 @@
     const found = bestOf(rows, row => test(row) && !used.has(row.fam), worth) || bestOf(rows, test, worth);
     return found && choice(found, 'fallback');
   }
+
+  // 垫步时，愿望单外的异色也去抓：先挑几乎必抓的，每个家族轮一次，先轮稀有的，再少见，再常见。
+  // 抓了会换成经验的不在 rows 里，自然轮到下一个。星桃果这类不为它们吃，除非玩家选了「什么都抓」
+  const turnOn = () => settings.turn && settings.far === 'farm' && turning;
+  function fromTurn(rows, times) {
+    if (!turnOn()) return null;
+    const seen = row => times[row.fam] || 0, sure = row => Number(row.pf >= 0.95);
+    const found = bestOf(rows, row => settings.fallback === 'any' || !row.berryKeys?.length,
+      (x, y) => sure(y) - sure(x) || likely(x, y) || seen(x) - seen(y) || tier(x) - tier(y) || easy(x, y));
+    return found && choice(found, 'turn');
+  }
+  // 「什么都抓」由轮换代替；「抓没收集的」先抓没收集的，没有了才轮
+  const others = (rows, used, times) => settings.fallback === 'any' && fromTurn(rows, times) || fromFallback(rows, used) || fromTurn(rows, times);
 
   function whyNot(info, rows) {
     if (info.hopeless) return '哪只都抓不住';
@@ -144,11 +173,13 @@
     const last = settled && left <= 60 && list.find(x => x.k === k)?.choice;
     if (!last || last.by === 'pick' || last.lockReg || last.lockCh!=null) return null;
     const same = rows.filter(row => last.ids.includes(row.id)), row = same.find(x => x.id === last.id);
-    return row ? choice({row, ids:same.map(x => x.id), p:last.ids.length > 1 ? Math.max(row.p, row.pf) : row.p}, last.by, last.wish) : null;
+    return row ? choice({row, ids:same.map(x => x.id), p:chance(row, same, rows)}, last.by, last.wish) : null;
   }
 
   async function build(auto, points, urgent=false) {
     const {now} = PCTLive, next = [], used = new Set();
+    if (turns.account !== now.account) turns = {account:now.account, k:0, times:{}};
+    const times = {...turns.times};
     if (wishes.some(wish => wish.hot) && Date.now() - hot.at > 4 * HOUR) hot = {at:Date.now(), list:await PCTLive.call('hot').catch(() => [])};
     // 预算随已排场次推进，前面刚吃的果在时限内复用，不能把同一颗库存排给多个时段。
     const forecast={buffs:{},spent:{}};
@@ -159,7 +190,7 @@
       const entry = {...point,forecast:{buffs:{...forecast.buffs},spent:{...forecast.spent}},eats:missingStar,count:0,choice:null,why:''};
       const info=await PCTLive.info(entry,{keep:settings.keep,settings});
       if (info.rows.length) noBerry='';
-      const rows=info.rows.filter(row=>catches(row) && !avoided.has(point.k+'|'+row.id));
+      const rows=truly(info.rows.filter(row=>catches(row) && !avoided.has(point.k+'|'+row.id)),info.rows);
       entry.count=rows.length;
       entry.dead=!info.rows.some(row=>!row.late && (row.capture.status==='success'||row.capture.berry));
       const pick=picks[point.k];
@@ -177,12 +208,13 @@
       }
       if (!entry.choice && !pick && auto && !noBerry && !dropped.has(point.k)) {
         const wish=fromWishes(rows,used), prior=stay(point.k,rows,point.k-now.wildN);
-        entry.choice=wish || (prior?.by==='fallback' ? prior : null) || fromFallback(rows,used);
+        entry.choice=wish || (prior?.by==='fallback' || prior?.by==='turn' && turnOn() ? prior : null) || others(rows,used,times);
       }
       if (!entry.choice) entry.why=entry.pick?.problem || noBerry || (dropped.has(point.k)?'刚才没成功':rows.length&&!auto?'':whyNot(info,rows));
       else {
         const picked=entry.choice;
         if (picked.p>=0.5) used.add(picked.fam);
+        if (picked.by==='turn') times[picked.fam]=(times[picked.fam]||0)+1;
         entry.eats=picked.berryKeys.includes('starf-berry');
         if (entry.eats) entry.starf='need';
         const at=picked.hold?.from || point.at;
@@ -239,6 +271,14 @@
     },
     get settings() { return settings; },
     get wishes() { return wishes; },
+    set turning(value) { if (turning !== !!value) { turning = !!value; dirty = true; } },
+    // 轮到的那只真的遇到了，才算轮过
+    turned({k, choice}, met) {
+      if (choice.by !== 'turn' || k <= turns.k || turns.account !== PCTLive.now.account || !choice.ids.includes(met?.id)) return;
+      turns = {...turns, k, times:{...turns.times, [choice.fam]:(turns.times[choice.fam] || 0) + 1}};
+      dirty = true;
+      void chrome.storage.local.set({[TURN]:turns}).catch(() => {});
+    },
     hasPicks: () => Object.keys(picks).some(k => Number(k) >= (PCTLive.now?.wildN ?? Infinity)),
     async change(patch) { setSettings({...settings, ...patch}); await chrome.storage.local.set({[SETTINGS]:settings}); },
     pick(k, row, locks={}) { return changePick(k,{id:row.id,name:row.name,...locks}); },

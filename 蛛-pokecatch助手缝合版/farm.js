@@ -142,9 +142,9 @@
     return Math.round(base*(minRatio+(maxRatio-minRatio)*r));
   }
   function shinyCaptureConfirm(){
-    // 刷取时玩家可能停在任何一页，刚捕到的异色会在那里弹出确认
+    // 刷取时玩家可能停在任何一页，刚捕到的异色、第一次抓到的新精灵会在那里弹出确认
     if(!on('adventure')&&!job&&queueTimer===null&&!loopRun)return null;
-    const button=visible('#modal-root.open .dexcard-modal:has(.dc-head h2 .shiny-mk):has(.dc-hero.caught) .modal-actions > button.gold:only-child');
+    const button=visible('#modal-root.open .dexcard-modal:has(.dc-head h2 .shiny-mk, .dc-head .dc-new):has(.dc-hero.caught) .modal-actions > button.gold:only-child');
     return button&&captureContinueLabels.has(button.textContent.trim().toLowerCase())?button:null;
   }
   // 选宝石的窗口：扫荡打完联盟自动弹出的才跳过，玩家自己点开的不碰
@@ -1024,13 +1024,13 @@
     // 有弹窗时游戏在后面照常打，所以不等弹窗关掉
     if(plan.act==='stay'||!plan.leave||live.pending){
       if(followBattle(save))return;
-      message=plan.empty?'后面没有目标，等这场结束再重开 · '+place:next+(plan.act==='stay'?'':'这一场打完后去 ')+place;
+      message=plan.wait?(next||'附近没有目标 · ')+'先往下打，快到了再进图':next+(plan.act==='stay'?'':'这一场打完后去 ')+place;
       return;
     }
     const same=live.chapter===plan.ch;
     if(job.heading!==plan.ch){job.heading=plan.ch;lastStage='';}
     retryChapter(D.chapters[plan.ch],same,700);
-    if(job)message=plan.empty?'后面没有目标，重开 '+place+' · K '+plan.k:next+(same?'重开 ':'前往 ')+place;
+    if(job)message=next+(same?'重开 ':'前往 ')+place;
   }
   // 穿插进来的野外目标：定点的冷却补满了，就交还给定点
   function finishGuest(save){
@@ -2472,6 +2472,39 @@
     {id:47903,key:'rotom-frost',name:'结冰洛托姆（冰箱）',ch:55,stepName:'Route 217',where:'冰河徽章 · 217号道路',cond:'夜晚 + 暴风雪',needBase:true,night:true,day:false,skies:['blizzard']},
     {id:47901,key:'rotom-heat',name:'加热洛托姆（微波炉）',ch:65,stepName:'Route 227',where:'严酷山 · 227号道路',cond:'火山灰或大晴天',needBase:true,night:false,day:false,skies:['ash','sun']}
   ];
+  // 天气和昼夜都能提前算：从现在往后找 30 天，看哪一段合适。算一次管这一小时
+  const rotomSpans=new Map(),HOUR_MS=3600000;
+  function rotomSpan(def,chapter,step,save,now){
+    if(!def.night&&!def.day&&!def.skies)return null;
+    const slot=Math.floor(now/HOUR_MS),stamp=[slot,save.adv.unlocked,JSON.stringify(save.roam?.at||0),save.buffs?.roam?.until||0].join('|'),known=rotomSpans.get(def.id);
+    if(known?.stamp===stamp)return known.span;
+    const fits=at=>{
+      const night=M.daytime(chapter,save,at)==='night';
+      return (def.night?night:def.day?!night:true)&&(!def.skies||def.skies.includes(M.weatherAt(chapter,step,save,at)));
+    };
+    let span=null;
+    for(let i=0;i<720;i++){
+      const at=i?(slot+i)*HOUR_MS:now,fit=fits(at);
+      if(fit&&!span)span={from:at,until:(slot+i+1)*HOUR_MS};
+      else if(fit)span.until=(slot+i+1)*HOUR_MS;
+      else if(span)break;
+    }
+    rotomSpans.set(def.id,{stamp,span});
+    return span;
+  }
+  function spanText({from,until},now){
+    const day=at=>{const days=Math.round((new Date(at).setHours(0,0,0,0)-new Date(now).setHours(0,0,0,0))/86400000);return ['今天','明天','后天'][days]||(new Date(at).getMonth()+1)+' 月 '+new Date(at).getDate()+' 日';};
+    const clock=at=>new Date(at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
+    const end=(day(until)===day(from)?'':day(until)+' ')+clock(until);
+    if(from<=now)return '现在就合适，到'+(day(until)==='今天'?' ':day(until)+' ')+clock(until)+' 为止';
+    const left=Math.round((from-now)/60000),hours=Math.floor(left/60);
+    return '下次 '+day(from)+' '+clock(from)+'–'+end+'（还有 '+(hours>=48?Math.floor(hours/24)+' 天 '+hours%24+' 小时':(hours?hours+' 小时 ':'')+(left%60)+' 分')+'）';
+  }
+  // 几只都在等时，最快轮到的那只
+  function soonestRotom(items){
+    const [first]=items.filter(item=>!item.done&&!item.ready&&item.open&&item.next).sort((a,b)=>a.next.from-b.next.from);
+    return first?first.name+'：'+first.when:'';
+  }
   function rotomSnapshot(save){
     const unlocked=Number(save?.adv?.unlocked??-1);
     const dex=save?.dex||{};
@@ -2501,50 +2534,76 @@
       else if(!baseOk)reason='需先抓原版洛托姆';
       else if(!timeOk)reason=def.night?'等待夜晚（20:00-08:00）':'等待白天（08:00-20:00）';
       else if(!weatherOk)reason='等待'+def.cond+(curW?'（当前'+(M.wx?.[curW]||curW)+'）':'');
-      return {...def,done,ready,reason};
+      const next=!done&&chapter&&step&&M.weatherAt&&M.daytime?rotomSpan(def,chapter,step,save,now):null;
+      const when=next?spanText(next,now):!done&&(def.night||def.day||def.skies)?'往后 30 天都没有合适的天气':'';
+      return {...def,done,ready,reason,open:chUnlocked&&baseOk,next,when};
     });
   }
   let loopLootBase=null, loopLootSnapshot=null;
+  // 游戏自己的中文物品名。这里没有的（以后新出的）再向游戏页要
   const LOOP_ITEM_ZH={
-    'poke-ball':'精灵球','great-ball':'超级球','ultra-ball':'高级球','master-ball':'大师球',
-    'exp-candy-xs':'经验糖果XS','exp-candy-s':'经验糖果S','exp-candy-m':'经验糖果M','exp-candy-l':'经验糖果L','exp-candy-xl':'经验糖果XL',
-    'rare-candy':'神奇糖果','event-shard':'活动碎片',
-    'razz-berry':'蔓莓果','golden-razz-berry':'金色蔓莓果','bluk-berry':'墨莓果','cheri-berry':'樱子果',
-    'nanab-berry':'蕉香果','pinap-berry':'凰梨果','pomeg-berry':'榴石果','rowap-berry':'嘉珍果',
-    'starf-berry':'星桃果','enigma-berry':'谜芝果','lansat-berry':'兰萨果',
-    'fire-stone':'火之石','water-stone':'水之石','thunder-stone':'雷之石','leaf-stone':'叶之石',
-    'moon-stone':'月之石','sun-stone':'日之石','shiny-stone':'光之石','dusk-stone':'暗之石','dawn-stone':'觉醒之石','ice-stone':'冰之石',
-    'soul':'灵魂','zygarde-cell':'基格尔德细胞','axew-fang':'牙牙之牙','silver-wing':'银色之羽','rainbow-wing':'虹色之羽',
-    'red-orb':'朱红色宝珠','blue-orb':'靛蓝色宝珠','clear-bell':'透明铃铛','tidal-bell':'海声铃铛',
-    'magma-stone':'火山镇石','lunar-wing':'新月之羽','gracidea':'葛拉西蒂亚花','adamant-orb':'金刚宝珠','lustrous-orb':'白玉宝珠','griseous-orb':'白金宝珠',
-    'dna-splicers':'基因之楔','reveal-glass':'现形镜','prison-bottle':'惩戒之壶','meteorite':'陨石'
+    'poke-ball':'精灵球','great-ball':'超级球','ultra-ball':'高级球','master-ball':'大师球','rare-candy':'神奇糖果','fire-stone':'火之石','water-stone':'水之石',
+    'thunder-stone':'雷之石','leaf-stone':'叶之石','moon-stone':'月之石','link-cable':'连接线','sun-stone':'日之石','soothe-bell':'安抚之铃','kings-rock':'王者之证',
+    'metal-coat':'金属膜','dragon-scale':'龙之鳞片','up-grade':'升级数据','prism-scale':'美丽鳞片','deep-sea-tooth':'深海之牙','deep-sea-scale':'深海鳞片','shed-shell':'美丽空壳',
+    'shiny-stone':'光之石','dusk-stone':'暗之石','dawn-stone':'觉醒之石','ice-stone':'冰之石','oval-stone':'浑圆之石','protector':'护具','electirizer':'电力增幅器',
+    'magmarizer':'熔岩增幅器','reaper-cloth':'灵界之布','razor-claw':'锐利之爪','razor-fang':'锐利之牙','sachet':'香袋','whipped-dream':'泡沫奶油','venusaurite':'妙蛙花进化石',
+    'charizardite-x':'喷火龙进化石Ｘ','charizardite-y':'喷火龙进化石Ｙ','blastoisinite':'水箭龟进化石','beedrillite':'大针蜂进化石','pidgeotite':'大比鸟进化石','alakazite':'胡地进化石',
+    'slowbronite':'呆壳兽进化石','gengarite':'耿鬼进化石','kangaskhanite':'袋兽进化石','pinsirite':'凯罗斯进化石','gyaradosite':'暴鲤龙进化石','aerodactylite':'化石翼龙进化石',
+    'ampharosite':'电龙进化石','steelixite':'大钢蛇进化石','scizorite':'巨钳螳螂进化石','heracronite':'赫拉克罗斯进化石','houndoominite':'黑鲁加进化石','tyranitarite':'班基拉斯进化石',
+    'sceptilite':'蜥蜴王进化石','blazikenite':'火焰鸡进化石','swampertite':'巨沼怪进化石','gardevoirite':'沙奈朵进化石','sablenite':'勾魂眼进化石','mawilite':'大嘴娃进化石',
+    'aggronite':'波士可多拉进化石','medichamite':'恰雷姆进化石','manectite':'雷电兽进化石','sharpedonite':'巨牙鲨进化石','cameruptite':'喷火驼进化石','altarianite':'七夕青鸟进化石',
+    'banettite':'诅咒娃娃进化石','absolite':'阿勃梭鲁进化石','glalitite':'冰鬼护进化石','salamencite':'暴飞龙进化石','metagrossite':'巨金怪进化石','lopunnite':'长耳兔进化石',
+    'garchompite':'烈咬陆鲨进化石','lucarionite':'路卡利欧进化石','abomasite':'暴雪王进化石','galladite':'艾路雷朵进化石','audinite':'差不多娃娃进化石','berry-oran':'橙橙果',
+    'berry-pecha':'桃桃果','berry-sitrus':'文柚果','razz-berry':'蔓莓果','golden-razz-berry':'金色蔓莓果','cheri-berry':'樱子果','bluk-berry':'墨莓果','nanab-berry':'蕉香果',
+    'enigma-berry':'谜芝果','pinap-berry':'凰梨果','lansat-berry':'兰萨果','starf-berry':'星桃果','rowap-berry':'雾莲果','pomeg-berry':'榴石果','belue-berry':'靛莓果',
+    'event-shard':'碎片','coin':'代币','dome-fossil':'甲壳化石','helix-fossil':'贝壳化石','old-amber':'秘密琥珀','silph-scope':'西尔佛检视镜','root-fossil':'根状化石',
+    'claw-fossil':'爪子化石','skull-fossil':'头盖化石','armor-fossil':'盾甲化石','cover-fossil':'盖子化石','plume-fossil':'羽毛化石','jaw-fossil':'颚之化石','sail-fossil':'鳍之化石',
+    'adamant-orb':'金刚宝珠','lustrous-orb':'白玉宝珠','griseous-orb':'白金宝珠','gracidea':'葛拉西蒂亚花','light-stone':'光明石','dark-stone':'黑暗石','dna-splicers':'基因之楔',
+    'reveal-glass':'现形镜','douse-drive':'水流卡带','shock-drive':'闪电卡带','burn-drive':'火焰卡带','chill-drive':'冰冻卡带','axew-fang':'断牙','soul':'灵魂',
+    'zygarde-cell':'基格尔德细胞','prison-bottle':'惩戒之壶','rotom-oven':'微波炉','rotom-washer':'洗衣机','rotom-fridge':'冰箱','rotom-fan':'电风扇','rotom-mower':'割草机',
+    'point-card':'对战点数','auroraticket':'极光船票','nature-capsule':'性格胶囊','exp-candy-s':'经验糖果S','exp-candy-m':'经验糖果M','exp-candy-xl':'经验糖果XL',
+    'exp-candy-big':'经验糖果特大','taste-spicy':'红色宝可方块','taste-sour':'黄色宝可方块','taste-dry':'蓝色宝可方块','taste-bitter':'绿色宝可方块','taste-sweet':'粉红色宝可方块',
+    'mystery-candy':'彩虹宝可方块'
+  };
+  let gameItemNames=null;
+  const loopItemName=key=>{
+    if(LOOP_ITEM_ZH[key])return LOOP_ITEM_ZH[key];
+    if(!gameItemNames){gameItemNames={};void globalThis.SpiderMain?.('item-names').then(reply=>{gameItemNames=reply?.names||{};if(!reply?.names)setTimeout(()=>{gameItemNames=null;},60000);});}
+    return gameItemNames[key]||key;
   };
   function captureLoopLootBase(save){
-    const uids=new Set();
-    for(const m of save?.mons||[])if(m?.uid)uids.add(m.uid);
-    loopLootBase={
-      startedAt:Date.now(),
-      money:Math.max(0,Number(save?.money)||0),
-      items:{...(save?.items||{})},
-      monUids:uids
-    };
+    loopLootBase={startedAt:Date.now(),money:Math.max(0,Number(save?.money)||0),items:{...(save?.items||{})}};
     loopLootSnapshot=null;
+    skipMineLoot(save);
+  }
+  // 地下回来的道具和钱不是这里打到的：哪一栏收掉了，那一下多出来的都不算
+  function skipMineLoot(save){
+    const base=loopLootBase;
+    if(!base||!save?.adv)return;
+    const slots=(save.under?.slots||[]).map(slot=>slot.id),items=save.items||{},money=Number(save.money)||0,last=base.last;
+    if(last?.slots.some(id=>!slots.includes(id))){
+      for(const [key,count] of Object.entries(items)){const more=(Number(count)||0)-(Number(last.items[key])||0);if(more>0)base.items[key]=(Number(base.items[key])||0)+more;}
+      base.money+=Math.max(0,money-last.money);
+    }
+    base.last={slots,items:{...items},money};
   }
   function computeLoopLoot(save){
     if(!loopLootBase)return loopLootSnapshot;
+    skipMineLoot(save);
     const money=Math.max(0,(Number(save?.money)||0)-loopLootBase.money);
     const items=[];
     const curItems=save?.items||{};
     for(const [k,v] of Object.entries(curItems)){
       const diff=(Number(v)||0)-(Number(loopLootBase.items[k])||0);
-      if(diff>0)items.push({key:k,name:LOOP_ITEM_ZH[k]||k,count:diff});
+      if(diff>0)items.push({key:k,name:loopItemName(k),count:diff});
     }
     items.sort((a,b)=>b.count-a.count);
     const mons=[];
     const spMap=typeof pcShinySpecies!=='undefined'?new Map(pcShinySpecies.map(([id,name])=>[Number(id),name])):null;
     const rotomMap=new Map(ROTOM_FORMS.map(r=>[r.id,r.name]));
     for(const m of save?.mons||[]){
-      if(m?.uid&&!loopLootBase.monUids.has(m.uid)){
+      // 只算循环开始以后在野外抓的。地下、培育屋、交换回来的是以前抓的，孵出来和别人送的也不算
+      if(Number(m?.caughtAt)>=loopLootBase.startedAt&&!m.egg&&!m.how&&!m.lent){
         const id=Number(m.id)||0;
         const baseId=id>=70000?Math.floor((id-70000)/10):(id>=10000?Math.floor(id/100):id);
         const name=rotomMap.get(id)||spMap?.get(id)||spMap?.get(baseId)||('#'+id);
@@ -2592,6 +2651,7 @@
       return;
     }
     wakeGame();
+    skipMineLoot(save);
     const special=!!(save.adv.zone||save.adv.league||save.adv.tower||save.adv.event);
     if(special&&!loopRun.restoring){
       stopLoopRun('当前处于特殊战斗界面，请先退出后再循环。');
@@ -2612,7 +2672,8 @@
       }
       if(loopRun.routeIndex>=loopRun.routes.length){
         const left=loopRun.routes.filter(route=>!snap.find(x=>x.id===route.rotomId)?.done).length;
-        stopLoopRun(left?'时段或天气已过，还有 '+left+' 只洛托姆没抓到，等条件合适再开始。':'当前可捕捉的洛托姆变体已全部完成！');
+        const soon=soonestRotom(snap);
+        stopLoopRun(left?'时段或天气已过，还有 '+left+' 只洛托姆没抓到。'+(soon||'等条件合适再开始。'):'当前可捕捉的洛托姆变体已全部完成！');
         return;
       }
     }
@@ -2734,7 +2795,7 @@
         // 这条路线刷不出想要的，不用走完，马上换一条
         loopRun.misses=(loopRun.misses||0)+1;
         if(loopRun.misses>300){stopLoopRun('连续重开 300 次都没有出现目标，已停止。请稍后再试。');return;}
-        loopExecution.message+=' · 这次没有目标，重开（第 '+loopRun.misses+' 次）';
+        loopExecution.message+=loopRun.mode==='rotom'?' · 这次没出现，重开（连着 '+loopRun.misses+' 次）':' · 这次没有目标，重开（第 '+loopRun.misses+' 次）';
       }else{
         loopRun.misses=0;
         loopRun.rounds++;
@@ -3058,7 +3119,7 @@
     rotom:loopHook('洛托姆','rotom',save=>{
       const left=rotomSnapshot(save).filter(item=>!item.done);
       const lost=predictState(save).state==='lost';
-      return {done:!left.length,ready:!lost&&left.some(item=>item.ready),note:lost?PREDICT_NOTES.lost:left.length?'还差 '+left.length+' 只':'都抓齐了'};
+      return {done:!left.length,ready:!lost&&left.some(item=>item.ready),note:lost?PREDICT_NOTES.lost:left.length?'还差 '+left.length+' 只'+(left.some(item=>item.ready)?'':[soonestRotom(left)].filter(Boolean).map(text=>'，'+text).join('')):'都抓齐了'};
     })
   });
   // 标题页还开着时，页面上的按钮都没有反应

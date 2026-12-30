@@ -47,14 +47,51 @@ test('快速垫步在距目标 32 场时接管，暂停后仍可恢复',()=>{
   c.PCTPlan.settings.far='farm';assert.equal(h.state().ready,true);assert.equal(h.state().running,false);
   h.start();assert.equal(h.state().running,true);c.PCTPlan.list=[];assert.equal(h.state().running,false);
 });
+test('垫步时轮着抓的，远处不占战斗位；正在垫步、快到了才锁住抓完',()=>{
+  const c=env();Object.assign(c,{SpiderRoadEnabled:()=>true,PCTLive:{now:{wildN:100}},PCTPlan:{list:[{k:400,choice:{by:'turn'}}],hasPicks:()=>false,settings:{far:'farm'},wishes:[]}});
+  vm.runInContext(read('road-shiny/tracking/auto.js'),c);
+  const h=c.SpiderTaskHooks.road;c.PCTAuto.auto=true;
+  assert.equal(h.state().running,false);assert.equal(h.state().waiting,true);assert.equal(h.state().ready,false);
+  c.PCTLive.now.wildN=390;assert.equal(h.state().running,true);assert.equal(h.state().urgent,true);
+  c.PCTPlan.list=[{k:900,choice:{by:'turn'}},{k:1200,choice:{by:'wish'}}];assert.equal(h.state().ready,true);assert.equal(h.state().urgent,false);
+});
 test('队伍同家族有第二只异色才优先，没替身按默认等级排序',()=>{
   const c=env();Object.assign(c,{keptOf:({s})=>new Set(s.team),busyReason:()=>'',zh:(_,name)=>name});
-  vm.runInContext(section('road-shiny/tracking/road-live.js','const gradeOf =','/* 队伍自动练级'),c);
+  c.SpiderTrainHeld=new Set();vm.runInContext(section('road-shiny/tracking/road-live.js','const gradeOf =','/* 队伍自动练级'),c);
   const mon=(uid,id,shiny,rank=0)=>({uid,id,shiny,rank,level:60});
   const s={team:['A'],mons:[mon('A',1,true,5),mon('B',1,false),mon('C',2,true,2),mon('D',3,true)]};
   const g={pension:()=>({mons:[]}),rankOf:m=>m.rank,regOf:()=>1,sideOf:x=>x,candyFamily:x=>x,ownedMons:()=>s.mons,capped:m=>m.level===100,onSide:()=>true,DEX:{1:{name:'甲'},2:{name:'乙'},3:{name:'丙'}},pensionHasDitto:()=>false,penOpen:()=>4};
-  const run=()=>c.penTrain({g,s,ns:{}},{wide:true}).next.enter;
+  const run=()=>c.penTrain({g,s,ns:{FORMS:{}}},{wide:true}).next.enter;
   assert.equal(run(),'C');s.mons.push(mon('E',1,true));assert.equal(run(),'E');assert.deepEqual(s.team,['A']);
+});
+function trainWorld(){
+  const c=env();Object.assign(c,{keptOf:({s})=>new Set([...s.team,...Object.values(s.eventTeams||{}).flat()]),busyReason:()=>'',zh:(_,name)=>name,SpiderTrainHeld:new Set()});
+  vm.runInContext(section('road-shiny/tracking/road-live.js','const gradeOf =','/* 队伍自动练级'),c);
+  const mon=(uid,id,more={})=>({uid,id,shiny:false,rank:0,level:60,...more}),pen={mons:[],eggs:[]},s={team:[],mons:[],eventTeams:{}};
+  const kind=id=>id>=49300&&id<49400||id===493?'arceus':'';
+  const back=uid=>{const i=pen.mons.findIndex(x=>x.mon.uid===uid);if(i>=0)s.mons.push(pen.mons.splice(i,1)[0].mon);};
+  const put=uid=>{const i=s.mons.findIndex(x=>x.uid===uid),[one]=s.mons.splice(i,1);const same=kind(one.id)&&pen.mons.find(x=>kind(x.mon.id)===kind(one.id));if(same)back(same.mon.uid);pen.mons.push({mon:one});return {};};
+  const g={pension:()=>pen,rankOf:m=>m.rank,regOf:()=>1,sideOf:x=>x,candyFamily:id=>id===598?597:id,ownedMons:()=>[...s.mons,...pen.mons.map(x=>x.mon)],capped:m=>m.level>=100,onSide:()=>true,
+    DEX:new Proxy({},{get:(_,id)=>({name:'#'+String(id)})}),pensionHasDitto:()=>false,penOpen:()=>2,toPension:put,swapPension:(uid,out)=>{back(out);return put(uid);}};
+  const run=(picks=[])=>c.penTrain({g,s,ns:{FORMS:{single:kind}}},{wide:true,picks,apply:true}),inside=()=>pen.mons.map(x=>x.mon.uid).sort().join();
+  return {s,pen,mon,run,inside};
+}
+test('阿尔宙斯这类一次只能放一个形态，不来回换；练满了才换下一个',()=>{
+  const {s,pen,mon,run,inside}=trainWorld();
+  s.mons.push(mon('a0',493),mon('a1',49301),mon('a2',49302),mon('b',25));
+  for(let i=0;i<6;i++)run();
+  const first=inside();assert.equal(pen.mons.length,2);assert.ok(first.includes('b'));
+  for(let i=0;i<6;i++)assert.equal(run().next,undefined);
+  assert.equal(inside(),first);
+  pen.mons.find(x=>x.mon.uid.startsWith('a')).mon.level=100;run();const second=inside();assert.notEqual(second,first);
+  for(let i=0;i<6;i++)run();assert.equal(inside(),second);
+});
+test('自选家族有异色就挂异色：满级的、闲着的专属队伍里的都算；在出战队伍里先挂普通的，腾出来再换',()=>{
+  const {s,mon,run,inside}=trainWorld();
+  s.mons.push(mon('n',597),mon('S',598,{shiny:true,level:100}));s.eventTeams={'zone:150':['S']};
+  s.team=['S'];const busy=run(['n']);assert.equal(inside(),'n');assert.match(run(['n']).dull[0].why,/出战队伍/);assert.ok(busy.next);
+  s.team=[];run(['n']);assert.ok(inside().split(',').includes('S'));
+  for(let i=0;i<4;i++)run(['n']);assert.ok(inside().split(',').includes('S'));
 });
 test('普通蛋补满后撤百变怪，收蛋后重上，空愿望单停在闪前', async()=>{
   const settings={account:'A',on:true,hatch:true,speed:true,speedKeep:0,swapIn:false};
@@ -119,7 +156,7 @@ test('8 个传说团战目标独立显示，未轮到的首领不能进入',()=>
   assert.ok(c.eliteStartBattle({mode:'legend_elite',zoneId:73831,tier:6,allowCatch:true}).started);
   assert.equal(adv.zone.chroma,2);
 });
-test('方块等待原生动画结束再进行下一次，糖果打完第一轮继续第二轮',async()=>{
+test('先开糖果，工厂打着时把方块两场打完；每场都等原生动画播完，糖果再继续第二轮',async()=>{
   const c=env(); c.sessionStorage=c.localStorage;
   c.SpiderSave={read:()=>({trainer:{id:1,since:1},adv:{}})};
   c.SpiderDailyRaid={state:()=>({ready:false}), refresh:async()=>{}};
@@ -138,10 +175,12 @@ test('方块等待原生动画结束再进行下一次，糖果打完第一轮�
   vm.runInContext(read('task-queue.js').replace('  let sweepState =','  globalThis.test={readDaily, dailyStep, mineWait, step, enable(){dailyAuto=true;}};\n  let sweepState ='),c);
   await new Promise(resolve=>setImmediate(resolve));
   c.test.enable();await c.test.readDaily();await c.SpiderTaskHooks.daily.quick();
-  await c.test.dailyStep();await c.test.dailyStep();
-  assert.deepEqual(actions,['bloc','bloc','candy']);active=false;
+  assert.deepEqual(actions,[]);
+  await c.test.dailyStep();assert.deepEqual(actions,['candy']);
+  await c.SpiderTaskHooks.daily.quick();
+  assert.deepEqual(actions,['candy','bloc','bloc']);active=false;
   await c.test.readDaily();await c.test.dailyStep();
-  assert.deepEqual(actions,['bloc','bloc','candy','candy']);
+  assert.deepEqual(actions,['candy','bloc','bloc','candy']);
   active=false;await c.test.readDaily();
   assert.equal(c.SpiderTaskHooks.daily.state().done,true);
   c.SpiderTaskHooks.titan={state:()=>({running:true})};assert.match(c.test.mineWait(),/传说/);
@@ -341,4 +380,19 @@ test('自动吃果再次检查存档、保留数和生效结果',()=>{
   assert.equal(c.eat(game,{...args,least:8}).ate,false);assert.equal(n,8);
   assert.equal(c.eat(game,args).ate,false);assert.equal(n,7);
   n=8;effect={key,until:90};assert.equal(c.eat(game,args).ate,true);assert.equal(n,7);
+});
+test('定点循环的获得列表：地下回来的、孵的、换的都不算，只算野外抓的；道具都有中文名',()=>{
+  const c=env();c.pcShinySpecies=[['133','伊布']];c.loopRun={};
+  vm.runInContext('let read_;'+section('farm.js','const ROTOM_FORMS=[','function loopStatus(){')+';globalThis.loot={begin:captureLoopLootBase,list:computeLoopLoot,names:LOOP_ITEM_ZH}',c);
+  const now=Date.now(),mon=(uid,more={})=>({uid,id:133,level:30,caughtAt:now-9e8,...more});
+  const save={adv:{},money:1000,mons:[mon('a')],items:{'rare-candy':5},under:{slots:[{id:'x'},{id:'y'}]}};
+  c.loot.begin(save);
+  save.items={'rare-candy':6,'metal-coat':1};save.money=1100;c.loot.list(save);
+  // 第一队回来：精灵、道具和钱一起进来
+  save.under.slots=[{id:'y'}];save.mons.push(mon('back1'),mon('back2'));save.items={'rare-candy':46,'metal-coat':1,'starf-berry':9};save.money=900000;c.loot.list(save);
+  save.mons.push(mon('wild',{caughtAt:Date.now()+5}),mon('egg',{caughtAt:Date.now()+5,egg:true}),mon('npc',{caughtAt:Date.now()+5,how:'npc'}));save.items['starf-berry']=10;save.money+=50;
+  const got=c.loot.list(save);
+  assert.equal(got.mons.length,1);assert.equal(got.mons[0].name,'伊布');assert.equal(got.money,150);
+  assert.equal(got.items.map(x=>x.name+x.count).sort().join(),['神奇糖果1','金属膜1','星桃果1'].sort().join());
+  assert.ok(Object.values(c.loot.names).every(name=>/[\u4e00-\u9fff]/.test(name)));
 });

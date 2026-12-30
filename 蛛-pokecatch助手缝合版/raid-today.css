@@ -7,6 +7,7 @@
 .spider-raid-today .srt-mon small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font-size:12px;line-height:1.2;color:#fff;text-shadow:1px 1px 0 #0c0e16}
 .spider-raid-today .srt-mon.is-done{opacity:.6}
+.spider-raid-today .srt-next{flex:1 0 100%;font-size:13px;line-height:1.35;color:#ffe066;text-shadow:1px 1px 0 #0c0e16}
 /* 卡片左上角有「重新抽取」时，文字往下让，不被按钮盖住 */
 .rh-hbw:has([data-raid-reroll]) .rh-hb:has(.spider-raid-today)>.in{padding-top:58px}
 @media(max-width:600px){

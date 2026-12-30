@@ -18,6 +18,20 @@
     });
   }
 
+  // 今天还能重抽时，算出会换成哪个地区。抽签在每天的公告文件里就定好了，和游戏用同一套算法；今天抽过、打过的算不了也不用算
+  const hash = text => { let n = 2166136261; for (const ch of String(text)) n = Math.imul(n ^ ch.charCodeAt(0), 16777619); return n >>> 0; };
+  window.SpiderRaidReroll = ns => {
+    try {
+      const { Raids, DayFile, Game, Cloud } = ns, file = DayFile?.on?.() && DayFile.file, draw = Game.S.dayDraw, day = Raids.dateKey();
+      if (!Raids.canReroll?.() || !file?.raids?.seed || file.day !== day || draw?.day !== day || draw.rerolled || !Array.isArray(draw.regs)) return null;
+      const who = Game.S.trainer?.id || Cloud?.user?.id || '', rank = reg => hash(file.raids.seed + '|' + who + '|' + reg + '|reroll');
+      const [reg] = draw.regs.filter(x => x !== draw.reg).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+      const boss = reg && Raids.bossOn(reg, day), id = boss && (Raids.formOf?.(boss, reg, day) || boss);
+      if (!id || !Game.DEX[id]) return null;
+      return { reg, id, name: Game.DEX[id].name, region: ns._t?.(Raids.REGIONS().find(x => x.key === reg)?.name || '') || '', dup: !!Game.isDup?.({ id: boss, shiny: true }, reg) };
+    } catch { return null; }
+  };
+
   function picture(ns, boss) {
     const img = document.createElement('img');
     img.alt = '';
@@ -31,7 +45,7 @@
     return img;
   }
 
-  function buildRow(ns, bosses, signature) {
+  function buildRow(ns, bosses, signature, next) {
     const row = document.createElement('span');
     row.className = ROW;
     row.dataset.sig = signature;
@@ -44,6 +58,12 @@
       item.append(picture(ns, boss), label);
       return item;
     }));
+    if (next) {
+      const line = document.createElement('small');
+      line.className = 'srt-next';
+      line.textContent = '重新抽取的话，会换成 ' + next.name + (next.region ? '（' + next.region + '）' : '') + (next.dup ? '，这只的异色您已经有了' : '');
+      row.append(line);
+    }
     return row;
   }
 
@@ -54,11 +74,11 @@
     const ns = names();
     let bosses = [];
     try { bosses = todayBosses(ns); } catch {}
-    const signature = JSON.stringify(bosses);
+    const next = bosses.length ? window.SpiderRaidReroll(ns) : null, signature = JSON.stringify([bosses, next]);
     const old = body.querySelector(':scope > .' + ROW);
     if (old?.dataset.sig === signature || !old && !bosses.length) return;
     old?.remove();
-    if (bosses.length) body.append(buildRow(ns, bosses, signature));
+    if (bosses.length) body.append(buildRow(ns, bosses, signature, next));
   }
 
   let waiting = 0;

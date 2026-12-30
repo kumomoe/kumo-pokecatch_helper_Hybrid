@@ -262,6 +262,7 @@
           node('span', badgeText, 'loop-quest-badge' + (item.done ? ' is-done' : ''))
         );
         info.append(top, node('small', '条件：' + item.cond, 'loop-quest-note'));
+        if (item.when) info.append(node('small', item.when, 'loop-quest-note loop-rotom-when'));
         row.append(info);
         frag.append(row);
       }
@@ -276,7 +277,8 @@
         for (const r of runnable) ol.append(node('li', r.name + ' · ' + r.where + '（' + r.cond + '）'));
         rotomPlan.replaceChildren(node('strong', '当前最优捕捉顺序（共 ' + runnable.length + ' 只就绪）', 'loop-plan-title'), ol);
       } else {
-        rotomPlan.replaceChildren(node('p', '当前时段或天气下暂无可刷的未捕获洛托姆变体，等待天气或昼夜切换后即可开刷。', 'loop-plan-empty'));
+        const [soon] = items.filter(x => !x.done && x.open && x.next).sort((a, b) => a.next.from - b.next.from);
+        rotomPlan.replaceChildren(node('p', '现在没有能刷的。' + (soon ? '最快的是' + soon.name + '，' + soon.when + '。' : '先把上面写的条件补齐。'), 'loop-plan-empty'));
       }
       rotomStart.disabled = !lastState?.connected || running || !runnable.length;
     }

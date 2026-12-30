@@ -19,7 +19,7 @@
     const change = async next => { picks = next; draw(true); await send('mega-train-picks', { uids: picks }); };
     $('train-search').oninput = event => { filter.text = event.target.value.trim().toLowerCase(); shown = PAGE; draw(true); };
     for (const node of document.querySelectorAll('[data-train-only]')) node.onchange = () => { filter[node.dataset.trainOnly] = node.checked; shown = PAGE; draw(true); };
-    $('train-clear').onclick = () => void change(picks.filter(uid => { const mon = box.find(x => x.uid === uid); return mon && !mon.full; }));
+    $('train-clear').onclick = () => void change(picks.filter(uid => !doneOf(box.find(x => x.uid === uid))));
 
     function face(mon) {
       const name = make('span', 'train-name');
@@ -29,10 +29,24 @@
       if (mon.full) name.append(make('small', 'is-full', '练满了')); else if (AT[mon.at]) name.append(make('small', '', AT[mon.at]));
       return name;
     }
+    // 自选按家族算：同一家只占一行，写还剩几只没满级、异色能不能用
+    const famOf = new Map(), sameFam = (a, b) => famOf.has(a) && famOf.get(a) === famOf.get(b);
+    const families = uids => uids.filter((uid, i) => !uids.slice(0, i).some(x => sameFam(x, uid)));
+    const doneOf = mon => !mon || !(mon.left ?? (mon.full ? 0 : 1));
+    const row2 = mon => { const name = face(mon); name.classList.add('has-fam'); name.append(famText(mon)); return name; };
+    function famText(mon) {
+      const text = make('small', 'train-fam', doneOf(mon) ? '全家练满了' : '全家还有 ' + mon.left + ' 只没满级' + (mon.bright === 'ok' ? '，挂异色' : mon.bright ? '，' + mon.bright + '，先挂普通的' : '，没有异色'));
+      if (doneOf(mon)) text.classList.add('is-full');
+      return text;
+    }
     function draw(force) {
       const mark = JSON.stringify([picks, filter, shown, box.map(mon => [mon.uid, mon.level, mon.at, mon.full])]);
       if (!force && mark === stamp) return;
       stamp = mark;
+      famOf.clear();
+      for (const mon of box) if (mon.fam) famOf.set(mon.uid, mon.fam);
+      const shownPicks = families(picks);
+      if (shownPicks.length !== picks.length) picks = shownPicks;
       const byId = new Map(box.map(mon => [mon.uid, mon])), list = $('train-picks'), top = list.scrollTop;
       const move = (at, to) => { const next = [...picks]; next.splice(to, 0, ...next.splice(at, 1)); return change(next); };
       list.replaceChildren(...picks.map((uid, at) => {
@@ -41,24 +55,24 @@
         up.disabled = !at; down.disabled = at === picks.length - 1;
         const name = mon?.name || '这只';
         up.setAttribute('aria-label', name + '往前排'); down.setAttribute('aria-label', name + '往后排'); drop.setAttribute('aria-label', '不练' + name + '了');
-        row.append(make('i', 'wish-order', at + 1), mon ? face(mon) : make('span', 'train-name', box.length ? '已经不在了' : '读取中…'), make('span', 'train-level', mon ? mon.level + ' 级' : ''), up, down, drop);
+        row.append(make('i', 'wish-order', at + 1), mon ? row2(mon) : make('span', 'train-name', box.length ? '已经不在了' : '读取中…'), make('span', 'train-level', mon ? mon.level + ' 级' : ''), up, down, drop);
         return row;
       }));
       list.scrollTop = top;
-      $('train-count').textContent = picks.length ? picks.length + ' 只' : '';
+      $('train-count').textContent = picks.length ? picks.length + ' 家' : '';
       $('train-empty').hidden = picks.length > 0;
-      const done = picks.filter(uid => box.length && (!byId.get(uid) || byId.get(uid).full)).length;
+      const done = picks.filter(uid => box.length && doneOf(byId.get(uid))).length;
       $('train-clear').hidden = !done;
-      $('train-clear').textContent = '清掉练满的 ' + done + ' 只';
-      const chosen = new Set(picks), found = box.filter(mon => !mon.full && !chosen.has(mon.uid) && (!filter.shiny || mon.shiny) && (!filter.rank || mon.rank) && (!filter.fav || mon.fav) && (!filter.text || mon.name.toLowerCase().includes(filter.text) || String(mon.id) === filter.text));
+      $('train-clear').textContent = '清掉练满的 ' + done + ' 家';
+      const chosen = new Set(picks.map(uid => famOf.get(uid) || uid)), seen = new Set(), found = box.filter(mon => !mon.full && !chosen.has(mon.fam || mon.uid) && (!filter.shiny || mon.shiny) && (!filter.rank || mon.rank) && (!filter.fav || mon.fav) && (!filter.text || mon.name.toLowerCase().includes(filter.text) || String(mon.id) === filter.text) && !seen.has(mon.fam || mon.uid) && seen.add(mon.fam || mon.uid));
       $('train-box').replaceChildren(...found.slice(0, shown).map(mon => {
         const node = button('', 'train-add', () => void change([...picks, mon.uid]));
-        node.append(face(mon), make('span', 'train-level', mon.level + ' 级'));
-        node.setAttribute('aria-label', '加入自选：' + mon.name);
+        node.append(face(mon), make('span', 'train-level', mon.left > 1 ? '全家 ' + mon.left + ' 只' : mon.level + ' 级'));
+        node.setAttribute('aria-label', '加入自选：' + mon.name + '一家');
         return node;
       }));
       $('train-more').hidden = found.length <= shown;
-      $('train-more').textContent = '再看 ' + Math.min(PAGE, found.length - shown) + ' 只（还有 ' + (found.length - shown) + '）';
+      $('train-more').textContent = '再看 ' + Math.min(PAGE, found.length - shown) + ' 家（还有 ' + (found.length - shown) + '）';
       $('train-none').hidden = found.length > 0;
       $('train-none').textContent = box.length ? '没有符合的，换个条件看看。' : '正在读取仓库…';
     }

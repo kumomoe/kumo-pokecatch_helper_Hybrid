@@ -71,7 +71,7 @@
       if (who === 'daily' && bySweep()) return { done: !!s.done, note: s.running || preparing ? '一键扫荡正在打' : s.done ? s.why : '等一键扫荡去打' };
       if (preparing) return { ready: true, note: preparing };
       const stop = !s.running && resting('raid', s), ball = s.name + ' 第 ' + ((s.tried || 0) + 1) + ' 球，最多再 ' + s.pity + ' 球必中';
-      return { pending:!!s.wait, running: !!s.running, ready: !s.running && !s.why && !s.done && !stop, done: !!s.done, reg: s.reg, foe: s.id, name: s.name, note: s.running ? ball + (AWAYS.raid.on && failed('raid', s) ? '（离线没抓到，改在线）' : '') : stop || (s.done || s.why ? s.why : s.tried ? ball : s.name + '，约 1% 一球') };
+      return { pending:!!s.wait, running: !!s.running, ready: !s.running && !s.why && !s.done && !stop, done: !!s.done, reg: s.reg, foe: s.id, name: s.name, note: s.running ? ball + (AWAYS.raid.on && failed('raid', s) ? '（离线没抓到，改在线）' : '') : stop || (s.done || s.why ? s.why : s.tried ? ball : s.name + '，约 1% 一球' + (s.next ? '。重抽会换成 ' + s.next : '')) };
     },
     // 开打前先配队：自己最强的，加上借好友的。玩家今天自己在窗口里定过的就照用
     async start({ borrow = 'hearts' } = {}) {

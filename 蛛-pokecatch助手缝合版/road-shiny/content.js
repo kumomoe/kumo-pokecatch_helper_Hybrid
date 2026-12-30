@@ -45,7 +45,7 @@
 
   const show = (now, {k, at, starf, eats, count, dead, choice, pick, why}) => ({k, left:k - now.wildN, at, starf, eats, count, dead, why,
     pick:pick && {id:pick.id, name:pick.name, problem:pick.problem},
-    choice:choice && {berryKeys:choice.berryKeys, sourceNote:choice.sourceNote, placeReg:choice.placeReg, id:choice.id, name:choice.name, p:choice.p, by:choice.by, wish:choice.wish, berry:choice.berry, place:choice.chapter + ' · ' + choice.route, hold:choice.hold || null}});
+    choice:choice && {berryKeys:choice.berryKeys, sourceNote:choice.sourceNote, placeReg:choice.placeReg, id:choice.id, name:choice.name, p:choice.p, own:choice.own, by:choice.by, wish:choice.wish, berry:choice.berry, place:choice.chapter + ' · ' + choice.route, hold:choice.hold || null}});
   async function read() {
     const now = PCTLive.now || await PCTLive.refresh(), {target} = PCTAuto;
     const list = await PCTPlan.update(PCTAuto.auto);

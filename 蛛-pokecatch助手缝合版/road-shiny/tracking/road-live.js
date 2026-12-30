@@ -641,54 +641,6 @@
     return [phase && zh(c, phase.name), weather && zh(c, c.ns.WEATHER.info(weather)?.name)].filter(Boolean).join('·');
   };
 
-  // 地区独有按全图的物种来源判断。其他地区即使本次 K 抽不到、尚未解锁或不在当前时段，也算共有。
-  let wildIndex;
-  function wildRegions(c) {
-    const routes=places(c), {ns,g}=c;
-    if (wildIndex?.routes===routes) return wildIndex.byId;
-    const byId=new Map();
-    const mark=(id,reg)=>{
-      if (!g.DEX[id]) return;
-      if (!byId.has(id)) byId.set(id,new Set());
-      byId.get(id).add(reg);
-    };
-    for (const place of routes) {
-      const {node,ch,reg,habitat,step}=place, table=ns.HABITATS?.[habitat];
-      const add=(id,max=node.lv?.[1]||0)=>{
-        if (!g.DEX[id] || g.isLegend(id)) return;
-        const ceiling=ns.STORY.regionOf(ch)?.dex?.[1]??Infinity;
-        if (dexEntry(c,id)>ceiling) return;
-        const prev=g.PREVO?.[id];
-        if (prev?.level>1 && max && max<prev.level && !g.DEX[prev.from]?.baby) id=prev.from;
-        for (const form of familyAt(c,id,max,ch)) mark(form,reg);
-      };
-      const addPool=pool=>{for(const [key,w] of Object.entries(pool||{})) if (+key>0 && w>0) add(+key);};
-      if (table) {
-        for (const [key,pool] of Object.entries(table)) if (key!=='lv' && key!=='allow' && !key.startsWith('quest:')) addPool(pool);
-      } else {
-        for(const id of node.species||[]) add(id);
-        for(const row of node.pool||[]) add(row.id,row.max);
-        if (node.areas?.length && !node.species && !node.pool) {
-          for(const phase of ['day','night','morning']) for(const row of fallbackPool(c,place,phase,null,timeAt(c,c.now))) add(row.id,row.max);
-        }
-      }
-      const phenomena=ns.CONFIG.PHENOMENA;
-      if (phenomena?.REGIONS?.includes(reg)) for(const kind of Object.values(phenomena.KINDS||{})) {
-        if (kind.bg?.includes(node.bg)) addPool(kind.pool);
-      }
-      for(const extra of Object.values(step.phenom||{})) addPool(extra);
-      for(const spot of ns.CONFIG.DAILY_SPOTS||[]) if(spot.zones?.some(zone=>covers(zone,habitat))) {
-        if (spot.id) add(spot.id); addPool(spot.pool);
-      }
-      for(const [zone,extra] of Object.entries(ns.CONFIG.ZONE_EXTRAS||{})) if(covers(zone,habitat)) {
-        addPool(extra.pool);
-        for(const pool of Object.values(extra.when||{})) addPool(pool);
-      }
-    }
-    wildIndex={routes,byId};
-    return byId;
-  }
-
   // 先按可达性、捕获条件挑路线，再看概率和成本。独立保留本章及各地区的最佳结果。
   function point(c, {k, at, keep=0, full=false, allow={}, forecast, pace=0}) {
     const time = timeAt(c, Math.max(at, c.now)), left = k - nextWild(c);
@@ -756,11 +708,6 @@
     const result = new Map();
     for (const [id,group] of rows) {
       const data={...describe(c,id), ...ROTOM.has(id) && {roadFam:479}, ...full && {dex:dexGain(c,id)}};
-      if (full) {
-        const index=wildRegions(c), sources=index.get(id) || index.get(dexEntry(c,id)) || [];
-        data.exclusiveRegion=sources.size>1 || group.regions.size>1 ? '' :
-          [...group.regions.keys()].find(reg=>!sources.size || sources.has(reg)) || '';
-      }
       const render = ({rank,place,before,wild,time:t,...row}) => ({
         ...data,...row,...placeText(c,place),placeReg:place.reg,placeCh:place.ch,startAt:before+2,places:group.places.size||1,
         ...(row.until >= time.at + DAY_MS && {until:undefined}),
@@ -1476,17 +1423,18 @@
     if(!mon)return {error:'等待原亲代回到盒子后归位'};
     let changed=false;
     // 只还借出的那一个位置。队伍被玩家重新编排时不把旧快照整队写回。
-    function restore(list,before,hadSub=false) {
+    // evicted：神兽战、联盟里游戏会把不在专属队伍的替补清掉，那不是玩家改的，照样放回原位
+    function restore(list,before,hadSub=false,evicted=false) {
       if(!before || !Array.isArray(list) || list.includes(uid))return;
       const at=before.indexOf(uid), rest=before.filter(x=>x!==uid);
-      const vacant=(!hadSub || !sub || !list.length)&&sameSeats(list,rest);
+      const vacant=(!hadSub || !sub || !list.length || evicted)&&sameSeats(list,rest);
       const replaced=hadSub && sub && list[at]===sub;
       if(at<0 || !vacant&&!replaced || g.holdsOne(replaced?list.filter(x=>x!==sub):list,mon)){changed=true;return;}
       list.splice(at,replaced?1:0,uid);
     }
     restore(s.team,ticket.team,true);
     if(ticket.zone===(a.zone?.id??null)&&ticket.league===(a.league?.reg||'')&&ticket.event===(a.event?.id??null))
-      restore(s.road,ticket.road,true);
+      restore(s.road,ticket.road,true,ticket.zone!=null||!!ticket.league);
     if(ticket.league&&ticket.league===a.league?.reg)restore(a.league.team,ticket.leagueTeam);
     for(const [i,ids] of ticket.sets)restore(s.teamSets?.list?.[i],ids);
     for(const [key,ids] of ticket.events) {
@@ -1618,18 +1566,35 @@
    * 所以只要这一家还有没练满的，里面那只满级了也还有用；要练的在队伍里不能动时，放同家族的另一只进去替它练 */
   const gradeOf = (c, mon) => (mon.shiny ? 0 : 2) + (c.g.rankOf(mon) > 0 ? 0 : 1);
   // 先练谁：自选的按玩家排的次序，然后有等阶的异色、其他异色、有等阶的普通、其余；同一档阶数高、等级高的在前
-  function trainOrder(c, picks) {
-    const {g} = c, at = new Map(picks.map((uid, i) => [uid, i])), pickOf = mon => at.get(mon.uid) ?? Infinity;
-    return {pickOf, first: (a, b) => (pickOf(a) === pickOf(b) ? 0 : pickOf(a) - pickOf(b)) || gradeOf(c, a) - gradeOf(c, b) || g.rankOf(b) - g.rankOf(a) || b.level - a.level || Number(!!b.fav) - Number(!!a.fav)};
+  // 自选按家族算。培育屋（whole）整家一起排；队伍里先练选中的那几只，都练满了再轮到它们的家人
+  const trainKey = (c, mon) => c.g.sideOf(c.g.regOf(mon)) + '|' + c.g.candyFamily(mon.id);
+  function trainOrder(c, picks, whole) {
+    const {g} = c, at = new Map(picks.map((uid, i) => [uid, i])), fams = new Map();
+    if (picks.length) for (const mon of g.ownedMons()) if (at.has(mon.uid)) { const key = trainKey(c, mon); fams.set(key, Math.min(fams.get(key) ?? Infinity, at.get(mon.uid))); }
+    const pickOf = mon => { const own = at.get(mon.uid), fam = fams.size ? fams.get(trainKey(c, mon)) : undefined; return whole ? fam ?? Infinity : own ?? (fam === undefined ? Infinity : fam + 1e4); };
+    const gap = (a, b) => a === b ? 0 : a - b, own = mon => at.get(mon.uid) ?? Infinity;
+    return {pickOf, first: (a, b) => gap(pickOf(a), pickOf(b)) || gap(own(a), own(b)) || gradeOf(c, a) - gradeOf(c, b) || g.rankOf(b) - g.rankOf(a) || b.level - a.level || Number(!!b.fav) - Number(!!a.fav)};
+  }
+  // 真正腾不出来的：在出战、预设、排班这些地方。神兽、工厂这类专属队伍里闲着的不算，游戏会替它留着位置
+  function trainLocks({s}) {
+    const {adv = {}} = s, sets = [s.teamSets, s.link?.stash?.teamSets].flatMap(x => x?.list || []).flat(), locks = new Map();
+    const lock = (list, why) => { for (const uid of list || []) if (uid && !locks.has(uid)) locks.set(uid, why); };
+    lock(s.team, '出战队伍'); lock(s.road, '出战队伍'); lock([s.buddy?.uid], '伙伴位置'); lock(window.SpiderTrainHeld, '练级时收起来的原队伍');
+    if (adv.zone) lock(s.eventTeams?.['zone:' + adv.zone.id], '正在打的队伍');
+    if (adv.league) { lock(adv.league.team, '正在打的队伍'); lock(s.eventTeams?.['league:' + adv.league.reg], '正在打的队伍'); }
+    if (adv.tower) lock(s.eventTeams?.candy, '正在打的队伍');
+    if (adv.event) lock(Object.entries(s.eventTeams || {}).filter(([key]) => !/^(zone|league):|^(candy|bloc|card)$/.test(key)).flatMap(([, list]) => list || []), '正在打的队伍');
+    lock(sets, '预设队伍'); lock(s.link?.stash?.team, '另一边的队伍'); lock(window.SpiderMineReservedUids?.(), '地下通道的排班');
+    return locks;
   }
   function penTrain(c, {account, wide, mine = [], guard = [], picks = [], apply}) {
     const {g, s, ns} = c, pen = g.pension(), kept = keptOf(c), held = new Set(guard), busy = busyReason(c);
     if (busy === 'tab' || busy === 'catchup') return {account: c.account, busy};
     if (account && account !== c.account) return {account: c.account};
-    const keyOf = mon => g.sideOf(g.regOf(mon)) + '|' + g.candyFamily(mon.id), grade = mon => gradeOf(c, mon), {pickOf, first} = trainOrder(c, picks), picked = mon => pickOf(mon) < Infinity;
+    const keyOf = mon => trainKey(c, mon), grade = mon => gradeOf(c, mon), {pickOf, first} = trainOrder(c, picks, true), picked = mon => pickOf(mon) < Infinity;
     const tell = mon => ({uid: mon.uid, name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, rank: g.rankOf(mon), level: mon.level});
     // 每一家最该练的那只
-    const want = new Map(), team = new Set(s.team), linked = new Map();
+    const want = new Map(), team = new Set(s.team), linked = new Map(), locks = trainLocks(c);
     for (const mon of g.ownedMons()) {
       if (mon.lent || mon.id === g.DITTO || g.capped(mon)) continue;
       const key = keyOf(mon), old = want.get(key);
@@ -1638,36 +1603,47 @@
     }
     // 队员自己留在队伍。同家族只有可用的异色才享受联动优先级。
     for (const [key, mon] of linked) if (!want.has(key)) want.set(key, mon);
-    const workers = pen.mons.map(x => x.mon).filter(mon => mon.id !== g.DITTO), working = new Set(workers.filter(mon => {
+    const workers = pen.mons.map(x => x.mon).filter(mon => mon.id !== g.DITTO), inside = new Map();
+    for (const mon of workers) {
       const key = keyOf(mon), goal = want.get(key);
       // 老版本放进来的普通替身不再占着训练位。它自己需要练级时仍可按默认顺序入选。
-      return goal && (mon.shiny || !linked.has(key) || mon.uid === goal.uid && !g.capped(mon));
-    }).map(keyOf));
-    // 放谁进去：异色的给得多；一样时放要练的那只自己
-    const helper = new Map(), better = (a, b, goal) => Number(!!b.shiny) - Number(!!a.shiny) || Number(b === goal) - Number(a === goal) || Number(g.capped(a)) - Number(g.capped(b));
+      if (goal && (mon.shiny || !linked.has(key) || mon.uid === goal.uid && !g.capped(mon)) && (!inside.has(key) || mon.shiny && !inside.get(key).shiny)) inside.set(key, mon);
+    }
+    const working = new Set(inside.keys()), free = mon => !held.has(mon.uid) && !ns.Mega?.nurseWaits?.(mon);
+    // 阿尔宙斯、酋雷姆、洛托姆这类，培育屋里一次只能放一个形态，放第二个会把前一个顶出来：等前一个练满再换
+    const onlyOf = mon => ns.FORMS.single?.(mon.id) || '', rival = mon => { const kind = onlyOf(mon); return kind && workers.find(x => x.uid !== mon.uid && onlyOf(x) === kind); };
+    const waits = mon => { const other = rival(mon); return !!other && (!free(other) || inside.get(keyOf(other)) === other && keyOf(other) !== keyOf(mon)); };
+    // 放谁进去：异色的给得多，满级了也一样给；一样时放要练的那只自己。自选的家族，异色在闲着的专属队伍里也拿来用
+    const helper = new Map(), dull = new Map(), better = (a, b, goal) => Number(!!b.shiny) - Number(!!a.shiny) || Number(b === goal) - Number(a === goal) || Number(kept.has(a.uid)) - Number(kept.has(b.uid)) || Number(g.capped(a)) - Number(g.capped(b));
     for (const mon of s.mons) {
-      const key = keyOf(mon), goal = want.get(key);
-      if (!goal || working.has(key) || mon.lent || mon.id === g.DITTO || kept.has(mon.uid) || held.has(mon.uid) || !g.onSide(mon)) continue;
-      if (!mon.shiny && (team.has(goal.uid) || goal.shiny || linked.has(key) && mon.uid !== goal.uid)) continue;
+      const key = keyOf(mon), goal = want.get(key), now = inside.get(key);
+      // 里面已经是异色的不用动；是普通的，有异色就换上异色
+      if (!goal || now && (now.shiny || !mon.shiny) || mon.lent || mon.id === g.DITTO || held.has(mon.uid) || !g.onSide(mon)) continue;
+      if (locks.has(mon.uid) || kept.has(mon.uid) && !(mon.shiny && picked(goal))) { if (mon.shiny && picked(goal)) dull.set(key, {name: zh(c, g.DEX[mon.id].name), why: locks.get(mon.uid) || '别的队伍'}); continue; }
+      if (!mon.shiny && (team.has(goal.uid) || goal.shiny || linked.has(key) && mon.uid !== goal.uid) || waits(mon)) continue;
       if (!helper.has(key) || better(mon, helper.get(key), goal) < 0) helper.set(key, mon);
     }
+    for (const key of [...dull.keys()]) if (helper.get(key)?.shiny || inside.get(key)?.shiny) dull.delete(key);
     const pair = key => linked.has(key) && !!helper.get(key)?.shiny;
     const line = [...want].filter(([key, mon]) => !working.has(key) && (wide || picked(mon) || pair(key) || grade(mon) === 0))
       // 自选优先，其次同家族异色，再按默认档位排序
       .sort(([x, a], [y, b]) => (picked(a) || picked(b) ? first(a, b) : 0) || Number(pair(y)) - Number(pair(x)) || grade(a) - grade(b) || Number(!helper.get(x)?.shiny) - Number(!helper.get(y)?.shiny) || first(a, b));
-    const [top] = line.filter(([key]) => helper.has(key)), free = mon => !held.has(mon.uid) && !ns.Mega?.nurseWaits?.(mon);
     const state = {
-      account: c.account, working: workers.filter(mon => working.has(keyOf(mon))).map(mon => ({...tell(want.get(keyOf(mon))), by: want.get(keyOf(mon)) === mon ? '' : zh(c, g.DEX[mon.id].name)})),
-      best: line.filter(([key, mon]) => (picked(mon) || grade(mon) === 0) && helper.has(key)).length, stuck: line.filter(([key, mon]) => (picked(mon) || grade(mon) === 0) && !helper.has(key)).map(([, mon]) => zh(c, g.DEX[mon.id].name)),
-      ditto: g.pensionHasDitto()
+      account: c.account, working: [...inside].map(([key, mon]) => ({...tell(want.get(key)), by: want.get(key) === mon ? '' : (mon.shiny ? '异色' : '') + zh(c, g.DEX[mon.id].name)})),
+      best: line.filter(([key, mon]) => (picked(mon) || grade(mon) === 0) && helper.has(key)).length, stuck: line.filter(([key, mon]) => (picked(mon) || grade(mon) === 0) && !helper.has(key) && !rival(mon)).map(([, mon]) => zh(c, g.DEX[mon.id].name)),
+      dull: [...dull].filter(([key]) => inside.has(key)).map(([, one]) => one), ditto: g.pensionHasDitto()
     };
+    // 里面挂着普通的、手里有异色能用：直接换成异色
+    const [lift] = [...helper].filter(([key]) => inside.has(key) && free(inside.get(key))).sort(([x], [y]) => first(want.get(x), want.get(y)));
+    const top = lift ? [lift[0], want.get(lift[0])] : line.find(([key]) => helper.has(key));
     if (!top) return state;
-    // 有空位直接放；没有就换下已经没人可练的；自选的在排队时，不是自选的让位；有等阶的异色在排队时，先前替补进来的也让位
-    const goalOf = mon => want.get(keyOf(mon)), last = (a, b) => first(goalOf(b), goalOf(a));
-    const room = pen.mons.length < g.penOpen('slots'), out = room ? null : workers.find(mon => free(mon) && !working.has(keyOf(mon))) ||
-      (picked(top[1]) ? workers.filter(mon => free(mon) && !picked(goalOf(mon))).sort(last)[0] : pair(top[0]) ? workers.filter(mon => free(mon) && mine.includes(mon.uid) && !picked(goalOf(mon)) && !linked.has(keyOf(mon))).sort(last)[0] : grade(top[1]) === 0 ? workers.filter(mon => free(mon) && mine.includes(mon.uid) && !picked(goalOf(mon)) && !(linked.has(keyOf(mon)) && mon.shiny) && grade(goalOf(mon)) > 0).sort(last)[0] : null);
+    // 有空位直接放；没有就换下已经没人可练的、或者和异色重复的普通那只；自选的在排队时，不是自选的让位；有等阶的异色在排队时，先前替补进来的也让位
+    const goalOf = mon => want.get(keyOf(mon)), last = (a, b) => first(goalOf(b), goalOf(a)), mon = helper.get(top[0]), other = rival(mon);
+    const spare = workers.find(x => free(x) && inside.get(keyOf(x)) !== x), room = !lift && !other && pen.mons.length < g.penOpen('slots');
+    const out = lift ? inside.get(lift[0]) : other ? other : room ? null : spare ||
+      (picked(top[1]) ? workers.filter(x => free(x) && !picked(goalOf(x))).sort(last)[0] : pair(top[0]) ? workers.filter(x => free(x) && mine.includes(x.uid) && !picked(goalOf(x)) && !linked.has(keyOf(x))).sort(last)[0] : grade(top[1]) === 0 ? workers.filter(x => free(x) && mine.includes(x.uid) && !picked(goalOf(x)) && !(linked.has(keyOf(x)) && x.shiny) && grade(goalOf(x)) > 0).sort(last)[0] : null);
     if (!room && !out) return state;
-    const goal = top[1], mon = helper.get(top[0]);
+    const goal = top[1];
     state.next = {...tell(goal), enter: mon.uid, by: mon === goal ? '' : (mon.shiny ? '异色' : '') + zh(c, g.DEX[mon.id].name), out: out ? zh(c, g.DEX[out.id].name) : ''};
     if (apply) {
       const result = out ? g.swapPension(mon.uid, out.uid) : g.toPension(mon.uid);
@@ -1676,6 +1652,11 @@
       try { ns.App?.refresh?.(); } catch {}
     }
     return state;
+  }
+  // 培育屋现在是什么样，合成一串。里面有谁练满了、被玩家换过，马上就知道
+  function penSign(c) {
+    const {g, s} = c, pen = g.pension();
+    return [c.account, pen.mons.map(({mon}) => mon.uid + (g.capped(mon) ? '!' : '')), pen.eggs.length >= g.penOpen('eggs'), s.team, busyReason(c)].join('|');
   }
 
   /* 队伍自动练级。野外打赢一场，队里每只都拿一整份经验，所以留几个位置给要练的，打手不动。
@@ -1780,8 +1761,16 @@
   }
   // 自选列表用：能练的全部，和它们现在在哪
   function trainBox(c, {uids = []}) {
-    const {g, s} = c, pen = new Set(g.pension().mons.map(x => x.mon.uid)), here = new Set(s.mons.map(mon => mon.uid)), wanted = new Set(uids), order = trainOrder(c, []);
-    const card = mon => ({uid: mon.uid, id: mon.id, name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, rank: g.rankOf(mon), level: mon.level, full: !!g.capped(mon), fav: !!mon.fav,
+    const {g, s} = c, pen = new Set(g.pension().mons.map(x => x.mon.uid)), here = new Set(s.mons.map(mon => mon.uid)), wanted = new Set(uids), order = trainOrder(c, []), fams = new Map(), locks = trainLocks(c);
+    // 每一家还有几只没满级，手里有没有异色能放进培育屋
+    for (const mon of g.ownedMons()) {
+      if (mon.lent || mon.id === g.DITTO) continue;
+      const key = trainKey(c, mon), fam = fams.get(key) || {left: 0, shiny: ''};
+      if (!g.capped(mon)) fam.left++;
+      if (mon.shiny && fam.shiny !== 'ok') fam.shiny = pen.has(mon.uid) || here.has(mon.uid) && !locks.has(mon.uid) && g.onSide(mon) ? 'ok' : '异色' + zh(c, g.DEX[mon.id].name) + '在' + (locks.get(mon.uid) || (here.has(mon.uid) ? '另一个地区' : '地下通道'));
+      fams.set(key, fam);
+    }
+    const card = mon => ({uid: mon.uid, fam: trainKey(c, mon), ...fams.get(trainKey(c, mon)) && {left: fams.get(trainKey(c, mon)).left, bright: fams.get(trainKey(c, mon)).shiny}, id: mon.id, name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, rank: g.rankOf(mon), level: mon.level, full: !!g.capped(mon), fav: !!mon.fav,
       at: pen.has(mon.uid) ? 'pen' : s.team.includes(mon.uid) ? 'team' : here.has(mon.uid) ? '' : 'under'});
     const all = g.ownedMons().filter(mon => !mon.lent && mon.id !== g.DITTO);
     return {account: c.account, box: all.filter(mon => !g.capped(mon) || wanted.has(mon.uid)).sort(order.first).map(card), buddy: s.buddy?.uid || ''};
@@ -1801,7 +1790,7 @@
       if (req.cmd === 'mega-farm-progress') return {ok:true,data:FARM_PROGRESS(ctx())};
       if (req.cmd === 'egg-layers') return {ok:true,data:eggLayers()};
       const run = {live, points, point, steer, park, grounds, grind, catalog, regions, eat: eatBerry, caught: caughtAt,
-        hot, market, 'egg-state': eggState, 'egg-do': eggDo, 'egg-parent-loan': borrowParent, 'pen-train': penTrain, 'team-train': teamTrain, 'train-box': trainBox, 'nurse-state': nurseState, 'nurse-in': nurseIn, 'nurse-back': nurseBack}[req.cmd] || root.PCTravMain.more?.[req.cmd];
+        hot, market, 'egg-state': eggState, 'egg-do': eggDo, 'egg-parent-loan': borrowParent, 'pen-train': penTrain, 'pen-sign': penSign, 'team-train': teamTrain, 'train-box': trainBox, 'nurse-state': nurseState, 'nurse-in': nurseIn, 'nurse-back': nurseBack}[req.cmd] || root.PCTravMain.more?.[req.cmd];
       if (run) return {ok:true,data:run(ctx(),req)};
       throw Error('未知读取命令');
     } catch (e) {

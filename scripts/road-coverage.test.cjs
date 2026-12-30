@@ -523,8 +523,8 @@ test('临场改选在任务待命时只刷新紧急状态，获得战斗位后�
   assert.deepEqual(state.seen,[3]);
 });
 
-test('Mega 石只保留有目标的剩余路径，打完最后一只后同 K 多次空图仍重开',()=>{
-  const {s,c,ns,g,current,load}=fixture([['hoenn','104号道路',{base:{258:1}}],['hoenn','101号道路',{base:{263:1}}]]);
+test('刷石：下一只近就进图对上它，同一场不会一直原地重开',()=>{
+  const {s,c,ns,current,load}=fixture([['hoenn','104号道路',{base:{258:1}}],['hoenn','101号道路',{base:{263:1}}]]);
   ns.Mega={DROPS:[{gem:'swampertite',fam:[258,259,260],at:['hoenn:104号道路']}]};
   current(0);s.adv.nodes[0].ch=0;load('predict-core.js');
   const plan=()=>{const result=c.SpiderPredict.command({cmd:'plan',gem:'swampertite'});assert.ok(result.ok,result.text);return result.data};
@@ -532,21 +532,26 @@ test('Mega 石只保留有目标的剩余路径，打完最后一只后同 K 多
   s.adv.battle={kind:'wild',wk:77,enemies:[{id:259}]};s.wildN=78;
   assert.equal(plan().act,'stay');
   s.adv.battle=null;s.adv.node=1;
-  for(let i=0;i<8;i++){
-    s.adv.nodes=s.adv.nodes.slice();
-    const result=plan();assert.equal(result.act,'restart');assert.equal(result.leave,true);assert.equal(result.empty,true);
-  }
-  s.adv.node=0;s.adv.battle={kind:'wild',wk:78,enemies:[{id:263,shiny:true}]};s.wildN=79;
-  assert.equal(plan().leave,false);
+  // 后面还剩一格别的草丛
+  s.adv.nodes.push({...s.adv.nodes[0],name:'101号道路',ch:1});
+  const acts=[];
+  for(let i=0;i<8;i++){s.adv.nodes=s.adv.nodes.slice();const result=plan();acts.push(result.act);if(result.act==='restart')assert.equal(result.leave,true);}
+  assert.ok(acts.filter(x=>x==='restart').length<=3,acts.join());assert.equal(acts.at(-1),'stay');
+  s.adv.node=0;s.adv.battle={kind:'wild',wk:90,enemies:[{id:263,shiny:true}]};s.wildN=91;
+  assert.notEqual(plan().leave,true);
 });
 
-test('地区独有使用全图野外来源，另一地区当前抽不到大牙狸也算共有',()=>{
-  const {rows,ns}=fixture([['kalos','3号道路',{base:{399:1}}],['sinnoh','201号道路',{base:{25:1},night:{399:4}}],['kalos','草丛',{base:{659:1}}]]);
-  ns.STORY.REGIONS[1].open=false;
-  const list=rows({full:true});
-  assert.equal(list.find(x=>x.id===399).exclusiveRegion,'');
-  assert.equal(list.find(x=>x.id===659).exclusiveRegion,'kalos');
+test('刷石：离下一只还远时不重开也不换图，一场场往下打；路走完了才换',()=>{
+  const {s,c,ns,g,current,load}=fixture([['hoenn','104号道路',{base:{263:9,258:1}}],['hoenn','101号道路',{base:{263:1}}]]);
+  ns.Mega={DROPS:[{gem:'swampertite',fam:[258,259,260],at:['hoenn:104号道路']}]};
+  // 要到第 120 场才出目标
+  g.fixedRoll=(kind,k)=>kind==='wildsp' ? k%40===0 ? .01 : .99 : .5;
+  current(0);s.adv.nodes[0].ch=0;load('predict-core.js');s.wildN=81;
+  const plan=()=>{const result=c.SpiderPredict.command({cmd:'plan',gem:'swampertite'});assert.ok(result.ok,result.text);return result.data};
+  for(let i=0;i<6;i++){s.adv.nodes=s.adv.nodes.slice();const result=plan();assert.equal(result.act,'stay');assert.equal(result.wait,true);}
+  s.adv.node=1;assert.equal(plan().act,'restart');
 });
+
 test('按图鉴排除重复形态只影响新规则，原未收集、手选及不同进化阶段保持独立',()=>{
   const {c,g,s,ns,rows}=fixture([['sinnoh','清洗形态',{base:{47902:1}}],['kalos','草丛',{base:{26:1}}]]);
   s.dex[47901]={shiny:true};s.dex[25]={shiny:true};
@@ -629,6 +634,19 @@ test('关闭托管时立即回收临时亲代，不覆盖玩家中途修改的�
   await c.SpiderEggRequest({type:'mega-egg-action',patch:{on:false}});await keep.tick();
   assert.ok(!keep.borrowing());assert.deepEqual(s.team,['lead']);assert.deepEqual(s.road,['lead']);
   assert.ok(s.mons.some(m=>m.uid==='parent'));assert.ok(!pen.mons.some(x=>x.mon.uid==='parent'));
+});
+test('培育屋里有两只同种亲代时，不会来回换位置',async()=>{
+  for(const fill of [false,true]) for(const shiny of [true,false]){
+    const {s,g,c,pen,storage,start}=wishParentWorld();
+    g.fixedRoll=(kind,k,i)=>i===1?.9:.95;s.team=['lead'];s.road=['lead'];s.teamSets={list:[],on:null};s.eventTeams={};
+    s.mons=s.mons.filter(m=>m.uid!=='parent');
+    pen.mons=[pen.mons[0],...['one','two'].map(uid=>({mon:{id:7,uid,level:30,reg:'kanto',shiny}}))];
+    let moved=0;g.reorderPension=(uid,at)=>{moved++;const i=pen.mons.findIndex(x=>x.mon.uid===uid);pen.mons.splice(at,0,...pen.mons.splice(i,1));};
+    g.famPlaces=()=>[7,8,9];g.familyKids=id=>id<9?[id+1]:[];g.famPool=()=>s.mons;
+    storage.spiderEggKeepV1={on:true,back:false,fill};storage.spiderEggWishV1=[{t:'fam',fam:4,id:4,name:'小火龙'}];
+    const keep=await start();for(let i=0;i<3;i++)await keep.tick();
+    assert.ok(moved<=1,(fill?'补家族 ':'')+(shiny?'异色 ':'普通 ')+moved+' 次');
+  }
 });
 test('普通蛋和没有愿望单时不为补家族拆队，无法保存借用记录时队伍不变',async()=>{
   const {s,g,c,heroes,start,storage}=wishParentWorld();

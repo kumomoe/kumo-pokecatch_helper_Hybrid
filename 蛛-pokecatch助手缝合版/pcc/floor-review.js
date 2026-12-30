@@ -27,7 +27,7 @@
   const maxWorkers=()=>Math.max(1,+navigator.hardwareConcurrency||4);
   function coreWorkers(){
     const {value,threads}=globalThis.SpiderMineCores;
-    return threads(value(store.get('spiderMineComputeCorePct')));
+    return threads(value(store.get(globalThis.SpiderMineCores.KEY)));
   }
   function autoWorkers(){
     return coreWorkers();

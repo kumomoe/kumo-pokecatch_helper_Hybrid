@@ -7,13 +7,11 @@
   const berryNames = row => [...new Set(row.berryKeys || [])].map(key => BERRIES[key] || key).join(' + ');
   const planText = row => [REGIONS[row.placeReg], row.sourceNote, berryNames(row), row.berry && '捕捉用' + BERRIES[row.berry]].filter(Boolean).join(' · ');
   const requirement = row => Array.isArray(row.requirements) ? row.requirements.filter(Boolean).join('，') : row.requirements || '';
-  // 地区和本章都按实际遭遇地点筛选。先取对应的备选地点，再判断条件和排序。
+  // 地区按图鉴归属筛：选卡洛斯就只看卡洛斯图鉴里的，不管去哪里遇到它。本章按实际地点筛
   function optionAt(row, region, here) {
-    if (region && row.exclusiveRegion!==undefined && row.exclusiveRegion!==region) return null;
-    const picked = here ? row.hereOption || (row.here ? row : null)
-      : region ? row.regionOptions?.[region] || ((row.placeReg || row.reg) === region ? row : null) : row;
-    if (!picked || here && picked.wait || region && (picked.placeReg || picked.reg) !== region) return null;
-    return picked;
+    if (region && row.reg !== region) return null;
+    const picked = here ? row.hereOption || (row.here ? row : null) : row;
+    return !picked || here && picked.wait ? null : picked;
   }
   function matchesSearch(row, query) {
     if (!query) return true;
@@ -54,8 +52,8 @@
       </section>
       <section id="road-pick" class="set-group" hidden>
         <header><h3 id="road-pick-title"></h3><button id="road-pick-close" class="ghost" type="button">收起</button></header>
-        <div class="line"><div id="road-pick-region" class="seg" role="group" aria-label="只看该地区独有的野生精灵"></div><input id="road-pick-search" type="search" placeholder="搜名字、形态或编号" aria-label="搜名字、形态或编号"></div>
-        <p class="quiet">选择地区只看当地独有的精灵。「全部」包含多地共有的精灵。</p>
+        <div class="line"><div id="road-pick-region" class="seg" role="group" aria-label="只看这个地区图鉴里的精灵"></div><input id="road-pick-search" type="search" placeholder="搜名字、形态或编号" aria-label="搜名字、形态或编号"></div>
+        <p class="quiet">选地区只看那个地区图鉴里的精灵，会去最合适的地方抓，不一定在当地。</p>
         <div id="road-pick-sort" class="chips">
           <label class="chip-check"><input type="checkbox" data-sort="sure"><span>几乎必抓在前</span></label>
           <label class="chip-check"><input type="checkbox" data-sort="fresh"><span>未收集在前</span></label>
@@ -80,6 +78,9 @@
         <div class="opt-grid">
           <span class="opt-name">愿望单碰不到时</span><div id="road-fallback" class="seg"></div>
           <span class="opt-name">离得远时</span><div id="road-far" class="seg"></div>
+          <span class="opt-name" data-farm>垫步时</span><div class="chips" data-farm>
+            <label class="chip-check" title="愿望单里碰不到的那一场，也换图去抓，不留给灰色徽章的波波和拉达。先挑几乎必抓的，每个家族轮一次：先轮稀有的，再少见，再常见。放满了会换成经验的自动跳过。可以吃的里点亮了蔓莓果才为它们吃，别的果子不吃"><input type="checkbox" data-set="turn"><span>愿望单外的也抓，稀有的先轮着来</span></label>
+          </div>
           <span class="opt-name">可以吃</span><div class="chips road-berries">
             <label class="chip-check" title="同一场在不同地区的闪光率可能不同，按目标路线判断是否需要星桃果"><input type="checkbox" data-set="starf"><span>星桃果</span></label>
             <label class="chip-check" title="吃了才抓得住时，快到时吃 1 个蔓莓果或金色蔓莓果"><input type="checkbox" data-set="catch"><span>蔓莓果</span></label>
@@ -136,12 +137,15 @@
     function drawSettings({settings}) {
       for (const [id, key] of [['road-fallback', 'fallback'], ['road-far', 'far']]) for (const el of $(id).children) el.setAttribute('aria-pressed', String(el.dataset.value === settings[key]));
       for (const input of toggles) input.checked = settings[input.dataset.set];
+      for (const el of host.querySelectorAll('[data-farm]')) el.hidden = settings.far !== 'farm';
       for (const [input, key] of numbers) if (document.activeElement !== input) input.value = settings[key];
     }
 
     /* ---------- 现在在做什么 ---------- */
-    const BY = {pick:'自己选的', wish:'愿望单', fallback:'顺便抓'};
+    const BY = {pick:'自己选的', wish:'愿望单', fallback:'顺便抓', turn:'轮着抓'};
     const spriteOf = (el, id) => window.SpiderSprite?.(el, id, true);
+    // 写的是这一只本身的出现率。同一处还会随机出它的进化型，不能把整个家族的算在它头上
+    const ownRate = choice => choice.own ?? choice.p;
     function drawNow() {
       const next = data.points.find(x => x.choice), box = $('road-now');
       const lines = [!data.capture && '游戏的自动捕捉没开，遇到异色也不会抓', data.side && '只看' + data.side + '这边的路线，不会自动跨到另一边', data.note].filter(Boolean);
@@ -149,7 +153,7 @@
       box.hidden = !next;
       if (!next || !changed('now', [next.k, next.left, next.choice, about(next.at - data.at)])) return;
       const {choice} = next, text = make('div'), title = make('b', '', choice.name + ' ');
-      title.append(make('small', '', BY[choice.by] + (choice.p < 0.95 ? ' · 出现 ' + percent(choice.p) : ' · 几乎必抓')));
+      title.append(make('small', '', BY[choice.by] + (ownRate(choice) >= 0.95 ? ' · 几乎必抓' : ' · 出现 ' + percent(ownRate(choice)) + (choice.p > ownRate(choice) + 0.01 ? '，同家族合计 ' + percent(choice.p) : ''))));
       text.append(title, make('span', '', '还要 ' + count.format(next.left + 1) + ' 场 · ' + about(next.at - data.at) + ' · ' + choice.place));
       const plan = planText(choice);
       if (plan) text.append(make('small', 'road-plan-text', plan));
@@ -181,7 +185,7 @@
         head.append('还要 ', make('b', '', count.format(x.left + 1)), ' 场');
         if (x.starf || x.eats) { window.SpiderItem?.(when, STARF); when.title = x.eats ? '这条路线需要吃星桃果' : '星桃果预计仍在生效'; }
         if (choice) {
-          who.append(make('span', 'road-name', choice.name), make('small', '', choice.hold ? '等到 ' + clock(choice.hold.from) : BY[choice.by]));
+          who.append(make('span', 'road-name', choice.name), make('small', '', choice.hold ? '等到 ' + clock(choice.hold.from) : BY[choice.by] + (ownRate(choice) < 0.95 ? ' · 出现 ' + percent(ownRate(choice)) : '')));
           spriteOf(who, choice.id);
         } else who.append(make('small', '', pick ? pick.name + '：' + pick.problem : x.why || '没选 · ' + x.count + ' 种可抓'));
         if (pick?.problem) who.title = '选了' + pick.name + '，但' + pick.problem;
@@ -316,7 +320,7 @@
     }
     async function selectTarget(entry,row,cancel) {
       if (savingPick || sending || openK!==entry.k) return;
-      const scope=sort.here ? {here:true} : region ? {placeReg:region} : {};
+      const scope=sort.here ? {here:true} : {};
       const k=entry.k,id=row.id;
       savingPick={k,id};
       try {

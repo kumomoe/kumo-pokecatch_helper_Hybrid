@@ -195,7 +195,7 @@ body.ui .elite-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));g
 body.ui .elite-grid>label.wide{grid-column:1/-1}
 body.ui .elite-grid>label :is(select,input){flex:0 1 62%;min-width:0;margin:0}
 body.ui .elite-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;margin:0;padding:0;border:0;align-items:start}
-body.ui .elite-action-row{container-type:inline-size}
+body.ui .elite-action-row{container-type:inline-size;grid-auto-flow:row dense}
 body.ui .elite-action-row>:is(.elite-left-col,.elite-right-col):not([hidden]){display:contents}
 body.ui .elite-action-row :is(.elite-mining-toggle,#elite-runs-label){min-width:0;flex-wrap:wrap;row-gap:3px}
 body.ui .elite-action-row .seg{min-width:0;max-width:100%;flex-wrap:wrap}
@@ -205,6 +205,8 @@ body.ui .elite-action-row .elite-exclusions-wrap[open]{grid-column:1/-1;padding-
 }
 @container (max-width:455px){
   body.ui .elite-action-row :is(.elite-exclusions-wrap,#elite-runs-label,#elite-strategy-wrap,#elite-lend-wrap,#elite-mining-wrap,#elite-streak-wrap){grid-column:1/-1}
+  /* 开关两两并排，剩下单个的占一整行，不然会停在中间 */
+  body.ui .elite-action-row:has(#elite-hide-tiers-wrap:not([hidden])) #elite-auto-ban-wrap,body.ui .elite-action-row:has(#elite-auto-ban-wrap[hidden]) #elite-hide-cleared-wrap{grid-column:1/-1}
 }
 body.ui :is(.elite-left-col,.elite-right-col) select{width:auto;max-width:62%}
 body.ui .elite-exclusions-wrap{margin:0;padding:0;border:0;background:none;box-shadow:none;color:var(--ink)}
@@ -904,6 +906,8 @@ body.ui #prefs-status[data-tone=warn]{color:var(--gold)!important}
 .train-name b{overflow:hidden;font-size:13px;color:var(--ink);text-overflow:ellipsis;white-space:nowrap}
 .train-name small{flex:none;padding:0 6px;border:1px solid var(--line);border-radius:6px;font-size:11px;color:var(--ink2)}
 .train-name small.is-full{color:var(--ok)}
+.train-name.has-fam{flex-wrap:wrap;row-gap:0}
+.train-name small.train-fam{flex:1 0 100%;padding:0 0 3px 34px;border:0;white-space:normal}
 .train-rank{flex:none;font-style:normal;font-size:11.5px;color:var(--gold)}
 .train-level{flex:none;font-size:11.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
 @media (max-width:520px){.train-row .train-name{flex-wrap:wrap;row-gap:0}.train-row .train-name b{flex:0 0 auto;max-width:calc(100% - 40px)}.train-row .train-rank{margin-left:34px}}

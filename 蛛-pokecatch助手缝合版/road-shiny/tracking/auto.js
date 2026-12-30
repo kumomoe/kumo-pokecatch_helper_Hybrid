@@ -314,10 +314,12 @@
       const now = await PCTLive.refresh();
       try { await watch(now); }
       catch (error) { globalThis.SpiderLog?.note?.('road','遇闪记录核对失败，将重试',String(error.message)); }
+      if (target && target.k<now.wildN) PCTPlan.turned(target,history.list.find(row=>row.k===target.k));
       for (const k of tries.keys()) if (k<now.wildN) tries.delete(k);
       if (Date.now() - savedPace > 60000) { savedPace = Date.now(); void PCTPlan.savePace(); }
       if (editing || version!==editVersion) return;
       const picks=PCTPlan.pickVersion;
+      PCTPlan.turning=!paused;
       const list = await PCTPlan.update(auto,active(),FAR);
       if (editing || version!==editVersion || picks!==PCTPlan.pickVersion) return;
       PCTPlan.tidy();
@@ -349,8 +351,9 @@
   }
 
   // 垫步与捕获共用战斗位。只在临近闪点时锁住它，远处仍可被高优先级任务暂停。
+  // 轮着抓的只是垫步时顺带的，不为它们一直占着战斗，好让列表里别的任务也有得做
   const wantsBattle = () => near() || auto && PCTPlan.settings.far === 'farm' &&
-    !!PCTLive.now && PCTPlan.list.some(x => x.choice && x.k >= PCTLive.now.wildN);
+    !!PCTLive.now && PCTPlan.list.some(x => x.choice && x.choice.by !== 'turn' && x.k >= PCTLive.now.wildN);
   const near = () => {
     const now=PCTLive.now;
     if (!now) return false;

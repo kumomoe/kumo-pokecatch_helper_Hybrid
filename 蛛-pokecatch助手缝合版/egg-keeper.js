@@ -10,7 +10,7 @@
   let stay = null;
   let settings = {...DEFAULTS}, wishes = [], runs = [], note = '', busy = false, hot = {at:0, list:[]}, done = [], restUntil = 0, hatching = new Map(), sped = 0, laidEggs = 0;
   // 培育屋自动练级：wide 有等阶的异色练完后接着练别的；mine 是它放进去的
-  let train = {on:false, account:null, wide:true}, mine = {account:null, uids:[]}, picks = {account:null, uids:[]}, trainNote = '', trainRest = 0;
+  let train = {on:false, account:null, wide:true}, mine = {account:null, uids:[]}, picks = {account:null, uids:[]}, trainNote = '', trainRest = 0, penSeen = '';
   const applyTrain = value => { train = {on:value?.on === true, account:value?.account || null, wide:value?.wide !== false}; if (!train.on) trainNote = ''; trainRest = 0; };
   const saveTrain = patch => { applyTrain({...train, ...patch}); return chrome.storage.local.set({[TRAIN]:train}).catch(() => {}); };
   // 收蛋带上差不多娃娃：nursing 换上去以后、换回来以前，记着培育屋原来是哪几只，中途关了网页也能换回来
@@ -94,7 +94,9 @@
       if (!out && !state.room && !parent.inPen) return row;
       const {family,need,hatch,name,weather}=parent.fill, queued=planned.get(family)||0;
       planned.set(family,queued+1);
-      if (who?.uid!==parent.uid) row.move={uid:parent.uid,name:parent.monName,shiny:parent.shiny,slot,
+      // 轮到的那只下的就是这种蛋，不用动。屋里有两只同种的，不然会来回换位置
+      const same=who && who.egg===parent.id && !state.next[row.index].spikyParents?.includes(who.id);
+      if (!same && who?.uid!==parent.uid) row.move={uid:parent.uid,name:parent.monName,shiny:parent.shiny,slot,
         out:out?.uid||null,outName:out?.name||'',inPen:parent.inPen};
       return Object.assign(row,{id:hatch,name,ordinary:true,remaining:need-queued,weather,result:'none',parent:parent.uid});
     }
@@ -409,7 +411,8 @@
       }
       // 普通蛋优先使用愿望单里可用的异色亲代，没有时沿用现有异色。
       const slot = Math.floor(state.next[0].turn * layers.length), who = layers[slot];
-      if (parent.shiny && who && who.uid !== parent.uid && (!who.shiny || wishes.length)) {
+      // 轮到的已经是同一种异色就不动，不然屋里有两只一样的会来回换位置
+      if (parent.shiny && who && who.uid !== parent.uid && !(who.shiny && who.egg === parent.id) && (!who.shiny || wishes.length)) {
         move = {...parent,name:parent.monName,slot,out:who.uid,outName:who.name};
       }
     }
@@ -470,9 +473,14 @@
   }
   /* ---------- 培育屋自动练级 ---------- */
   const ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'], who = x => (x.rank ? (ROMAN[x.rank] || x.rank) + ' 阶' : '') + (x.shiny ? '异色' : '') + x.name + ' ' + x.level + ' 级';
+  // 什么都不动，下一颗是不是闪的。是就返回下它的那只；家族异色已经集齐的不算
+  function willShine(state) {
+    const [egg] = state.next, layers = state.mons.filter(x => x.lays), who = egg && layers[Math.floor(egg.turn * layers.length)], level = egg && levelOf(egg.roll, state.rates);
+    return who && level && !who.dup && (who.shiny || !level.startsWith('shiny')) && (state.bx > 0 || !level.endsWith('Berry')) ? who : null;
+  }
   function trainStep() {
     if (Date.now() < trainRest) return false;
-    trainRest = Date.now() + 60000;
+    trainRest = Date.now() + 30000;
     // 孵蛋托管借用着位置时不插手，等它换回来
     if (stay && !stay.skip) { trainNote = '孵蛋托管正借用位置孵' + stay.name + '，换回来以后再接着练'; return false; }
     const {state:eggs, plan} = look(1);
@@ -483,9 +491,11 @@
     if (settings.on && !eggs.full && !plan[0]?.hold && (eggs.ditto || eggs.dittos.length && eggs.parents.length)) {
       trainNote = '孵蛋优先，孵化器满后继续练级'; trainRest = Date.now() + 3000; return false;
     }
-    if (!eggs.full && eggs.ditto && plan[0]?.name && !plan[0].ordinary && (settings.on || !plan[0].move)) { trainNote = '下一颗蛋会是闪光' + plan[0].name + '，等它下来再换'; trainRest = Date.now() + 15000; return false; }
+    // 没开托管时没人会来换亲代，只看屋里轮到的那只自己下出来闪不闪
+    const bright = !eggs.full && eggs.ditto && willShine(eggs);
+    if (bright) { trainNote = '下一颗是闪光蛋（' + bright.name + '下的），等它下来再换'; trainRest = Date.now() + 15000; return false; }
     if (mine.account !== eggs.account) mine = {account:eggs.account, uids:[]};
-    const reply = call('pen-train', {account:eggs.account, wide:train.wide, picks:picks.account === eggs.account ? picks.uids : [], mine:mine.uids, guard:runs.filter(x => x.account === eggs.account).flatMap(x => [x.uid, x.out]), apply:true}), {next, working = [], best, stuck = []} = reply;
+    const reply = call('pen-train', {account:eggs.account, wide:train.wide, picks:picks.account === eggs.account ? picks.uids : [], mine:mine.uids, guard:runs.filter(x => x.account === eggs.account).flatMap(x => [x.uid, x.out]), apply:true}), {next, working = [], best, stuck = [], dull = []} = reply;
     if (next) {
       const text = next.by ? '放入' + next.by + '，替' + who(next) + '练级' : '放入' + who(next);
       globalThis.SpiderLog?.note?.('egg', '自动练级 ' + text + (next.out ? '，换下' + next.out : '') + (reply.done ? '' : '：没成功，' + reply.error));
@@ -500,7 +510,8 @@
       return false;
     }
     trainNote = (working.length ? '正在练：' + working.map(x => who(x) + (x.by ? '（' + x.by + '替它）' : '')).join('、') : train.wide ? '没有还能练的了' : '有等阶的异色都练满了') + (best ? '。还有 ' + best + ' 只排着' : '') +
-      (stuck.length ? '。' + stuck.slice(0, 3).join('、') + (stuck.length > 3 ? '等 ' + stuck.length + ' 只' : '') + '在队伍或保留名单里，又没有同家族的能替它，先不动' : '') + '。';
+      (stuck.length ? '。' + stuck.slice(0, 3).join('、') + (stuck.length > 3 ? '等 ' + stuck.length + ' 只' : '') + '在队伍或保留名单里，又没有同家族的能替它，先不动' : '') +
+      (dull.length ? '。' + dull.slice(0, 2).map(x => '异色' + x.name + '在' + x.why).join('、') + '，先放普通的' : '') + '。';
     return false;
   }
 
@@ -552,6 +563,8 @@
   async function tick() {
     // 关掉托管时，要是还占着原来吃经验的位置，先换回去
     let keeps = (settings.on || stay && !stay.skip) && Date.now() >= restUntil;
+    // 里面有谁练满了、玩家动过培育屋，不等下一轮，马上看
+    if (train.on && !busy && !document.hidden && Date.now() < trainRest) try { const now = call('pen-sign', {}); if (now !== penSeen) { penSeen = now; trainRest = 0; } } catch { /* 等游戏准备好 */ }
     const trains = train.on && Date.now() >= trainRest, nurses = nursing || nurse.on && Date.now() >= nurseRest;
     const hasLoan=Object.keys(loans).length>0;
     if (busy || !hasLoan && (document.hidden || !keeps && !trains && !nurses)) return;

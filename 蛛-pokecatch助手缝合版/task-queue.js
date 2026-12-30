@@ -36,7 +36,7 @@
     daily: Object.fromEntries(Object.keys(DAILY).map(key => [key, saved?.daily?.[key] !== false])), borrow: BORROW.includes(saved?.borrow) ? saved.borrow : saved?.hearts === false ? 'best' : 'hearts', mineLast: saved?.mineLast !== false,
   });
 
-  /* ---------- 一键日常：只打点亮的。方块首领马上有结果、不占用战斗，和别的同时打；糖果工厂打完再打每日团闪（最费时间） ---------- */
+  /* ---------- 一键日常：只打点亮的。先开糖果工厂，它自己打的时候把方块首领两场打完（方块不占用战斗）；最后打每日团闪（最费时间） ---------- */
   let seq = 0, dailyState = null, dailyNote = '', dailyStop = '', dailyStopAt = 0;
   // dailyAuto：玩家点了「现在就打」，按点亮的一项接一项打完
   let dailyAuto = false, dailyBusy = false, dailyIdleAt = 0;
@@ -51,9 +51,15 @@
   const stopDaily = text => { dailyStop = text; dailyStopAt = Date.now(); };
   // 方块首领自己一条线：出了错只停它，不耽误糖果和团闪
   const BLOC_MS = 300000;
-  let blocBusy = false, blocStop = '', blocStopAt = 0, blocRetryAt = 0;
+  let blocBusy = false, blocStop = '', blocStopAt = 0, blocRetryAt = 0, blocWaitAt = 0;
   const dailyAllowed = () => dailyAuto || uses('daily') && !(failed.get('daily') > Date.now());
-  const blocReady = () => config.daily.bloc && Date.now() >= blocRetryAt && dailyState?.candy.why !== 'running' && !blocStop && !!dailyState?.ready && fightable(dailyState.bloc);
+  const blocReady = () => {
+    if (!config.daily.bloc || Date.now() < blocRetryAt || blocStop || !dailyState?.ready || !fightable(dailyState.bloc)) return false;
+    // 糖果还能打就等它先开，同时打省时间。两分钟还没开成（别的任务占着战斗），方块就先打
+    if (!config.daily.candy || dailyStop || dailyState.candy.why === 'running' || !fightable(dailyState.candy)) { blocWaitAt = 0; return true; }
+    blocWaitAt ||= Date.now();
+    return Date.now() - blocWaitAt > 120000;
+  };
   async function simTeam(key) { dailyNote = '正在给' + DAILY[key] + '配队'; try { await globalThis.SpiderSimTeam(key); await readDaily(); } finally { dailyNote = ''; } }
   const ask = op => new Promise(resolve => {
     const id = ++seq, done = event => { const reply = JSON.parse(event.detail); if (reply.id === id) { finish(reply); } };
@@ -355,7 +361,10 @@
     // 路闪全自动开着却没点亮：两边会抢着换图，替玩家点亮，一起排
     if (config.on && !config.use.road && (stateOf('road').running || stateOf('road').waiting)) { config = { ...config, use: { ...config.use, road: true } }; log('路闪全自动开着，已替您点亮它一起排'); void save(); }
     if (dailyState?.candy.why === 'running' || blocBusy) {
-      note = blocBusy ? '等待方块首领战斗结算' : '糖果工厂第 ' + dailyState.candy.floor + ' 层，打完再换任务';
+      const candy = dailyState?.candy.why === 'running' ? '糖果工厂第 ' + dailyState.candy.floor + ' 层' : '';
+      // 工厂自己在打，趁这会儿把方块首领打完
+      if (candy) void hooks.daily.quick();
+      note = [candy, blocBusy && '方块首领正在打'].filter(Boolean).join('，') + '，打完再换任务';
       return;
     }
     const keys = active();

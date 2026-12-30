@@ -96,7 +96,7 @@
     if (!list.length) return { why: '还没有能打的地区' };
     if (!open) return { done: true, why: left.length ? '今天是' + left.map(({ key }) => Game.DEX[Raids.bossOn(key)]?.name || '').join('、') + '，异色您已经有了，不打' : '今天的抓到了' };
     const reg = open.key, id = Raids.formOf?.(Raids.bossOn(reg), reg) || Raids.bossOn(reg), block = Raids.block(reg);
-    return { reg, id, byHand: byHand(ns, reg), name: Game.DEX[id]?.name || '', tried: Raids.tried(reg), pity: Math.max(0, CONFIG.RAID.PITY - Raids.pity(reg)), rate: CONFIG.RAID.CATCH,
+    return { reg, id, byHand: byHand(ns, reg), name: Game.DEX[id]?.name || '', tried: Raids.tried(reg), pity: Math.max(0, CONFIG.RAID.PITY - Raids.pity(reg)), rate: CONFIG.RAID.CATCH, next: window.SpiderRaidReroll?.(ns)?.name || '',
       // 队伍空着不算，开打前会自动放
       why: block && Raids.mine(reg).length ? block : '' };
   }

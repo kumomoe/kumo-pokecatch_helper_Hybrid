@@ -639,7 +639,7 @@ body.embedded .panel-bar{display:flex;padding-right:134px}
 .loop-quest-boss{font-size:11.5px;color:var(--muted)}
 .loop-quest-badge{margin-left:auto;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(30,41,59,.08);color:var(--ink);font-variant-numeric:tabular-nums}
 .loop-quest-badge.is-done{background:rgba(22,128,61,.16);color:#14532d}
-.loop-quest-note{font-size:11.5px;color:var(--muted);line-height:1.35}
+.loop-quest-note{font-size:11.5px;color:var(--muted);line-height:1.35}.loop-rotom-when{display:block;color:var(--accent)}
 .loop-plan-card{display:flex;flex-direction:column;gap:5px}
 .loop-plan-title{font-size:12.5px;color:var(--ink)}
 .loop-plan-list{margin:0;padding-left:18px;font-size:12px;line-height:1.5;display:flex;flex-direction:column;gap:3px}

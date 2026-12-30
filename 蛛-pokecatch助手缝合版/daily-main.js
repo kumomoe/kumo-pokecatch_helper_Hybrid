@@ -65,7 +65,7 @@
       if (card) { card.click(); return { busy: true }; }
       if (now.bloc.why) return { error: '方块首领：' + now.bloc.text };
       const { Screens, App } = ns();
-      if (document.hidden || now.candy.why === 'running' || Screens.bloc.playing() || document.querySelector('#modal-root.open')) return { busy:true };
+      if (document.hidden || Screens.bloc.playing() || document.querySelector('#modal-root.open')) return { busy:true };
       if (App.current !== 'raid' || Screens.raid.page() !== 'bloc') {
         Screens.raid.open('bloc');
         return { busy:true };

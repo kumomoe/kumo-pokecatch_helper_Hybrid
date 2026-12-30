@@ -134,5 +134,8 @@
     return { ate, have: game.itemCount(key), left: until() - game.time() };
   }
 
-  add({ income, todo, go, berries, 'berry-eat': eat });
+  // 物品的中文名，战利品清单用
+  const itemNames = (_, ns) => ({ names: { ...ns.ITEM_NAMES } });
+
+  add({ income, todo, go, berries, 'berry-eat': eat, 'item-names': itemNames });
 })();
