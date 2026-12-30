@@ -542,3 +542,37 @@ test('路闪提前提醒：还差 20 场时响一次，并提醒别切走',async
   assert.equal(rings,1);assert.equal(shown.length,2);
   c.PCTPlan.list=[{k:140,choice:{name:'波波',ids:[16]}}];now.wildN=139;c.PCTPlan.settings.ahead=0;await c.PCTAuto.tick();assert.equal(shown.length,2);
 });
+// 洛托姆循环的一步。forms：每只现在能不能抓、抓到没有；nodes：这条路上有什么
+function rotomStep(forms,nodes,{node=0,battle=null,restart=false}={}) {
+  const calls=[],c=env(),snap=forms.map(([id,ready=true,done=false])=>({id,ready,done,name:'洛'+id}));
+  Object.assign(c,{calls,pausing:false,cooldown:0,job:null,queueTimer:null,slotRun:null,sellRun:null,gained:null,loopExecution:{},
+    loopRun:{mode:'rotom',bundle:'b',account:'a',routeIndex:0,rounds:0,restart,routes:forms.map(([id])=>({ch:52,rotomId:id,label:'洛'+id}))},
+    read:()=>({adv:{chapter:52}}),bundleSeen:()=>'b',accountOf:()=>'a',wakeGame(){},skipMineLoot(){},rotomSnapshot:()=>snap,soonestRotom:()=>'',
+    askPredict:()=>({chapter:52,node,nodes,battle,pending:false,leave:true}),D:{chapters:{52:{i:52}},placeName:x=>x},
+    stopLoopRun:text=>{calls.push('停：'+text);c.loopRun=null;},retryChapter:(ch,again)=>{calls.push(again?'重开':'进图');return true;},
+    followBattle:()=>false,wait(){},clickAdvance:()=>calls.push('打过去')});
+  Object.assign(c.document,{hidden:false});
+  vm.runInContext(section('farm.js','function runLoopStep(){','const questLeft='),c);
+  return {c,step:()=>{calls.length=0;c.runLoopStep();return c.loopRun?.routes[c.loopRun.routeIndex]?.rotomId;}};
+}
+const rotomNode=id=>({type:'static',id}),grass={type:'wild'};
+test('洛托姆：路上有要抓的就打过去，不为排在前面的那只重开',()=>{
+  const other=rotomStep([[47902],[47905]],[grass,rotomNode(47905),grass]);
+  assert.equal(other.step(),47905);assert.deepEqual(other.c.calls,['打过去']);assert.equal(other.c.loopRun.restart,false);
+  // 第一只刚抓到，第二只就在后面：接着走
+  const second=rotomStep([[47902,true,true],[47905]],[rotomNode(47902),grass,rotomNode(47905)],{node:1});
+  assert.equal(second.step(),47905);assert.deepEqual(second.c.calls,['打过去']);
+  // 等着的时候天气过了，已经排进这条路的照样打
+  const late=rotomStep([[47902,false]],[grass,rotomNode(47902)]);
+  assert.equal(late.step(),47902);assert.deepEqual(late.c.calls,['打过去']);
+});
+test('洛托姆：路上没有、打过了或已经抓到，还是照常重开或结束',()=>{
+  const none=rotomStep([[47902],[47905]],[grass,grass]);
+  assert.equal(none.step(),47902);assert.equal(none.c.loopRun.restart,true);none.step();assert.deepEqual(none.c.calls,['重开']);
+  const passed=rotomStep([[47902]],[rotomNode(47902),grass],{node:1});
+  passed.step();assert.equal(passed.c.loopRun.restart,true);
+  const got=rotomStep([[47902,true,true],[47905]],[rotomNode(47902),grass],{node:0});
+  assert.equal(got.step(),47905);assert.deepEqual(got.c.calls,['重开']);
+  const over=rotomStep([[47902,false]],[grass,grass]);
+  over.step();assert.match(over.c.calls[0],/^停：时段或天气已过/);
+});

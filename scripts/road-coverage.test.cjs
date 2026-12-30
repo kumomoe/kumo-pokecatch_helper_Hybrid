@@ -541,6 +541,19 @@ test('刷石：下一只近就进图对上它，同一场不会一直原地重�
   assert.notEqual(plan().leave,true);
 });
 
+test('刷石：路上有目标就打过去，不为少打训练家重开；任务道具仍然比较着走',()=>{
+  const {s,c,ns,g,current,load}=fixture([['hoenn','104号道路',{base:{258:1}}],['hoenn','101号道路',{base:{263:1}}]]);
+  ns.Mega={DROPS:[{gem:'swampertite',fam:[258,259,260],at:['hoenn:104号道路']}]};
+  ns.CONFIG.SOULS={type:'ghost',region:'hoenn'};g.DEX[258]={...g.DEX[258],types:['ghost']};
+  current(0);s.adv.nodes[0].ch=0;load('predict-core.js');
+  s.adv.nodes=[...Array.from({length:6},()=>({type:'trainer',name:'104号道路',ch:0})),s.adv.nodes[0]];
+  const plan=req=>{const result=c.SpiderPredict.command({cmd:'plan',...req});assert.ok(result.ok,result.text);return result.data};
+  const gem=plan({gem:'swampertite'});assert.equal(gem.act,'stay');assert.equal(gem.next.fights,1);
+  assert.equal(plan({quest:'soul'}).act,'restart');
+  // 目标已经打过去了，后面没有了，才重开
+  s.adv.nodes=[...s.adv.nodes,{type:'trainer',name:'104号道路',ch:0}];s.adv.node=7;assert.equal(plan({gem:'swampertite'}).act,'restart');
+});
+
 test('刷石：离下一只还远时不重开也不换图，一场场往下打；路走完了才换',()=>{
   const {s,c,ns,g,current,load}=fixture([['hoenn','104号道路',{base:{263:9,258:1}}],['hoenn','101号道路',{base:{263:1}}]]);
   ns.Mega={DROPS:[{gem:'swampertite',fam:[258,259,260],at:['hoenn:104号道路']}]};

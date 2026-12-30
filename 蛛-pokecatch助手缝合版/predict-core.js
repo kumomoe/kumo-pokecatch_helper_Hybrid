@@ -306,8 +306,10 @@
     // 所以这条路上没有目标、离下一只又远时不重开，一场场往下打；近了才进图对上它
     if (req.gem && at >= 0 && k > k0 && !next && (!again || again.fights > NEAR)) return {act: 'stay', ...info, ch: a.chapter, wait: true,
       next: again && {steps: steps(again), fights: again.fights}, place: (again?.place || maps[at].cells.find(x => x.place).place).step.name};
+    // 刷石：这条路上还有目标就打过去，不为了少打几个训练家重开。
+    // 任务道具的目标到处都是，还是比较着走：试过也这样改，灵魂少三成，细胞少近一半
     // 差不多就不动，免得来回切
-    if (stay >= go - 0.3 || at >= 0 && stay > -Infinity && tries >= 3) return {act: 'stay', ...info, ch: a.chapter, next: next && {steps: steps(next), fights: next.fights, i: next.i},
+    if (req.gem && next || stay >= go - 0.3 || at >= 0 && stay > -Infinity && tries >= 3) return {act: 'stay', ...info, ch: a.chapter, next: next && {steps: steps(next), fights: next.fights, i: next.i},
       place: (next?.place || (maps[at] || maps[0]).cells.find(x => x.place).place).step.name};
     return {act: to === at ? 'restart' : 'go', ...info, ch: maps[to].ch, next: again && {steps: steps(again), fights: again.fights},
       place: (again?.place || maps[to].cells.find(x => x.place).place).step.name, leave: canLeave(c)};

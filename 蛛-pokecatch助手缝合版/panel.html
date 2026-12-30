@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>蛛-重构版-v1.0.15</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="shiny-star.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>蛛-重构版-v1.0.16</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="shiny-star.css"></head>
 <body>
 <div class="panel-bar"><strong id="panel-name"></strong></div>
 <div class="module-workspace">
@@ -777,7 +777,7 @@
     <div id="loop-rotom-pane" class="loop-pane" hidden>
       <div id="loop-rotom-list" class="loop-quest-list"></div>
       <div id="loop-rotom-plan" class="elite-card loop-plan-card"></div>
-      <p class="quiet">原版每次进图都在，另外五种约四分之一的机会出现，没出现就重开再碰；遇到后每次约 5% 抓住，蔓莓果有加成。每次都重新算，不会卡住。</p>
+      <p class="quiet">原版每次进图都在，另外五种约四分之一的机会出现，没出现就重开再碰，出现了就打过去；遇到后每次约 5% 抓住，蔓莓果有加成。每次都重新算，不会卡住。</p>
       <div class="loop-actions">
         <button id="loop-rotom-start" class="loop-start-btn" type="button" disabled>开始捕捉</button>
         <button id="loop-rotom-stop" class="loop-stop-btn" type="button" hidden>停止捕捉</button>
@@ -1340,7 +1340,7 @@
           <li><strong>五人群战算五场</strong> 游戏 v0.6.33 起，打赢一次五人群战会按 5 场有效击败判定掉石，掉到就停；剩余场数会一次减少多场。</li>
           <li><strong>黑鲁加进化石</strong> 夜晚时，城都的地下室、广播塔等室内地点也会掉落，自动选路已包含这些地点。</li>
           <li><strong>限时事件自动优化与原路返回</strong> 默认开启「限时战配队 ⓘ」补齐 6 人团战队伍；限时 Mega 触发时自动中断当前任务（含传说神兽捕捉）先打限时事件，打完自动原路返回；刷取途中遇五人群战或 NPC 训练家不再原地死等。</li>
-          <li><strong>按预测走</strong> 后面每一场会遇到谁都能提前算出。刷野外的石头时，每打完一场就比较「继续走」和「重开」，选更快遇到目标的那个；同一颗石头有几章能刷时，也会自动换到更快的那章。预测和实际连续 2 次不符时，野外的石头先暂停，在「设置 → 预测校验」点「重新启用」后接着刷；定点、限时战和晶洞照常。</li>
+          <li><strong>按预测走</strong> 后面每一场会遇到谁都能提前算出。刷野外的石头时，这条路上有目标就一直打过去；没有目标，才比较「继续走」和「重开」，选更快遇到目标的那个。同一颗石头有几章能刷时，也会自动换到更快的那章。预测和实际连续 2 次不符时，野外的石头先暂停，在「设置 → 预测校验」点「重新启用」后接着刷；定点、限时战和晶洞照常。</li>
           <li><strong>吃树果</strong> 在「设置」里打开「自动挑最划算的」后，按目标的真实出现率挑果子，差别很小时用便宜的或不吃。可以设剩几分钟补吃、每种至少留几个。</li>
           <li><strong>换回原来的队伍</strong> 刷定点石头要换队员时，会先记下原来的队伍，刷完或停下后换回去；中途自己换过队伍的话就不动。</li>
           <li><strong>确认获得弹窗</strong> 自动点掉获得 Mega 石、抓到异色、第一次抓到新精灵的弹窗。</li>
@@ -1630,10 +1630,10 @@
   </div>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">1.0.15 更新公告</h2>
+  <h2 id="release-notes-title">1.0.16 更新公告</h2>
   <ol>
-    <li>路闪提前提醒默认打开：离下一只异色还差 20 场时响一声，并提醒您先别切走或最小化，页面一停就会错过。所有人都重置成这个默认，之后按您自己改的来，在路闪页「怎么抓」最下面。</li>
-    <li>修复地下通道有时停着不动：计算线程没了回应时，会马上换一个接着算，不再干等几分钟或换成最慢的算法。</li>
+    <li>刷野外 Mega 石：这条路上有目标精灵就一直打过去，不再为了少打几个训练家跳出去重开。路上没有目标时，才会重开。</li>
+    <li>洛托姆：同一章有两只要抓时，路上有哪只就先打哪只；它已经在前面等着时，天气或时段刚过也会打完，不再丢下它重开。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

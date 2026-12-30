@@ -971,7 +971,7 @@
     wait(more?'树果已生效，正在核对下一种':'树果已生效，正在重新预测路线',more?2500:400);
     return true;
   }
-  // 刷野外目标：后面每一场在哪片草丛会遇到谁都算得出，每打完一场比较继续走和重开，选快的
+  // 刷野外目标：后面每一场在哪片草丛会遇到谁都算得出，这条路上有目标就打过去，没有才比较继续走和重开
   function wildJob(save,decision){
     // 时段、天气没到，或预测停用了：打完手上这一场，留在这里等
     if(!decision.ready){
@@ -2664,13 +2664,14 @@
     if(!special)loopRun.restoring=false;
     if(loopRun.mode==='rotom'){
       const snap=rotomSnapshot(save);
-      // 正在和洛托姆打时，时段或天气过了也先打完
-      const road=askPredict(save,'route')||save.adv,here=road.battle&&road.nodes?.[Number(road.node)||0];
+      // 洛托姆进图时就排好了，在前面等着就一定能打到，时段或天气过了也先打它
+      const road=askPredict(save,'route')||save.adv;
+      const coming=id=>!special&&!!road.nodes?.some((node,i)=>i>=(Number(road.node)||0)&&node.type==='static'&&node.id===id);
       while(loopRun.routeIndex<loopRun.routes.length){
         const cur=loopRun.routes[loopRun.routeIndex];
         const live=snap.find(x=>x.id===cur.rotomId);
         if(live?.done&&gained?.mon!==live.id)gained={mon:live.id,name:live.name,at:Date.now()};
-        if(live&&!live.done&&(live.ready||here?.type==='static'&&here.id===cur.rotomId))break;
+        if(live&&!live.done&&(live.ready||coming(cur.rotomId)))break;
         loopRun.routeIndex++;
         loopRun.restart=true;
       }
@@ -2679,6 +2680,12 @@
         const soon=soonestRotom(snap);
         stopLoopRun(left?'时段或天气已过，还有 '+left+' 只洛托姆没抓到。'+(soon||'等条件合适再开始。'):'当前可捕捉的洛托姆变体已全部完成！');
         return;
+      }
+      // 同一章可能有两只要抓：这条路上有哪只就先打哪只，不为了排在前面的那只重开
+      const met=loopRun.routes.findIndex((cur,index)=>index>=loopRun.routeIndex&&coming(cur.rotomId)&&!snap.find(x=>x.id===cur.rotomId)?.done);
+      if(met>=0){
+        loopRun.routes.splice(loopRun.routeIndex,0,...loopRun.routes.splice(met,1));
+        loopRun.restart=false;
       }
     }
     if(loopRun.mode==='quest'){

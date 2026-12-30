@@ -1,14 +1,14 @@
 {
   "name": "蛛-重构版",
-  "version": "101.0.15",
-  "tag": "v101.0.15",
-  "zipPath": "releases/kumo-pokecatch-v101.0.15.zip",
-  "zipName": "蛛-重构版-v1.0.15.zip",
-  "sha256": "f81d0d32132ac1927b6c360ab73d869e30202e1c6cfccec4d2a27ae33b852fe4",
-  "releasedAt": "2026-12-30T13:16:50.610Z",
+  "version": "101.0.16",
+  "tag": "v101.0.16",
+  "zipPath": "releases/kumo-pokecatch-v101.0.16.zip",
+  "zipName": "蛛-重构版-v1.0.16.zip",
+  "sha256": "7f3554e6ed066c8da8ce9252df244e6901a6f96244f1fd3d4287143ca172f71c",
+  "releasedAt": "2026-12-30T14:53:15.952Z",
   "changelog": [
-    "路闪提前提醒默认打开：离下一只异色还差 20 场时响一声，并提醒您先别切走或最小化，页面一停就会错过。所有人都重置成这个默认，之后按您自己改的来，在路闪页「怎么抓」最下面。",
-    "修复地下通道有时停着不动：计算线程没了回应时，会马上换一个接着算，不再干等几分钟或换成最慢的算法。"
+    "刷野外 Mega 石：这条路上有目标精灵就一直打过去，不再为了少打几个训练家跳出去重开。路上没有目标时，才会重开。",
+    "洛托姆：同一章有两只要抓时，路上有哪只就先打哪只；它已经在前面等着时，天气或时段刚过也会打完，不再丢下它重开。"
   ],
-  "signature": "6yCPL/q6WHmlcmqaubWc5svqpGzODlGjlXOLcSfl0T8JKCB2KHoNLmByQVO/pn7U85Ocz9M9UgRH9H8VckvxTA=="
+  "signature": "d12KAPOgvqUQzDQhCQzn2HPPfSR8EmcRUBvTPMyr8vEhvsJJsNbthsWPZtz5+Z6M2HP3rKaJ8iUGabxIUTNKDw=="
 }
