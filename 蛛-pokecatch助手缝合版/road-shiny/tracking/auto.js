@@ -119,7 +119,7 @@
     box.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2147483000;max-width:min(92vw,460px);padding:9px 16px;border:1px solid #ffffff33;border-radius:10px;background:#141824f2;color:#fafbfe;font:600 14px/1.5 system-ui,"Microsoft YaHei UI",sans-serif;box-shadow:0 10px 30px #0008;cursor:pointer';
     box.onclick = () => box.remove();
     document.body?.append(box);
-    setTimeout(() => box.remove(), 12000);
+    setTimeout(() => box.remove(), 20000);
   }
   function chime() {
     try {
@@ -137,13 +137,14 @@
       setTimeout(() => void audio.close(), 1200);
     } catch { /* 浏览器不让出声就算了 */ }
   }
+  // 页面停住时，游戏回来后会在原来的图上把落下的场次一口气补打完，来不及换图，所以提醒时一并说明
   function remind(now, list) {
-    const {remind:ahead, sound} = PCTPlan.settings;
+    const {ahead, ring} = PCTPlan.settings;
     const next = ahead > 0 && list.find(entry => entry.k >= now.wildN && (entry.choice || !entry.eats && entry.count));
-    if (!next || next.k - now.wildN > ahead || reminded === next.k) return;
+    if (!next || next.k - now.wildN >= ahead || reminded === next.k) return;
     reminded = next.k;
-    toast('再打 ' + (next.k - now.wildN + 1) + ' 场就是异色' + (next.choice ? '：准备抓' + next.choice.name : '，可以去选一只'));
-    if (sound) chime();
+    toast('再打 ' + (next.k - now.wildN + 1) + ' 场就是异色' + (next.choice ? '：准备抓' + next.choice.name : '，可以去选一只') + '。先别切走或最小化，页面一停就会错过');
+    if (ring) chime();
   }
 
   /* ---------- 吃果 ---------- */
@@ -323,7 +324,9 @@
       const list = await PCTPlan.update(auto,active(),FAR);
       if (editing || version!==editVersion || picks!==PCTPlan.pickVersion) return;
       PCTPlan.tidy();
-      remind(now, list);
+      // 提醒出错也不能耽误去抓
+      try { remind(now, list); }
+      catch (error) { globalThis.SpiderLog?.note?.('road','没能提醒',String(error.message)); }
       if (!active() || paused || globalThis.SpiderLoopActive?.()) { endGrind(); target = null; if (active()) say(paused ? '等战斗任务调度' : '等待定点循环让出战斗'); return; }
       const next = list.find(entry => entry.choice && entry.k >= now.wildN) || null;
       // 手选暂不可执行时，不能因为下一只很远又把玩家带回垫步图。

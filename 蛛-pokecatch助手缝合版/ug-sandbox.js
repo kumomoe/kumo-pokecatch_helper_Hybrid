@@ -374,6 +374,7 @@
           const res = await runSim(m.uids, m.themeKey, m.start, m.seed, m.withLoot, m.depthCap, m.sky, m.bans);
           out.push({ ...typeof res === 'object' && res !== null ? res : { floors: res }, id: m.id, ok: true });
         } catch (e) { out.push({ id: m.id, ok: false, error: String(e?.message || e) }); }
+        globalThis.spiderBeat?.();
       }
       return out;
     }
@@ -397,6 +398,7 @@
           const native = await simulate(0, ...args);
           try { same = JSON.stringify(await simulate(level(), ...args)) === JSON.stringify(native); } catch {}
           if (!same && ++round > 1) { round = 0; lower(level() - 1); }
+          globalThis.spiderBeat?.();
         }
       }
       return level();
@@ -499,7 +501,9 @@
     'use strict';
     const runtime = (0, eval)('(' + factorySource + ')')(swiftSource && (0, eval)(swiftSource));
     self.addEventListener('unhandledrejection', (e) => { try { e.preventDefault(); } catch {} });
-    let kit = '', search = null;
+    let kit = '', search = null, beatAt = 0;
+    // 干活时每秒报一次平安。线程被浏览器停掉时不会有任何通知，页面那边靠这个知道它还在
+    self.spiderBeat = () => { const now = Date.now(); if (now - beatAt >= 1000) { beatAt = now; self.postMessage({ beat: true }); } };
     self.onmessage = async (event) => {
       const msg = event.data || {};
       const { id, type } = msg;
@@ -537,7 +541,7 @@
   let poolBundle = '';
   let usePool = false;
   let workerSeq = 0;
-  let lastBoot = null, lastSync = null, poolLevel = 2;
+  let lastBoot = null, lastSync = null, poolLevel = 2, wantWorkers = 0;
   // 供测试版的调试日志读取
   const stats = { sims: 0, busyMs: 0, maxMs: 0, failed: 0, renewed: [], checks: [] };
   const taskQueue = [];
@@ -553,12 +557,15 @@
 
   // broken 表示线程本身出了问题，换一个线程还能接着算
   const brokenError = (text) => Object.assign(new Error(text), { broken: true });
+  // 多久没动静就当线程没了。直接推演一场只要几毫秒，用游戏原本的算法一场可能要好几秒
+  const QUIET = { sims: () => poolLevel === 2 ? 15000 : 45000, search: 20000, check: 45000 }, HEDGE = 8000;
 
   function callWorker(slot, payload, timeoutMs) {
     return new Promise((resolve, reject) => {
       const id = ++workerSeq;
-      // 按秒累计，熄屏或切到后台时整段只算一秒
-      let left = timeoutMs / 1000, timer = setTimeout(function tick() {
+      // 按秒累计，熄屏或切到后台时整段只算一秒。中途报过平安的重新计
+      let left = timeoutMs / 1000, beats = slot.beats, timer = setTimeout(function tick() {
+        if (beats !== slot.beats) { beats = slot.beats; left = timeoutMs / 1000; }
         if (--left > 0) { timer = setTimeout(tick, 1000); return; }
         slot.pending.delete(id);
         reject(brokenError('worker timeout'));
@@ -597,6 +604,7 @@
     const worker = slot.worker = new Worker(workerBlobUrl);
     worker.onmessage = (event) => {
       const msg = event.data || {};
+      if (msg.beat) { slot.beats++; return; }
       const cb = slot.pending.get(msg.id);
       if (!cb) return;
       slot.pending.delete(msg.id);
@@ -611,10 +619,17 @@
     };
   }
 
+  function noteLost(phase, error, ms) {
+    stats.failed++;
+    if (stats.renewed.length < 40) stats.renewed.push({ at: Date.now(), phase, ms, error: error.message });
+  }
+
   // 线程崩溃或卡死时换一个新的，读入同一份存档。换不成就少用一个线程
   function retire(slot) {
     try { slot.worker.terminate(); } catch {}
     workers = workers.filter(other => other !== slot);
+    for (const cb of slot.pending.values()) cb.reject(brokenError('worker retired'));
+    slot.pending.clear();
     if (workers.length) return;
     for (const task of taskQueue.splice(0)) task.port.postMessage({type:'sims', list:failed([task], 'no worker')});
     for (const {reply} of searchQueue.splice(0)) reply(false, null, 'no worker');
@@ -635,6 +650,24 @@
     }
   }
 
+  function addWorker() {
+    const slot = { worker: null, busy: false, pending: new Map(), beats: 0 };
+    attachWorker(slot);
+    workers.push(slot);
+    return slot;
+  }
+  // 上一次计算里没了的线程，这一次开始前补齐，不然会越算越慢，直到刷新网页
+  async function refill() {
+    const fresh = [];
+    try { while (workers.length < wantWorkers) fresh.push(addWorker()); } catch { /* 开不了新线程就用剩下的 */ }
+    await Promise.all(fresh.map(async slot => {
+      try {
+        await callWorker(slot, { type: 'boot', ...lastBoot }, 30000);
+        if (poolLevel < 2) await callWorker(slot, { type: 'lower', level: poolLevel }, 15000);
+      } catch { retire(slot); }
+    }));
+  }
+
   function spawnPool(corePct) {
     if (typeof Worker !== 'function' || typeof Blob !== 'function' || typeof URL?.createObjectURL !== 'function') {
       return false;
@@ -644,13 +677,9 @@
     const code = '(' + workerEntry.toString() + ')(' + JSON.stringify(factorySrc) + ',' + JSON.stringify(swiftKit?.source || '') + ');';
     const blob = new Blob([code], { type: 'application/javascript' });
     workerBlobUrl = URL.createObjectURL(blob);
-    const count = targetWorkerCount(corePct);
+    wantWorkers = targetWorkerCount(corePct);
     try {
-      for (let i = 0; i < count; i++) {
-        const slot = { worker: null, busy: false, pending: new Map() };
-        attachWorker(slot);
-        workers.push(slot);
-      }
+      for (let i = 0; i < wantWorkers; i++) addWorker();
       return workers.length > 0;
     } catch {
       destroyPool();
@@ -702,11 +731,16 @@
   function pumpSearches() {
     for (const slot of workers) {
       if (slot.busy || !searchQueue.length) continue;
-      const { payload, reply } = searchQueue.shift();
+      const task = searchQueue.shift(), { payload, reply } = task;
       slot.busy = true;
-      callWorker(slot, payload, 300000).then((data) => reply(true, data), (error) => {
-        reply(false, null, String(error?.message || error));
-        return error?.broken && workers.includes(slot) ? renewWorker(slot) : null;
+      callWorker(slot, payload, QUIET.search).then((data) => reply(true, data), async (error) => {
+        if (!error?.broken) return reply(false, null, String(error?.message || error));
+        noteLost('search', error);
+        if (workers.includes(slot)) await renewWorker(slot);
+        // 换一个线程再搜一次，还不行才交回页面自己搜
+        if (task.retried || !workers.length) return reply(false, null, String(error?.message || error));
+        task.retried = true;
+        searchQueue.unshift(task);
       }).finally(() => { slot.busy = false; pumpQueue(); });
     }
   }
@@ -719,7 +753,7 @@
       if (slot.busy || !taskQueue.length) continue;
       const list = nextTasks(slot), { port } = list[0], startedAt = Date.now();
       slot.busy = true;
-      callWorker(slot, { type: 'sims', list: list.map((task) => task.payload) }, 60000)
+      callWorker(slot, { type: 'sims', list: list.map((task) => task.payload) }, QUIET.sims())
         .then((data) => {
           const ms = Date.now() - startedAt;
           stats.sims += list.length;
@@ -727,10 +761,9 @@
           stats.maxMs = Math.max(stats.maxMs, ms);
           port.postMessage({ type: 'sims', list: data });
         }, async (error) => {
-          stats.failed++;
-          if (!error?.broken || !workers.includes(slot)) return port.postMessage({ type: 'sims', list: failed(list, error) });
-          if (stats.renewed.length < 40) stats.renewed.push({ at: Date.now(), ms: Date.now() - startedAt, error: error.message });
-          await renewWorker(slot);
+          if (!error?.broken) { stats.failed++; return port.postMessage({ type: 'sims', list: failed(list, error) }); }
+          noteLost('sims', error, Date.now() - startedAt);
+          if (workers.includes(slot)) await renewWorker(slot);
           const again = workers.length ? list.filter((task) => !task.retried) : [];
           for (const task of again) task.retried = true;
           taskQueue.unshift(...again);
@@ -767,10 +800,16 @@
 
   // 先用一个线程校验，再统一所有线程的算法。
   let checked = false, checking = null;
-  function checkPool() {
-    const slot = workers[0], count = checked ? 1 : 4, startedAt = Date.now();
+  async function checkWith(slot) {
+    const count = checked ? 1 : 4, startedAt = Date.now();
     slot.busy = true;
-    const mine = checking = callWorker(slot, { type: 'check', from: checked ? stats.checks.length % 6 : 0, count }, 60000).catch(() => 0).then(async (level) => {
+    try {
+      let level = 0;
+      try { level = await callWorker(slot, { type: 'check', from: checked ? stats.checks.length % 6 : 0, count }, QUIET.check); }
+      catch (error) {
+        // 线程没了不等于算法对不上：换一个线程再校验。降到最慢的算法会让整轮慢上许多倍
+        if (error?.broken) { noteLost('check', error); retire(slot); return null; }
+      }
       if (level < poolLevel) {
         await Promise.all([...workers].map(other => callWorker(other, {type:'lower',level}, 15000).catch(() => retire(other))));
         if (!workers.length) throw new Error('模拟校验失败');
@@ -780,8 +819,37 @@
       stats.checks.push({ at: Date.now(), ms: Date.now() - startedAt, level, workers: workers.length });
       if (stats.checks.length > 20) stats.checks.shift();
       return level;
-    }).finally(() => { if (workers.includes(slot)) { slot.busy = false; pumpQueue(); } });
-    return mine;
+    } finally { if (workers.includes(slot)) { slot.busy = false; pumpQueue(); } }
+  }
+  // 等了几秒还没结果，就让下一个线程也校验一遍，谁先出结果用谁，不干等一个可能已经没了的线程
+  function checkPool() {
+    return checking = new Promise((resolve, reject) => {
+      const tried = new Set();
+      let running = 0, over = false, timer = 0;
+      const next = () => {
+        clearTimeout(timer);
+        const slot = !over && workers.find(one => !tried.has(one) && !one.busy);
+        if (!slot) { if (!running && !over) { over = true; reject(new Error('模拟校验失败')); } return; }
+        tried.add(slot);
+        running++;
+        timer = setTimeout(next, HEDGE);
+        checkWith(slot).then(level => {
+          running--;
+          if (over) return;
+          if (level === null) return next();
+          over = true;
+          clearTimeout(timer);
+          resolve(level);
+        }, error => {
+          running--;
+          if (over) return;
+          over = true;
+          clearTimeout(timer);
+          reject(error);
+        });
+      };
+      next();
+    });
   }
 
   async function handleMessage(port, msg) {
@@ -834,6 +902,7 @@
       if (usePool && workers.length) {
         try {
           lastSync = { saveJson: msg.saveJson, lent: msg.lent };
+          await refill();
           await initPool({type:'sync', ...lastSync});
           // 先确认本次存档可用的算法，再发第一批模拟，避免完成后才推翻整轮结果。
           await checkPool();

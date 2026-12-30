@@ -2815,7 +2815,7 @@
   }
   // 几种搜法互不相干，交给计算线程同时进行，也不占用游戏页面。线程里没有这份代码，连同输入一起送过去。
   // 送不过去或没回来时，照旧在页面里一个一个搜
-  const ugSearchKit=()=>`const UG_SLICE_MS=1,ugSliceAt=0,ugPerfNow=()=>0,ugBreathe=async()=>{};
+  const ugSearchKit=()=>`const UG_SLICE_MS=0,ugSliceAt=0,ugPerfNow=()=>0,ugBreathe=async()=>{self.spiderBeat?.();};
     const compareScheduleLoot=${compareScheduleLoot},themesUnsure=${themesUnsure},themeProven=${themeProven};
     ${[scheduleThemePool,redrawThemes,ugBaseRoute,ugRouteOrder,ugCutOptions,searchMineSchedules].join('\n')}
     return async({options,skies,lent,...input},{plain,toll,...how})=>{

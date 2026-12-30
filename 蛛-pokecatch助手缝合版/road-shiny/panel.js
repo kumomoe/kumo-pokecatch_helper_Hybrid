@@ -94,7 +94,7 @@
           </div>
           <span class="opt-name">提前提醒</span><div class="chips">
             <label class="road-number"><span>还差</span><input id="road-remind" type="number" min="0" max="500" inputmode="numeric"><span>场时提醒，0 为不提醒</span></label>
-            <label class="chip-check"><input type="checkbox" data-set="sound"><span>响一声</span></label>
+            <label class="chip-check"><input type="checkbox" data-set="ring"><span>响一声</span></label>
           </div>
         </div>
       </section>
@@ -131,7 +131,7 @@
     }));
     choices('road-fallback', 'fallback', [['new', '抓没收集的', '挑一只还没有异色的'], ['any', '什么都抓', '挑一只抓得到的'], ['skip', '跳过', '这一场不管，照常打']]);
     choices('road-far', 'far', [['none', '照常打', '不换图，离得近了才出发'], ['farm', '去最快的图刷场次', '优先试灰色徽章前三战，与整图跑法比较每增加 1 K 的实际用时，计入重开耗时，自动用更快的路线']]);
-    const toggles = [...host.querySelectorAll('[data-set]')], numbers = [[$('road-keep'), 'keep'], [$('road-remind'), 'remind']];
+    const toggles = [...host.querySelectorAll('[data-set]')], numbers = [[$('road-keep'), 'keep'], [$('road-remind'), 'ahead']];
     for (const input of toggles) input.onchange = () => void send({type:'settings', patch:{[input.dataset.set]:input.checked}});
     for (const [input, key] of numbers) input.onchange = () => void send({type:'settings', patch:{[key]:Number(input.value)}});
     function drawSettings({settings}) {

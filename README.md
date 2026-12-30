@@ -3,9 +3,9 @@
 > **本插件完全免费，源码公开，可自由使用和修改，但禁止商用，请勿花钱购买。**
 > 适用于 [PokeCatch Online](https://pokecatch-online.app/)，已适配游戏 v0.6.354。电脑用 Chrome 或 Edge，手机用支持 MV3 扩展的浏览器。
 
-**[下载最新正式版：重构版 v1.0.14](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v101.0.14/releases/kumo-pokecatch-v101.0.14.zip)**
+**[下载最新正式版：重构版 v1.0.15](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v101.0.15/releases/kumo-pokecatch-v101.0.15.zip)**
 
-> 版本号从重构版 1.0 重新开始，安装包文件名里的 `v101.0.14` 就是 1.0.14。装着旧版 13.x 的直接更新即可，设置都会保留；更新后不能再退回旧缝合版。
+> 版本号从重构版 1.0 重新开始，安装包文件名里的 `v101.0.15` 就是 1.0.15。装着旧版 13.x 的直接更新即可，设置都会保留；更新后不能再退回旧缝合版。
 
 ---
 

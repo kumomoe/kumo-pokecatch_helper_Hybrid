@@ -471,3 +471,74 @@ test('规则变动的红字各写各页，战斗规则有对照值；换了插�
   const known=JSON.parse(rules.match(/const KNOWN = (\{[^}]*\});/)[1]);
   assert.ok(Object.keys(known).length>=9&&Object.values(known).every(Boolean));
 });
+// 地下通道的计算线程悄悄没了（浏览器不会通知）：不能干等，也不能因此换成最慢的算法
+function minePool(dies){
+  let listen=null,made=0;
+  const lost=new Set(),seen=[];
+  // 时间走快一百倍，等几十秒的地方不用真等
+  const fast=(fn,ms,...rest)=>setTimeout(fn,(ms||0)/100,...rest);
+  class FakeWorker{
+    constructor(){this.no=made++;}
+    terminate(){lost.add(this.no);}
+    postMessage({id,type,list}){
+      seen.push([this.no,type]);
+      if(lost.has(this.no)||dies(this.no,type,seen)){lost.add(this.no);return;}
+      const data=type==='check'?2:type==='sims'?list.map(one=>({id:one.id,ok:true,floors:9})):type==='search'?{states:[]}:{ok:true};
+      setTimeout(()=>{if(!lost.has(this.no))this.onmessage({data:{id,ok:true,data}});},1);
+    }
+  }
+  const box={navigator:{hardwareConcurrency:8},Worker:FakeWorker,Blob:class{},URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},MessageChannel:undefined,setTimeout:fast,clearTimeout,Date,Math,Map,Set,Promise,JSON,console,performance};
+  box.window=box.globalThis=box;box.addEventListener=(name,fn)=>{if(name==='message')listen=fn;};
+  vm.createContext(box);vm.runInContext(read('ug-sandbox.js'),box);
+  let serial=0;const waits=new Map(),sims=new Map();
+  const port={postMessage(msg){if(msg.type==='sims')for(const one of msg.list)sims.get(one.id)?.(one);else waits.get(msg.id)?.(msg);}};
+  listen({data:{type:'spider-ug-sandbox:connect'},ports:[port]});
+  const ask=msg=>new Promise(resolve=>{const id='q'+(++serial);waits.set(id,resolve);port.onmessage({data:{...msg,id}});});
+  const fights=n=>Promise.all(Array.from({length:n},(_,i)=>new Promise(resolve=>{sims.set('s'+i,resolve);})).concat((port.onmessage({data:{type:'sims',list:Array.from({length:n},(_,i)=>({id:'s'+i,seed:i,themeKey:'a',start:1,sky:'day'}))}}),[])));
+  return {ask,fights,seen,start:async()=>{const boot=await ask({type:'boot',src:'x',bundle:'b',corePct:50});assert.equal(boot.data.workers,4);return ask({type:'sync',saveJson:'{}',lent:[]});}};
+}
+test('地下通道：自检的线程没了就换一个检，不降到最慢的算法',async()=>{
+  const pool=minePool((no,type)=>no===0&&type==='check'),ready=await pool.start();
+  assert.equal(ready.ok,true);assert.equal(ready.data.level,2);
+});
+test('地下通道：模拟和排先后的线程没了，换线程接着算，下次计算前补齐',async()=>{
+  const pool=minePool((no,type)=>no===1&&type==='sims'||no===0&&type==='search');
+  await pool.start();
+  const list=await pool.fights(200);
+  assert.equal(list.length,200);assert.ok(list.every(one=>one.ok));
+  const found=await Promise.all([1,2,3].map(n=>pool.ask({type:'search',kit:'k',input:{},how:{n}})));
+  assert.ok(found.every(one=>one.ok));
+  const again=await pool.ask({type:'sync',saveJson:'{}',lent:[]});
+  assert.equal(again.ok,true);assert.equal(again.data.workers,4);
+});
+test('地下通道：线程全都没了要报错退出，不能一直不回话',async()=>{
+  const pool=minePool((no,type)=>type==='check'),ready=await pool.start();
+  assert.equal(ready.ok,false);
+});
+test('路闪提前提醒：以前存的一律回到提前 20 场、响一声，之后改了就记住',async()=>{
+  const saved={spiderRoadPlanV1:{far:'farm',keep:33,remind:0,sound:false}};
+  const load=async()=>{const c=env(saved);Object.assign(c,{SpiderWish:{KEYS:{road:'w'},clean:()=>[]},PCTLive:{}});vm.runInContext(read('road-shiny/tracking/plan.js'),c);await c.PCTPlan.ready;return c.PCTPlan;};
+  let plan=await load();
+  assert.equal(plan.settings.ahead,20);assert.equal(plan.settings.ring,true);
+  assert.equal(plan.settings.far,'farm');assert.equal(plan.settings.keep,33);   // 别的设置不动
+  await plan.change({ring:false});await plan.change({ahead:0});
+  plan=await load();assert.equal(plan.settings.ahead,0);assert.equal(plan.settings.ring,false);
+  await plan.change({ahead:7});
+  plan=await load();assert.equal(plan.settings.ahead,7);assert.equal(plan.settings.ring,false);assert.equal(plan.settings.far,'farm');
+});
+test('路闪提前提醒：还差 20 场时响一次，并提醒别切走',async()=>{
+  const c=env();let rings=0;const shown=[],now={wildN:100,account:'a',now:0};
+  const tone={connect(){},frequency:{},start(){},stop(){}},gain={connect(){},gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}}};
+  c.AudioContext=class{constructor(){rings++;}get destination(){return {};}get currentTime(){return 0;}createGain(){return gain;}createOscillator(){return tone;}close(){}};
+  Object.assign(c.document,{hidden:false,getElementById:()=>null,createElement:()=>({style:{},setAttribute(){},remove(){}}),body:{append:box=>shown.push(box.textContent)}});
+  Object.assign(c,{PCTLive:{get now(){return now;},refresh:async()=>now,call:async()=>({recent:[]})},
+    PCTPlan:{list:[{k:120,choice:{name:'拉鲁拉丝',ids:[280]}}],settings:{ahead:20,ring:true,far:'none'},wishes:[],hasPicks:()=>false,update:async()=>c.PCTPlan.list,tidy(){},savePace(){},turned(){}}});
+  vm.runInContext(read('road-shiny/tracking/auto.js'),c);
+  await c.PCTAuto.tick();assert.equal(rings,0);
+  now.wildN=101;await c.PCTAuto.tick();now.wildN=102;await c.PCTAuto.tick();
+  assert.equal(rings,1);assert.equal(shown.length,1);
+  assert.match(shown[0],/^再打 20 场就是异色：准备抓拉鲁拉丝。/);assert.match(shown[0],/别切走或最小化/);
+  c.PCTPlan.list=[{k:125,choice:{name:'波波',ids:[16]}}];now.wildN=121;c.PCTPlan.settings.ring=false;await c.PCTAuto.tick();
+  assert.equal(rings,1);assert.equal(shown.length,2);
+  c.PCTPlan.list=[{k:140,choice:{name:'波波',ids:[16]}}];now.wildN=139;c.PCTPlan.settings.ahead=0;await c.PCTAuto.tick();assert.equal(shown.length,2);
+});

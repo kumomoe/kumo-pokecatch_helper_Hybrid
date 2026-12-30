@@ -3,7 +3,8 @@
   'use strict';
   if (globalThis.PCTPlan) return;
   const SETTINGS = 'spiderRoadPlanV1', PICKS = 'spiderRoadPicksV1', WISH = SpiderWish.KEYS.road, PACE = 'spiderRoadPaceV1', TURN = 'spiderRoadTurnV1', HOUR = 3600000;
-  const DEFAULTS = {fallback:'new', far:'none', starf:false, catch:false, rare:false, enigma:false, keep:10, young:false, hold:false, turn:true, remind:0, sound:false};
+  // ahead、ring 是提前提醒的场数和响不响。1.0.15 起所有人重新从默认值开始，换了名字存；旧的 remind、sound 不再用
+  const DEFAULTS = {fallback:'new', far:'none', starf:false, catch:false, rare:false, enigma:false, keep:10, young:false, hold:false, turn:true, ahead:20, ring:true};
   let settings = {...DEFAULTS}, wishes = [], picks = {}, owner = null, hot = {at:0, list:[]};
   // settled 为假时说明玩家刚改过设置或愿望单，要从头重排
   // 轮着抓：每个家族轮到过几次。turning 为假时战斗正让给别的任务，这时不为轮换去打断它
@@ -14,9 +15,9 @@
   function setSettings(value) {
     const next = {...DEFAULTS, ...value};
     settings = {
-      ...Object.fromEntries(['starf','catch','rare','enigma','young','hold','turn','sound'].map(key => [key, next[key] === true])),
+      ...Object.fromEntries(['starf','catch','rare','enigma','young','hold','turn','ring'].map(key => [key, next[key] === true])),
       fallback:['new','any','skip'].includes(next.fallback) ? next.fallback : 'new', far:next.far === 'farm' ? 'farm' : 'none',
-      keep:Math.min(999, Math.max(0, Math.floor(Number(next.keep)) || 0)), remind:Math.min(500, Math.max(0, Math.floor(Number(next.remind)) || 0))
+      keep:Math.min(999, Math.max(0, Math.floor(Number(next.keep)) || 0)), ahead:Math.min(500, Math.max(0, Math.floor(Number(next.ahead)) || 0))
     };
     dirty = true; settled = false; avoided.clear();
   }
