@@ -28,8 +28,11 @@ export async function polish({ teams, bench, play, legal, fast = false, screen =
   let at = 0;
   first.forEach((result, index) => { if (score(result) > score(first[at])) at = index; });
   let best = unique[at], sim = first[at];
+  // 打过 300 场的都记下，最后除了最好的，再交出几支接近的，由游戏程序实打时一起比
+  const tried = new Map(unique.map((team, index) => [keyOf(team), { team, value: score(first[index]) }]));
+  const done = () => ({ team: best, sim, others: [...tried].filter(([key]) => key !== keyOf(best)).map(([, one]) => one).sort((a, b) => b.value - a.value).slice(0, 2).map(({ team }) => team) });
   const settled = () => !fast && sim.win_rate >= 0.997 || !fast && sim.win_rate <= 0 && sim.avg_enemy_remaining_hp_pct > 0.5;
-  if (!rounds || settled()) return { team: best, sim };
+  if (!rounds || settled()) return done();
 
   const swaps = (list) => {
     const seen = new Set([keyOf(best)]), out = [];
@@ -62,6 +65,7 @@ export async function polish({ teams, bench, play, legal, fast = false, screen =
     const some = await top(quick.map(({ team }) => team), 100, 200 + round, 3);
     const [now, ...rivals] = await Promise.all([best, ...some.map(({ team }) => team)].map((team) => play(team, 300, 300 + round)));
     let pick = -1;
+    rivals.forEach((result, index) => { tried.set(keyOf(some[index].team), { team: some[index].team, value: score(result) }); });
     rivals.forEach((result, index) => { if (score(result) > score(pick < 0 ? now : rivals[pick])) pick = index; });
     // 差一点点多半是运气，不换
     if (pick < 0 || score(rivals[pick]) - score(now) < (fast && now.win_rate >= FAST_WIN ? 1.5 : 1)) break;
@@ -69,5 +73,5 @@ export async function polish({ teams, bench, play, legal, fast = false, screen =
     sim = rivals[pick];
     if (settled()) break;
   }
-  return { team: best, sim };
+  return done();
 }

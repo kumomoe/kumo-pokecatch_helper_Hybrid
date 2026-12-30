@@ -78,8 +78,12 @@
   }
   const tier = row => SpiderWish.TIER_RANK[row.tier] ?? 3;
   function decide(state, wishes, {feed, keep, fill}, hotList) {
-    // 孵化器里等着的异色蛋也算有了，不再给同一家族
-    const laying = state.mons.filter(x => x.lays), used = new Set(state.eggs.filter(x => x.shiny).map(x => x.fam)), parents = state.parents || [];
+    // 孵化器里等着的异色蛋也算有了，不再给同一家族。例外是找「未收集」时，进化后还缺好几种的（伊布），缺几种就能同时等几颗
+    const laying = state.mons.filter(x => x.lays), parents = state.parents || [], coming = new Map();
+    const expect = fam => coming.set(fam, (coming.get(fam) || 0) + 1);
+    for (const egg of state.eggs) if (egg.shiny) expect(egg.fam);
+    const open = (x, wish) => !x.dup && (!coming.has(x.fam) || wish?.need === 'dex' && coming.get(x.fam) < (x.more || 0));
+    const grown = (wish, x) => wish.need === 'dex' ? SpiderWish.facesOf(wish, x).filter(face => face !== x) : [];
     let spare = state.berries - keep;
     // 预览也要扣掉前面已经排好的普通蛋。每次实际下蛋后会重新读取游戏库存。
     const planned=new Map();
@@ -105,7 +109,7 @@
       let level = levelOf(roll, state.rates);
       // 喂果谁下都闪的，用异色亲代不喂果也会闪。不能喂果，或者愿望单里都有异色亲代了，就改用异色亲代；
       // 能喂果时留给还没有异色亲代的，它们只有这种蛋才下得出
-      const shinyFor = wish => parents.some(x => x.shiny && !x.dup && !used.has(x.fam) && SpiderWish.match(wish, x, hotList));
+      const shinyFor = wish => parents.some(x => x.shiny && open(x, wish) && SpiderWish.match(wish, x, hotList));
       if (level === 'anyBerry' && roll < state.rates.parent && state.bx <= i && wishes.some(shinyFor) && (!feed || spare <= 0 || wishes.every(shinyFor))) level = 'shiny';
       const needs = level.startsWith('shiny'), berry = level.endsWith('Berry');
       const eats = berry && state.bx <= i, row = {k, index:i, level, at:Date.now() + state.left + i * state.each, feed:false, move:null, result:'none', name:''};
@@ -119,7 +123,7 @@
       }
       // 愿望单空了：手里真有办法让它闪，就先停住，把机会留到玩家加了新愿望
       if (!wishes.length) {
-        if (parents.some(x => !x.dup && !used.has(x.fam) && (x.shiny || !needs))) Object.assign(row, {hold:true, why:'愿望单空了，这颗能闪，先停下留给您。往愿望单里加想要的，就接着下'});
+        if (parents.some(x => open(x) && (x.shiny || !needs))) Object.assign(row, {hold:true, why:'愿望单空了，这颗能闪，先停下留给您。往愿望单里加想要的，就接着下'});
         else row.why = needs ? '没有能用的异色亲代' : '';
         return row;
       }
@@ -129,12 +133,14 @@
       for (const wish of order) {
         // 轮到的那只正好合适，就不用动
         const suits = x => who && x.id === who.egg && (who.shiny || !needs);
-        const [best] = parents.filter(x => SpiderWish.match(wish, x, hotList) && !x.dup && !used.has(x.fam) && (x.shiny || !needs))
-          .sort((x, y) => (wish.hot ? hotList.indexOf(x.fam) - hotList.indexOf(y.fam) : tier(x) - tier(y)) || Number(suits(y)) - Number(suits(x)) || Number(!!x.borrow) - Number(!!y.borrow) || Number(y.inPen) - Number(x.inPen) || x.id - y.id);
+        const rare = x => Math.min(...SpiderWish.facesOf(wish, x).map(tier));
+        const [best] = parents.filter(x => SpiderWish.match(wish, x, hotList) && open(x, wish) && (x.shiny || !needs))
+          .sort((x, y) => (coming.get(x.fam) || 0) - (coming.get(y.fam) || 0) || (wish.hot ? hotList.indexOf(x.fam) - hotList.indexOf(y.fam) : rare(x) - rare(y)) || Number(suits(y)) - Number(suits(x)) || Number(!!x.borrow) - Number(!!y.borrow) || Number(y.inPen) - Number(x.inPen) || x.id - y.id);
         if (!best) continue;
-        used.add(best.fam);
+        expect(best.fam);
+        const extra = best.collected ? grown(wish, best).map(face => face.name) : [];
         if (!suits(best)) row.move = {uid:best.uid, name:best.monName, shiny:best.shiny, slot, out:who?.uid || (!state.room && state.mons.find(x => !x.ditto)?.uid) || null, outName:who?.name || '', inPen:best.inPen, borrow:!!best.borrow};
-        return Object.assign(row, {id:best.id, name:best.name, wish:SpiderWish.label(wish), wishKey:wish.key||SpiderWish.keyOf?.(wish), feed:eats && spare-- > 0});
+        return Object.assign(row, {id:best.id, name:best.name, ...extra.length && {grow:extra}, wish:SpiderWish.label(wish), wishKey:wish.key||SpiderWish.keyOf?.(wish), feed:eats && spare-- > 0});
       }
       // 愿望单都不合适：不换亲代，照常下。原来就会闪、又不算重复的，还是值得喂
       if (who && (who.shiny || !needs) && !who.dup) return Object.assign(row, {id:who.egg, name:who.name, feed:eats && spare-- > 0});
@@ -589,9 +595,33 @@
   }
   setInterval(() => void tick(), 3000);
 
+  /* ---------- 出闪记录 ---------- */
+  // 手里从蛋里孵出来的异色，游戏自己就记着；这里另存一份，之后交换掉或放生了也还在记录里
+  const GOT = 'spiderEggGotV1';
+  let got = {account:null, clearedAt:0, list:[]}, gotAt = 0;
+  const gotReady = chrome.storage.local.get(GOT).then(saved => { if (Array.isArray(saved[GOT]?.list)) got = saved[GOT]; }).catch(() => {});
+  const saveGot = () => chrome.storage.local.set({[GOT]:got}).catch(() => {});
+  async function syncGot() {
+    await gotReady;
+    const {account, list} = call('egg-got'), old = got.account === account ? got : {account, clearedAt:0, list:[]};
+    const rows = new Map(old.list.map(row => [row.uid, row]));
+    for (const row of list) if (row.at > old.clearedAt) rows.set(row.uid, row);
+    const next = {...old, list:[...rows.values()].sort((a, b) => b.at - a.at).slice(0, 80)};
+    if (JSON.stringify(next) === JSON.stringify(got)) return;
+    got = next;
+    void saveGot();
+  }
+  function keepGot(gap) {
+    if (Date.now() - gotAt < gap) return;
+    gotAt = Date.now();
+    void syncGot().catch(() => {});
+  }
+  setInterval(() => { if (!document.hidden) keepGot(60000); }, 20000);
+
   /* ---------- 面板要的数据 ---------- */
   function read() {
     let view = {};
+    keepGot(3000);
     try {
       const {state, plan, pace} = look(24);
       const open=new Set(state.parents.filter(p=>!p.dup).map(p=>p.fam));
@@ -600,11 +630,12 @@
         shinyParents:shiny.map(p=>p.fam),borrowable:shiny.filter(p=>p.borrow).map(p=>p.fam),
         have:state.parents.map(p=>p.fam),full:state.parents.filter(p=>p.dup&&!open.has(p.fam)).map(p=>p.fam),taken:state.taken || {}};
     } catch (error) { view = {error:error.message}; }
-    return {settings, note, train:{...train, note:trainNote}, nurse:{...nurse, note:nurseNote}, log:done.slice(0, 12), hot:hotList(), ...view};
+    return {settings, note, train:{...train, note:trainNote}, nurse:{...nurse, note:nurseNote}, log:done.slice(0, 12), got:got.list.slice(0, 40), hot:hotList(), ...view};
   }
   function handle(request) {
     if (request.type === 'mega-egg-dock') return globalThis.SpiderEggDock?.() || {html:''};
     if (request.type === 'mega-egg-read') return read();
+    if (request.type === 'mega-egg-got-clear') { got = {...got, clearedAt:Date.now(), list:[]}; return saveGot().then(() => ({ok:true})); }
     if (request.type === 'mega-egg-catalog') return {list:call('catalog')};
     if (request.type === 'mega-egg-market') return {at:Date.now(), tiers:call('market', {only:'egg'})};
     if (request.type === 'mega-egg-action') {

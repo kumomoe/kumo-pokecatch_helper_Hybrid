@@ -396,3 +396,78 @@ test('定点循环的获得列表：地下回来的、孵的、换的都不算�
   assert.equal(got.items.map(x=>x.name+x.count).sort().join(),['神奇糖果1','金属膜1','星桃果1'].sort().join());
   assert.ok(Object.values(c.loot.names).every(name=>/[\u4e00-\u9fff]/.test(name)));
 });
+test('第 6 阶异色首领按多 15% 属性算，其他阶和别的模式不动；狂怒上限只在游戏还是 8 时改',()=>{
+  const src=read('elite-site.js'),from=src.indexOf('  function chromaBoss('),to=src.indexOf('  function pickRunTarget(');
+  assert.ok(from>0&&to>from);
+  const c={pickRunTarget:options=>({mode:options.mode,modeCtx:{title:'x',battles:[{elite:options.tier,enemies:[{id:1}]}]}})};vm.createContext(c);
+  vm.runInContext(src.slice(from,to)+';globalThis.pick=resolveRunTarget',c);
+  const gameData={config:{ELITE:{CHROMA:{STAT:.15}}}},foe=(options,data=gameData)=>c.pick(options,{gameData:data}).modeCtx.battles[0].enemies[0].shiny_bonus;
+  assert.equal(foe({mode:'legend_elite',tier:6}),.15);assert.equal(foe({mode:'mega_raid',tier:6}),.15);
+  for(const options of [{mode:'legend_elite',tier:5},{mode:'league_elite',tier:5},{mode:'candy'}])assert.equal(foe(options),undefined);
+  assert.equal(foe({mode:'legend_elite',tier:6},{config:{}}),undefined);
+  const line=src.match(/for\(const rule of \[raw\.config\?\.LEGEND_ZONE[^\n]+/)[0],fix=zone=>{const raw={config:{LEGEND_ZONE:zone}};vm.runInNewContext(line,{raw});return zone.RAGE;};
+  assert.equal(fix({RAGE:8,RAGE_TEAM:true}),7);assert.equal(fix({RAGE:8}),8);assert.equal(fix({RAGE:10,RAGE_TEAM:true}),10);
+});
+test('扫荡不再排除糖果工厂里的精灵，挖矿中的照旧排除',()=>{
+  const src=read('mine-engine.js'),from=src.indexOf('  function sweepUnavailable('),to=src.indexOf('  // 好友助战能用在传说首领',from),c={};vm.createContext(c);
+  vm.runInContext(src.slice(from,to)+';globalThis.make=sweepUnavailable',c);
+  const game={S:{under:{slots:[{mons:[{uid:'挖矿'}]}]},candy:{run:{mons:[{src:'工厂'}]}}},can:(mon,kind)=>mon.uid==='不能'?'不行':null};
+  const out=c.make(game,{mode:'legend_elite',zoneId:1});
+  assert.equal(out({uid:'工厂'}),false);assert.equal(out({uid:'挖矿'}),true);assert.equal(out({uid:'不能'}),true);assert.equal(out({}),true);
+});
+test('「未收集」把进化后才有的也算进去，按那几种的地区和稀有度筛',()=>{
+  const c={};c.window=c.globalThis=c;vm.createContext(c);vm.runInContext(read('wishlist.js'),c);
+  const {match}=c.SpiderWish,egg={id:133,fam:133,collected:true,reg:'kanto',tier:'uncommon',types:['normal'],grow:[{id:134,reg:'kanto',tier:'rare',types:['water']},{id:197,reg:'johto',tier:'rare',types:['dark']}]};
+  const want=more=>({t:'rule',need:'dex',reg:'',tier:'',type:'',...more});
+  assert.ok(match(want({}),egg));assert.ok(match(want({reg:'johto'}),egg));assert.ok(match(want({type:'water'}),egg));
+  assert.ok(!match(want({reg:'kanto',type:'dark'}),egg));assert.ok(!match(want({tier:'uncommon'}),egg));
+  assert.ok(!match(want({}),{...egg,grow:[]}));assert.ok(match(want({}),{...egg,collected:false,grow:[]}));
+  assert.ok(!match(want({}),{id:1,fam:1,collected:true}));
+});
+test('孵蛋：同一家还缺几种进化就能同时等几颗，先轮别的家族',()=>{
+  const c={chrome:{storage:{local:{get:async()=>({}),set:async()=>{}},onChanged:{addListener(){}}}},document:{hidden:true,addEventListener(){}},setInterval(){},setTimeout,Date,Math};
+  c.window=c.globalThis=c;vm.createContext(c);vm.runInContext(read('wishlist.js')+';'+read('egg-keeper.js'),c);
+  const parent=(id,more)=>({id,fam:id,name:'蛋'+id,monName:'亲'+id,uid:'u'+id,shiny:true,collected:true,more,reg:'kanto',tier:'rare',types:[],grow:Array.from({length:more},(_,i)=>({id:id*10+i,name:'进化'+i,reg:'kanto',tier:'rare',types:[]}))});
+  const state={mons:[],eggs:[],parents:[parent(133,3),parent(236,1)],berries:0,bx:0,room:true,left:0,each:1,rates:{plain:.01,parent:.5,berry:2},next:Array.from({length:7},(_,k)=>({k,roll:.2,turn:0}))};
+  const wish=[{t:'rule',need:'dex',reg:'',tier:'',type:''}],ids=c.SpiderEggKeeper.decide(state,wish,{feed:false,keep:0},[]).map(row=>row.id);
+  assert.deepEqual(ids.slice(0,5),[133,236,133,133,undefined]);
+  const fam=c.SpiderEggKeeper.decide(state,[{t:'fam',id:133,fam:133,name:'x'}],{feed:false,keep:0},[]).map(row=>row.id);
+  assert.equal(fam.filter(id=>id===133).length,1);
+});
+test('队伍练级不来回换：全队都没满级、自选的家人在排队时保持不动；自选的练满了家人才上',()=>{
+  const src=read('road-shiny/tracking/road-live.js'),from=src.indexOf('  const trainKey ='),mid=src.indexOf('  function trainLocks('),at=src.indexOf('  function teamTrain('),to=src.indexOf('\n  function trainBox(');
+  assert.ok(from>0&&mid>from&&at>mid&&to>at);
+  const c={window:{},busyReason:()=>'',gradeOf:()=>1,zh:(_,x)=>x,assert};vm.createContext(c);vm.runInContext(src.slice(from,mid)+src.slice(at,to)+'\n;globalThis.train=teamTrain',c);
+  const setup=(king=40)=>{
+    const mon=(uid,fam,level)=>({uid,id:fam,level,reg:'k'}),mons=[mon('king',9,king),...['a','b','c','d','e'].map((uid,i)=>mon(uid,i+1,50+i)),mon('kin1',9,29),mon('kin2',9,29)];
+    const s={mons,team:['king','a','b','c','d','e'],teamSets:{list:[],on:null},road:null};
+    const g={capped:m=>m.level>=100,can:()=>null,holdsOne:()=>false,rankOf:()=>0,sideOf:()=>'',regOf:()=>'',candyFamily:id=>id,DITTO:132,onSide:()=>true,save(){},buddyMon:()=>null,setBuddy(){},ownedMons:()=>mons,getMon:uid=>mons.find(m=>m.uid===uid),DEX:Object.fromEntries(Array.from({length:10},(_,i)=>[i,{name:'x',stats:{hp:50}}]))};
+    return {g,s,a:{chapter:1},ns:{CONFIG:{TEAM_SIZE:6}},account:'me'};
+  };
+  const spin=(ctx,seats)=>{let run=null,moves=0,late=0;for(let i=0;i<40;i++){const r=c.train(ctx,{seats,picks:['king'],buddy:false,run,apply:true});run=r.run;if(r.done){moves++;if(i>20)late++;}}return {moves,late,team:ctx.s.team};};
+  for(const seats of [1,2,5])assert.deepEqual(JSON.parse(JSON.stringify(spin(setup(),seats))),{moves:0,late:0,team:['king','a','b','c','d','e']});
+  const later=spin(setup(100),2);assert.equal(later.late,0);assert.ok(later.team.includes('kin1')||later.team.includes('kin2'));
+});
+test('实打复核：神兽没倒就离开算输，倒了没抓到算赢；场外被请出来不算数',()=>{
+  const src=read('elite-engine/battle-sim.js');
+  const play=(events,zone=true)=>{
+    const S={mons:[],eventTeams:{},adv:{nodes:[{}],node:0,zone:zone?{id:1}:null}};let i=0;
+    const ns={CONFIG:{SAVE_KEY:'k'},Game:{S,load(){},healTeam(){},activeTeam:()=>['u'],sandbox:(_,f)=>f()},LegendZones:{get:()=>({})},Adventure:{ensure:()=>S.adv,startZone:()=>{S.adv.zone=zone?{id:1}:null;return true;},tick:()=>events[Math.min(i++,events.length-1)]}};
+    const m={exports:{bootGame:()=>({ns,env:{store:new Map()}})}};new Function('module','MessageChannel',src)(m,class{port1={};port2={postMessage(){}}});
+    m.exports.boot({src:'',save:'{}'});return m.exports.run({target:{zoneId:1,tier:5},team:[{uid:'u'}],runs:1,ms:1000});
+  };
+  return Promise.all([[[{type:'fled',enemy:{hp:5}}]],[[{type:'victory'}]],[[{type:'fled',enemy:{hp:0}}]],[[{type:'defeat'}]]].map(list=>play(list))).then(async rows=>{
+    assert.deepEqual(rows.map(row=>[row.runs,row.win]),[[1,0],[1,1],[1,1],[1,0]]);
+    assert.equal((await play([[]],false)).blocked,true);
+  });
+});
+test('规则变动的红字各写各页，战斗规则有对照值；换了插件版本要重新校验',()=>{
+  const html=read('panel.html'),src=read('panel.js'),rules=read('battle-rules.js');
+  for(const [rule,page] of [['mega','mega-module'],['casino','casino-module'],['battle','elite-module']]){
+    const start=html.indexOf('<section id="'+page+'"'),next=html.indexOf('<section id="',start+10),at=html.indexOf('data-rule="'+rule+'"');
+    assert.ok(at>start&&at<next+4000&&at-start<500,rule);
+  }
+  assert.ok(!html.includes('build-warning'));assert.match(src,/verifiedBuild\.plugin===pluginVersion/);
+  const known=JSON.parse(rules.match(/const KNOWN = (\{[^}]*\});/)[1]);
+  assert.ok(Object.keys(known).length>=9&&Object.values(known).every(Boolean));
+});

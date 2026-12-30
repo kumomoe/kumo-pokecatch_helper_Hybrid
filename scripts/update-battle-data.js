@@ -205,4 +205,6 @@ fs.writeFileSync(dataFile, JSON.stringify(data));
 fs.writeFileSync(fightFile, JSON.stringify(fights));
 console.log(changes.join('\n'));
 console.log('共 ' + changes.length + ' 处变化，数据版本 ' + data.meta.version);
+// 数据换了，战斗页的「规则已变动」要跟着换对照值
+require('./battle-rules.cjs').write(ns);
 process.exit(0);

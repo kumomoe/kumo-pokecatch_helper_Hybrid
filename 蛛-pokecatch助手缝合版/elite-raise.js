@@ -143,7 +143,7 @@
       best.team = best.team.map(mon => low.includes(mon) ? shape(mon, { level: Math.min(topOf(mon.src), mon.level + 2) })
         : !low.length && mon === next ? { ...mon, rank: mon.rank + 1, level: MAX } : mon);
     }
-    return { state: 'plan', win: best.win, now: now.win, team: best.team, total: price(best.team) };
+    return { state: 'plan', win: best.win, now: now.win, nowTeam: now.team, team: best.team, total: price(best.team) };
   }
 
   const api = { plan, costTable };

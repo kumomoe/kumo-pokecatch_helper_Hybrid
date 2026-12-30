@@ -315,7 +315,7 @@
     const request={type,...data};
     if(floating)return new Promise(resolve=>{
       const id=++messageId;
-      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},/^mega-(road|home|story|dex)-/.test(type)?20000:type==='mega-verify'?5000:type==='mega-daily-raid'?60000:type==='mega-elite-apply'&&data.options?.lent!==true?8000:type==='mega-candy-feed'||type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type==='mega-mine-calc-debug-log'?20000:type==='mega-mine-calc-lend'||data.options?.lent===true?46000:1800);
+      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},/^mega-(road|home|story|dex)-/.test(type)?20000:type==='mega-verify'?8000:type==='mega-elite-true'?60000:type==='mega-daily-raid'?60000:type==='mega-elite-apply'&&data.options?.lent!==true?8000:type==='mega-candy-feed'||type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type==='mega-mine-calc-debug-log'?20000:type==='mega-mine-calc-lend'||data.options?.lent===true?46000:1800);
       replies.set(id,state=>{clearTimeout(deadline);replies.delete(id);resolve(state);});
       window.parent.postMessage({type:'mega-frame-request',id,request},hostOrigin);
     });
@@ -719,8 +719,10 @@
     }
     if(autoScroll)list.scrollTop=0;
   }
-  const buildLabels={mega:'Mega 石',casino:'游戏城'};
+  // 游戏更新后哪类规则变了，红字写在各自那一页的最上面
+  const ruleNames={mega:'Mega 石',casino:'游戏城',battle:'战斗'};
   const verifiedBuildKey='megaVerifiedStaticBuild';
+  const pluginVersion=chrome.runtime.getManifest().version;
   let verifiedBuild=null,verifying=false,verifyError='',autoVerifiedBuild='';
   async function runVerify(silent){
     const targetBuild=state?.actualBuild;
@@ -730,14 +732,16 @@
     try{
       const result=await send('mega-verify');
       if(!result?.modules||result.bundle!==state?.actualBuild){
-        if(!silent)verifyError=result?.error||'本地适配未完成，请重试。';
+        if(!silent)verifyError=result?.error||'没有校验完，请重试。';
+        // 游戏还没载入好，过一会儿自己再校验一次
+        else setTimeout(()=>{if(autoVerifiedBuild===targetBuild)autoVerifiedBuild='';},20000);
         return;
       }
       await chrome.storage.local.set({[verifiedBuildKey]:result});
       verifiedBuild=result;
       verifyError='';
     }catch{
-      if(!silent)verifyError='无法保存适配结果，请重试。';
+      if(!silent)verifyError='校验结果没有存下来，请重试。';
     }finally{
       verifying=false;
       renderBuildWarning();
@@ -745,25 +749,24 @@
   }
   function renderBuildWarning(){
     const actual=state?.actualBuild||'';
-    const checked=!!actual&&verifiedBuild?.bundle===actual;
-    const remaining=Object.keys(buildLabels).filter(key=>!checked||verifiedBuild.modules?.[key]!==true);
-    const warning=byId('build-warning');
+    // 插件更新过，旧的校验结果就不作数了
+    const checked=!!actual&&verifiedBuild?.bundle===actual&&verifiedBuild.plugin===pluginVersion;
     if(state?.unadapted&&actual&&!checked&&autoVerifiedBuild!==actual&&!verifying){
       autoVerifiedBuild=actual;
       void runVerify(true);
     }
-    const showWarning=!!state?.unadapted&&((checked&&remaining.length>0)||!!verifyError);
-    warning.hidden=!showWarning;
-    warning.title=showWarning?actual:'';
-    const failed=remaining.map(key=>{
-      const reason=checked&&(key==='mega'||key==='casino')?verifiedBuild[key+'Reason']:'';
-      return buildLabels[key]+(reason?'（'+reason+'）':'');
-    });
-    byId('build-note').textContent=verifying?'正在本地校验…':verifyError||
-      (checked?'规则已变动：'+failed.join('、')+'，自己先更新再问怎么回事，如无新版本则是token用光了！':'当前游戏版本未适配，可能出错，自己先更新再问怎么回事，如无新版本则是token用光了！');
-    byId('verify-build').disabled=verifying;
+    for(const box of document.querySelectorAll('.rule-warning')){
+      const {rule}=box.dataset, changed=checked&&verifiedBuild.modules?.[rule]===false;
+      const text=verifying&&!box.hidden?'正在重新校验…':verifyError&&!box.hidden?verifyError:'规则已变动：'+ruleNames[rule]+'（'+(verifiedBuild?.[rule+'Reason']||'')+'），自己先更新再问怎么回事，如无新版本则是token用光了！'+
+        (rule==='battle'?'胜率是用游戏自己的程序打出来的，仍然准；只是挑的队伍可能不是最好的。':'');
+      box.hidden=!state?.unadapted||!changed;
+      box.title=box.hidden?'':actual;
+      const line=box.firstElementChild;
+      if(!box.hidden&&line.textContent!==text)line.textContent=text;
+      box.lastElementChild.disabled=verifying;
+    }
   }
-  byId('verify-build').onclick=()=>{void runVerify(false);};
+  for(const button of document.querySelectorAll('.rule-warning>button'))button.onclick=()=>{void runVerify(false);};
   async function poll(){
     if(busy||document.hidden||!panelExposed)return;
     if(!eggModule.hidden)void eggPanel.refreshDock();

@@ -30,8 +30,13 @@
   function match(wish, row, hot = []) {
     if (wish.t === 'mon') return row.id === wish.id;
     if (wish.t === 'fam') return row.fam === wish.fam || row.roadFam === wish.fam;
-    return (wish.need !== 'entry' || !(row.entryCollected ?? row.collected)) && (wish.need !== 'dex' || !row.collected) && (wish.need !== 'fam' || row.famNew) && (wish.need !== 'gone' || row.famGone) && (!wish.reg || (row.placeReg || row.reg) === wish.reg) &&
-      (!wish.tier || row.tier === wish.tier) && (!wish.type || row.types?.includes(wish.type)) && (!wish.hot || hot.includes(row.fam));
+    return (wish.need !== 'entry' || !(row.entryCollected ?? row.collected)) && (wish.need !== 'fam' || row.famNew) && (wish.need !== 'gone' || row.famGone) &&
+      (!wish.hot || hot.includes(row.fam)) && facesOf(wish, row).length > 0;
+  }
+  // 这一条愿望看中的是哪几种：找「未收集」的蛋时，进化后才有的（row.grow）也算
+  function facesOf(wish, row) {
+    const faces = wish.need === 'dex' ? [...row.collected ? [] : [row], ...row.grow || []] : [row];
+    return faces.filter(face => (!wish.reg || (face.placeReg || face.reg) === wish.reg) && (!wish.tier || face.tier === wish.tier) && (!wish.type || face.types?.includes(wish.type)));
   }
   function label(wish) {
     if (wish.t !== 'rule') return wish.name;
@@ -197,5 +202,5 @@
     return {add, load, refresh:() => drawRows(), get list() { return list; }};
   }
 
-  globalThis.SpiderWish = {KEYS, TIERS, TIER_RANK, REGIONS, TYPES, clean, keyOf, match, label, create};
+  globalThis.SpiderWish = {KEYS, TIERS, TIER_RANK, REGIONS, TYPES, clean, keyOf, match, facesOf, label, create};
 })();

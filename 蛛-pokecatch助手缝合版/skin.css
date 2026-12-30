@@ -387,7 +387,7 @@ body.ui #coyote-module :is(.coyote-subblock,.coyote-sync-bar,.coyote-channel,.co
 body.ui dialog{background:var(--surf);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 50px #0009}
 body.ui:is([data-skin=clear],[data-skin=frost]) dialog{background:#141824}
 body.ui dialog :is(p,li){color:var(--ink)}
-body.ui #build-warning{background:var(--well);border:1px solid var(--danger);color:var(--ink);border-radius:8px}
+body.ui .rule-warning{background:var(--well);border:1px solid var(--danger);color:var(--danger)}
 
 body.ui .set-group .filter-fold-body>label,body.ui .set-group .filter-sub-grid>label,body.ui .opt-grid>.chip-check{flex:0 0 auto;width:auto;justify-self:start}
 body.ui .loop-compact-card .elite-grid{gap:6px 14px}

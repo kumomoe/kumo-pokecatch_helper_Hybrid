@@ -1,9 +1,8 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>蛛-重构版-v1.0.13</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="shiny-star.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>蛛-重构版-v1.0.14</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="shiny-star.css"></head>
 <body>
 <div class="panel-bar"><strong id="panel-name"></strong></div>
-<div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
 <div class="module-workspace">
   <nav class="module-rail" aria-label="插件模块">
     <button id="toggle-update" class="module-shortcut update-shortcut" type="button" aria-expanded="false" aria-controls="update-module" aria-label="检查更新" title="检查更新"><svg class="update-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.36-6.36L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.36 6.36L21 16"/><path d="M21 21v-5h-5"/></svg></button>
@@ -30,6 +29,7 @@
   <div class="module-pane">
 <section id="mega-module" class="module-content" hidden aria-labelledby="mega-title">
 <h1 id="mega-title" class="vh">Mega 石</h1>
+<div class="rule-warning" data-rule="mega" hidden><span role="status"></span><button type="button">重新校验</button></div>
 <div class="run-strip"><div class="run-text"><strong id="task" role="status">待机</strong><small id="task-step"></small><small id="task-note"></small></div><span id="summary" role="status">正在读取游戏页…</span><button id="stop" class="danger" hidden>停止</button></div>
 <div id="predict-warning" class="predict-warning" hidden><span role="status"></span><button type="button">去看看</button></div>
 <section class="batch" aria-label="刷取队列">
@@ -64,6 +64,7 @@
 </section>
 <section id="casino-module" class="module-content casino-module" hidden aria-labelledby="casino-title">
   <h2 id="casino-title" class="vh">游戏城</h2>
+  <div class="rule-warning" data-rule="casino" hidden><span role="status"></span><button type="button">重新校验</button></div>
   <nav class="casino-tabs" aria-label="游戏类型">
     <button id="casino-slots-tab" type="button" aria-controls="casino-slots" aria-pressed="true">老虎机</button>
     <button id="casino-pusher-tab" type="button" aria-controls="casino-pusher" aria-pressed="false">推币机</button>
@@ -137,6 +138,7 @@
 </section>
 <section id="elite-module" class="module-content" hidden aria-labelledby="elite-title">
   <h2 id="elite-title" class="vh">配队模拟</h2>
+  <div class="rule-warning" data-rule="battle" hidden><span role="status"></span><button type="button">重新校验</button></div>
   <div class="casino-scroll elite-scroll">
     <div id="elite-launch" class="elite-card" hidden>
       <button id="elite-load" class="primary" type="button">重新初始化引擎</button>
@@ -1171,10 +1173,11 @@
         <section class="set-group"><header><h3>接下来的蛋</h3><span id="egg-stock" class="road-stock"></span></header><div id="egg-plan"></div><p id="egg-pace" class="quiet"></p><div id="egg-log"></div></section>
         <section class="set-group">
           <header><h3>孵蛋愿望单</h3><span class="quiet">排在前面的先孵</span></header>
-          <p class="quiet">可搜亲代名字或编号，按实际能下的蛋加入。孵化器里已有同家族异色蛋时会先排别的愿望，开蛋后重新按顺序安排。</p>
+          <p class="quiet">可搜亲代名字或编号，按实际能下的蛋加入。孵化器里已有同家族异色蛋时会先排别的愿望，开蛋后重新按顺序安排。「未收集」把进化后才有的也算进去，比如伊布已经有了、水伊布还没有，也会安排伊布的蛋。</p>
           <div id="egg-wish" class="wish"></div>
         </section>
         <section class="set-group"><header><h3>市场热门</h3><span id="egg-market-time" class="quiet"></span></header><div id="egg-market-hot" class="opt-grid"></div><p class="quiet">今天异色交换里最抢手的，点一下加入愿望单。</p></section>
+        <section class="set-group"><header><h3>出闪记录</h3><button id="egg-got-clear" class="ghost" type="button" hidden>清空</button></header><p id="egg-got-sum" class="quiet"></p><div id="egg-got"></div></section>
       </details>
       <input id="egg-predict-toggle" type="checkbox" class="filter-toggle shiny-master-switch" role="switch" aria-label="蛋闪预测">
     </div>
@@ -1393,6 +1396,7 @@
         <ul>
           <li><strong>本地内置，不用联网</strong> 计算核心来自 Ranni 模拟站 2026-12-27 的版本（原作者：<strong>Shiao Quranni0225</strong>），在您的浏览器里算，不用梯子。找队伍的办法由本插件调整过，结果可能和网站略有不同。会按您 6 个地区的异色图鉴加成计算。</li>
           <li><strong>7 种对战和一键扫荡</strong> 覆盖 <strong>传说精英、精英联盟、世界首领（阿尔宙斯）、传说团体战、糖果工厂、宝可方块首领、对战塔，以及单独一页的「一键扫荡」</strong>。结果表紧凑单行展示，顶部同步原站红色「⚡ 变化技优化提醒」。</li>
+          <li><strong>胜率怎么来的</strong> 先由模拟核心挑队伍，再用游戏自己的程序把这支队伍实打几百场，显示和扫荡门槛都以实打的为准，天气按您现在的算。糖果工厂、对战塔和主线仍是模拟核心估算的。</li>
           <li><strong>打法 ⓘ</strong> 用于传说精英、精英联盟、世界首领、传说团体战和一键扫荡。「稳定」选胜率最高的队伍；「速杀」在胜率保持 95% 以上时选回合最少的，到不了 95% 就按稳定选。</li>
           <li><strong>主线</strong> 在「战斗」里。还没打完主线时，算出接下来的道馆、四天王和冠军的胜率，告诉您用哪六只、练到几级最省、再抓谁最有用。</li>
           <li><strong>对战塔</strong> 按这一周固定的对手和您现在的禁招算全盒冲刺，挖矿中的也算。会写出平均能打到第几层，以及十次里有八次落在哪几层之间。</li>
@@ -1495,7 +1499,7 @@
           <li><strong>寻找洛托姆</strong> 在路闪的精灵列表里搜 479，可查看本体和五个家电形态的地点、时段、天气和定点解锁条件。只想要本体时，在愿望单选「只要这一种」。已获得某种家电形态的异色不代表已获得普通形态。选地区时按图鉴归属筛选：选卡洛斯只看卡洛斯图鉴里的，会去最合适的地方抓。</li>
           <li><strong>路闪树果</strong> 路闪会按每个地区的闪光率选择星桃果，比较稀有度果子与谜芝果的组合。只自动使用在「怎么抓」里点亮且超过保留数量的树果。当前路线的特殊现象和城镇问号格可能随换图消失。列表展示接下来最多 32 个闪点，没有排到不等于全天都没有机会。</li>
           <li><strong>路闪：全自动和愿望单</strong> 打开「全自动」后，每只异色先抓您为那一场选定的，没选就按愿望单从上往下找。愿望单可以按家族、未收集、市场热门加入。同一个家族的异色放满以后，再抓会被游戏换成经验，所以这样的会自动跳过，改抓下一个；您选定的那只遇到这种情况也会写明。不会改动您的队伍，吃果子要另外点亮。第一次打开会先说明封号风险。选择「去最快的图刷场次」后，先试灰色徽章前三场野怪就重开的跑法，再和整图路线比较。每种至少测 12 场，按含重开在内的每 K 用时自动择快。靠近闪点时优先抓目标。下面的「愿望单外的也抓，稀有的先轮着来」默认打开：愿望单里碰不到的那一场，也换图去抓，不留给灰色徽章的波波和拉达；先挑几乎必抓的，每个家族轮一次，先轮稀有的，再少见，再常见，放满了会换成经验的自动跳过。选了「抓没收集的」时，先抓没收集的，没有了才轮。除了您点亮的蔓莓果，不为它们吃别的果子（选「什么都抓」时按您点亮的吃）；也不打断列表里别的任务。当前路线已经生成的特殊现象会优先保留。「有图鉴但没留的家族」指图鉴里有过异色、现在整个家族一只异色都没留的；愿望单能加，选人时也能排在前面。全自动会记住上次开没开，重新打开网页后照样接着。</li>
-          <li><strong>孵蛋托管</strong> 会闪的蛋优先按愿望单选择亲代。开启「普通蛋补齐家族」后，普通蛋也可以换亲代。喂靛莓果默认关闭。「喂加速果」也默认关闭，打开后算好这颗蛋要几个就一口气喂完，剩几分钟的零头也喂，一直下到孵化器满；每下完一颗蛋都会重新核对亲代。每种留够您填的数量。它只缩短下蛋，不缩短孵化。自动放入百变怪和亲代，孵化器满后撤下百变怪练级，收蛋后再补满。愿望单为空时继续下普通蛋，在下一颗闪光机会前暂停。只有超级形态是异色也能当亲代。同种亲代优先用空闲的。需要时会临时借用队员，可能影响正在进行的战斗。下出目标蛋后立即归还，不受「下好后换回原亲代」影响。没有合法替补时会保留最后一名可出战队员。有异色却用不上时，愿望单会写明原因，比如在哪支队伍里、在地下通道里、在交换里，或者是赌场奖品不能下蛋。「接下来的蛋」的时间跟着设置走：勾上「喂加速果」时，按喂果子的速度算，库存喂完改回每颗约 4 小时；加速果不缩短孵化，孵化器放满后要等孵好的打开，才会下下一颗。</li>
+          <li><strong>孵蛋托管</strong> 会闪的蛋优先按愿望单选择亲代。「全部未收集」把进化后才有的也算进去，比如有伊布、没有水伊布，也会孵伊布。孵出来的异色记在页面最下面的「出闪记录」。开启「普通蛋补齐家族」后，普通蛋也可以换亲代。喂靛莓果默认关闭。「喂加速果」也默认关闭，打开后算好这颗蛋要几个就一口气喂完，剩几分钟的零头也喂，一直下到孵化器满；每下完一颗蛋都会重新核对亲代。每种留够您填的数量。它只缩短下蛋，不缩短孵化。自动放入百变怪和亲代，孵化器满后撤下百变怪练级，收蛋后再补满。愿望单为空时继续下普通蛋，在下一颗闪光机会前暂停。只有超级形态是异色也能当亲代。同种亲代优先用空闲的。需要时会临时借用队员，可能影响正在进行的战斗。下出目标蛋后立即归还，不受「下好后换回原亲代」影响。没有合法替补时会保留最后一名可出战队员。有异色却用不上时，愿望单会写明原因，比如在哪支队伍里、在地下通道里、在交换里，或者是赌场奖品不能下蛋。「接下来的蛋」的时间跟着设置走：勾上「喂加速果」时，按喂果子的速度算，库存喂完改回每颗约 4 小时；加速果不缩短孵化，孵化器放满后要等孵好的打开，才会下下一颗。</li>
         <li><strong>收蛋带上差不多娃娃</strong> 在「异色 → 蛋闪」里打开。差不多娃娃进化石要在点开蛋的那一刻、差不多娃娃在培育屋里才涨进度，普通和异色各满 25 次各得一颗。打开后，蛋一孵好，插件就换上普通和异色的差不多娃娃，把蛋打开，进度涨了马上换回原来的，次序也不变；百变怪会先请出来、最后放回去，免得中间下错蛋。打开它就会自动打开孵好的蛋。只有一种颜色时就先带那一种；在队伍、预设或保留名单里的不动。两颗都拿到后自动关掉。通关卡洛斯以后才会计数。</li>
         <li><strong>自动练级：自选名单</strong> 在「培养 → 自动练级」。队伍和培育屋共用一份「先练这些家族」，按家族算，点一下把那一家加入，用箭头排先后，排在前面的先练。没有自选，或自选的都练满了，就按默认的次序：有等阶的异色、其他异色、有等阶的普通、其余的，同一档里阶数高、等级高的在前。</li>
           <li><strong>自动练级：队伍</strong> 野外打赢一场，队里每只都拿一整份经验。选好同时练几只，插件就把队里练满的、最弱的几只换成要练的，练满一只换下一只，其余的当打手不动。自选的在排队时，会顶掉队里没满级、又不是自选的。这是游戏的规则：路上换的队员，到下个宝可梦中心或重开这一章时才上场，在那之前换下来的照常打。「伙伴也跟着换」打开时，伙伴练满了就换成队里最该练的那只。十分钟里打输两次会自动少带一只。关掉时，原来的队伍、预设和伙伴都放回去；您自己换过队伍，就按您换的来。打神兽、联盟、活动和爬塔时不给经验，它也不动队伍。</li>
@@ -1533,7 +1537,7 @@
           <li><strong>设置：导出和导入</strong> 「导出设置」把所有页面的选项存成一个文件：页面开关、交换、战斗和扫荡、刷取、地下通道、孵蛋和路闪愿望单、喂糖、总览任务、外观等。换手机、换浏览器或重装插件后，点「导入设置」选这个文件，可以点灭不想要的几类。文件存不下来时用「复制成文字」和「粘贴」。会自己跑的任务、自动交换和离线抓导入后都是关着的，要您自己再打开；保留的精灵、置顶好友、交换清单只在同一个账号里导入。导入前会留一份现在的设置，点「退回导入前的设置」就能换回来。</li>
           <li><strong>设置：存档备份</strong> 每 15 分钟和每天各存一份，只存在这台电脑的浏览器里。读到的存档比上一份少了东西时会停下来等您确认，不会覆盖旧的。只能导出，不能恢复。</li>
           <li><strong>设置：导出日志</strong> 哪个功能出了问题，就点哪个，把导出的文件发给作者。日志不含昵称和好友名字，也不会自动上传。</li>
-          <li><strong>自动适配与云端更新</strong> 后台静默校验游戏静态规则；每 3 小时自动检测新版，有更新时定时弹窗提醒，电脑端支持一键覆盖安装，手机端自动加速下载 ZIP。更新都带作者的签名，下载站点改过的包装不上。只提供正式版更新，可回退到最近 8 个旧正式版，最早到重构版 1.0。</li>
+          <li><strong>自动适配与云端更新</strong> 后台静默校验游戏静态规则，变动了会在 Mega 石、游戏城、战斗各自那一页的最上面写红字；每 3 小时自动检测新版，有更新时定时弹窗提醒，电脑端支持一键覆盖安装，手机端自动加速下载 ZIP。更新都带作者的签名，下载站点改过的包装不上。只提供正式版更新，可回退到最近 8 个旧正式版，最早到重构版 1.0。</li>
         </ul>
       </div>
     </details>
@@ -1625,20 +1629,15 @@
   </div>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">1.0.13 更新公告</h2>
+  <h2 id="release-notes-title">1.0.14 更新公告</h2>
   <ol>
-    <li>野外刷 Mega 石不再反复重开同一批野怪。下一只目标还远时就在原地接着打，还差 10 场以内才换图去等。</li>
-    <li>路闪垫步时，愿望单外的异色也会去抓：先挑几乎必抓的，稀有的先轮一圈，再少见、常见，放满了会换成经验的跳过。开关「愿望单外的也抓，稀有的先轮着来」默认打开，在「异色 → 路闪 → 怎么抓」，选了「去最快的图刷场次」才显示。</li>
-    <li>路闪选地区改成按图鉴归属筛选。列表写的是这一只本身的出现率，进化后抓不住的不再算进「几乎必抓」。</li>
-    <li>培育屋自动练级的自选名单改成按家族算，全家满级才算完。有异色就挂异色，满级的异色也一样给 10 倍经验；练满后几秒内就换下一只。</li>
-    <li>修复阿尔宙斯、酋雷姆、洛托姆、盖诺赛克特等 12 种在培育屋里来回换形态的问题。这类一次只能放一个，练满一个再换下一个。</li>
-    <li>一键日常先开糖果工厂，它自己打着时把方块首领两场打完，不用一样一样等。</li>
-    <li>每日团闪还能重抽时，会写明重抽会换成谁，在「总览」和游戏「活动」页的卡片上。</li>
-    <li>洛托姆每一种都写明下次合适的时间，往后看 30 天。</li>
-    <li>定点循环的「本次收获」全部改用中文名，不再把地下通道收回来的精灵和奖励算进去。</li>
-    <li>「自动确认获得和结算」现在也会点掉第一次抓到新精灵的弹窗。</li>
-    <li>地下通道的计算核心统一重置为 50%，之后记住您选的。手机仍是自动 2 线程。</li>
-    <li>修复孵蛋借用的亲代打神兽时没放回原位、两只同种亲代来回换、下一颗闪光蛋的亲代被练级换走；修复手机战斗页开关的排版。</li>
+    <li>修复模拟胜率虚高：配队模拟挑好队伍后，会用游戏自己的程序把它实打几百场，显示的胜率和扫荡门槛都以实打的为准，天气也按您现在的算。</li>
+    <li>修复第 6 阶异色首领属性算低了，还有队员倒下后首领狂怒加快没算进去。</li>
+    <li>糖果工厂还有一趟没打完时，里面的精灵也能去扫荡打神兽和联盟，不再被排除。</li>
+    <li>修复自动练级来回换：全队都没满级又选了自选名单时，队伍和培育屋不再每秒换来换去。选中的没练满之前，它的家人只排队。</li>
+    <li>自动孵蛋的「全部未收集」把进化后才有的也算进去，比如有伊布、没有水伊布，也会安排伊布的蛋，并写明能进化补哪几种。</li>
+    <li>蛋闪页最下面新增「出闪记录」，列出从蛋里孵出来的异色。</li>
+    <li>游戏规则变动的红字，改为分别写在 Mega 石、游戏城、战斗各自那一页的最上面。战斗规则变动也会提醒。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

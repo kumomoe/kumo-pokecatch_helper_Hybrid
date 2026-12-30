@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "蛛-重构版-v1.0.13",
-  "version": "101.0.13",
-  "version_name": "1.0.13",
+  "name": "蛛-重构版-v1.0.14",
+  "version": "101.0.14",
+  "version_name": "1.0.14",
   "description": "查看超级石收集进度、章节活动天气与时间，并一键挑战开放的章节 Mega 战。",
   "host_permissions": [
     "https://pokecatch-online.app/*",
@@ -38,7 +38,7 @@
     "128": "icons/spider-128.png"
   },
   "action": {
-    "default_title": "蛛-重构版-v1.0.13",
+    "default_title": "蛛-重构版-v1.0.14",
     "default_popup": "panel.html",
     "default_icon": {
       "16": "icons/spider-16.png",
@@ -52,6 +52,7 @@
       "compat-probe.html",
       "elite-engine/away.html",
       "elite-engine/raid-sim.html",
+      "elite-engine/battle-sim.html",
       "elite-engine/story-sim.html"
     ]
   },
@@ -95,6 +96,7 @@
         "sprite-swap.js",
         "pc-base-sort.js",
         "game-opt-main.js",
+        "battle-rules.js",
         "mine-engine.js",
         "raid-today.js",
         "tower-egg.js",
@@ -203,6 +205,7 @@
         "task-queue.js",
         "egg-keeper.js", "team-train.js", "page-data.js",
         "offline-legend.js",
+        "true-rate.js",
         "gem-plan.js",
         "home-tasks.js",
         "friend-raid.js",

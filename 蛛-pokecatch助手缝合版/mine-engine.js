@@ -4183,9 +4183,9 @@
   function sweepUnavailable(game,target){
     const {mode,zoneId,region}=target;
     const inMining=new Set((game.S.under?.slots||[]).flatMap(slot=>(slot?.mons||[]).map(mon=>mon?.uid)));
-    const inCandy=ugCandy();
+    // 糖果工厂里打的是分身，那一趟没打完也能去打神兽和联盟（只有地下通道不收），别把它们排除掉
     return mon=>{
-      if(!mon.uid||inMining.has(mon.uid)||inCandy.has(mon.uid))return true;
+      if(!mon.uid||inMining.has(mon.uid))return true;
       if(mode==='roam_team')return !!game.can(mon);
       if(mode==='league_elite')return !!game.can(mon,'region',region);
       return !!game.can(mon,'zone',zoneId);
@@ -4245,6 +4245,30 @@
       if(mon)gems[uid]=(NS.Underground.rankOf(mon).kinds||[]).map(({key,have})=>({key,name:NS.Underground.gemName(key),have}));
     }
     return {xp,candies,gems};
+  }
+  // 实打复核要用的队员：照仓库里的真实个体抄一份。ban 是推荐的禁招，不写就用它现在的；最低养成会另给等级和阶数
+  // 没有固定天气的神兽区域跟着玩家所在章节的天气走，游走神兽也会改变它，副本里算不准，所以把现在真实的天气一起交过去
+  function eliteSimWeather(zoneId){
+    const zone=zoneId&&NS.LegendZones.get(zoneId),adv=NS.Game.S.adv;
+    if(!zone)return {};
+    const ch=adv.league?.back??adv.zone?.back??adv.event?.back??adv.chapter;
+    const weather=NS.WEATHER.current({name:zone.zone,bg:zone.bg,fallback:zone.fallback,scene:zone.scene,sky:zone.sky,habitat:zone.habitat,ch,type:'static',...'weather' in zone?{weather:zone.weather}:{}})||null;
+    return {weather,sky:weather?NS._t?.(NS.WEATHER.info(weather)?.name)||'':''};
+  }
+  function eliteSimTeam({rosterId,teams,target}={}){
+    if(!eliteRoster||rosterId!==eliteRoster.rosterId||eliteRoster.trainer!==trainerKey())return {error:'仓库快照已失效'};
+    const save=NS.Game.S,own=new Map([...(save.under?.slots||[]).flatMap(slot=>slot?.mons||[]),...save.mons].map(mon=>[mon?.uid,mon]));
+    const list=(teams||[]).map(team=>team.map(({index,ban,level,rank})=>{
+      const entry=eliteRoster.entries[index],mon=entry&&(entry.lent?ugLentOffers().find(one=>one.uid===entry.uid):own.get(entry.uid));
+      if(!mon)return null;
+      const copy=JSON.parse(JSON.stringify(mon));
+      for(const key of ['hp','status','pa'])delete copy[key];
+      if(level)copy.level=level;
+      if(rank!=null)copy.rank=rank;
+      if(ban){if(ban.length)copy.ban=[...ban];else delete copy.ban;}
+      return copy;
+    }));
+    return list.some(team=>team.includes(null))?{error:'队员已变化'}:{teams:list,...eliteSimWeather(target?.zoneId)};
   }
   let lastWeekRequest=0;
   function eliteBox(options){
@@ -5687,7 +5711,7 @@
       scanDepth:ugScanDepthOf(msg.scanDepth),capDepth:msg.capDepth===true,lend:msg.lend===true,bans:msg.bans===true,excludedUids,skipTeam:msg.skipTeam===true,
       ten:msg.ten===true||op==='plan-ten'||op==='plan-next'||op==='verify-ten'};
   }
-  const operations=new Set(['apply-preset','reports','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-restore-team','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','zone-enter']);
+  const operations=new Set(['apply-preset','reports','pokeblock','elite-box','elite-sim-team','elite-rules','elite-apply','elite-restore-bans','elite-restore-team','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
@@ -5765,6 +5789,8 @@
       else if(op==='ban-stun-spore')data=banStunSpore(options);
       else if(op==='elite-start-battle')data=eliteStartBattle(options);
       else if(op==='elite-battle-state')data=eliteBattleState(options);
+      else if(op==='elite-sim-team')data=eliteSimTeam(options);
+      else if(op==='elite-rules')data={changed:window.SpiderBattleRules.changed(NS)};
       else if(op==='elite-restore-bans')data=restoreEliteTempBans();
       else if(op==='elite-restore-team')data=restoreOwnTeam(options?.backup);
       else if(op==='elite-leave-catch')data=eliteLeave(options);

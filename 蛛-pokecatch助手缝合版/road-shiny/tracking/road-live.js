@@ -608,19 +608,24 @@
       const next = new Map();
       for (const [to, row] of Object.entries(g.PREVO)) if (row?.from != null && g.DEX[to] && !ns.FORMS.isForm?.(+to) && !ns.FORMS.isMega?.(+to)) (next.get(row.from) || next.set(row.from, []).get(row.from)).push(+to);
       const counted = new Set(ns.STORY.REGIONS.filter(region => region.key && region.open && region.dex).flatMap(region => g.shinyDex(region.key).ids || []));
-      gainCache = {box, next, lacks: x => counted.has(x) && !g.shinyGot(x), held: s.mons.filter(mon => mon.shiny && !mon.lent).map(mon => ns.FORMS.baseOf(mon.id) ?? mon.id), known: new Map()};
+      const lacks = x => counted.has(x) && !g.shinyGot(x), best = (x, used, seen = []) => {
+        if (seen.includes(x)) return [];
+        const tails = (next.get(x) || []).map(to => best(to, used, [...seen, x])).sort((a, b) => b.length - a.length);
+        return [...lacks(x) && !used.has(x) ? [x] : [], ...tails[0] || []];
+      };
+      gainCache = {box, best, held: (g.ownedMons?.() || s.mons).filter(mon => mon.shiny && !mon.lent).map(mon => ns.FORMS.baseOf(mon.id) ?? mon.id), known: new Map()};
     }
-    const {next, lacks, held, known} = gainCache, base = ns.FORMS.baseOf(id) ?? id;
+    const {best, held, known} = gainCache, base = ns.FORMS.baseOf(id) ?? id;
     if (known.has(base)) return known.get(base);
-    const best = (x, used, seen = []) => {
-      if (seen.includes(x)) return [];
-      const tails = (next.get(x) || []).map(to => best(to, used, [...seen, x])).sort((a, b) => b.length - a.length);
-      return [...lacks(x) && !used.has(x) ? [x] : [], ...tails[0] || []];
-    };
     // 同家族已有的异色各走各的路，先把它们能补的划掉
     const fam = famOf(c, base), used = new Set();
     for (const mine of held.filter(x => famOf(c, x) === fam)) for (const x of best(mine, used)) used.add(x);
-    const result = {gain: best(base, used).map(x => zh(c, g.DEX[x].name)), mine: [...used].map(x => zh(c, g.DEX[x].name))};
+    const mine = [...used], path = best(base, used);
+    // 孵蛋用：进化后才有的那几种，一颗蛋只补得上一条路。more 是还值得孵几颗，grow 是进化后能补上的
+    const grow = new Set();
+    let more = 0;
+    for (let road = path; road.length && more < 12; road = best(base, used), more++) for (const x of road) { used.add(x); if (x !== base) grow.add(x); }
+    const result = {gain: path.map(x => zh(c, g.DEX[x].name)), mine: mine.map(x => zh(c, g.DEX[x].name)), more, grow: [...grow]};
     known.set(base, result);
     return result;
   }
@@ -1233,6 +1238,15 @@
     if (!g.canLay(mon)) return [5, '现在还不能下蛋'];
     return [1,'暂时无法借作亲代，稍后再核对'];
   }
+  // 蛋里那只已经有异色了，但进化后的还没有（伊布、无畏小子、珍珠贝这些），孵出来进化一下就能补上
+  function growthOf(c, egg) {
+    const {more, grow} = dexGain(c, egg);
+    return {more, grow: grow.map(id => { const {name, reg, tier, types} = describe(c, id); return {id, name, reg, tier, types}; })};
+  }
+  // 手里从蛋里孵出来的异色，新的在前。进化过的按现在的样子写
+  const eggShinies = c => c.g.ownedMons().filter(mon => mon.shiny && mon.egg && !mon.lent && c.g.DEX[mon.id])
+    .map(mon => ({uid: mon.uid, id: mon.id, name: roadName(c, mon.id), from: roadName(c, eggOf(c, mon.id)), at: Number(mon.caughtAt) || 0, place: mon.where && mon.where !== 'Pension' ? zh(c, mon.where) : ''}))
+    .sort((a, b) => b.at - a.at).slice(0, 80);
   function parentsOf(c) {
     const {g,s}=c, pen=g.pension(), inPen=new Set(pen.mons.map(x=>x.mon.uid));
     const stored=new Map(s.mons.map(m=>[m.uid,m]));
@@ -1262,7 +1276,7 @@
     for (const mon of under) if(!stored.has(mon.uid)) miss(mon,'under');
     for (const mon of trading) if(!stored.has(mon.uid)) miss(mon,'trade');
     const list = [...best.values()].map(({egg, mon}) => ({
-      ...describe(c, egg), uid: mon.uid, mon: mon.id, monName: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, inPen: inPen.has(mon.uid),
+      ...describe(c, egg), ...growthOf(c, egg), uid: mon.uid, mon: mon.id, monName: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, inPen: inPen.has(mon.uid),
       borrow:kept.has(mon.uid) && !inPen.has(mon.uid),
       dup: isDup(c, egg, g.regOf(mon))
     }));
@@ -1599,7 +1613,8 @@
       if (mon.lent || mon.id === g.DITTO || g.capped(mon)) continue;
       const key = keyOf(mon), old = want.get(key);
       if (team.has(mon.uid)) { if (!linked.has(key) || first(mon,linked.get(key)) < 0) linked.set(key,mon); continue; }
-      if (!old || first(mon, old) < 0) want.set(key, mon);
+      // 分不出先后时练已经在屋里的那只，不然两只会一直互相换
+      if (!old || (first(mon, old) || Number(pen.mons.some(x => x.mon.uid === old.uid)) - Number(pen.mons.some(x => x.mon.uid === mon.uid))) < 0) want.set(key, mon);
     }
     // 队员自己留在队伍。同家族只有可用的异色才享受联动优先级。
     for (const [key, mon] of linked) if (!want.has(key)) want.set(key, mon);
@@ -1712,19 +1727,25 @@
       const maxed = mons.filter(mon => !mon.lent && g.capped(mon)), mineMaxed = maxed.filter(mon => mine.includes(mon.uid)), can = (out, mon) => fits(team.filter(uid => uid !== out), mon);
       // 位置收窄了（打输过）或自选的在排队：先动插件自己放进来的
       const mineLearn = learners.filter(mon => mine.includes(mon.uid)).sort((x, y) => first(y, x)), bring = out => away.map(monOf).find(mon => mon && can(out, mon));
-      if (learners.length > seats && mineLearn.length) { const [out] = mineLearn, into = bring(out.uid); if (into) return {out, into, back: true}; }
+      // 换回来的要是也没满级，要练的一只没少，下一轮又会被换下去。只有插件自己放多了，或者换回来的是满级的，才换
+      if (learners.length > seats && mineLearn.length) {
+        const [out] = mineLearn, into = mineLearn.length > seats ? bring(out.uid) : away.map(monOf).find(mon => mon && !learns(mon) && can(out.uid, mon));
+        if (into) return {out, into, back: true};
+      }
+      // 选中的那几只还没练满时，它们的家人只排队，不顶掉别人
+      const chosen = new Set(picks), waiting = g.ownedMons().some(mon => chosen.has(mon.uid) && learns(mon)), urgent = mon => chosen.has(mon.uid) || !waiting && pickOf(mon) < Infinity;
       for (const into of line) {
         if (learners.length < seats) {
           if (team.length < size && can('', into)) return {out: null, into};
           const out = mineMaxed.find(mon => can(mon.uid, into)) || maxed.filter(mon => !mine.includes(mon.uid)).sort((x, y) => strength(x) - strength(y)).find(mon => can(mon.uid, into));
           // 至少留一只能打的
           if (out && maxed.length + mons.filter(mon => mon.lent).length > 1) return {out, into};
-        } else if (pickOf(into) < Infinity) {
-          // 先顶插件放进来的，再顶玩家队里最弱的那只没满级的
-          const out = mineLearn.find(mon => pickOf(mon) === Infinity && can(mon.uid, into)) || learners.filter(mon => pickOf(mon) === Infinity && !mine.includes(mon.uid)).sort((x, y) => strength(x) - strength(y)).find(mon => can(mon.uid, into));
+        } else if (urgent(into)) {
+          // 先顶插件放进来的，再顶玩家队里最弱的那只没满级的；插件放进来的不超过玩家定的只数
+          const out = mineLearn.find(mon => !urgent(mon) && can(mon.uid, into)) || mineLearn.length < seats && learners.filter(mon => pickOf(mon) === Infinity && !mine.includes(mon.uid)).sort((x, y) => strength(x) - strength(y)).find(mon => can(mon.uid, into));
           if (out) return {out, into};
         }
-        if (learners.length >= seats && pickOf(into) === Infinity) break;
+        if (learners.length >= seats && !urgent(into)) break;
       }
       // 没有可练的了：练满的下来，原来的打手回来
       if (!line.length && mineMaxed.length) { const [out] = mineMaxed, into = bring(out.uid); if (into) return {out, into, back: true}; }
@@ -1790,7 +1811,7 @@
       if (req.cmd === 'mega-farm-progress') return {ok:true,data:FARM_PROGRESS(ctx())};
       if (req.cmd === 'egg-layers') return {ok:true,data:eggLayers()};
       const run = {live, points, point, steer, park, grounds, grind, catalog, regions, eat: eatBerry, caught: caughtAt,
-        hot, market, 'egg-state': eggState, 'egg-do': eggDo, 'egg-parent-loan': borrowParent, 'pen-train': penTrain, 'pen-sign': penSign, 'team-train': teamTrain, 'train-box': trainBox, 'nurse-state': nurseState, 'nurse-in': nurseIn, 'nurse-back': nurseBack}[req.cmd] || root.PCTravMain.more?.[req.cmd];
+        hot, market, 'egg-state': eggState, 'egg-got': c => ({account: c.account, list: eggShinies(c)}), 'egg-do': eggDo, 'egg-parent-loan': borrowParent, 'pen-train': penTrain, 'pen-sign': penSign, 'team-train': teamTrain, 'train-box': trainBox, 'nurse-state': nurseState, 'nurse-in': nurseIn, 'nurse-back': nurseBack}[req.cmd] || root.PCTravMain.more?.[req.cmd];
       if (run) return {ok:true,data:run(ctx(),req)};
       throw Error('未知读取命令');
     } catch (e) {

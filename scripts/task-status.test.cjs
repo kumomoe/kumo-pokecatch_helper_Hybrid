@@ -180,13 +180,15 @@ test('战斗任务一次只给当前目标配队，读取团体战旧队时遵�
     readBox:async (scope,lend,target)=>{calls.push(target.mode);return {currentTeam:c.selected,rosterId:'active',choices:prior.map(key=>({key})),mons:prior.map((uid,i)=>({id:i+1}))}},
     runTeam:async()=>({value:{team:[{id:4,boxIndex:0}]},indices:[3]}),
     request:async (op,args)=>{calls.push([op,args.mons.length]);return {winRate:args.mons.length===1?.9:.3}},
+    askTrue:async (box,target,[team])=>{calls.push(['实打',target.zoneId,target.tier,team.length]);return {runs:400,win:team.length===1?380:100}},
     lendTargetOf:()=>null,send:async(op,{options:o})=>{calls.push([op,o.zoneId,o.slots[0].index]);return {applied:true}},
     pendingApply:null,applyBtn:{},boss:{},tier:{},megaBoss:{},megaTier:{},updateChromaTier(){},updateLeagueTier(){},updateSweepStartLabel(){}
   });
   vm.runInContext(section('elite-panel.js','const taskSlots=found=>','// 扫荡中也能改'),c);
   const result=await c.SpiderElitePanel.teamForTask({mode:'mega_raid',zoneId:71501,foe:71501,tier:1});
   assert.equal(result.applied,true);assert.equal(c.simulating,false);
-  assert.deepEqual(calls,['mega_raid',['measure',1],['measure',3],['mega-elite-apply',71501,3]]);
+  assert.deepEqual(calls,['mega_raid',['measure',1],['measure',3],['实打',71501,1,1],['实打',71501,1,3],['mega-elite-apply',71501,3]]);
+  assert.equal(result.win,.95);
   assert.ok((await c.SpiderElitePanel.teamForTask({mode:'legend_elite'})).error);
-  assert.equal(calls.length,4);
+  assert.equal(calls.length,6);
 });

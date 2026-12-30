@@ -841,8 +841,8 @@
       const off='您关着游戏设置里的「自动替换」', on='请到游戏设置里打开。';
       if(mode==='tower')return summary.switchOnFloor-summary.avgFloor>=1?off+'，打开后平均约能到 F'+Math.round(summary.switchOnFloor)+'。'+on:'';
       if(mode==='candy')return off+'，实际会比上面少几层。'+on;
-      const {winRate,switchOnRate,avgRounds,switchOnRounds}=summary;
-      if(switchOnRate-winRate>=.02)return off+'，打开后胜率约 '+pctFmt.format(switchOnRate)+'。'+on;
+      const {switchOnRate,avgRounds,switchOnRounds}=summary, winRate=summary.guess??summary.winRate;
+      if(switchOnRate-winRate>=.02)return off+(summary.guess==null?'，打开后胜率约 '+pctFmt.format(switchOnRate):'，打开后胜率约能高 '+pctFmt.format(switchOnRate-winRate))+'。'+on;
       return switchOnRate>=winRate-.01&&avgRounds-switchOnRounds>=avgRounds*.08?off+'，打开后约少打 '+Math.round(avgRounds-switchOnRounds)+' 回合。'+on:'';
     }
 
@@ -863,12 +863,12 @@
         metrics.append(
           node('span','平均进度 '+Number(s.avgProgressSteps||0).toFixed(2)+' 档','elite-metric is-accent'),
           node('span','平均总伤 '+numFmt.format(s.avgTotalDamage||0),'elite-metric'),
-          node('span','模拟 '+(s.runs||0)+' 场','elite-metric')
+          node('span',s.trueRuns?'用游戏程序打了 '+s.trueRuns+' 场':'模拟 '+(s.runs||0)+' 场','elite-metric')
         );
       }else{
         metrics.append(
-          node('span','估算胜率 '+pctFmt.format(s.winRate||0),'elite-metric is-accent'),
-          node('span','模拟 '+(s.runs||0)+' 场','elite-metric')
+          node('span',(s.trueRuns?'胜率 ':'估算胜率 ')+pctFmt.format(s.winRate||0),'elite-metric is-accent'),
+          node('span',s.trueRuns?'用游戏程序实打 '+s.trueRuns+' 场':'模拟 '+(s.runs||0)+' 场','elite-metric')
         );
         if(typeof s.avgSurvivors==='number'){
           metrics.append(node('span','平均存活 '+s.avgSurvivors.toFixed(1)+' 只','elite-metric'));
@@ -882,7 +882,7 @@
       if(alertInfo||bannedMons.length){
         const boxEl=node('div','','elite-ban-alert');
         const gainText=alertInfo&&alertInfo.beforeText&&alertInfo.afterText
-          ?`（${alertInfo.comparedLabel||'不禁招'} ${alertInfo.beforeText} → ${alertInfo.afterText}${alertInfo.deltaText?'，'+alertInfo.deltaText:''}）`
+          ?s.trueRuns?(alertInfo.deltaText?`（${alertInfo.deltaText}）`:''):`（${alertInfo.comparedLabel||'不禁招'} ${alertInfo.beforeText} → ${alertInfo.afterText}${alertInfo.deltaText?'，'+alertInfo.deltaText:''}）`
           :'';
         boxEl.append(node('div','建议禁用的招式'+gainText,'elite-ban-alert-title'));
         const list=alertInfo?.items?.length
@@ -907,6 +907,12 @@
 
       if(value.banReview&&!value.banReview.kept)card.append(node('p','禁招另打 300 场复核过，没有明显提升，不用禁。','elite-result-note'));
       if(lentNote)card.append(node('p',lentNote,'elite-result-note'));
+      if(s.trueRuns&&value.mode!=='bloc')card.append(node('p','胜率是用游戏自己的程序、按现在的天气'+(s.sky?'（'+s.sky+'）':'')+'实打出来的。'+(s.swapped?'几支接近的队伍都实打过，这支最高。':''),'elite-result-note'));
+      else if(s.trueNote){
+        const line=node('p','这次没能用游戏程序实打，胜率是估算的，胜负难料的首领可能偏高。原因：'+s.trueNote,'elite-result-note');
+        line.dataset.tone='warn';
+        card.append(line);
+      }
 
       if(value.mode!=='tower'){
         const maxSlots=value.mode==='bloc'?10:6;
@@ -977,6 +983,44 @@
       return base;
     }
 
+    /* ---------- 实打复核 ---------- */
+    // 模拟核心挑好队伍后，用游戏自己的程序把它打几百场，显示和比较都以实打的为准；没打成就保留估算的
+    function trueTarget({mode,boss,tier,region,blocBossId,blocTaste}){
+      if(mode==='league_elite')return {region,tier};
+      if(mode==='world_boss')return {zoneId:493,tier:0};
+      if(mode==='bloc')return {bloc:{day:daily.bloc?.day||'',boss:blocBossId,taste:blocTaste}};
+      const zoneId=Number(String(boss||'').split(':')[0])||0;
+      if(!zoneId||!['legend_elite','legend_capture','mega_raid'].includes(mode)||mode==='legend_capture'&&cleared.isRoam?.[zoneId])return null;
+      return {zoneId,tier:mode==='legend_capture'?0:Number(tier)||(mode==='mega_raid'?1:0)};
+    }
+    // teams：几支队伍，每只写 {index,ban?,level?,rank?}，index 是仓库里的序号。扫荡时少打一些
+    const askTrue=(box,target,teams)=>send('mega-elite-true',{options:{rosterId:box.rosterId,target,teams,runs:autoGoRunning?200:400,ms:autoGoRunning?3000:6000}});
+    async function trueRate(found,options){
+      const {box,indices,value}=found, target=trueTarget(options);
+      if(!target)return found;
+      const teams=[value.team,...target.bloc?[]:value.others||[]].filter(team=>team.length&&team.every(mon=>Number.isInteger(mon.boxIndex)));
+      if(teams[0]!==value.team)return found;
+      // 没开自动禁招、又没推荐禁招的，按它现在的禁招打
+      const banned=mon=>!options.keepBans&&options.mode!=='mega_raid'&&options.mode!=='bloc'&&!box.mons[indices[mon.boxIndex]]?.lent
+        &&(autoBanToggle?.checked||!autoGoRunning&&mon.banKeys?.length);
+      status.textContent='正在用游戏程序实打，核对胜率…';
+      const reply=await askTrue(box,target,teams.map(team=>team.map(mon=>({index:indices[mon.boxIndex],...banned(mon)?{ban:mon.banKeys||[]}:{}}))));
+      const {summary}=value;
+      if(!reply?.runs){summary.trueNote=(reply?.error||(reply?.blocked?'游戏不让这支队伍进场':'游戏页没有回应'))+'。';return found;}
+      summary.trueRuns=reply.runs;
+      summary.sky=reply.sky||'';
+      if(target.bloc){summary.avgProgressSteps=reply.steps;summary.avgTotalDamage=reply.damage;return found;}
+      summary.guess=summary.winRate;
+      summary.winRate=reply.win/reply.runs;
+      if(reply.index){
+        value.team=teams[reply.index];
+        value.banOptAlert=value.banReview=null;
+        summary.swapped=true;
+        delete summary.avgSurvivors;delete summary.avgRounds;
+      }
+      return {...found,winRate:summary.winRate};
+    }
+
     async function runTeam(options,box,{useExclusions=true,onReady}={}){
       const indices=box.mons.flatMap((_,index)=>useExclusions&&excluded.has(box.choices?.[index]?.key)?[]:[index]);
       if(!indices.length)return {box,indices};
@@ -988,7 +1032,7 @@
         return groupMap.get(key);
       });
       const value=await request('run',{...options,strategy,autoSwitch:box.autoSwitch,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
-      return {box,indices,value,winRate:Number(value?.summary?.winRate)||0};
+      return trueRate({box,indices,value,winRate:Number(value?.summary?.winRate)||0},options);
     }
 
     // 自己的队伍胜率低于所选门槛时，才读取好友助战再算一次；胜率更高才换成带助战的结果
@@ -1114,8 +1158,15 @@
           return window.SpiderEliteLocalEngine.call(op,{...options,...extra,autoSwitch:box.autoSwitch,groups:group,bonus:box.bonus,
             mons:list.map(({id,level,rank,shiny,taste})=>({id,level,rank,shiny,taste}))});
         };
-        const plan=await window.SpiderEliteRaise.plan({
-          mons,target,xp:info.xp,stopped:()=>raiseStop,
+        // 试的时候用模拟核心，下结论前用游戏程序实打
+        const target1=trueTarget(options), place=new Map(box.choices.map((choice,index)=>[choice.key,index]));
+        const real=async team=>{
+          if(!target1)return null;
+          const reply=await askTrue(box,target1,[team.map(({uid,level,rank})=>({index:place.get(uid),level,rank}))]);
+          return reply?.runs?reply.win/reply.runs:null;
+        };
+        const planFor=goal=>window.SpiderEliteRaise.plan({
+          mons,target:goal,xp:info.xp,stopped:()=>raiseStop,
           progress:text=>sayRaise(text+'…（已试 '+steps+' 种）'),
           search:async list=>{
             steps++;
@@ -1124,11 +1175,25 @@
           },
           measure:async(team,final)=>{
             steps++;
-            return (await ask('measure',{runs:final?1000:300,seed:final?8123:5003},team)).winRate;
+            const win=final?await real(team):null;
+            return win!=null?win+goal-target:(await ask('measure',{runs:final?1000:300,seed:final?8123:5003},team)).winRate;
           }
         });
+        // 估的说现在就能打，实打却不够：差多少就把目标提高多少，重新算
+        let goal=target, plan;
+        for(let round=0;round<3;round++){
+          plan=await planFor(goal);
+          if(plan.state!=='ready'){if(plan.win!=null)plan.win-=goal-target;break;}
+          const win=await real(plan.team);
+          if(win==null)break;
+          const guess=plan.win;
+          plan.win=win;
+          if(win>=target-.01)break;
+          goal=Math.min(.995,guess+target-win);
+        }
+        if(plan.state==='plan'&&plan.nowTeam)plan.now=await real(plan.nowTeam)??plan.now;
         const want=pctFmt.format(target);
-        if(plan.state==='ready')sayRaise('现在的仓库就能打，胜率约 '+pctFmt.format(plan.win)+'。点上面的「开始模拟」看阵容。');
+        if(plan.state==='ready')sayRaise((plan.win>=target-.01?'现在的仓库就能打，胜率约 ':'现在最好的队伍胜率约 ')+pctFmt.format(plan.win)+'。点上面的「开始模拟」看阵容。');
         else if(plan.state==='impossible')sayRaise('现有的宝可梦全部练到 100 级、5 阶，胜率也只有约 '+pctFmt.format(plan.win)+'，到不了 '+want+'。');
         else{
           const cost=await send('mega-elite-box',{options:{raiseInfo:plan.team.map(mon=>mon.src.uid)}});
@@ -1166,6 +1231,13 @@
       const measure=indices=>request('measure',{...options,runs:1000,seed:8123,strategy,autoSwitch:box.autoSwitch,
         mons:indices.map(index=>box.mons[index]),groups:indices.map((_,i)=>i),bonus:box.bonus});
       const best=await measure(slots.map(slot=>slot.index)),old=now.length?await measure(now):null;
+      // 要不要换掉现在的队伍，用游戏程序各打一批来定
+      const truth=async indices=>{
+        const reply=await askTrue(box,{zoneId,tier:tier||1},[indices.map(index=>({index}))]);
+        return reply?.runs?reply.win/reply.runs:null;
+      };
+      const bestTrue=await truth(slots.map(slot=>slot.index)),oldTrue=old&&bestTrue!=null?await truth(now):null;
+      if(bestTrue!=null&&(!old||oldTrue!=null)){best.winRate=bestTrue;if(old)old.winRate=oldTrue;}
       const quicker=strategy==='fast'&&old?.winRate>=.95&&best.rounds<old.rounds*.95;
       const keep=!!old&&!quicker&&old.winRate>=best.winRate-.02;
       const win=keep?old.winRate:best.winRate;

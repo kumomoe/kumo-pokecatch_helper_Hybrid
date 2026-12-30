@@ -56,12 +56,16 @@
     const source=await readGameBundle(info);
     if(!source)return {error:'未能读取到游戏脚本，请刷新游戏后再试。'};
     if(bundleSeen()!==bundle)return {error:'游戏构建已切换，请重新适配。'};
-    let megaReason,casinoReason;
+    let megaReason,casinoReason,battleReason;
+    // 战斗规则直接和正在运行的游戏对，读不到就先不下结论，稍后再校验
+    const battle=await window.MegaMineRequest?.({type:'mega-elite-rules'},true);
+    if(!Array.isArray(battle?.changed))return {error:'等待游戏载入后再校验。'};
+    battleReason=battle.changed.length?battle.changed.join('、')+'与插件规则不同':'';
     try{megaReason=window.SpiderStaticMega.verify(source,D.candidates);}
     catch{megaReason='未能从游戏脚本读取 Mega 石静态规则表';}
     try{casinoReason=window.MegaCasino.verifyContent(source);}
     catch{casinoReason='未能从游戏脚本读取游戏城静态规则表';}
-    return {bundle,modules:{mega:!megaReason,casino:!casinoReason},megaReason,casinoReason};
+    return {bundle,plugin:chrome.runtime.getManifest().version,modules:{mega:!megaReason,casino:!casinoReason,battle:!battleReason},megaReason,casinoReason,battleReason};
   }
   let job = null;
   let gained = null;   // 刚拿到的，给战斗页的进度条报喜
@@ -2928,6 +2932,7 @@
     }
     if(request.sweepLease)sweepSeenAt=Date.now();
     if(request.type==='mega-elite-box')return window.MegaMineRequest?.(request,true)||{error:'游戏仓库暂不可用。'};
+    if(request.type==='mega-elite-true')return globalThis.SpiderTrueRate?.handle(request)||{error:'请刷新游戏页再试。'};
     if(request.type==='mega-elite-apply'){
       const reply=window.MegaMineRequest?.(request,true)||{error:'游戏队伍暂不可用。'};
       return request.options?.mode==='roam_team'?Promise.resolve(reply).then(async data=>{
