@@ -70,11 +70,11 @@
     return (4294967296 * (2097151 & b) + (a >>> 0)) / 9007199254740992;
   }
 
-  function roll(save, k, channel) {
+  function roll(save, k, channel, key='egg') {
     if (window.MegaModel && typeof window.MegaModel.roll === 'function') {
-      return window.MegaModel.roll(save, 'egg', k, channel);
+      return window.MegaModel.roll(save, key, k, channel);
     }
-    const text = [String(save.trainer?.since ?? '') + ':' + String(save.trainer?.id ?? ''), 'egg', k, channel].join('|');
+    const text = [String(save.trainer?.since ?? '') + ':' + String(save.trainer?.id ?? ''), key, k, channel].join('|');
     return hashStr(text);
   }
 
@@ -86,7 +86,7 @@
     if ('shiny' in egg) return !!egg.shiny;
     if (locked) return false;
     const baseRate = egg.sp ? (+egg.sp === 2 ? SHINY_RATE : 0.1) : NORMAL_RATE;
-    const rate = baseRate * (egg.bx ? 2 : 1);
+    const rate = baseRate * (egg.bx ? 2 : 1) * (egg.sd || 1);
     const r = Number.isInteger(egg.k) ? roll(save, egg.k, 0) : hashStr(String(egg.uid ?? egg.laidAt ?? ''));
     return r < rate;
   }
@@ -113,7 +113,8 @@
     document.addEventListener('spider-road-result', receive);
     document.dispatchEvent(new CustomEvent('spider-road-request', {detail: JSON.stringify({rid, cmd: 'egg-layers'})}));
     document.removeEventListener('spider-road-result', receive);
-    return Array.isArray(list) ? new Set(list) : null;
+    const ids = list?.uids ?? list;
+    return Array.isArray(ids) ? Object.assign(new Set(ids), {mult:list.mult || 1, two:list.two || 0}) : null;
   }
 
   function getLayers(save, laying, names) {
@@ -130,19 +131,19 @@
   }
 
   // 往后找最近的一颗刺刺耳（亲代不闪、不吃果时就是普通的）、闪光刺刺耳，以及提前吃果就会闪的刺刺耳
-  function findSpiky(save, laid) {
+  function findSpiky(save, laid, mult=1, seconds) {
     const found = {};
     for (let offset = 0; offset < 10000 && !found.shiny; offset++) {
-      if (roll(save, laid + offset, 2) >= SPIKY_RATE) continue;
+      if (seconds?.has(offset) || roll(save, laid + offset, 2) >= SPIKY_RATE) continue;
       const r = roll(save, laid + offset, 0);
       found.normal ??= offset;
-      if (r < SHINY_BERRY_RATE) found[r < SHINY_RATE ? 'shiny' : 'berry'] ??= offset;
+      if (r < SHINY_BERRY_RATE * mult) found[r < SHINY_RATE * mult ? 'shiny' : 'berry'] ??= offset;
     }
     return found;
   }
 
   function predictAll(save, laying) {
-    const layers = getLayers(save, laying, readPenNames());
+    const layers = getLayers(save, laying, readPenNames()), mult=laying.mult || 1;
     const laid = getLaid(save);
     const bx = Math.max(0, Math.floor(Number(save?.pension?.bx) || 0));
 
@@ -159,13 +160,20 @@
       return layers[Math.min(layers.length - 1, Math.max(0, idx))];
     };
 
+    const seconds = new Set();
+    if (laying.two) for (let i=0;i<10000;i++) {
+      const k=laid+i;
+      if (roll(save,k,0,'two') >= laying.two) continue;
+      if (SPIKY_PARENTS.has(pickLayer(k)?.mon.id) && roll(save,k,2)<SPIKY_RATE) continue;
+      seconds.add(++i);
+    }
     for (let offset = 0; offset < maxScan; offset++) {
       const k = laid + offset;
       const r = roll(save, k, 0);
-      const isN = r < NORMAL_RATE;
-      const isNB = !isN && r < NORMAL_BERRY_RATE;
-      const isS = r < SHINY_RATE;
-      const isSB = !isS && r < SHINY_BERRY_RATE;
+      const isN = r < NORMAL_RATE * mult;
+      const isNB = !isN && r < NORMAL_BERRY_RATE * mult;
+      const isS = r < SHINY_RATE * mult;
+      const isSB = !isS && r < SHINY_BERRY_RATE * mult;
 
       const needRecord = offset < 50 ||
         (isN && normalHits.length < 5) ||
@@ -181,8 +189,8 @@
         continue;
       }
 
-      const layer = pickLayer(k);
-      const item = { offset, k, r, isN, isNB, isS, isSB, layer, spiky: roll(save, k, 2) < SPIKY_RATE };
+      const second=seconds.has(offset), layer = pickLayer(second ? k-1 : k);
+      const item = { offset, k, r, isN, isNB, isS, isSB, layer, second, spiky: !second && roll(save, k, 2) < SPIKY_RATE };
 
       if (offset < 50) list50.push(item);
       if (isN && normalHits.length < 5) normalHits.push(item);
@@ -191,7 +199,7 @@
       if (isSB && shinyBerryHits.length < 10) shinyBerryHits.push(item);
     }
 
-    return { laid, bx, layers, normalHits, normalBerryHits, shinyHits, shinyBerryHits, list50, spiky: findSpiky(save, laid) };
+    return { laid, bx, layers, normalHits, normalBerryHits, shinyHits, shinyBerryHits, list50, spiky: findSpiky(save, laid, laying.mult, seconds) };
   }
 
   function el(tag, className, text) {
@@ -323,7 +331,7 @@
       const row = el('div', 'segg-50-row' + cls);
       const left = el('div', 'segg-50-left');
       left.append(
-        el('b', '', '第' + (it.offset + 1) + '颗'),
+        el('b', '', '第' + (it.offset + 1) + '颗' + (it.second ? '·双生' : '')),
         el('span', 'segg-k', 'k' + it.k)
       );
       const tags = el('div', 'segg-50-tags');
@@ -512,8 +520,9 @@
       const eggMarks = new Map();
       for (const egg of eggs) {
         if (!egg?.uid) continue;
-        const shiny = isIncubatorEggShiny(save, egg), spiky = Number(egg.id) === SPIKY_ID;
-        if (shiny || spiky) eggMarks.set(String(egg.uid), { shiny, text: spiky ? (shiny ? '✨ 闪刺' : '⚡ 普刺') : '✨ 闪蛋' });
+        const twin = egg.two && isIncubatorEggShiny(save, {id:egg.id, sp:egg.sp, sd:egg.sd, ...egg.two});
+        const shiny = isIncubatorEggShiny(save, egg) || twin, spiky = Number(egg.id) === SPIKY_ID;
+        if (shiny || spiky) eggMarks.set(String(egg.uid), { shiny, text: twin ? '✨ 双生闪' : spiky ? (shiny ? '✨ 闪刺' : '⚡ 普刺') : '✨ 闪蛋' });
       }
       for (const card of document.querySelectorAll('#pen-eggs .pen-egg[data-egg]')) {
         const mark = eggMarks.get(card.dataset.egg || '');
@@ -566,9 +575,9 @@
     const laid = getLaid(save);
     const bx = Number(save?.pension?.bx) || 0;
     const monsSig = (save?.pension?.mons || []).map(x => x?.mon ? (x.mon.uid + ':' + x.mon.id + ':' + (x.mon.shiny ? 1 : 0)) : '').join(',');
-    const eggsSig = (save?.pension?.eggs || []).map(e => e ? (e.uid + ':' + (e.k ?? '') + ':' + (e.sp ?? '') + ':' + (e.bx ?? '') + ':' + (e.so ?? '')) : '').join(',');
+    const eggsSig = (save?.pension?.eggs || []).map(e => e ? (e.uid + ':' + (e.k ?? '') + ':' + (e.sp ?? '') + ':' + (e.bx ?? '') + ':' + (e.so ?? '') + ':' + (e.sd ?? '')) : '').join(',');
     const colsSig = [colPrefs.c1 !== false, colPrefs.c2 !== false, colPrefs.c3 !== false, colPrefs.c4 !== false].map(Number).join('');
-    const stamp = [save.trainer.since, save.trainer.id, laid, bx, monsSig, [...laying], eggsSig, colsSig].join('|');
+    const stamp = [save.trainer.since, save.trainer.id, laid, bx, monsSig, laying.mult, laying.two, [...laying], eggsSig, colsSig].join('|');
 
     let overlay = document.getElementById(OVERLAY_ID);
     if (!overlay || overlay.parentElement !== scene) {
@@ -627,7 +636,7 @@
     const save = readSave();
     const laying = readLayers();
     if (!save?.trainer || !laying) return {html:'', waiting:true};
-    const stamp = JSON.stringify([save.trainer, getLaid(save), save.pension, [...laying], colPrefs]);
+    const stamp = JSON.stringify([save.trainer, getLaid(save), save.pension, laying.mult, laying.two, [...laying], colPrefs]);
     if (dockCache?.stamp === stamp) return dockCache;
     const container = document.createElement('div');
     renderOverlay(container, predictAll(save, laying));

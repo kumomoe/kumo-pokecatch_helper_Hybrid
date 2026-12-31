@@ -721,7 +721,7 @@
   }
   // 游戏更新后哪类规则变了，红字写在各自那一页的最上面
   const ruleNames={mega:'Mega 石',casino:'游戏城',battle:'战斗'};
-  const verifiedBuildKey='megaVerifiedStaticBuild';
+  const verifiedBuildKey='megaVerifiedStaticBuild:local:0.6.401:1h0a2269v9v:mega401';
   const pluginVersion=chrome.runtime.getManifest().version;
   let verifiedBuild=null,verifying=false,verifyError='',autoVerifiedBuild='';
   async function runVerify(silent){

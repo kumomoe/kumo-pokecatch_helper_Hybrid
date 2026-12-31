@@ -1,5 +1,5 @@
 // 离线抓神兽：进到捕捉区域后刷新页面，停在标题页，用游戏当前的程序算出离线多久会抓到。
-// 要等太久就进游戏再离开一次，换一个结果；很快能抓到就等到那时自动点「继续」。
+// 刷新不能重置投球序号。仅等待模拟命中的时段，超出上限则退出离线任务。
 // 每一步先把任务存好再动作；情况对不上就停下来等玩家处理，不重复点。
 (() => {
   'use strict';
@@ -104,7 +104,7 @@
     const { find } = card(), art = find('img'), src = '/assets/pokemon/' + (job.shiny ? 'shiny/' : '') + job.foe + '.png';
     if (art.getAttribute('src') !== src) art.src = src;
     find('strong').textContent = '离线抓 · ' + (job.shiny ? '异色 ' : '') + job.name;
-    find('small').textContent = job.rolls ? '已经换过 ' + job.rolls + ' 次结果' : '第一次计算';
+    find('small').textContent = job.rolls ? '已复算 ' + job.rolls + ' 次' : '第一次计算';
     const time = find('time'), seconds = Math.ceil((left || 0) / 1000);
     time.hidden = left == null;
     time.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
@@ -119,9 +119,9 @@
     find('.stop').textContent = closed ? '关闭' : resume ? '放弃' : '停止';
   }
   const facts = () => [
-    job.rate && ['每个球抓到', (job.rate * 100).toFixed(2) + '%'],
+    job.rate && ['下一球捕获率', (job.rate * 100).toFixed(2) + '%'],
     job.ballMs && ['大约多久扔一个球', minutes(job.ballMs)],
-    job.cut && ['超过多久就换一次', minutes(job.cut) + (job.own ? '（您设的）' : '')],
+    job.cut && ['最多等待', minutes(job.cut) + (job.own ? '（您设的）' : '')],
     job.lost && ['离开时的存档', job.lost]
   ].filter(Boolean);
 
@@ -166,7 +166,7 @@
   }
   async function finish(result) {
     const last = { ...result, zoneId: job.zoneId, raid: job.raid || '', foe: job.foe, shiny: job.shiny, name: job.name, rolls: job.rolls, ms: Date.now() - job.startedAt, at: Date.now() };
-    show({ text: result.caught ? '抓到了！换了 ' + job.rolls + ' 次结果，一共用了 ' + minutes(last.ms) + '。' : result.reason, bad: !result.caught, closed: true });
+    show({ text: result.caught ? '抓到了！一共用了 ' + minutes(last.ms) + '。' : result.reason, bad: !result.caught, closed: true });
     globalThis.SpiderLog?.note('offline',result.caught?'捕捉成功':'结束离线捕捉',last);
     await chrome.storage.local.set({ [lastKey(job)]: last });
     await chrome.storage.local.remove(KEY);
@@ -236,28 +236,24 @@
       }
       show({ text: '正在用游戏自己的程序算离线结果…', rows: facts() });
       await openEngine();
-      const known = job.ballMs && job.rate, overhead = job.cycles.length ? [...job.cycles].sort((a, b) => a - b)[job.cycles.length >> 1] : 8000;
-      // 玩家设了最多等多久就照玩家的，没设才估算
-      const own = Math.min(480, Number((await chrome.storage.local.get(WAIT))[WAIT]) || 0) * 60000;
-      const cutOf = async () => own || (await ask({ type: 'cut', mean: job.ballMs * (job.mean || 1 / job.rate), overhead })).cut;
-      const look = maxMs => ask({ type: 'away', save: raw, target: targetOf(job), maxMs, now: Date.now() });
-      let cut = known ? await cutOf() : 0, result = await look(known ? cut + 1000 : Math.max(1800000, own + 1000));
+      // 保留原先首次模拟的 30 分钟窗口。固定投球序列不能按刷新成本优化。
+      const own = Math.min(480, Math.max(0, Number((await chrome.storage.local.get(WAIT))[WAIT]) || 0)) * 60000;
+      const cut = own || 1800000;
+      const result = await ask({ type:'away', save:raw, target:targetOf(job), maxMs:cut+1000, now:Date.now() });
       if (!alive()) return;
       if (result.state === 'moved') throw Error('存档里的战斗和要抓的不一样');
-      if (result.state === 'miss' && !result.balls && !known) {
-        if (result.defeats >= 8) { await enter(alive, raw, '离线打了 ' + result.defeats + ' 场全输，这支队伍打不赢，先不抓了'); return; }
-        result = await look(7200000);
-        if (!alive()) return;
-      }
-      if (result.balls >= 3 || !known && result.balls) await keep({ ballMs: result.ballMs, rate: result.rate, mean: result.mean });
-      if (!job.ballMs) { await enter(alive, raw, '离线两小时都扔不出球，这支队伍打不赢，先不抓了'); return; }
-      cut = await cutOf();
-      await keep({ cut, own: !!own });
+      if (result.state === 'caught') { await enter(alive, raw, '存档显示已捕获'); return; }
+      await keep({cut, own:!!own, rate:result.rate, ballMs:result.ballMs});
       if (result.state === 'left' && result.leftMs <= cut) { await enter(alive, raw, job.raid ? '今天的团体战马上要换了，来不及抓' : '区域马上要关闭，来不及抓了'); return; }
       const hit = result.state === 'hit' && result.ms <= cut;
-      const wait = Math.max(MIN_AWAY, hit ? result.ms + MARGIN : 0);
+      if (!hit) {
+        await enter(alive, raw, !result.balls && result.defeats >= 8 ? '离线模拟连续战败，请检查队伍' :
+          minutes(cut) + '内未模拟到捕获，刷新不会重置投球序号，结束离线抓');
+        return;
+      }
+      const wait = Math.min(cut, Math.max(MIN_AWAY, result.ms + MARGIN));
       const skew = ((await engine(targetOf(job)))?.clock ?? Date.now()) - Date.now();
-      const due = hit ? result.tick + wait - skew : Date.now() + 150;
+      const due = result.tick + wait - skew;
       await keep({ phase: 'waiting', expect: hit });
       if (await countdown(alive, raw, due, hit, result)) return;
     }
@@ -292,7 +288,7 @@
         return true;
       }
       show(hit ? { text: '算出 ' + minutes(result.ms) + '后抓到。到时间自动上线，请不要关这个页面。', left, rows: facts() }
-        : { text: result.state === 'hit' ? '这次要等 ' + minutes(result.ms) + '，太久了，换一个结果。' : '这段时间里抓不到，换一个结果。', rows: facts() });
+        : { text: result.state === 'hit' ? '预计要等 ' + minutes(result.ms) + '，超过等待上限。' : '这段时间里未预测到捕获。', rows: facts() });
       await sleep(hit ? 500 : 80);
     }
     return true;
@@ -304,7 +300,7 @@
   async function afterEnter(alive) {
     show({ text: '正在进游戏，核对有没有抓到…', rows: facts() });
     let state = null;
-    // 知道这次抓不到、只是进来换一个结果的，不用等离线小结
+    // 知道这次抓不到、中途恢复旧任务的，不用等离线小结
     const pass = !job.expect && !job.giveUp;
     // 「继续」那一下没点进去（网慢，或刚好又刷新了一次）：保活那边让着这里不会点，所以自己再点，不能两边都干等
     let pressed = Date.now();
@@ -334,7 +330,7 @@
     if (job.lent?.some(uid => !state.lent?.includes(uid))) { await finish({ caught: false, again: true, reason: '借来的精灵被好友收回了，重新配队再抓' }); return; }
     const wrong = job.wrong + (job.expect ? 1 : 0);
     if (wrong >= 2) { await finish({ caught: false, reason: '两次算出会抓到，实际都没有，预测不准，先停用' }); return; }
-    if (job.rolls + 1 >= LIMIT) { await finish({ caught: false, reason: '换了 ' + LIMIT + ' 次结果还没抓到，先停下' }); return; }
+    if (job.rolls + 1 >= LIMIT) { await finish({ caught: false, reason: '复算了 ' + LIMIT + ' 次还没抓到，先停下' }); return; }
     const gap = Math.max(ROUND, Math.min(600, Number((await chrome.storage.local.get(GAP))[GAP]) || 0) * 1000);
     if (gap > ROUND) show({ text: '两次刷新至少隔 ' + gap / 1000 + ' 秒，等一下再走…', rows: facts() });
     await sleep(Math.max(pass ? job.settle || SETTLE : 1800, gap - (Date.now() - job.leftAt)));

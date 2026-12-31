@@ -2107,7 +2107,7 @@
             if(!spot.open)why.push('章节未开放');
             if(!spot.on||!spot.open59&&spot.open59!==undefined)why.push('等待天气、时段或潮汐');
             if(spot.team?.length)why.push('需上阵 '+spot.team.map(name).join('、'));
-            if(egg&&((s.pension?.wait||[]).length||G.pension().eggs.length>=(G.pension().open?.eggs||1)))why.push('等待空蛋位');
+            if(egg&&((s.pension?.wait||[]).length||G.pension().eggs.length>=(G.penOpen?.('eggs') ?? G.pension().open?.eggs ?? 1)))why.push('等待空蛋位');
             if(!spot.raw)why.push('地点待核对');
             spot.why=why.join(' · ');
           }
