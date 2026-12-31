@@ -6,7 +6,7 @@
   const KEY = 'spiderFastPage', GOOD = 760, BAD = 950, WARM_MOST = 150000, REST = 600000;
   let set = { on: false, secs: 5 }, note = '', warming = 0, restUntil = 0, busy = false, applied = null;
   const clean = saved => ({ on: saved?.on === true, secs: Math.min(300, Math.max(2, Math.round(Number(saved?.secs)) || 5)) });
-  const log = text => globalThis.SpiderLog?.note('home', '不看战斗打得快：' + text);
+  const log = text => globalThis.SpiderLog?.note('fast', text);
   const main = (op, options) => globalThis.SpiderMain(op, options);
   async function warm(go) { warming = go ? Date.now() : 0; await main('fast-warm', { go }); }
   async function tick() {

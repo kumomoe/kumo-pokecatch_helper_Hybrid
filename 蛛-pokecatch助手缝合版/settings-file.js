@@ -14,20 +14,20 @@
       @:spiderPcStatSort @:spiderPenStatSort @:spiderFriendCleanV1`],
     ['交换', `p:spiderTradeFilterEnabled p:spiderTradeEstimateEnabled p:spiderTradeFavEnabled p:spiderTradeFirstStageEnabled p:spiderTradeHeatEnabled p:spiderTradeKeepEnabled p:spiderTradeMarketEnabled
       p:spiderTradeRegionEnabled p:spiderTradeUncollectedEnabled p:spiderTradeVerdictEnabled p:spiderTradeRegion o:spiderTradeAuto o:spiderTradeLists`],
-    ['战斗和扫荡', `p:spiderEliteActiveMode p:spiderEliteAutoBan p:spiderEliteCatchMethod a:spiderEliteExclusions p:spiderEliteHideCleared p:spiderEliteHideTiers p:spiderEliteIgnoreMining p:spiderEliteLend
-      p:spiderEliteLendRate p:spiderEliteRuns p:spiderEliteSkipGem p:spiderEliteStrategy p:spiderEliteSweepBerry p:spiderEliteSweepCatchNormal p:spiderEliteSweepCatchShiny
-      a:spiderEliteSweepLeagues a:spiderEliteSweepLegends p:spiderEliteSweepRaid p:spiderEliteSweepRate p:spiderEliteSweepAnyRate p:spiderEliteSweepStreak p:spiderOfflineGap p:spiderOfflineWait p:spiderStoryRate p:megaAutoOptimizeRaid`],
-    ['刷取', 'a:megaBatchTargets *:megaQueueSort p:megaAutoConfirmReward p:megaAutoEatBerry *:megaBerryRules o:spiderLoopCustom a:spiderLoopQuests'],
+    ['战斗和扫荡', `p:spiderEliteActiveMode p:spiderEliteAutoBan  a:spiderEliteExclusions p:spiderEliteHideCleared p:spiderEliteHideTiers p:spiderEliteIgnoreMining p:spiderEliteLend
+      p:spiderEliteLendRate p:spiderEliteRuns p:spiderEliteSkipGem p:spiderEliteStrategy p:spiderEliteSweepCatchNormal p:spiderEliteSweepCatchShiny
+      a:spiderEliteSweepLeagues a:spiderEliteSweepLegends o:spiderPadV1 p:spiderEliteSweepRate p:spiderEliteSweepAnyRate p:spiderEliteSweepStreak p:spiderStoryRate p:megaAutoOptimizeRaid`],
+    ['刷取', 'a:megaBatchTargets o:spiderRaidBerryV1 *:megaQueueSort p:megaAutoConfirmReward p:megaAutoEatBerry *:megaBerryRules o:spiderLoopCustom a:spiderLoopQuests'],
     ['地下通道', `p:mineDeepMode p:mineTenDeepMode p:mineFromSlots p:mineFromTen p:mineLendSlotsEnabled p:mineLendTenEnabled a:mineManualExcludedUids *:mineManualReservedTeam p:minePaceHours p:minePaceSlots
       p:minePaceTen p:mineTempBans a:mineWantSlots a:mineWantTen p:mineXrayCapSlots p:mineXrayCapSlotsEnabled p:mineXrayCapTen p:mineXrayCapTenEnabled o:spiderMineAuto p:spiderMineCorePctV2`],
-    ['异色和孵蛋', 'p:spiderEggPredictEnabled p:spiderEggPredictDocked *:spiderEggPredictCols o:spiderEggKeepV1 o:spiderPenTrainV1 o:spiderEggNurseV1 o:spiderTeamTrainV1 o:spiderTrainPicksV1 a:spiderEggWishV1 p:spiderRoadPredictEnabled o:spiderRoadPlanV1 a:spiderRoadWishV1 o:spiderRoadPickSort'],
+    ['异色和孵蛋', 'p:spiderEggPredictEnabled *:spiderEggPredictCols o:spiderEggKeepV1 o:spiderPenTrainV1 o:spiderTeamTrainV1 o:spiderTrainPicksV1 a:spiderEggWishV1 p:spiderRoadPredictEnabled o:spiderRoadPlanV1 a:spiderRoadWishV1 o:spiderRoadPickSort'],
     ['培养和背包', `p:spiderPokeblockAutoSelect p:spiderPokeblockQuickMaxEnabled p:spiderSellKeep10 o:spiderCasino @:spiderGemHoldV1 #:spiderCandyMode #:spiderCandyPref #:spiderCandyRareXp
       #:spiderCandyRankedOnly #:spiderCandyShinyOnly #:spiderCandyLegendOnly #:spiderCandyTarget`],
-    ['总览任务', 'o:spiderTaskQueueV1 o:spiderBerryKeepV1 o:spiderFastPage o:spiderTitanAway o:spiderRaidAway'],
+    ['总览任务', 'o:spiderTaskQueueV1 o:spiderBerryKeepV1 o:spiderFastPage'],
     ['保活和备份', 'o:spiderKeepAliveV1 p:spiderRefreshResume p:spiderSaveBackup'],
     ['郊狼', 'o:spiderCoyoteConditions o:spiderCoyotePanel'],
   ].map(([name, list]) => ({ name, items: list.trim().split(/\s+/).map(item => { const at = item.indexOf(':'); return { kind: item.slice(0, at), key: item.slice(at + 1) }; }) }));
-  const ITEMS = GROUPS.flatMap(group => group.items), BEFORE = 'spiderSettingsBefore', MARK = 'spider-settings';
+  const ITEMS = GROUPS.flatMap(group => group.items), BEFORE = 'spiderSettingsBefore', SAID = 'spiderSettingsSaid', MARK = 'spider-settings';
   // 这几项里有各账号自己的内容：导出时只带现在这个账号的，名字换成记号，导入时再换成当时登录的账号
   const BY_ACCOUNT = { spiderTradeLists: 'lists', spiderGemHoldV1: 'all' };
   // 精灵编号只对同一个账号有用
@@ -36,16 +36,12 @@
   const REST = {
     spiderTaskQueueV1: ['战斗任务', v => v.on, v => ({ ...v, on: false, account: '', doing: '' })],
     spiderMineAuto: ['地下通道自动派出', v => v.on, () => ({ on: false })],
-    spiderEggKeepV1: ['孵蛋托管', v => v.on, v => ({ ...v, on: false, account: null })],
+    spiderEggKeepV1: ['孵蛋托管和每天自动许愿', v => v.on || v.wish, v => ({ ...v, on: false, wish: false, account: null })],
     spiderTeamTrainV1: ['队伍自动练级', v => v.on, v => ({ ...v, on: false, account: null })],
-    spiderEggNurseV1: ['收蛋带上差不多娃娃', v => v.on, () => ({ on: false, account: null })],
     spiderPenTrainV1: ['培育屋自动练级', v => v.on, v => ({ ...v, on: false, account: null })],
     spiderTradeAuto: ['自动重挂和自动交换清单', v => v.on || v.list, v => ({ ...v, on: false, list: false, account: '' })],
     spiderBerryKeepV1: ['树果保持', v => v.on, v => ({ ...v, on: false })],
     spiderFastPage: ['不看战斗打得快', v => v.on, v => ({ ...v, on: false })],
-    spiderEliteCatchMethod: ['扫荡离线抓', v => v === 'offline', () => 'online'],
-    spiderTitanAway: ['超级团体战离线抓', v => v.on, () => ({ on: false, both:true })],
-    spiderRaidAway: ['每日团闪离线抓', v => v.on, () => ({ on: false })],
   };
 
   const isPlain = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -81,12 +77,7 @@
 
   /* 导出：没改过的也记下名字，导入时一起改回默认，两边才会一模一样 */
   async function build(send) {
-    const titan = window.MegaStoneRules.titanAway;
-    const saved = await chrome.storage.local.get([...ITEMS.filter(item => !'@#'.includes(item.kind)).map(item => item.key),titan.legacy]);
-    if (saved[titan.key] || saved[titan.legacy]) {
-      const {on,at} = titan.read(saved);
-      saved[titan.key] = {on,at,both:true};
-    }
+    const saved = await chrome.storage.local.get(ITEMS.filter(item => !'@#'.includes(item.kind)).map(item => item.key));
     const page = await send('mega-prefs', { op: 'read' }), who = page?.trainer || null, set = {}, plain = [], missed = [];
     for (const { kind, key } of ITEMS) {
       if (kind === '@' && !page?.items) { missed.push(key); continue; }
@@ -120,16 +111,48 @@
       if (kind === '@' && !isPlain(inner)) { bad.push(key); continue; }
       set[key] = kind === '@' ? scrub(inner) : scrub(raw);
     }
-    // 兼容只有普通捕捉选项的旧备份。离线功能导入后仍须手动开启。
-    if (!set.spiderTitanAway && isPlain(data.set.spiderTitanNormalAway)) set.spiderTitanAway = {on:data.set.spiderTitanNormalAway.on === true};
     const groups = GROUPS.map(({ name, items }) => ({ name, n: items.filter(({ key }) => key in set).length, all: items.filter(({ key }) => key in set || plain.has(key)).length })).filter(group => group.all);
     return { set, plain, bad, groups, at: Number(data.at) || 0, version: String(data.version || '').replace(/[^\w.一-龥 -]/g, '').slice(0, 30), account: String(data.account || '').slice(0, 20) };
+  }
+
+  /* 导入前先把正在跑的都停下，等它们把自己的状态存完再写。不然停下来的那一刻，它们会把旧设置又写回来，开关和实际做的就对不上。
+   * 只换外观和页面这类不会自己跑的，不用停 */
+  const QUIET = new Set(['外观', '页面', '郊狼']);
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const PICKS = 'spiderRoadPicksV1';
+  async function halt(names) {
+    if (names.every(name => QUIET.has(name))) return null;
+    const before = await chrome.storage.local.get([...Object.keys(REST), PICKS]);
+    await chrome.storage.local.set({ spiderStopAllTasksAt: Date.now() });
+    await pause(1600);
+    return before;
+  }
+  // 停下时一起关掉的，不管这次导入的有没有它，都要告诉玩家。路闪里手选的目标不该跟着没了，放回去
+  async function closed(before) {
+    const now = await chrome.storage.local.get(Object.keys(REST));
+    if (before[PICKS] !== undefined) await chrome.storage.local.set({ [PICKS]: before[PICKS] });
+    return Object.entries(REST).filter(([key, [, on]]) => before[key] && on(before[key]) && !(now[key] && on(now[key]))).map(([, [name]]) => name);
+  }
+  // 写完再读一遍：被旧的盖回去了就重写，最多三次。返回盖回去过几项
+  async function settle(put, drop) {
+    let fought = 0;
+    for (let i = 0; i < 3; i++) {
+      await pause(700);
+      const now = await chrome.storage.local.get([...Object.keys(put), ...drop]);
+      const wrong = Object.keys(put).filter(key => JSON.stringify(now[key]) !== JSON.stringify(put[key])), extra = drop.filter(key => key in now);
+      if (!wrong.length && !extra.length) break;
+      fought += wrong.length + extra.length;
+      if (extra.length) await chrome.storage.local.remove(extra);
+      if (wrong.length) await chrome.storage.local.set(Object.fromEntries(wrong.map(key => [key, put[key]])));
+    }
+    return fought;
   }
 
   async function apply(send, file, names) {
     const page = await send('mega-prefs', { op: 'read' }), who = page?.trainer || null;
     const same = !!file.account && file.account === await stampOf(who), rested = [], put = {}, drop = [], pageItems = {};
     let n = 0, skipped = 0, pageLost = false;
+    const before = await halt(names);
     for (const { items } of GROUPS.filter(group => names.includes(group.name))) for (const { kind, key } of items) {
       const has = key in file.set;
       if (!has && !file.plain.has(key)) continue;
@@ -153,7 +176,9 @@
     if (Object.keys(pageItems).length) await send('mega-prefs', { op: 'write', items: pageItems });
     if (drop.length) await chrome.storage.local.remove(drop);
     await chrome.storage.local.set(put);
-    return { n, skipped, rested, pageLost };
+    const fought = await settle(put, drop);
+    if (before) for (const name of await closed(before)) if (!rested.includes(name)) rested.push(name);
+    return { n, skipped, rested, pageLost, stopped: !!before, fought };
   }
 
   function setup(send, { save, copy }) {
@@ -196,7 +221,7 @@
       const line = make('div', 'line');
       line.append(go, button('取消', 'ghost', () => { close(); say(''); }));
       card.replaceChildren(make('p', '', (file.at ? when(file.at) + ' ' : '') + `从${file.version ? ' v' + file.version.replace(/^v/, '') : '别处'} 导出，点灭不想导入的：`), chips,
-        make('p', 'quiet', '现在的设置会被换掉，换之前自动留一份，可以退回。自动任务、自动交换和离线抓导入后都是关着的，要用时您自己打开。' + (file.groups.some(group => group.name === '郊狼' && group.n) ? '郊狼的强度也会换成文件里的，启用前请先看一眼。' : '')), line);
+        make('p', 'quiet', '现在的设置会被换掉，换之前自动留一份，可以退回。正在跑的任务会先停下，换好以后自动刷新游戏页。自动任务、自动许愿和自动交换导入后都是关着的，要用时您自己打开。' + (file.groups.some(group => group.name === '郊狼' && group.n) ? '郊狼的强度也会换成文件里的，启用前请先看一眼。' : '')), line);
       card.hidden = false;
       draw();
     }
@@ -212,9 +237,21 @@
       void showUndo();
     }
     async function finish(chosen, names, back) {
-      const { n, skipped, rested, pageLost } = await apply(send, chosen, names);
-      say((back ? '已退回导入前的设置。' : `已导入 ${n} 项。`) + '刷新游戏页后全部生效。' + (rested.length ? '这些原来开着，要您自己再打开：' + rested.join('、') + '。' : '') +
-        (skipped ? `有 ${skipped} 项写的是另一个账号的精灵或好友，没有导入。` : '') + (chosen.bad.length ? `有 ${chosen.bad.length} 项内容不对，已跳过。` : '') + (pageLost ? '游戏页没打开，少数几项没导入。' : ''), 'ok');
+      say('正在停下在跑的任务，再换上设置…');
+      const { n, skipped, rested, pageLost, stopped, fought } = await apply(send, chosen, names);
+      const told = (back ? '已退回导入前的设置。' : n ? `已导入 ${n} 项。` : '已按文件恢复成默认设置。') + (stopped ? '正在跑的任务都停下了。' : '') + (rested.length ? '这些原来开着，要您自己再打开：' + rested.join('、') + '。' : '') +
+        (skipped ? `有 ${skipped} 项写的是另一个账号的精灵或好友，没有导入。` : '') + (chosen.bad.length ? `有 ${chosen.bad.length} 项内容不对，已跳过。` : '') + (pageLost ? '游戏页没打开，少数几项没导入。' : '');
+      window.SpiderNote?.('panel', (back ? '退回导入前的设置' : '导入设置') + '：' + names.join('、'), { 项数: n, 停下在跑的: stopped, 改成关着的: rested, 被旧状态盖回去又重写的: fought, 跳过: skipped, 不对的: chosen.bad });
+      // 有些设置是游戏页打开时读一次的，不刷新就会一半新一半旧。正在打工厂、对战塔、联盟时不替玩家刷新
+      const net = await send('mega-home-net-state').catch(() => null);
+      if (net?.ready && !net.risky) {
+        await chrome.storage.local.set({ [SAID]: { text: told, at: Date.now() } });
+        say(told + '马上刷新游戏页，刷新后全部生效。', 'ok');
+        await pause(1800);
+        await send('mega-prefs', { op: 'reload' });
+        return;
+      }
+      say(told + (net?.risky ? '您正在打工厂、对战塔或联盟，打完请点下面刷新游戏页，刷新后才全部生效。' : '请刷新游戏页，刷新后才全部生效。'), 'ok');
       reload.hidden = false;
     }
     byId('prefs-export').onclick = () => void exportAll(false);
@@ -242,6 +279,12 @@
     };
     reload.onclick = async () => { await send('mega-prefs', { op: 'reload' }); if (parent === window) setTimeout(() => location.reload(), 400); };
     void showUndo();
+    // 导入后刷新过来的：把结果再说一遍
+    void chrome.storage.local.get(SAID).then(saved => {
+      if (!saved[SAID]) return;
+      void chrome.storage.local.remove(SAID);
+      if (Date.now() - saved[SAID].at < 600000) say(saved[SAID].text + '游戏页已经刷新，全部生效了。', 'ok');
+    }).catch(() => {});
   }
   window.SpiderSettingsFile = { setup, build, read, apply, items: ITEMS, REST };
 })();

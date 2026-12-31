@@ -3,10 +3,10 @@
   'use strict';
 
   const KEY = 'spiderKeepAliveV1', LEDGER = 'spiderAutoReloads', MINUTE = 60000;
-  const DEFAULTS = { reconnect: true, reload: true, retry: true, update: false, results: false, enter: true, visible: false, audio: false, active: false };
+  const DEFAULTS = { reconnect: true, reload: true, retry: true, update: true, results: false, enter: true, visible: false, audio: false, active: false };
   let set = { ...DEFAULTS }, ready = false;
   const status = {}; // 给设置页显示的一句话：net 连接、audio 声音
-  const note = text => globalThis.SpiderLog?.note?.('home', text);
+  const note = text => globalThis.SpiderLog?.note?.('keep', text);
 
   // 刷新次数记在标签页里，刷新后还在：30 分钟最多 3 次，两次至少隔 45 秒
   function takeReload(kind, most = 3) {
@@ -85,7 +85,7 @@
       const net = await globalThis.SpiderMain('net-state');
       if (!net?.ready || !net.owner) return;
       if (update) {
-        if (net.risky || globalThis.SpiderOffline?.busy() || !navigator.onLine) return;
+        if (net.risky || !navigator.onLine) return;
         const saved = await globalThis.SpiderMain('save-now');
         if (!saved?.ok || !set.update || !button.isConnected || !takeReload('update')) return;
         markReload();
@@ -118,19 +118,12 @@
 
   /* ---------- 标题页 ---------- */
   let title = null, titleSince = 0, clicks = 0;
-  // 离线抓神兽要停在标题页等时间，由它自己点，这边不点；它还没载入时先等一等
-  function held() {
-    const offline = globalThis.SpiderOffline;
-    if (!offline) return performance.now() < 20000;
-    const { running, phase } = offline.handle({});
-    return running && phase !== 'paused';
-  }
   function checkTitle() {
     const box = document.querySelector('.title-fx'), button = box?.querySelector('.ti-go');
     if (!button) { title = null; return; }
     if (title !== box) { title = box; titleSince = Date.now(); clicks = 0; }
     // 没有存档时这个按钮是「新游戏」，不能替玩家点
-    if (!set.enter || clicks >= 5 || Date.now() - titleSince < 2500 * (clicks + 1) || held() || !globalThis.SpiderSave?.read()?.trainer?.id) return;
+    if (!set.enter || clicks >= 5 || Date.now() - titleSince < 2500 * (clicks + 1) || !globalThis.SpiderSave?.read()?.trainer?.id) return;
     clicks++;
     button.click();
     if (clicks === 1) note('自动点了标题页的「继续」');
@@ -194,7 +187,11 @@
     if (set.audio) startAudio();
     else stopAudio();
   }
-  void chrome.storage.local.get(KEY).then(saved => { apply(saved[KEY]); ready = true; }).catch(() => { ready = true; });
+  void chrome.storage.local.get(KEY).then(saved => {
+    // 「游戏更新自动重新加载」改成默认打开：所有人重置一次，之后按各人自己改的记
+    if (saved[KEY] && !(saved[KEY].v >= 2)) { saved[KEY] = { ...saved[KEY], update: true, v: 2 }; void chrome.storage.local.set({ [KEY]: saved[KEY] }).catch(() => {}); }
+    apply(saved[KEY]); ready = true;
+  }).catch(() => { ready = true; });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes[KEY]) apply(changes[KEY].newValue);
   });

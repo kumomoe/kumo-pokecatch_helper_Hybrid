@@ -220,7 +220,16 @@
       result = await ask(false);
     }
     if (active() && result.state==='ready' && mayEnter() && (tries.get(k)||0)<MAX_ENTERS) result=await ask(true);
+    if (active() && result.state==='wait' && PCTLive.now.league) return await burn(result.wait);
     if (active()) handle(entry, result);
+  }
+  // 在联盟里等到了时段，可还差几场才轮到那片草丛。联盟里只有训练家，场次不会动，得先去别的图打掉
+  async function burn(wait) {
+    const {now, call} = PCTLive, [map] = (await call('grounds')).filter(x => !x.firstThree);
+    if (!map) return say('还要再打 ' + wait + ' 场才出发，可现在没有能打的图');
+    const result = await call('grind', {account:now.account, ch:map.ch, go:mayEnter(), returnAt:now.wildN + wait});
+    if (result.state === 'entered') entered();
+    say(result.state === 'busy' ? BUSY[result.busy] : result.state === 'fight' ? '等这场打完就出发' : '先去' + map.name + '打掉 ' + wait + ' 场，再去抓');
   }
   async function hold({choice}) {
     const result = await PCTLive.call('park', {account:PCTLive.now.account, go:mayEnter()});

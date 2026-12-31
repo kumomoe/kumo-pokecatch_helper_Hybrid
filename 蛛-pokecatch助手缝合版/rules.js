@@ -5,30 +5,6 @@
   const hour = 3600000;
   const geodeKeys = source.mega.geodes.KEYS;
   const weeklyIds = {'mewtwonite-x':71501,'mewtwonite-y':71502,latiasite:73801,latiosite:73811,'blue-orb':73821,'red-orb':73831,meteorite:73841,diancite:77191};
-  // 普通、异色共用一项授权。旧版只开启其中一项时，不能擅自把授权扩展到另一项。
-  const titanAway = {
-    key:'spiderTitanAway', legacy:'spiderTitanNormalAway',
-    read(saved) {
-      const value=saved[this.key], normal=saved[this.legacy];
-      const shared=value?.both===true;
-      const on=value?.on===true && (shared || normal?.on===true);
-      return {on, at:shared ? Number(value.at)||0 : Math.max(Number(value?.at)||0,Number(normal?.at)||0),
-        mixed:!shared && (value?.on===true)!==(normal?.on===true)};
-    },
-    watch(update) {
-      const keys=[this.key,this.legacy];
-      let turn=0;
-      const load=async()=>{
-        const id=++turn;
-        const values=await chrome.storage.local.get(keys).catch(()=>({}));
-        if (id===turn) update(this.read(values));
-      };
-      chrome.storage.onChanged.addListener((changes,area)=>{
-        if (area==='local' && keys.some(key=>changes[key])) void load();
-      });
-      void load();
-    }
-  };
   const queueExcluded = new Set([
     ...geodeKeys,...Object.keys(weeklyIds),
     'audinite','kangaskhanite','metagrossite','alakazite',
@@ -72,6 +48,6 @@
     const counts = (shiny ? state?.mega?.s : state?.mega?.g)?.[key];
     return (Number(counts?.[0]) || 0) + (Number(counts?.[1]) || 0);
   }
-  window.MegaStoneRules = {ids, hour, geodeKeys, weeklyIds, titanAway, canQueue, orderQueue, matchesPrediction, build, weather, active, next, found};
+  window.MegaStoneRules = {ids, hour, geodeKeys, weeklyIds, canQueue, orderQueue, matchesPrediction, build, weather, active, next, found};
 })();
 

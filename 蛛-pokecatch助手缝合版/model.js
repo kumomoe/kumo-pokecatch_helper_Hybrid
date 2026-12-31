@@ -315,22 +315,31 @@
     const node=chapter?.steps.find(step=>rule.at.includes(step.n));
     return !!node&&naturalWeather(chapter,node,save,slot*R.hour)===rule.when;
   }
-  // 雾莲果生效期间开放的章节 Mega 战会多留 1 小时
+  // 雾莲果生效期间开放的章节 Mega 战会多留 1 小时。续过的，接下来那一小时一定关着，两场雨不能接连续下去（游戏 v0.6.40 起）
   function roamBerryAt(save,slot) {
     const berry=save.buffs?.roam;
     if (!berry||berry.side==='from'&&save.link?.side==='to') return false;
     const start=slot*R.hour;
     return [[berry.at??berry.until-8*R.hour,berry.until],berry.was].some(span=>span&&span[0]<start+R.hour&&span[1]>start);
   }
+  const raidExtended=(rule,save,slot)=>roamBerryAt(save,slot-1)&&!raidStarts(rule,save,slot)&&raidStarts(rule,save,slot-1)&&!raidExtended(rule,save,slot-2);
   function raidOpen(rule,save,slot) {
-    return raidStarts(rule,save,slot)||raidStarts(rule,save,slot-1)&&roamBerryAt(save,slot-1);
+    return raidStarts(rule,save,slot)?!raidExtended(rule,save,slot-1):raidExtended(rule,save,slot);
   }
+  // 现在开着的这场什么时候关
+  function raidCloses(rule,save,slot) {
+    let end=slot;
+    while(end<slot+12&&raidOpen(rule,save,end))end++;
+    return end*R.hour;
+  }
+  // 现在吃一个雾莲果，能不能让它多留 1 小时
+  const raidCanExtend=(rule,save,slot)=>raidOpen(rule,save,slot)&&raidStarts(rule,save,slot)&&!raidStarts(rule,save,slot+1)&&!roamBerryAt(save,slot);
   const nextRaidCache=new Map();
   function nextRaid(rule,save,slot) {
-    const cacheKey=rule.key+'|'+slot;
+    const cacheKey=[rule.key,slot,save.buffs?.roam?.until||0].join('|');
     if (!nextRaidCache.has(cacheKey)) {
       let found=null;
-      for (let offset=1;offset<=720&&found===null;offset++) if (raidStarts(rule,save,slot+offset)) found=(slot+offset)*R.hour;
+      for (let offset=1;offset<=720&&found===null;offset++) if (raidOpen(rule,save,slot+offset)) found=(slot+offset)*R.hour;
       if (nextRaidCache.size>64) nextRaidCache.clear();
       nextRaidCache.set(cacheKey,found);
     }
@@ -472,11 +481,12 @@
         const target=candidates[0];
         return {ready:true,mode,target,location:region[D.chapters[target.i].r]+' · '+D.placeName(target.n),reason:'地点奖励等待拾取'};
       }
-      let allowed;
+      let allowed, closes;
       if(mode==='raid') {
         const slot=Math.floor(now/R.hour), candidate=candidates[0], chapter=D.chapters[candidate.i];
         const node=chapter.steps.find(step=>step.n===candidate.n);
         if(!raidOpen(rule,save,slot)) return {reason:'章节 Mega 战未开放',next:nextRaid(rule,save,slot)};
+        closes=raidCloses(rule,save,slot);
         if(rule.when && (!node||weatherAt(chapter,node,save,now)!==rule.when)) {
           return {reason:'目标地点天气未满足 '+wx[rule.when],next:nextRaid(rule,save,slot)};
         }
@@ -510,7 +520,7 @@
         if(teamPlan.length&&!autoSpotTeam)return {reason:plan.missing?'当前队伍未配齐 · '+window.MEGA_GUIDE[key].team:'队里的'+rival+'会抢走这里的判定，请先换下它'};
         return {ready:true,mode,target,location,teamPlan,roadNeedsHeal,reason:teamPlan.length?'轮到时自动配队':'定点条件满足'};
       }
-      return {ready:true,mode,priority:mode==='wild'?2:1,target,location,reason:mode==='wild'?'当前较优路线 · 每个野怪节点约 '+(target.odds*100).toFixed(1)+'% 属于目标家族':'固定事件条件满足'};
+      return {ready:true,mode,priority:mode==='wild'?2:1,target,location,...closes&&{closes},reason:mode==='wild'?'当前较优路线 · 每个野怪节点约 '+(target.odds*100).toFixed(1)+'% 属于目标家族':'固定事件条件满足'};
     }
     if(geodes.includes(key)){
       const n=Number(save.under?.geodes?.[4]||0);
@@ -540,7 +550,7 @@
     if(key==='metagrossite') return dom.tower ? {ready:true,mode:'tower',reason:'对战塔挑战入口可用 · 165 层普通／200 层异色'} : {reason:'对战塔入口未就绪 · 165 层普通／200 层异色'};
     return {reason:'等待对应的获取条件'};
   }
-  window.MegaModel={roll,decide,predict,acquisitionOverview,nextVariant,hatchProgress,fixedSource,queuePriority,readyEggs,matchConditions,weatherAt,daytime,raidOpen,wx};
+  window.MegaModel={roll,decide,predict,acquisitionOverview,nextVariant,hatchProgress,fixedSource,queuePriority,readyEggs,matchConditions,weatherAt,daytime,raidOpen,raidCloses,raidCanExtend,nextRaid,wx};
 })();
 
 

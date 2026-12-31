@@ -5,9 +5,9 @@
   const KEY = 'spiderTeamTrainV1', RUN = 'spiderTeamTrainRunV1', PICKS = 'spiderTrainPicksV1', PEN = 'spiderPenTrainV1', LOOK = 10000, WATCH = 600000;
   const clean = saved => ({ on: saved?.on === true, account: saved?.account || null, seats: Math.min(5, Math.max(1, Math.floor(Number(saved?.seats)) || 2)), buddy: saved?.buddy !== false });
   const cleanPicks = saved => ({ account: saved?.account || null, uids: Array.isArray(saved?.uids) ? [...new Set(saved.uids.filter(uid => typeof uid === 'string' && uid.length < 40))].slice(0, 300) : [] });
-  let set = clean(), run = null, picks = cleanPicks(), wide = true, note = '', nextAt = 0, busy = false, loaded = false, ease = 0, watch = null, view = null;
+  let set = clean(), run = null, picks = cleanPicks(), wide = true, more = false, note = '', nextAt = 0, busy = false, loaded = false, ease = 0, watch = null, view = null;
   const store = data => chrome.storage.local.set(data).catch(() => {});
-  const log = text => globalThis.SpiderLog?.note?.('egg', '队伍练级 ' + text);
+  const log = text => globalThis.SpiderLog?.note?.('team', text);
   const ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'], who = x => (x.rank ? (ROMAN[x.rank] || x.rank) + ' 阶' : '') + (x.shiny ? '异色' : '') + x.name + ' ' + x.level + ' 级';
 
   let seq = 0;
@@ -38,7 +38,7 @@
     const stopping = !set.on;
     if (globalThis.SpiderEggKeeper?.borrowing?.()) { note='孵蛋托管暂借队员，归还后恢复练级'; nextAt=Date.now()+1000; return; }
     if (globalThis.SpiderFarmTeamBusy?.()) { note = '正在为石头换队员，换完再接着练'; nextAt = Date.now() + LOOK; return; }
-    const ask = apply => call('team-train', { account: stopping ? undefined : set.account || undefined, seats: Math.max(0, set.seats - ease), wide, picks: picks.uids, buddy: set.buddy, run, stop: stopping, apply });
+    const ask = apply => call('team-train', { account: stopping ? undefined : set.account || undefined, seats: Math.max(0, set.seats - ease), wide, more, picks: picks.uids, buddy: set.buddy, run, stop: stopping, apply });
     const reply = ask(true);
     if (!stopping && set.account && reply.account !== set.account) { note = '换了存档，队伍练级已关'; await save({ on: false }); return; }
     if (!stopping && !set.account) { set.account = reply.account; void store({ [KEY]: set }); }
@@ -46,6 +46,8 @@
     view = reply;
     nextAt = Date.now() + (reply.done ? 600 : LOOK);
     if (reply.moved) log('您自己换过队伍，按现在的队伍接着练');
+    // 关掉以后只放回一次。原来的队员都不在电脑里，就不再惦记着，免得过几小时突然换队
+    if (reply.error && stopping) { keepRun(null); note = ''; log('没换回原来的队伍：' + reply.error); return; }
     if (reply.error) { note = reply.error; nextAt = Date.now() + 60000; return; }
     if (reply.done) {
       const text = reply.back ? '原来的队伍放回去了' + (reply.lost ? '，有 ' + reply.lost + ' 只现在不在电脑里' : '') : reply.pal ? '伙伴换成' + who(reply.pal) : who(reply.next.in) + (reply.next.back ? '回到队伍' : '上场') + (reply.next.out ? '，换下' + who(reply.next.out) : '');
@@ -57,7 +59,7 @@
     if (stopping) { note = ''; return; }
     easeOff(reply);
     const { learners = [], left } = reply, soon = learners.filter(x => x.soon);
-    note = (learners.length ? '正在练：' + learners.map(who).join('、') + (soon.length ? '（' + (soon.length < learners.length ? soon.map(x => x.name).join('、') : '') + '到下个宝可梦中心或重开这一章时上场）' : '') : '队伍里没有要练的') + (reply.buddy && set.buddy ? '。伙伴：' + reply.buddy.name : '') + (left ? '。还有 ' + left + ' 只排着' : learners.length ? '' : '，也没有排着的了') + (ease ? '。打输过，先少带 ' + ease + ' 只' : '') + '。';
+    note = reply.over && !learners.length ? '名单里的都练满了。' : (learners.length ? '正在练：' + learners.map(who).join('、') + (soon.length ? '（' + (soon.length < learners.length ? soon.map(x => x.name).join('、') : '') + '到下个宝可梦中心或重开这一章时上场）' : '') : '队伍里没有要练的') + (reply.buddy && set.buddy ? '。伙伴：' + reply.buddy.name : '') + (left ? '。还有 ' + left + ' 只排着' : learners.length ? '' : '，也没有排着的了') + (ease ? '。打输过，先少带 ' + ease + ' 只' : '') + '。';
   }
   async function tick() {
     if (!loaded || busy || !set.on && !run || Date.now() < nextAt || document.querySelector('.ti-go,.title-fx')) return;
@@ -67,7 +69,7 @@
   setInterval(() => void tick(), 1000);
 
   void chrome.storage.local.get([KEY, RUN, PICKS, PEN]).then(saved => {
-    set = clean(saved[KEY]); picks = cleanPicks(saved[PICKS]); wide = saved[PEN]?.wide !== false;
+    set = clean(saved[KEY]); picks = cleanPicks(saved[PICKS]); wide = saved[PEN]?.wide !== false; more = saved[PEN]?.more === true;
     run = Array.isArray(saved[RUN]?.team) ? saved[RUN] : null;
     loaded = true;
     // 网页刚打开时马上告诉游戏页：换下来的打手先别拿去交换
@@ -77,13 +79,13 @@
     if (area !== 'local') return;
     if (changes[KEY]) { set = clean(changes[KEY].newValue); nextAt = 0; }
     if (changes[PICKS]) { picks = cleanPicks(changes[PICKS].newValue); nextAt = 0; }
-    if (changes[PEN]) { wide = changes[PEN].newValue?.wide !== false; nextAt = 0; }
+    if (changes[PEN]) { wide = changes[PEN].newValue?.wide !== false; more = changes[PEN].newValue?.more === true; nextAt = 0; }
     if (changes.spiderStopAllTasksAt?.newValue && set.on) void save({ on: false });
   });
 
   globalThis.SpiderTrainRequest = async request => {
     try {
-      if (request.type === 'mega-train-read') return { team: { ...set, note, away: run ? view?.away || 0 : 0 }, wide, pen: globalThis.SpiderEggKeeper?.training?.() || null, picks: picks.uids, account: picks.account };
+      if (request.type === 'mega-train-read') return { team: { ...set, note, away: run ? view?.away || 0 : 0 }, wide, more, pen: globalThis.SpiderEggKeeper?.training?.() || null, picks: picks.uids, account: picks.account };
       if (request.type === 'mega-train-box') return { ok: true, ...call('train-box', { uids: picks.uids }) };
       if (request.type === 'mega-train-team') { await save({ ...request.patch, ...typeof request.patch?.on === 'boolean' ? { account: null } : {} }); void tick(); return { ok: true }; }
       if (request.type === 'mega-train-picks') {

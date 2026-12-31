@@ -5,7 +5,7 @@
   'use strict';
   const KEY = 'spiderTaskQueueV1', DWELL = 120000, HOUR = 3600000;
   const TASKS = { daily: '一键日常', titan: '传说超级团体战', arceus: '阿尔宙斯', road: '路闪', mega: 'Mega 石', sweep: '一键扫荡', quest: '任务道具', rotom: '洛托姆', loop: '定点循环' };
-  const DAILY = { bloc: '方块首领', candy: '糖果工厂', raid: '每日团闪' }, BACK = ['fast', 'mine', 'egg', 'nurse', 'train', 'team', 'trade', 'tradeList', 'berry'];
+  const DAILY = { bloc: '方块首领', candy: '糖果工厂', raid: '每日团闪' }, BACK = ['fast', 'mine', 'egg', 'train', 'team', 'trade', 'tradeList', 'berry'];
   // 每日团闪借谁的：先借绿心、直接借最强的、不借
   const BORROW = ['hearts', 'best', 'none'];
   const hooks = globalThis.SpiderTaskHooks ||= {};
@@ -217,7 +217,7 @@
   }
   // 不开战斗任务，单独点「现在就打」
   async function dailyStep() {
-    if (!dailyAuto || dailyBusy || config.on || together || globalThis.SpiderOffline?.busy() || document.querySelector('.ti-go,.title-fx')) return;
+    if (!dailyAuto || dailyBusy || config.on || together || document.querySelector('.ti-go,.title-fx')) return;
     const s = stateOf('daily');
     if (s.quick) { dailyIdleAt = 0; void hooks.daily.quick(); }
     if (s.quick || s.pending && !s.ready || s.running) { dailyIdleAt = 0; return; }
@@ -252,9 +252,32 @@
   }
 
   /* ---------- 排队 ---------- */
-  const uses = key => config.on ? config.use[key] : !!together?.includes(key);
+  /* 垫球是借「一键扫荡」的位子跑的，只做这一回：停下来就把位子让出来，不会接着去扫荡。
+   * had：扫荡本来就排着，垫完照旧排它；first：玩家刚点的垫球，排最前 */
+  let once = null;
+  function settlePad() {
+    const s = stateOf('sweep');
+    if (s.pad) { if (once) once.seen = true; else once = { at: Date.now(), seen: true, had: config.on && config.use.sweep === true, first: false }; return; }
+    // 刚点完，面板的报告还没到
+    if (!once || !once.seen && Date.now() - once.at < 20000) return;
+    const { had } = once;
+    once = null;
+    paused.delete('sweep'); failed.delete('sweep');
+    if (rush === 'sweep') rush = '';
+    if (!had) { if (together) together = together.filter(key => key !== 'sweep'); if (current === 'sweep') current = ''; }
+    idleAt = waitAt = 0;
+    log('垫球停了，接着做原来的');
+  }
+  const uses = key => key === 'sweep' && once ? true : config.on ? config.use[key] : !!together?.includes(key);
   // 单独启动多项时，临近闪点才抢占。远处的垫步可以让给日常或刚点的任务。
   const active = () => {
+    const keys = lined();
+    if (!once) return keys;
+    const rest = keys.filter(key => key !== 'sweep');
+    if (!once.first) return keys.includes('sweep') ? keys : [...rest, 'sweep'];
+    return rest.includes('road') && stateOf('road').urgent ? ['road', 'sweep', ...rest.filter(key => key !== 'road')] : ['sweep', ...rest];
+  };
+  const lined = () => {
     if (config.on) return config.order.filter(key => config.use[key]);
     const urgent = stateOf('road').urgent;
     const priority = key => key === 'road' && urgent ? 0 : key === rush ? 1 : key === 'daily' ? 2 : key === 'road' ? 3 : 4;
@@ -286,7 +309,7 @@
   async function gather() {
     if (!together) {
       const list = alive();
-      if (list.length < 2 || dailyState?.owner === false || globalThis.SpiderOffline?.busy()) return false;
+      if (list.length < 2 || dailyState?.owner === false) return false;
       together = config.order.filter(key => list.includes(key));
       if (dailyAuto) rush = 'daily';
       dailyAuto = false;
@@ -338,7 +361,7 @@
   const accountNow = () => { const trainer = globalThis.SpiderSave?.read()?.trainer; return trainer?.id == null ? '' : trainer.since + ':' + trainer.id; };
   function stop(reason) {
     config.on = false;
-    globalThis.SpiderLog?.note('home', '战斗任务：' + reason);
+    globalThis.SpiderLog?.note('tasks', reason);
     release();
     note = reason;
     void save();
@@ -352,7 +375,7 @@
     note = '等「' + TASKS[adopt] + '」接上…';
     return true;
   }
-  const log = text => globalThis.SpiderLog?.note('home', '战斗任务：' + text);
+  const log = text => globalThis.SpiderLog?.note('tasks', text);
   // 先让开：手上有在做的就停下它，写明在等什么
   let held = '';
   function hold(reason) {
@@ -367,6 +390,7 @@
   }
   async function step() {
     if (switching) return;
+    settlePad();
     if (clearing) return clearZone();
     if (!config.on && !await gather()) return;
     const account = accountNow();
@@ -375,8 +399,6 @@
     // 打开以后只有玩家能关：别的情况都是先等着，条件好了接着排
     if (config.on && config.account !== account) return hold('现在是另一个存档，换回来会接着排。要在这个存档里用，请关掉再打开');
     if (dailyState?.owner === false) { note = '这个存档正在别的标签页里玩，这里先不动'; return; }
-    // 离线抓会自己刷新页面，抓完再继续
-    if (globalThis.SpiderOffline?.busy()) { adopt ||= current || 'sweep'; adoptAt = Date.now(); note = '等离线抓结束…'; return; }
     // 路闪全自动开着却没点亮：两边会抢着换图，替玩家点亮，一起排
     if (config.on && !config.use.road && (stateOf('road').running || stateOf('road').waiting)) { config = { ...config, use: { ...config.use, road: true } }; log('路闪全自动开着，已替您点亮它一起排'); void save(); }
     if (dailyState?.candy.why === 'running' || blocBusy) {
@@ -468,15 +490,18 @@
   }
   globalThis.SpiderTasks = {
     get on() { return config.on; },
+    uses: key => config.use[key] === true,
     get borrow() { return config.borrow; },
     mineWait: () => loaded ? mineWait() : '先看今天的糖果和方块打了没有',
     // 玩家在任务自己的页面上按了停止：这一项先放一小时，列表接着做别的。想马上再做，把它点灭再点亮
     // 玩家单独点了开始。返回空表示没有别的在忙，照常开始；返回文字表示已经排上，由这里换过去
-    join(key) {
+    join(key, pad) {
       const busy = alive().filter(item => item !== key && (item !== 'road' || stateOf(item).running));
       if (!busy.length && !(together && current && current !== key && current !== 'road')) return '';
       failed.delete(key); byHand.delete(key);
       const [first] = busy, name = TASKS[first || current];
+      if (pad) once = { at: Date.now(), seen: false, had: config.on ? config.use.sweep === true : !!together?.includes('sweep'), first: true };
+      if (config.on && pad) { rush = key; startedAt = 0; return '「' + name + '」打完这一场就换过来垫球，垫完再接着它。'; }
       if (config.on) {
         if (!config.use[key]) { config = { ...config, use: { ...config.use, [key]: true } }; void save(); }
         return '战斗任务开着，已替您点亮「' + TASKS[key] + '」，按「总览」里的顺序轮到它就做。';
@@ -527,7 +552,7 @@
         if (key === 'daily') return this.handle({ op: 'daily', on: false });
         void hooks[key].pause();
       }
-      if (request.op === 'join') return { wait: this.join(request.key) };
+      if (request.op === 'join') return { wait: this.join(request.key, request.pad === true) };
       if (request.op === 'daily') {
         const doing = ['titan', 'arceus', 'mega', 'sweep', 'quest', 'rotom', 'loop'].find(key => stateOf(key).running), big = config.daily.candy && fightable(dailyState?.candy) || config.daily.raid && raidNow().ready;
         dailyStop = blocStop = ''; blocRetryAt = 0;
@@ -559,14 +584,14 @@
         }
         sweepState = request.state;
         sweepAt = Date.now();
-        if (sweepState.halted && current === 'sweep') this.halted(['sweep']);
+        if (sweepState.halted && current === 'sweep' && !once) this.halted(['sweep']);
         const cmd = sweepCmd;
         sweepCmd = '';
         return { cmd, prep: globalThis.SpiderBossPrep.take() };
       }
       const raid = raidNow(), partNote = part => part ? part.why === 'running' ? '第 ' + part.floor + ' 层' : part.why === 'played' ? '打完了' : part.why && part.why !== 'team' && part.why !== 'away' ? part.text : part.runs + '/' + part.perDay : '';
       return { on: config.on, current, note, dailyOn: dailyAuto || !!together?.includes('daily') || raid.running || dailyState?.candy.why === 'running', dailyReady: !!dailyState, borrow: config.borrow, mineLast: config.mineLast, raidDone: !!raid.done,
-        daily: Object.entries(DAILY).map(([key, name]) => ({ key, name, on: config.daily[key], note: key === 'raid' ? raid.note : partNote(dailyState?.[key]) })),
+        daily: Object.entries(DAILY).map(([key, name]) => ({ key, name, on: config.daily[key], note: key === 'raid' ? raid.note : partNote(dailyState?.[key]), ...key === 'raid' && raid.foe && { foe: raid.foe } })),
         back: BACK.filter(key => hooks[key]?.background).map(key => ({ key, name: hooks[key].name, ...safe(() => hooks[key].state(), { note: '暂时读不到' }) })),
         tasks: config.order.map(key => ({ key, name: TASKS[key], use: config.use[key], ...stateOf(key), ...config.on && byHand.has(key) && failed.get(key) > Date.now() ? { note: '您停了它，' + Math.ceil((failed.get(key) - Date.now()) / 60000) + ' 分钟后再排' } : {} })) };
     },
@@ -578,7 +603,11 @@
   const sweepNow = () => Date.now() - sweepAt < 90000 ? sweepState : null;
   hooks.sweep = {
     name: TASKS.sweep,
-    state: () => sweepNow() || { note: '打开面板后可用' },
+    // 停在必中的前一球时，扫荡不许自己开起来把那一球用掉
+    state: () => {
+      const s = sweepNow(), keep = s && !s.running && !s.pad && globalThis.SpiderPad?.holds('sweep');
+      return keep ? { ...s, ready: false, done: false, note: keep } : s || { note: '打开面板后可用' };
+    },
     start() { sweepCmd = 'start'; },
     pause: () => new Promise(resolve => { sweepCmd = 'pause'; const timer = setInterval(() => { if (!sweepNow()?.running) { clearInterval(timer); resolve(); } }, 500); }),
   };
@@ -586,11 +615,12 @@
     if (area !== 'local') return;
     if (changes.spiderStopAllTasksAt?.newValue) { rememberDaily(false); dailyAuto = false; if (together) { for (const key of armed) armed.delete(key); dissolve(''); } if (config.on) stop('已全部停止'); else if (raidNow().running) void globalThis.SpiderDailyRaid.leave(); }
     // 在别的标签页里改了，这边跟上，不拿旧的盖回去
-    const next = changes[KEY]?.newValue;
-    if (next && JSON.stringify(merge(next)) !== JSON.stringify(config)) {
+    // 设置被整个删掉（导入的文件里它是默认的）也算改了，不然存着的已经关了，这里还在跑
+    const next = changes[KEY] && merge(changes[KEY].newValue);
+    if (next && JSON.stringify(next) !== JSON.stringify(config)) {
       const off = config.on && !next.on;
-      config = merge(next);
-      if (off) { release(); note = '已在别的标签页里关掉'; }
+      config = next;
+      if (off) { release(); note = '设置改了，已经停下'; globalThis.SpiderLog?.note('tasks', note); }
     }
   });
   void chrome.storage.local.get(KEY).then(saved => {

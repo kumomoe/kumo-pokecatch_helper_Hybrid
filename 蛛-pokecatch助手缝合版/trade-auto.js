@@ -37,7 +37,7 @@
   const money = value => Math.round(value).toLocaleString('zh-CN');
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const { pairOf, titleOf } = Model;
-  const log = (text, detail) => globalThis.SpiderLog?.note(text.includes('清单') ? 'tradeList' : 'trade', '自动交换：' + text, detail && JSON.stringify(detail));
+  const log = (text, detail) => globalThis.SpiderLog?.note(text.includes('清单') ? 'tradeList' : 'trade', text, detail && JSON.stringify(detail));
 
   // 清单挂出去的单也一起问：它们的精灵还在不在
   const look = uid => {

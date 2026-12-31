@@ -48,6 +48,9 @@
   const starred = pic => { const box = make('span', 'spider-shiny'); box.title = '异色'; box.append(pic); return box; };
   window.SpiderSprite = (el, id, shiny) => { const pic = picture(spriteUrl(id, shiny), 'mini'); el.prepend(shiny ? starred(pic) : pic); };
   window.SpiderItem = (el, name) => el.prepend(picture(site + 'items/' + name + '.png', 'mini'));
+  // 页面里写死的小图：data-item 是道具，data-sprite 是精灵
+  for (const pic of document.querySelectorAll('img[data-item]')) { pic.src = site + 'items/' + pic.dataset.item + '.png'; pic.onerror = () => { pic.hidden = true; }; }
+  for (const el of document.querySelectorAll('[data-sprite]')) window.SpiderSprite(el, Number(el.dataset.sprite), false);
 
   /* ---------- 分组 ---------- */
   // 每一页：[编号, 名称, 所属模块, 模块里要点的按钮]。编号也用来记住隐藏设置
@@ -55,8 +58,8 @@
     ['home', '总览', 'ui/town-map', [['home', '总览', 'total-plan']]],
     ['farm', '刷取', 'ui/mega-symbol', [['mega', 'Mega 石', 'mega'], ['loop', '定点循环', 'loop', '[data-loop-tab=custom]'], ['quest', '任务道具', 'loop', '[data-loop-tab=quest]'], ['rotom', '洛托姆', 'loop', '[data-loop-tab=rotom]']]],
     ['mine', '地下', 'ui/explorer-kit', [['ten', '十次排班', 'mine'], ['slots', '空闲排班', 'mine'], ['manual', '手动排班', 'mine']]],
-    ['battle', '战斗', 'ui/vs-recorder', [['elite', '配队模拟', 'elite', '.elite-mode-tab:not(.elite-mode-sweep)'], ['sweep', '一键扫荡', 'elite', '.elite-mode-sweep'], ['story', '主线', 'story'], ['ban', '禁用技能', 'ban']]],
-    ['shiny', '异色', 'ui/shiny-charm', [['egg', '蛋闪', 'egg'], ['road', '路闪', 'egg'], ['dex', '闪光图鉴', 'dex'], ['special', '特殊预测', 'egg']]],
+    ['battle', '战斗', 'ui/vs-recorder', [['elite', '配队模拟', 'elite', '.elite-mode-tab:not(.elite-mode-sweep)'], ['pad', '垫球', 'pad'], ['sweep', '一键扫荡', 'elite', '.elite-mode-sweep'], ['limit', '限时首领', 'limit'], ['story', '主线', 'story'], ['ban', '禁用技能', 'ban']]],
+    ['shiny', '异色', 'ui/shiny-charm', [['egg', '蛋屋', 'house'], ['road', '路闪', 'egg'], ['dex', '闪光图鉴', 'dex'], ['special', '特殊预测', 'egg']]],
     ['raise', '培养', 'items/rare-candy', [['candy', '喂糖', 'candy'], ['train', '自动练级', 'train'], ['craft', '宝石', 'craft'], ['pokeblock', '方块口味', 'pokeblock']]],
     ['bag', '背包', 'ui/coin-case', [['sell', '卖道具', 'sell'], ['casino', '游戏城', 'casino']]],
     ['page', '页面', 'items/up-grade', [['filter', '页面优化', 'filter']]],
@@ -114,7 +117,7 @@
     }
     // 异色三页各是一个折叠块，切到哪页就展开哪块
     if (group.key === 'mine') tellMine();
-    const fold = { egg: 'egg-predict-details', road: 'road-predict-details', special: 'spiky-predict-details' }[id];
+    const fold = { road: 'road-predict-details', special: 'spiky-predict-details' }[id];
     if (fold) $(fold).open = true;
     store({ [LAST_KEY]: { ...last, page: id } });
     draw();
@@ -174,7 +177,8 @@
   const loop = (key, stop) => [key, () => !!task(key)?.running, () => task(key).note, stop];
   const TASKS = [
     ['mega', () => !!window.SpiderMegaRunning?.(), () => text('task'), 'stop'], loop('loop', 'loop-custom-stop'), loop('quest', 'loop-quest-stop'), loop('rotom', 'loop-rotom-stop'),
-    ['sweep', () => $('elite-autogo-btn').classList.contains('is-running') || /停止/.test(text('elite-autogo-btn')), () => text('elite-status'), 'elite-autogo-btn'],
+    ['pad', () => $('pp-go').className === 'danger', () => text('pp-say'), 'pp-go'],
+    ['sweep', () => $('pp-go').className !== 'danger' && $('elite-autogo-btn').classList.contains('is-running') || /停止/.test(text('elite-autogo-btn')), () => text('elite-status'), 'elite-autogo-btn'],
     ['road', () => !!$('road-auto-on')?.checked, () => text('road-status'), 'road-auto-on'], ['egg', () => !!$('egg-keep-on')?.checked, () => text('egg-keep-note'), 'egg-keep-on'],
     ['candy', () => shown('candy-stop'), () => text('candy-status'), 'candy-stop'], ['craft', () => shown('craft-stop'), () => text('craft-status'), 'craft-stop'], ['sell', () => shown('sell-stop'), () => text('sell-status'), 'sell-stop'], ['casino', () => shown('casino-auto-stop'), () => text('casino-auto-status'), 'casino-auto-stop'],
   ];

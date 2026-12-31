@@ -3,11 +3,12 @@
   'use strict';
 
   const KEY = 'spiderBerryKeepV1', EARLY = 5 * 60000;
-  let set = { on: false, keys: [], keep: 5 }, busy = false, stopAll = 0, short = 0;
+  const DEFAULTS = { on: false, keys: [], keep: 5 };
+  let set = { ...DEFAULTS }, busy = false, stopAll = 0, short = 0;
   // 导入的设置可能是别处来的，格式不对的不要
   const tidy = value => ({ ...value, on: value.on === true, keys: Array.isArray(value.keys) ? value.keys.filter(key => typeof key === 'string') : [], keep: Math.min(9999, Math.max(0, Math.floor(Number(value.keep)) || 0)) });
   const save = patch => { set = { ...set, ...patch }; return chrome.storage.local.set({ [KEY]: set }).catch(() => {}); };
-  const stop = note => { SpiderLog.note('home', '树果保持停止：' + note); return save({ on: false, note }); };
+  const stop = note => { SpiderLog.note('berry', '树果保持停止：' + note); return save({ on: false, note }); };
 
   async function tick() {
     if (busy || !set.on) return;
@@ -27,7 +28,7 @@
         const reply = await globalThis.SpiderMain('berry-eat', { key: berry.key, keep: set.keep });
         if (reply?.error) return;
         if (!reply?.ate) return void await stop('「' + berry.name + '」没有吃成功');
-        SpiderLog.note('home', '补了一个「' + berry.name + '」，还剩 ' + reply.have + ' 个');
+        SpiderLog.note('berry', '补了一个「' + berry.name + '」，还剩 ' + reply.have + ' 个');
       }
     } finally { busy = false; }
   }
@@ -61,6 +62,6 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     const at = area === 'local' && Number(changes.spiderStopAllTasksAt?.newValue);
     if (at > stopAll) { stopAll = at; if (set.on) void stop('已全部停止'); }
-    else if (area === 'local' && changes[KEY]?.newValue) set = tidy({ ...set, ...changes[KEY].newValue });
+    else if (area === 'local' && changes[KEY]) set = tidy({ ...DEFAULTS, ...changes[KEY].newValue });
   });
 })();

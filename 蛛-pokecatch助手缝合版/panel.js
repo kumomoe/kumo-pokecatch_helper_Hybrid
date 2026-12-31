@@ -69,13 +69,6 @@
     dlg.oncancel=e=>{e.preventDefault();done(false);};
     dlg.showModal();
   });
-  window.SpiderAskOffline=()=>new Promise(resolve=>{
-    const dialog=byId('offline-confirm'), end=ok=>{dialog.close();resolve(ok);};
-    byId('offline-confirm-cancel').onclick=()=>end(false);
-    byId('offline-confirm-go').onclick=()=>end(true);
-    dialog.oncancel=event=>{event.preventDefault();end(false);};
-    dialog.showModal();
-  });
   if(autoBerryBtn){
     autoBerryBtn.onclick=async()=>{
       const next=!autoEatBerry;
@@ -207,6 +200,7 @@
   const storyPanel=window.SpiderStoryPanel.setup(send);
   const dexPanel=window.SpiderDexPanel.setup(send);
   const trainPanel=window.SpiderTrainPanel.setup(send);
+  window.SpiderLimitPanel.setup(send);
   const stopTasks=byId('total-plan-stop');
   const planStatus=byId('total-plan-status');
   const stopKey='spiderStopAllTasksAt';
@@ -248,6 +242,9 @@
     {key:'filter',el:filterModule,button:byId('toggle-filter')},
     {key:'ban',el:banModule,button:byId('toggle-ban')},
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
+    {key:'house',el:byId('house-module'),button:byId('toggle-house')},
+    {key:'pad',el:byId('pad-module'),button:byId('toggle-pad')},
+    {key:'limit',el:byId('limit-module'),button:byId('toggle-limit')},
     {key:'dex',el:byId('dex-module'),button:byId('toggle-dex')},
     {key:'train',el:byId('train-module'),button:byId('toggle-train')},
     {key:'coyote',el:coyoteModule,button:byId('toggle-coyote')},
@@ -286,7 +283,8 @@
     if(name==='story')storyPanel.refresh();
     if(name==='dex')void dexPanel.refresh();
     if(name==='train')void trainPanel.refresh();
-    if(name==='egg'){void refreshSpiky();void eggPanel.refresh();void roadPanel.refresh();}
+    if(name==='house')void eggPanel.refresh();
+    if(name==='egg'){void refreshSpiky();void roadPanel.refresh();}
     if(name==='totalPlan')void home.refresh(true);
     if(name==='settings')void settings.refresh();
     if(name==='update'){updatePanel.refresh();updatePanel.onView();}
@@ -311,11 +309,21 @@
     });
   }
 
+  // 面板里出的错、面板里跑的事，也记进日志。攒一秒一起送，免得一行一次
+  const noted=[];
+  let noteTimer=0;
+  window.SpiderNote=(module,text,detail)=>{
+    noted.push({module,text:String(text),detail:detail===undefined?undefined:typeof detail==='string'?detail:JSON.stringify(detail)});
+    noteTimer||=setTimeout(()=>{noteTimer=0;const rows=noted.splice(0);void send('mega-log-note',{rows});},1000);
+  };
+  const reportError=(message,where)=>void send('mega-log-error',{message:String(message||''),where:String(where||'')});
+  window.addEventListener('error',event=>reportError(event.message,event.error?.stack||event.filename));
+  window.addEventListener('unhandledrejection',event=>reportError(event.reason?.message||event.reason,event.reason?.stack));
   async function send(type,data={}){
     const request={type,...data};
     if(floating)return new Promise(resolve=>{
       const id=++messageId;
-      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},/^mega-(road|home|story|dex)-/.test(type)?20000:type==='mega-verify'?8000:type==='mega-elite-true'?60000:type==='mega-daily-raid'?60000:type==='mega-elite-apply'&&data.options?.lent!==true?8000:type==='mega-candy-feed'||type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type==='mega-mine-calc-debug-log'?20000:type==='mega-mine-calc-lend'||data.options?.lent===true?46000:1800);
+      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},/^mega-(road|home|story|dex)-/.test(type)?20000:type==='mega-verify'?8000:type==='mega-elite-true'||type==='mega-pad'?60000:type==='mega-daily-raid'?60000:type==='mega-elite-apply'&&data.options?.lent!==true?8000:type==='mega-candy-feed'||type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type==='mega-mine-calc-debug-log'||type==='mega-log-export'?30000:type==='mega-mine-calc-lend'||data.options?.lent===true?46000:1800);
       replies.set(id,state=>{clearTimeout(deadline);replies.delete(id);resolve(state);});
       window.parent.postMessage({type:'mega-frame-request',id,request},hostOrigin);
     });
@@ -769,7 +777,6 @@
   for(const button of document.querySelectorAll('.rule-warning>button'))button.onclick=()=>{void runVerify(false);};
   async function poll(){
     if(busy||document.hidden||!panelExposed)return;
-    if(!eggModule.hidden)void eggPanel.refreshDock();
     void casino.refresh();
     void refreshSpiky();
     void mine.refresh();

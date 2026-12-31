@@ -50,10 +50,13 @@
     return sim;
   }
 
-  async function check({ rosterId, target, teams, runs, ms }) {
+  async function check({ rosterId, target, teams, runs, ms, pace }) {
+    // 垫球测时：团闪用游戏里已经放好的队伍，不用从仓库里读
+    if (pace && target.raid) { const { ask } = await ready(); return ask({ type: 'pace', target, teams: [[]], ms }); }
     const found = await window.MegaMineRequest({ type: 'mega-elite-sim-team', options: { rosterId, teams, target } }, true);
     if (!found?.teams) return { error: found?.error || '没有读到队员' };
     const { ask } = await ready();
+    if (pace) return ask({ type: 'pace', target, teams: found.teams, ms });
     if (target.bloc) return ask({ type: 'bloc', ...target.bloc, team: found.teams[0] });
     return { ...await ask({ type: 'pick', target: { ...target, weather: found.weather }, teams: found.teams, runs, ms }), sky: found.sky };
   }

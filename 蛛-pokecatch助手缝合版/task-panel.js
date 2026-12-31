@@ -3,8 +3,8 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text != null) el.textContent = text; return el; };
-  const ICONS = { daily: 'rare-candy', bloc: 'rare-candy', candy: 'exp-candy-xl', raid: '../ui/shiny-charm', mine: '../ui/explorer-kit', egg: 'mystery-egg', nurse: '../ui/mega-symbol', train: 'exp-candy-xl', team: 'exp-candy-m', trade: '../ui/coin-case', tradeList: '../ui/town-map', berry: 'lansat-berry', fast: '../ui/explorer-kit', road: '../ui/shiny-charm', mega: '../ui/mega-symbol', sweep: '../ui/medal-gold', quest: 'adamant-orb', rotom: 'rotom-fan', loop: '../ui/tallgrass-icon' };
-  const PAGES = { daily: 'elite', titan: 'elite', arceus: 'elite', mine: 'ten', egg: 'egg', nurse: 'egg', train: 'train', team: 'train', road: 'road', mega: 'mega', sweep: 'sweep', quest: 'quest', rotom: 'rotom', loop: 'loop' };
+  const ICONS = { daily: 'rare-candy', bloc: 'rare-candy', candy: 'exp-candy-xl', raid: '../ui/shiny-charm', mine: '../ui/explorer-kit', egg: 'mystery-egg', train: 'exp-candy-xl', team: 'exp-candy-m', trade: '../ui/coin-case', tradeList: '../ui/town-map', berry: 'lansat-berry', fast: '../ui/explorer-kit', road: '../ui/shiny-charm', mega: '../ui/mega-symbol', sweep: '../ui/medal-gold', quest: 'adamant-orb', rotom: 'rotom-fan', loop: '../ui/tallgrass-icon' };
+  const PAGES = { daily: 'elite', titan: 'mega', arceus: 'mega', mine: 'ten', egg: 'egg', train: 'train', team: 'train', road: 'road', mega: 'mega', sweep: 'sweep', quest: 'quest', rotom: 'rotom', loop: 'loop' };
   const BOSS = { arceus: 493, titan: 719 };
   function setup(send) {
     const list = $('task-list'), toggle = $('task-queue-on'), say = $('task-queue-note'), daily = $('daily-note'), dailyGo = $('daily-go'), dailyParts = $('daily-parts'), backList = $('back-list');
@@ -43,53 +43,8 @@
         row.append(grip, name, make('span', 'task-note', task.key === data.current ? '正在做 · ' + (task.note || '') : task.done ? task.note || '做完了' : task.note || (task.ready ? '现在能做' : '条件没到')), up, down, use);
         return row;
       }));
-      $('titan-away').hidden = !data.tasks.find(task => task.key === 'titan')?.use;
       drawDaily();
       drawBack();
-    }
-    // 普通、异色共用同一开关，和每日团闪互不影响。
-    const titanSetting = window.MegaStoneRules.titanAway;
-    const titanInput = $('titan-away-on'), titanNote = $('titan-away-note');
-    let titanOn = false, savingTitan = false;
-    function showTitanNote(text) {
-      titanNote.hidden = !text;
-      titanNote.textContent = text;
-    }
-    titanSetting.watch(({on, mixed}) => {
-      titanOn = titanInput.checked = on;
-      titanInput.disabled = savingTitan;
-      showTitanNote(mixed ? '旧版的两个选项不同，暂按在线打处理。如需两种都离线抓，请打开开关。' : '');
-    });
-    titanInput.onchange = async () => {
-      const on = titanInput.checked;
-      if (savingTitan) return;
-      savingTitan = titanInput.disabled = true;
-      titanInput.checked = titanOn;
-      try {
-        if (on && !await window.SpiderAskOffline()) return;
-        await chrome.storage.local.set({ [titanSetting.key]: {on, both:true, at:Date.now()} });
-        titanOn = on;
-        showTitanNote('');
-      } catch {
-        showTitanNote('未能保存超级团体战设置，请重试。');
-      } finally {
-        titanInput.checked = titanOn;
-        savingTitan = titanInput.disabled = false;
-      }
-    };
-    // 每日团闪保留原有的在线、离线选择。
-    {
-      const box = 'raid-away-pick', key = 'spiderRaidAway';
-      const buttons = [...$(box).children];
-      let awayOn = false;
-      const drawAway = () => { for (const button of buttons) button.setAttribute('aria-pressed', String((button.dataset.away === '1') === awayOn)); };
-      for (const button of buttons) button.onclick = async () => {
-        const on = button.dataset.away === '1';
-        if (on === awayOn || on && !await window.SpiderAskOffline()) return;
-        awayOn = on; drawAway();
-        void chrome.storage.local.set({ [key]: { on, at: Date.now() } }).catch(() => {});
-      };
-      chrome.storage.local.get(key).then(saved => { awayOn = saved[key]?.on === true; drawAway(); }).catch(() => {});
     }
     function drawDaily() {
       dailyParts.replaceChildren(...data.daily.map(part => {
@@ -103,29 +58,38 @@
       const raid = data.daily.find(part => part.key === 'raid'), row = data.tasks.find(task => task.key === 'daily');
       daily.textContent = !data.dailyReady ? '正在读取今天的次数…' : row?.note || (raid?.on && raid.note ? '每日团闪：' + raid.note : row?.done ? '点亮的都打完了' : '点亮哪几项就打哪几项');
       drawBorrow(raid);
+      drawKeep(raid);
       $('daily-mine').hidden = !data.back.find(task => task.key === 'mine')?.on || !data.daily.some(part => part.key !== 'raid' && part.on) && !data.tasks.some(task => task.key === 'titan' && task.use);
       for (const button of $('daily-mine-pick').children) button.setAttribute('aria-pressed', String((button.dataset.last === '1') === data.mineLast));
       dailyGo.textContent = data.dailyOn ? '停止' : '现在就打';
       dailyGo.className = data.dailyOn ? 'danger' : 'primary';
       dailyGo.disabled = !data.dailyReady || !data.dailyOn && !row?.ready && !row?.quick;
     }
+    // 团闪留着垫球：日常不打它，留给垫球抓
+    const padOn = $('daily-pad-on');
+    padOn.onchange = async () => { await send('mega-pad', { op: 'set', patch: { raid: padOn.checked } }); drawn = ''; await apply(send('mega-tasks')); };
+    void send('mega-pad', { op: 'read' }).then(reply => { if (reply?.prefs) padOn.checked = window.SpiderPadPlan.raidKept(reply.prefs); }).catch(() => {});
+    // 「垫球」和「一键扫荡」里的「优先用团闪垫」是同一个开关，在那边改了这里跟着变
+    chrome.storage.onChanged.addListener((changes, area) => { const now = area === 'local' && changes.spiderPadV1?.newValue; if (now) padOn.checked = window.SpiderPadPlan.raidKept(now); });
+    function drawKeep(raid) {
+      const pic = $('daily-pad-pic'), foe = raid?.on && raid.foe || 0;
+      $('daily-pad').hidden = !raid?.on;
+      if (pic.dataset.foe !== String(foe)) { pic.dataset.foe = foe; pic.replaceChildren(); if (foe) window.SpiderSprite?.(pic, foe, true); }
+    }
     // 每日团闪借谁的好友，和别处的「借助战」抢次数时提醒
     const BORROW = {
-      hearts: ['先借绿心', '先借点了绿心的好友，不够再借别的好友里最强的。'],
-      best: ['借最强的', '直接借所有好友里最强的，不管绿心。'],
-      none: ['不借', '只用您自己的两只，其余由游戏的训练家补上，不用好友的借用次数。'],
+      hearts: '先借绿心', best: '借最强的', none: '不借',
     };
     let sharing = [];
     function drawBorrow(raid) {
       const box = $('daily-borrow'), seg = $('daily-borrow-pick');
       box.hidden = !raid?.on;
-      seg.replaceChildren(...Object.entries(BORROW).map(([key, [name]]) => {
+      seg.replaceChildren(...Object.entries(BORROW).map(([key, name]) => {
         const button = make('button', '', name);
         button.type = 'button'; button.setAttribute('aria-pressed', String(data.borrow === key));
         button.onclick = () => set({ borrow: key });
         return button;
       }));
-      $('daily-borrow-note').textContent = BORROW[data.borrow]?.[1] || '';
       const warn = $('daily-borrow-warn');
       warn.hidden = !sharing.length || data.borrow === 'none' || data.raidDone;
       warn.textContent = warn.hidden ? '' : '您在' + sharing.join('、') + '也开了「借助战」，和团闪共用好友的借用次数：每只每天借一次，每位好友每天最多三只，今天可能不够分。';

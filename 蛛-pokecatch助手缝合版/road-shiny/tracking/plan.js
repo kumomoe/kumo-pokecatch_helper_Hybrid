@@ -68,6 +68,11 @@
     if (changes[WISH]) { wishes = SpiderWish.clean(changes[WISH].newValue); dirty = true; settled = false; avoided.clear(); }
   });
 
+  /* 等时段：还差几场时就先去联盟。patch 是那片草丛的第一格、最后一格各要打几场才到。
+   * 比刚好赶得上早 3 场走，换图慢了、多打掉两三场也还赶得上。草丛够长时停在进图就能落到草丛里的位置，到点直接去；
+   * 草丛只有两三格的，照样早走，到点以后先在别的图打掉多出来的几场 */
+  const SPARE = 3;
+  const holdLeft = ([first, last]) => last - first >= SPARE ? Math.min(first + SPARE, last - 1) : first + SPARE;
   const holds = row => row.capture.status !== 'fail' || !!row.capture.berry && settings.catch;
   // 家族合计的机会里，去掉那几种抓不住的形态（多半是进化以后的），免得写着几乎必抓、去了却抓不住
   function truly(rows, all) {
@@ -199,10 +204,13 @@
         const {choice:chosen,problem,missing}=checkPick(pick,info,noBerry);
         entry.pick={...pick,problem:problem||''};
         entry.choice=chosen||null;
-        if (missing && settings.hold) {
-          const row=pickAt(pick,await PCTLive.info(entry,{keep:settings.keep,full:true,settings}));
+        if (settings.hold && (missing || chosen && point.k-now.wildN<=60)) {
+          // 估出来的到达时间会偏：打得比估计快，就会在时段开始前走到草丛。现在还遇不到的，一定等到时段真的开始
+          const later=async atNow=>pickAt(pick,await PCTLive.info(entry,{keep:settings.keep,full:true,atNow,settings}));
+          let row=await later(true);
+          if (missing && !(row?.wait && catches(row))) row=await later(false);
           if (row?.wait && catches(row)) {
-            entry.choice={...choice({row,ids:[row.id],p:row.p},'pick'),hold:{from:row.from,until:row.until||point.at+24*HOUR,left:Math.max(2,row.patch[0])}};
+            entry.choice={...choice({row,ids:[row.id],p:row.p},'pick'),hold:{from:row.from,until:row.until||point.at+24*HOUR,left:holdLeft(row.patch)}};
             entry.pick.problem='';
           }
         }
@@ -264,7 +272,7 @@
   }
   const forget = k => { delete picks[k]; dirty = true; return savePicks().catch(()=>{}); };
 
-  globalThis.PCTPlan = {
+  globalThis.PCTPlan = { holdLeft,
     ready, update, catches,
     get pickVersion() { return pickVersion; },
     get list() {

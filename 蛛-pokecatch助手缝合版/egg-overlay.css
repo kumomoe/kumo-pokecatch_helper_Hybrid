@@ -10,8 +10,7 @@
   top: 46px;
   bottom: 68px;
   z-index: 15;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
   gap: 6px;
   pointer-events: none;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
@@ -22,7 +21,10 @@
   box-sizing: border-box;
 }
 
+/* 每栏只占内容要的宽度，靠左排，右边把场景露出来 */
 .segg-col {
+  flex: 0 1 164px;
+  min-width: 0;
   pointer-events: auto;
   background: linear-gradient(145deg, rgba(244, 244, 244, 0.93), rgba(222, 222, 222, 0.9));
   backdrop-filter: blur(8px);
@@ -43,9 +45,20 @@
   scrollbar-color: rgba(80, 80, 80, 0.35) transparent;
 }
 
+.segg-col:nth-child(2) {
+  flex-basis: 164px;
+}
+
+.segg-col:nth-child(3) {
+  flex-basis: 178px;
+}
+
+.segg-col:nth-child(4) {
+  flex-basis: 188px;
+}
+
 .segg-col-hidden {
-  pointer-events: none;
-  visibility: hidden;
+  display: none;
 }
 
 .segg-col::-webkit-scrollbar {
@@ -223,7 +236,9 @@
 .segg-col { container-type: inline-size; }
 @container (max-width: 100px) {
   .segg-50-row .segg-k { display: none; }
-  .segg-row { flex-wrap: wrap; }
+  .segg-row, .segg-50-row { flex-wrap: wrap; }
+  .segg-50-tags { flex-wrap: wrap; flex-shrink: 1; max-width: 100%; }
+  .segg-tag { max-width: 100%; white-space: normal; }
 }
 
 .segg-50-tags {
@@ -367,28 +382,28 @@
 }
 
 /* 左侧寄放中：下一颗蛋高亮标注 */
-#pen-res .pen-res.segg-next-parent,
-#pen-res .pen-res.segg-next-parent-shiny,
-#pen-res .pen-res.segg-next-parent-berry {
+#pen-res .pen-guest.segg-next-parent,
+#pen-res .pen-guest.segg-next-parent-shiny,
+#pen-res .pen-guest.segg-next-parent-berry {
   position: relative !important;
   overflow: visible !important;
 }
 
-#pen-res .pen-res.segg-next-parent {
+#pen-res .pen-guest.segg-next-parent {
   box-shadow: 0 0 0 2px #f59e0b, 0 2px 8px rgba(245, 158, 11, 0.35) !important;
   border-color: #f59e0b !important;
 }
 
-#pen-res .pen-res.segg-next-parent-shiny {
+#pen-res .pen-guest.segg-next-parent-shiny {
   box-shadow: 0 0 0 2.5px #ef4444, 0 0 12px rgba(239, 68, 68, 0.5) !important;
   border-color: #ef4444 !important;
-  background: linear-gradient(135deg, rgba(254, 243, 199, 0.92), rgba(254, 226, 226, 0.88)) !important;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(239, 68, 68, 0.2)) !important;
 }
 
-#pen-res .pen-res.segg-next-parent-berry {
+#pen-res .pen-guest.segg-next-parent-berry {
   box-shadow: 0 0 0 2.5px #7c3aed, 0 0 12px rgba(124, 58, 237, 0.45) !important;
   border-color: #7c3aed !important;
-  background: linear-gradient(135deg, rgba(237, 233, 254, 0.92), rgba(255, 237, 213, 0.88)) !important;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.24), rgba(245, 158, 11, 0.16)) !important;
 }
 
 .segg-parent-badge {
@@ -428,15 +443,15 @@
 }
 
 /* 右侧孵化器：闪蛋高亮标注 */
-#pen-eggs .pen-egg.segg-egg-shiny {
+#pen-eggs .pen-nest.segg-egg-shiny {
   position: relative !important;
   overflow: visible !important;
   box-shadow: 0 0 0 2.5px #f59e0b, 0 0 14px rgba(245, 158, 11, 0.55) !important;
   border-color: #f59e0b !important;
-  background: linear-gradient(135deg, rgba(254, 249, 195, 0.96), rgba(254, 215, 170, 0.92)) !important;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(239, 68, 68, 0.16)) !important;
 }
 
-#pen-eggs .pen-egg.segg-egg-spiky {
+#pen-eggs .pen-nest.segg-egg-spiky {
   position: relative !important;
   overflow: visible !important;
   box-shadow: 0 0 0 2.5px #facc15 !important;
@@ -462,3 +477,15 @@
 
 .segg-col-summary { overflow-y: scroll; scrollbar-gutter: stable; }
 .segg-col-summary > * { flex-shrink: 0; }
+
+/* 要几阶异色百变怪的；实心的是辅助位上现在放着的就够 */
+.segg-tag.is-pal {
+  border-color: #0e7490;
+  background: #cffafe;
+  color: #0e5a70;
+}
+
+.segg-tag.is-pal.is-ready {
+  background: #0e7490;
+  color: #ffffff;
+}

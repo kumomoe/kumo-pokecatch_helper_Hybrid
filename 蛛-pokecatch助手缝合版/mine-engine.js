@@ -843,7 +843,7 @@
     window.addEventListener('message', (event) => {
       if (event.source !== window || event.origin !== location.origin || !event.data) return;
       const msg = event.data;
-      if (msg.type === 'pc-ch:sr' || msg.type === 'pc-ch:mr' || msg.type === 'pc-ch:pr') {
+      if (msg.type === 'spz-ch:sr' || msg.type === 'spz-ch:mr' || msg.type === 'spz-ch:pr') {
         ugSbBeat++;
         ugSbUsedAt = Date.now();
         for (const item of msg.list || [msg]) {
@@ -861,12 +861,12 @@
     if (!ugSbUsedAt || ugJob || ugChecking || ugSbPending.size) return;
     if (Date.now() - ugSbUsedAt < (ugSbStopped ? UG_SB_STOPPED : UG_SB_IDLE)) return;
     ugSbUsedAt = 0;
-    window.postMessage({ type: 'pc-ch:x' }, location.origin);
+    window.postMessage({ type: 'spz-ch:x' }, location.origin);
   }
   function ugSbCall(type, payload, timeoutMs) {
     if (typeof window === 'undefined' || typeof window.postMessage !== 'function') return Promise.resolve({ ok: false });
     ugSbUsedAt = Date.now();
-    if (type === 'pc-ch:s') ugSbStopped = false;
+    if (type === 'spz-ch:s') ugSbStopped = false;
     return new Promise((resolve) => {
       const id = ++ugSbSeq;
       const clear = ugSbLimit(timeoutMs, () => { ugSbPending.delete(id); resolve({ ok: false, error: 'timeout' }); });
@@ -893,7 +893,7 @@
     });
     let left = list.length;
     const clear = ugSbLimit(120000, () => { for (const { id } of list) { const cb = ugSbPending.get(id); ugSbPending.delete(id); cb?.({ ok: false, error: 'timeout' }); } });
-    window.postMessage({ type: 'pc-ch:m', list }, location.origin);
+    window.postMessage({ type: 'spz-ch:m', list }, location.origin);
   }
   if (ugSimsCh) ugSimsCh.port1.onmessage = ugSendSims;
   const ugSbSend = (payload) => new Promise((resolve) => {
@@ -904,7 +904,7 @@
     try {
       job.corePct ??= job.scope?.corePct ?? 100;
       if (fresh && job.corePct) job.corePct = job.corePct > 50 ? 50 : 25;
-      const res = await ugSbCall('pc-ch:s', { saveJson: job.saveJson, lent: job.lent || [], corePct:job.corePct, fresh }, 300000);
+      const res = await ugSbCall('spz-ch:s', { saveJson: job.saveJson, lent: job.lent || [], corePct:job.corePct, fresh }, 300000);
       job.useSandbox = !!res?.ok;
       job.workers = job.useSandbox ? Math.max(1, Number(res?.workers) || 1) : 0;
       if (job.useSandbox) {
@@ -921,7 +921,7 @@
   // 初始化和中途重建都可能改变算法档位。混用不同档位的结果时，整轮重新核对。
   async function ugTrusted(job) {
     if (!job.useSandbox || job.level === undefined) return true;
-    const res = await ugSbCall('pc-ch:v', {}, 90000);
+    const res = await ugSbCall('spz-ch:v', {}, 90000);
     if (!res?.ok) throw new Error('沙盒校验未完成，保留上次排班');
     if (!job.changedLevel && res.level === job.level) return true;
     job.changedLevel = false;
@@ -2870,7 +2870,7 @@
   async function ugFindRoutesIn(input,job,how){
     // 单条路线异常才回退，已经完成的路线保留。
     if(input.remote&&job.useSandbox&&job.workers>=1){
-      const res=await ugSbCall('pc-ch:p',{kit:ugSearchKit(),input:input.remote,how},600000);
+      const res=await ugSbCall('spz-ch:p',{kit:ugSearchKit(),input:input.remote,how},600000);
       if(job.stop)throw new Error('stopped');
       if(!res?.ok&&/\bbeyond\b/.test(res?.error||''))throw input.beyond;
       if(res?.ok&&Array.isArray(res.states))return res;
@@ -3975,7 +3975,7 @@
     }
   }, 1500);
 
-  const MINE_RESUME_PREFIX='spider-mine-resume:';
+  const MINE_RESUME_PREFIX='spz-mine-resume:';
   function rememberMine(kind,plan){
     try{
       const key=MINE_RESUME_PREFIX+kind;
@@ -4125,11 +4125,11 @@
   let eliteRoster=null;
   const ELITE_TEMP_BANS_KEY='spiderEliteTempBans';
   let eliteTempBanTimer=0;
-  // 每个存档各记各的；以前不分存档的那一份，读到就用
+  // 每个存档各记各的。不带存档编号的那一份是别的插件里的老引擎在用，不去碰
   const eliteBansKey=()=>ELITE_TEMP_BANS_KEY+':'+trainerKey();
   function readEliteTempBans(){
     try{
-      const raw=localStorage.getItem(eliteBansKey())||localStorage.getItem(ELITE_TEMP_BANS_KEY);
+      const raw=localStorage.getItem(eliteBansKey());
       if(!raw)return null;
       const obj=JSON.parse(raw);
       return obj&&Array.isArray(obj.entries)?obj:null;
@@ -4139,7 +4139,6 @@
     try{
       if(snap)localStorage.setItem(eliteBansKey(),JSON.stringify(snap));
       else localStorage.removeItem(eliteBansKey());
-      localStorage.removeItem(ELITE_TEMP_BANS_KEY);
     }catch{}
   }
   function restoreEliteTempBans(){
@@ -4394,7 +4393,7 @@
             lastWeekRequest=Date.now();
             void Promise.resolve(raid.loadWeek?.()).catch(()=>{});
           }
-          const active=!!raid?.on?.() && raid.boss?.()===zid && !raid.closed?.() && !reason;
+          const active=!!raid?.on?.() && (raid.bosses?.()||[raid.boss?.()]).includes(zid) && !raid.closed?.() && !reason;
           normalState[zid]=done?'done':active?'open':'locked';
           normalFoe[zid]=foe;
           if(active&&done){openElite[zid]=foe;if(stage===2&&!hasShiny)openChroma[zid]=true;}
@@ -5196,7 +5195,7 @@
   const ugAuto={on:false,account:'',scope:null,note:'',at:0,fails:0,retryAt:0,planned:'',acting:false,timer:0,entered:0,uids:[],done:false,wait:'',day:'',dayAt:0};
   const ugClock=at=>new Date(at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
   function ugAutoTell(extra={}){
-    window.postMessage({type:'pc-ch:auto-state',on:ugAuto.on,account:ugAuto.account,note:ugAuto.note,at:ugAuto.at,done:ugAuto.done,uids:ugAuto.on?ugAuto.uids:[],...extra},location.origin);
+    window.postMessage({type:'spz-ch:auto-state',on:ugAuto.on,account:ugAuto.account,note:ugAuto.note,at:ugAuto.at,done:ugAuto.done,uids:ugAuto.on?ugAuto.uids:[],...extra},location.origin);
   }
   function ugAutoSay(note,at=0,done=false){
     if(ugAuto.note===note&&ugAuto.at===at&&ugAuto.done===done)return;
@@ -5553,7 +5552,7 @@
         if(z.mega){
           const raid=NS.MegaRaid;
           if(raid?.capDone?.(zid))return {caught:true};
-          if(!raid?.open?.(zid)||raid.boss()!==zid||raid.nextStep(zid)!==7)return {error:'本周没有开放这只首领的普通捕捉'};
+          if(!raid?.open?.(zid)||!(raid.bosses?.()||[raid.boss()]).includes(zid)||raid.nextStep(zid)!==7)return {error:'本周没有开放这只首领的普通捕捉'};
           window.SpiderGo.zone(NS,zid,7);
           const active=NS.Game.S.adv?.zone;
           return active?.id===zid&&active.mcap?{started:true,zoneId:zid}:{error:'没有进入传说团体战普通捕捉'};
@@ -5596,7 +5595,7 @@
             Number(NS.LegendZones?.eliteFoe?.(z))!==options.foeId){
           return {error:'当前首领形态已变化，请重新模拟。'};
         }
-        if(z.mega&&(!NS.MegaRaid?.open?.(zid)||NS.MegaRaid.boss()!==zid||NS.MegaRaid.nextStep(zid)!==tier))return {error:'本周团体战首领或阶段变化，请重新配队'};
+        if(z.mega&&(!NS.MegaRaid?.open?.(zid)||!(NS.MegaRaid.bosses?.()||[NS.MegaRaid.boss()]).includes(zid)||NS.MegaRaid.nextStep(zid)!==tier))return {error:'本周团体战首领或阶段变化，请重新配队'};
         if(tier<=5&&NS.LegendZones?.eliteCan&&!NS.LegendZones.eliteCan(zid,tier))return {error:'该首领档位尚未开放'};
         if(tier===6&&NS.LegendZones?.chromaStage){
           const liveStage=Number(NS.LegendZones.chromaStage(zid))||0;
@@ -5687,21 +5686,7 @@
       const berry=game.buff?.('capture');
       if(berry)state.berryMs=Math.max(0,berry.until-game.time());
     }
-    if(options?.offline)state.offline=offlineState(options.offline);
     return state;
-  }
-  // 离线抓要核对的状态。save 为真时先用游戏自己的存档功能存一次，免得刷新时丢东西
-  function offlineState({zoneId,raid,foe,shiny,save}){
-    const game=NS.Game,S=game.S,zone=S.adv.zone,L=NS.LegendZones,event=S.adv.event;
-    const here=raid?!!event?.raid&&!event.fete&&event.reg===raid&&Number(event.id)===foe:Number(zone?.id)===zoneId&&(Number(zone.foe)||zoneId)===foe&&!!zone.chroma===!!shiny&&(shiny||!!zone.mcap||!zone.elite);
-    const caught=raid?!!NS.Raids?.done?.(raid,event?.raid&&event.reg===raid?event.date:undefined,foe):shiny?L.cxOf?.(zoneId,foe)?.caught>0||L.cxOf?.(zoneId,foe)?.caught===true:L.get?.(zoneId)?.mega?!!NS.MegaRaid?.capDone?.(zoneId):!!S.dex?.[foe];
-    if(save&&NS.TabLock?.mine?.()===false)return {here:false,error:'当前标签页不负责存档'};
-    if(save&&here&&!caught)try{game.save();}catch{return {here:false,error:'未能保存助战队伍'};}
-    // 队伍里还在的、向好友借来的那只
-    const key=raid?NS.Raids?.teamKey?.(raid):'zone:'+zoneId;
-    const lent=!NS.FriendLend?.isCopy?[]:(S.eventTeams?.[key]||[]).filter(uid=>NS.FriendLend.isCopy(uid)&&game.getMon(uid));
-    return {here,caught,lent,clock:game.time(),syncing:NS.Cloud?.checking===true,ready:!NS.CatchUp?.busy&&!NS.CatchUp?.launching&&!NS.CatchUp?.pending&&!NS.CatchUp?.held&&NS.TabLock?.mine?.()!==false,
-      mark:{tick:Number(S.lastTick)||0,battles:(Number(S.stats?.battles)||0)+(Number(S.stats?.wins)||0),money:Number(S.money)||0,mons:S.mons.length}};
   }
   // 扫荡放弃当前目标时离开它的区域；不是这个目标就不动
   function eliteLeave(options){
@@ -5735,13 +5720,13 @@
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
-    if(type==='spider-mine-resume-settings'){restoreMineTasks(enabled===true);return;}
-    if(type==='pc-ch:auto'){ugAutoSet(event.data);return;}
-    if(type==='pc-ch:eta-setting'){
+    if(type==='spz-mine-resume-settings'){restoreMineTasks(enabled===true);return;}
+    if(type==='spz-ch:auto'){ugAutoSet(event.data);return;}
+    if(type==='spz-ch:eta-setting'){
       try { setUgReturnTime(enabled === true); } catch {}
       return;
     }
-    if(type==='pc-ch:debug'){
+    if(type==='spz-ch:debug'){
       if(enabled!==true||ugTrace.on)return;
       ugTrace.on=true;
       for(const name of ['visibilitychange','freeze','resume'])document.addEventListener(name,()=>ugNote(name,{visible:document.visibilityState}));
@@ -5755,12 +5740,12 @@
     if(isCalculation&&typeof id==='string'&&op==='debug-log'){
       let data;
       try{data=ugTraceExport();}catch(error){data={error:'日志整理失败：'+ugErrorText(error)};}
-      window.postMessage({type:'pc-ch:d',id,data},location.origin);
+      window.postMessage({type:'spz-ch:d',id,data},location.origin);
       return;
     }
     if((isCalculation&&op!=='status')||op==='apply-preset')ugNote('操作',{op,bay,options,start:event.data.start,runN:event.data.runN,
       ten:event.data.ten,deepMode:event.data.deepMode,lend:event.data.lend,corePct:event.data.corePct,scanDepth:event.data.scanDepth,capDepth:event.data.capDepth,excluded:event.data.excludedUids?.length});
-    if(type!=='pc-ch:r'||typeof id!=='string'||(!isCalculation&&!operations.has(op)))return;
+    if(type!=='spz-ch:r'||typeof id!=='string'||(!isCalculation&&!operations.has(op)))return;
     const colorFeed=op==='pokeblock'&&options?.op==='feed';
     if(op==='candy-feed'||op==='elite-apply'||colorFeed){
       (async()=>{
@@ -5772,13 +5757,13 @@
         }catch{
           data={error:colorFeed?'喂养失败，请刷新重试。':op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':'喂糖失败，请刷新重试。'};
         }
-        window.postMessage({type:'pc-ch:d',id,data},location.origin);
+        window.postMessage({type:'spz-ch:d',id,data},location.origin);
       })();
       return;
     }
     if(op==='elite-box'&&options?.lent===true){
       void eliteBoxWithLent(options).catch(()=>({error:'好友助战数据暂时不可用，请稍后重试。'}))
-        .then(data=>window.postMessage({type:'pc-ch:d',id,data},location.origin));
+        .then(data=>window.postMessage({type:'spz-ch:d',id,data},location.origin));
       return;
     }
     if(op==='lend'||options?.lent===true&&['apply','apply-ten','apply-preset'].includes(op)){
@@ -5793,7 +5778,7 @@
             data=await ugHandleLent(op,ugScopeOf(event.data),{bay,options,start:event.data.start,runN:event.data.runN,day:typeof day==='string'?day:''});
           }
         }catch{data={error:'好友助战数据暂时不可用，请打开游戏内地下通道后重试。'};}
-        window.postMessage({type:'pc-ch:d',id,data},location.origin);
+        window.postMessage({type:'spz-ch:d',id,data},location.origin);
       })();
       return;
     }
@@ -5860,7 +5845,7 @@
         if(clearing&&!clearBlocked)clearSavedSchedule(op==='clear-ten');
         if(op==='export-schedule'){
           data=exportSavedSchedule(options?.ten===true);
-          window.postMessage({type:'pc-ch:d',id,data},location.origin);
+          window.postMessage({type:'spz-ch:d',id,data},location.origin);
           return;
         }
         if(op==='import-schedule'){
@@ -5871,7 +5856,7 @@
             const res=importSavedSchedule(targetTen,options?.text,scope);
             data=res.ok?{ok:true,snapshot:snapshot(typeof day==='string'?day:'',scope)}:res;
           }
-          window.postMessage({type:'pc-ch:d',id,data},location.origin);
+          window.postMessage({type:'spz-ch:d',id,data},location.origin);
           return;
         }
         if(op==='apply'||op==='apply-preset'||op==='apply-ten'){
@@ -5901,7 +5886,7 @@
         op==='pokeblock'?'宝可方块数据暂不可用。':'地下通道数据暂时不可用，请打开游戏内地下通道后重试。';
       data={error};
     }
-    window.postMessage({type:'pc-ch:d',id,data},location.origin);
+    window.postMessage({type:'spz-ch:d',id,data},location.origin);
   });
 
   // ---- 培育屋「寄放中」满级经验时间显示（严格按游戏原版 pensionTick / feedFamily 规则推算） ----
@@ -5918,27 +5903,30 @@
     const mon=slot?.mon;
     if(!G||!P||!mon)return null;
     if(typeof G.eggMaker==='function'&&G.eggMaker(mon))return null;
-    if(Number(mon.level)>=100)return {ms:0,max:true};
+    // 主线没打完时，满级不是 100
+    const cap=m=>Number(G.capFor?.(m))||100,top=cap(mon);
+    if(Number(mon.level)>=top)return {ms:0,max:true};
     if(typeof G.candyXp!=='function'||typeof G.xpForNext!=='function')return null;
     const famId=typeof G.candyFamily==='function'?G.candyFamily(mon.id):mon.id;
     const col=typeof G.collection==='function'?G.collection(mon.reg):(G.S?.mons||[]);
     const shinyMult=Number(P.SHINY_CANDY_MULT)||10;
     const tickMs=(Number(P.CANDY_MIN)||5)*60000;
-    // 统计同家族同地区寄放在培育屋里的全部贡献者（闪光 ×10，普通 ×1）
+    // 同家族同地区寄放的都算进来，异色顶好几只，再乘上辅助位给的经验加成。辅助位和百变怪那个位置上的不拿经验
+    const share=m=>(m.shiny?shinyMult:1)*(1+(Number(G.supportXp?.(m))||0));
     let totalVo=0;
     for(const s of allSlots){
       const m=s?.mon;
-      if(!m||(typeof G.eggMaker==='function'&&G.eggMaker(m)))continue;
+      if(!m||s.sup)continue;
       const fId=typeof G.candyFamily==='function'?G.candyFamily(m.id):m.id;
-      if(fId===famId&&m.reg===mon.reg)totalVo+=m.shiny?shinyMult:1;
+      if(fId===famId&&m.reg===mon.reg)totalVo+=share(m);
     }
-    if(totalVo<=0)totalVo=mon.shiny?shinyMult:1;
+    if(totalVo<=0)totalVo=share(mon);
 
     // 逐轮模拟（每 5 分钟一轮）：candyXp 随当前等级动态增长，且同家族其他成员先满级后剩余成员平分比例自动提升
     const members=[];
     let target=null;
     for(const m of (Array.isArray(col)?col:[])){
-      if(!m||Number(m.level)>=100)continue;
+      if(!m||Number(m.level)>=cap(m))continue;
       const fId=typeof G.candyFamily==='function'?G.candyFamily(m.id):m.id;
       if(fId!==famId)continue;
       const rec={mon:m,lv:Math.max(1,Math.floor(Number(m.level)||1)),xp:Math.max(0,Number(m.xp)||0),isTarget:m.uid===mon.uid};
@@ -5952,8 +5940,8 @@
 
     let ticks=0;
     const MAX_TICKS=10000;
-    while(target.lv<100&&ticks<MAX_TICKS){
-      const active=members.filter(m=>m.lv<100);
+    while(target.lv<top&&ticks<MAX_TICKS){
+      const active=members.filter(m=>m.lv<top);
       if(!active.length)break;
       ticks++;
       const nActive=active.length;
@@ -5965,7 +5953,7 @@
           continue;
         }
         m.xp+=gain;
-        while(m.lv<100){
+        while(m.lv<top){
           const need=Number(G.xpForNext(m.lv,m.mon))||0;
           if(need<=0||m.xp<need)break;
           m.xp-=need;
@@ -5973,7 +5961,7 @@
         }
       }
     }
-    if(target.lv<100)return null;
+    if(target.lv<top)return null;
     const now=typeof G.time==='function'?G.time():Date.now();
     const lastTick=Number(G.S?.pension?.tick)||now;
     const liveDelta=Math.max(0,Math.min(tickMs,now-lastTick));
@@ -6012,12 +6000,12 @@
         penEtaSnapshot=new Map();
         for(const slot of slots){
           const uid=slot?.mon?.uid;
-          const info=uid?calcPenMonEta(slot,slots):null;
+          const info=uid&&!slot.sup?calcPenMonEta(slot,slots):null;
           if(info)penEtaSnapshot.set(String(uid),{end:now+info.ms,max:info.max});
         }
       }
-      for(const card of res.querySelectorAll('.pen-res[data-uid]')){
-        const name=card.querySelector('.meta > b');
+      for(const card of res.querySelectorAll('.pen-guest[data-uid]')){
+        const name=card.querySelector('.pen-name');
         if(!name)continue;
         const info=penEtaSnapshot.get(card.dataset.uid);
         let tag=name.querySelector('.spider-pen-eta');

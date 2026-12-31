@@ -86,67 +86,12 @@ test('真正排队中的 Mega 石可以取消，取消后不再是待执行任�
   assert.equal(c.status().queue.queued,false);assert.equal(stop.hidden,true);
   assert.equal(road.running,true);
 });
-test('只保留一个超级团体战开关，两个旧开关都开时才沿用离线授权',()=>{
-  const c=fixture(),rule=c.MegaStoneRules.titanAway,html=read('panel.html');
-  assert.equal((html.match(/id="titan-away-on"/g)||[]).length,1);
-  assert.doesNotMatch(html,/id="titan-(?:normal|away)-pick"/);
-  assert.match(html,/id="raid-away-pick"/);
-  for(const normal of [false,true])for(const shiny of [false,true]){
-    const migrated=rule.read({spiderTitanNormalAway:{on:normal},spiderTitanAway:{on:shiny}});
-    assert.equal(migrated.on,normal&&shiny);
-    assert.equal(migrated.mixed,normal!==shiny);
-  }
-  assert.equal(rule.read({spiderTitanAway:{on:true}}).on,false);
-  assert.equal(rule.read({spiderTitanAway:{on:true,both:true},spiderTitanNormalAway:{on:false}}).on,true);
-});
-test('超级团体战普通和异色共用开关，失败记录互不干扰，精英与每日团闪独立',async()=>{
-  const c=fixture(),requests=[];
-  const titan={id:73831,foe:73831,name:'原始固拉多',running:true,tier:7};
-  const raid={id:4,reg:'kanto',name:'每日团闪',running:true};
-  Object.assign(c,{SpiderMain:async()=>({titan,raid}),SpiderOffline:{busy:()=>false,handle:async req=>{requests.push(req.options);return {leaving:true}}}});
-  vm.runInContext(read('boss-tasks.js').replace('  let awayBusy = false;', '  globalThis.tryAway=goAway; globalThis.readBoss=read;let awayBusy = false;'),c);
-  await settle();await c.readBoss();
-  await c.tryAway('titan');assert.equal(requests.length,0);
-  const change=items=>c.chrome.storage.local.set(items).then(settle);
-  await change({spiderTitanAway:{on:true,both:true,at:Date.now()-100}});
-  await c.tryAway('titan');
-  assert.equal(requests[0].owner,'titanNormal');assert.equal(requests[0].shiny,false);
-  await change({'spiderOfflineLast:titanNormal':{zoneId:73831,at:Date.now(),caught:false}});
-  for(const tier of [7,1,2,3,4,5]){titan.tier=tier;await c.tryAway('titan');}
-  await c.tryAway('raid');assert.equal(requests.length,1);
-  titan.tier=6;await c.tryAway('titan');
-  assert.equal(requests[1].owner,'titan');assert.equal(requests[1].shiny,true);
-  await change({spiderTitanAway:{on:false,both:true},spiderRaidAway:{on:true}});
-  for(const tier of [7,6]){titan.tier=tier;await c.tryAway('titan');}
-  await c.tryAway('raid');assert.equal(requests.length,3);assert.equal(requests[2].owner,'raid');
-});
-test('旧版设置导出只保留一份，导入后离线抓仍要手动开启',async()=>{
-  const c=fixture({spiderTitanNormalAway:{on:true},spiderTitanAway:{on:true}});
-  c.load('settings-file.js');
-  const ops=c.SpiderSettingsFile,send=async()=>({});
-  const {data}=await ops.build(send);
-  assert.equal(data.set.spiderTitanAway.on,true);assert.equal(data.set.spiderTitanNormalAway,undefined);
-  for(const saved of [data.set,{spiderTitanNormalAway:{on:true}},{spiderTitanAway:{on:true}}]){
-    const file=ops.read(JSON.stringify({...data,set:saved}));
-    const result=await ops.apply(send,file,['总览任务']);
-    assert.ok(result.rested.includes('超级团体战离线抓'));
-    assert.equal((await c.chrome.storage.local.get('spiderTitanAway')).spiderTitanAway.on,false);
-  }
-});
-test('关闭超级团战离线抓会取消正在准备的两种捕捉，不会干扰扫荡或每日团闪',async()=>{
-  for (const owner of ['titan','titanNormal','raid','']) {
-    const c=fixture({spiderTitanAway:{both:true,on:true}});
-    c.SpiderSave={read:()=>({trainer:{id:7,since:1}})};
-    let finish;
-    c.MegaMineRequest=()=>new Promise(resolve=>{finish=resolve});
-    c.load('offline-legend.js');
-    const offline=c.SpiderOffline;await offline.ready;
-    const starting=offline.handle({type:'mega-offline-start',options:{zoneId:73831,foe:73831,owner}});
-    await c.chrome.storage.local.set({spiderTitanAway:{both:true,on:false}});
-    finish({offline:{here:false,error:'目标区域未就绪'}});
-    const result=await starting;
-    assert.equal(result.error,owner.startsWith('titan')?'离线抓已停止':'目标区域未就绪');
-  }
+test('离线抓整块拆掉：没有按钮、没有计算页、没有哪处还在叫它',()=>{
+  const root=path.join(__dirname,'..','蛛-pokecatch助手缝合版');
+  for(const name of ['offline-legend.js','elite-engine/away.html','elite-engine/away.js'])assert.equal(fs.existsSync(path.join(root,name)),false);
+  for(const name of fs.readdirSync(root).filter(name=>/\.(js|html|json)$/.test(name)))
+    // 更新公告里可以说它去掉了
+    assert.doesNotMatch(fs.readFileSync(path.join(root,name),'utf8').replace(/<dialog id="release-notes"[\s\S]*?<\/dialog>/,''),/SpiderOffline|mega-offline|offline-legend|离线抓/,name);
 });
 test('停止后才返回的旧 Mega 石状态不能重新点亮总览',async()=>{
   const c=fixture();let finish;

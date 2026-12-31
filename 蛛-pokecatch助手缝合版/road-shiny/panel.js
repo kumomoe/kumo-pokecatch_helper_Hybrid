@@ -90,7 +90,7 @@
           </div>
           <span class="opt-name">其他</span><div class="chips">
             <label class="chip-check" title="同样抓得到时，先抓还没进化的"><input type="checkbox" data-set="young"><span>先抓幼崽</span></label>
-            <label class="chip-check" title="自己选的那只要到某个时段才遇得到时，离它只剩 2 场就先去联盟等。联盟里不会用掉场次"><input type="checkbox" data-set="hold"><span>等时段</span></label>
+            <label class="chip-check" title="自己选的那只要到某个时段才遇得到时，快到它时先去联盟等，联盟里不会用掉场次。会早走三场，换图慢一点也赶得上"><input type="checkbox" data-set="hold"><span>等时段</span></label>
           </div>
           <span class="opt-name">提前提醒</span><div class="chips">
             <label class="road-number"><span>还差</span><input id="road-remind" type="number" min="0" max="500" inputmode="numeric"><span>场时提醒，0 为不提醒</span></label>

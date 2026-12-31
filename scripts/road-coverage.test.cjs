@@ -574,12 +574,15 @@ test('按图鉴排除重复形态只影响新规则，原未收集、手选及�
   assert.ok(c.SpiderWish.match({t:'mon',id:47902},wash));assert.ok(c.SpiderWish.match(entry,list.find(x=>x.id===26)));
 });
 
+// 游戏 v0.6.41 起：百变怪有自己的位置，不占寄放位也不占辅助位
+const SUPPORTS={eggs:{mons:[132],v:[1.03,1.05,1.08,1.12,1.18,1.25,1.3]}};
+const supportsFor=()=>({supportKey:id=>id===132?'eggs':null,supportOf:m=>m.id===132&&m.shiny?'eggs':null,toLay:()=>({}),supportLeft:()=>0,supportRank:()=>0,support:()=>null,pensionDitto:()=>null,wishLeft:()=>null,wishMon:()=>null,wishGifts:()=>[]});
 test('亲代在队伍、伙伴或排班中仍可登记借用，不改动原来的位置',()=>{
   const {s,c,g,ns,ask}=fixture();
   const mon={id:70062,uid:'fire',shiny:true,level:82,reg:'kanto'};
   g.DEX[70062]={...g.DEX[6],name:'超级喷火龙Y'};
   Object.assign(g,{DITTO:132,regOf:m=>m.reg,onSide:()=>true,rankOf:()=>0,pension:()=>({mons:[],eggs:[]}),penOpen:()=>4,
-    pensionLayers:()=>[],pensionHasDitto:()=>false,pensionEggGoal:()=>0,eggsWaitingN:()=>0});
+    pensionLayers:()=>[],pensionHasDitto:()=>false,pensionEggGoal:()=>0,eggsWaitingN:()=>0,...supportsFor()});
   Object.assign(ns.CONFIG,{PENSION:{BERRIES:{},EGG_MIN:30,HATCH_MIN:10},SOLO:true});
   ns.FORMS.baseOf=id=>id===70062?6:id;g.PREVO={6:{from:5},5:{from:4}};
   ns.STORY.REGIONS[0].dex=[1,721];
@@ -601,7 +604,7 @@ function wishParentWorld(){
   const {s,c,g,ns,ask,load,storage}=fixture();
   const fire={id:70062,uid:'parent',shiny:true,level:80,reg:'kanto'};
   const mon=(id,uid)=>({id,uid,level:30,reg:'kanto'});
-  const water=mon(7,'water'),pen={laid:29,eggs:[],mons:[{mon:mon(132,'ditto')},{mon:water}]};
+  const water=mon(7,'water'),pen={laid:29,eggs:[],mons:[{mon:mon(132,'ditto'),sup:1,lay:1},{mon:water}]};
   const heroes=['lead','parent'];
   Object.assign(s,{team:[...heroes],road:[...heroes],teamSets:{list:[[...heroes]],on:0},eventTeams:{'zone:150':[...heroes]},teamAway:{},
     mons:[mon(25,'lead'),fire,mon(9,'sub')]});
@@ -609,7 +612,7 @@ function wishParentWorld(){
   Object.assign(g,{DITTO:132,regOf:m=>m.reg,onSide:()=>true,rankOf:()=>0,can:()=>null,holdsOne:()=>false,curHp:()=>5,
     getMon:uid=>s.mons.find(m=>m.uid===uid),pension:()=>pen,penOpen:()=>4,
     pensionLayers:()=>pen.mons.filter(x=>x.mon.id!==132),pensionHasDitto:()=>pen.mons.some(x=>x.mon.id===132),
-    pensionEggGoal:()=>600000,eggsWaitingN:()=>0,eggReady:()=>false,fixedRoll:()=>.015,eggRate:()=>.0625,
+    ...supportsFor(),pensionDitto:()=>pen.mons.find(x=>x.mon.id===132)?.mon,pensionEggGoal:()=>600000,eggsWaitingN:()=>0,eggReady:()=>false,fixedRoll:()=>.015,eggRate:()=>.0625,
     swapPension(uid,out){
       if(s.team.includes(uid))return {error:'仍在出战队伍'};
       const i=s.mons.findIndex(m=>m.uid===uid),j=pen.mons.findIndex(x=>x.mon.uid===out);
@@ -621,7 +624,7 @@ function wishParentWorld(){
       s.mons.push(pen.mons.splice(i,1)[0].mon);return {};
     }
   });
-  Object.assign(ns.CONFIG,{PENSION:{BERRIES:{},EGG_MIN:10,HATCH_MIN:10,SHINY_RATE:.001,SHINY_PARENT_RATE:.0625,SHINY_BERRY_MULT:2},SOLO:true});
+  Object.assign(ns.CONFIG,{PENSION:{SUPPORTS,BERRIES:{},EGG_MIN:10,HATCH_MIN:10,SHINY_RATE:.001,SHINY_PARENT_RATE:.0625,SHINY_BERRY_MULT:2},SOLO:true});
   ns.FORMS.baseOf=id=>id===70062?6:id;g.PREVO={6:{from:5},5:{from:4}};
   ns.STORY.REGIONS[0].dex=[1,721];
   storage.spiderEggWishV1=[{t:'fam',fam:4,id:4,name:'小火龙'}];storage.spiderEggKeepV1={on:true,back:false};

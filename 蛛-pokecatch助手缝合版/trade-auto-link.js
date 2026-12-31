@@ -41,7 +41,7 @@
     issues = null;
     const source = await gameSource(), unread = '读不到游戏脚本，请刷新页面';
     issues = source ? SpiderTradeAutoModel.ruleProblems(rule, source) : { normal: unread, shiny: unread };
-    if (issues.normal || issues.shiny) globalThis.SpiderLog?.note('filter', '自动重挂：不操作', JSON.stringify(issues));
+    if (issues.normal || issues.shiny) globalThis.SpiderLog?.note('trade', '不操作', JSON.stringify(issues));
   }
 
   globalThis.SpiderTradeLink = { ask, check, get issues() { return issues; } };

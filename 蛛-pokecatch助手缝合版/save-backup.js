@@ -20,8 +20,8 @@
       account: save.trainer.id + ':' + save.trainer.since, info: describe(save),
     }).catch(() => null);
     if (reply?.saved) lastText = text;
-    if (reply?.held) SpiderLog.note('home', '存档备份暂停：' + reply.held);
-    if (reply?.error) SpiderLog.note('home', reply.error);
+    if (reply?.held) SpiderLog.note('backup', '存档备份暂停：' + reply.held);
+    if (reply?.error) SpiderLog.note('backup', reply.error);
   }
 
   void chrome.storage.local.get(ON_KEY).then(saved => {

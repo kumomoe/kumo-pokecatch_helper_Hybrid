@@ -67,7 +67,7 @@
         else if (open.length) push('chroma', '异色团体战', left.length ? 'do' : 'done', left.length > 1 ? `还有 ${left.length} 个没抓` : `${Game.DEX[left[0]?.boss]?.name || ''}还没抓`, tomorrow, icon);
       }
     }
-    const boss = MegaRaid?.unlocked() && !MegaRaid.closed() && MegaRaid.boss();
+    const boss = MegaRaid?.unlocked() && !MegaRaid.closed() && ((MegaRaid.bosses?.() || []).find(id => MegaRaid.nextStep(id)) || MegaRaid.boss());
     if (boss) {
       const step = MegaRaid.nextStep(boss), name = Game.DEX[boss]?.name || '';
       push('mega', '传说超级团体战', step ? 'do' : 'done', step === 7 ? `${name}可以抓了` : step === 6 ? `${name}可以抓异色了` : `${name}，下一档是精英 ${step}`, MegaRaid.weekEnds(), 'ui/mega-symbol');

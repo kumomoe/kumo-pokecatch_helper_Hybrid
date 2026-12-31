@@ -34,6 +34,8 @@
     Number.isSafeInteger(record.n) && record.n > 0 && Number.isFinite(record.at) && at >= record.at && at-record.at < DAY;
   function measurePace(state) {
     const at = Date.now();
+    // 在联盟里等时段时场次不动，这段时间不能算成打得慢
+    if (state.league) { mark = null; return; }
     if (mark?.account === state.account && state.wildN === mark.wildN) return;
     const fought = state.wildN - mark?.wildN, each = (at - mark?.at) / fought;
     // 一次跳很多场是离线补算，隔很久是停着没打，都不算
@@ -76,10 +78,11 @@
 
   const revisionOf = () => revision + ':' + routeRevision;
   const timeKey = at => Math.floor(at/SLICE);
-  async function info({k, at, forecast}, {keep = 0, full = false, settings = globalThis.PCTPlan?.settings || {}} = {}) {
+  async function info({k, at, forecast}, {keep = 0, full = false, atNow = false, settings = globalThis.PCTPlan?.settings || {}} = {}) {
     const allow={starf:!!settings.starf, rare:!!settings.rare, enigma:!!settings.enigma, catch:!!settings.catch};
     const left=k-now.wildN, near=left<=60;
-    const eta = near ? now.now + Math.max(0,left)*pace : Math.max(now.now,at);
+    // atNow：按现在这一刻看，不按估出来的到达时间看
+    const eta = atNow ? now.now : near ? now.now + Math.max(0,left)*pace : Math.max(now.now,at);
     const effects=forecast?.buffs || {};
     const buffs=Object.fromEntries(Object.entries(effects).map(([family,b])=>[family,[b.key,b.until>eta+pace, full ? timeKey(b.until):0]]));
     const key=JSON.stringify([revision,near||full?routeRevision:null,k,timeKey(eta),keep,full,allow,buffs,forecast?.spent,Math.min(60,left)]);

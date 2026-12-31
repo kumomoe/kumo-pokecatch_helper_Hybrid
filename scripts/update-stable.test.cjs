@@ -47,5 +47,7 @@ test('四段编号的包只在有更新的正式版时才提示，不会把底�
   assert.equal(api.isNewer('101.0.18', '101.0.17.3 开发版'), true);
   assert.equal(api.isNewer('101.0.17', '101.0.0.7 开发版'), true);
   assert.equal(api.isNewer('101.0.17', '101.0.17'), false);
+  for (const now of ['101.0.17', '101.0.17.6 开发版', '101.0.8.2 测试版', '13.15.0.1']) assert.equal(api.isNewer('101.1.0', now), true, now);
+  assert.equal(api.showVersion('v101.1.0'), 'v1.1.0'); assert.equal(api.rollbackChoices([{tag:'v101.0.17'}], '101.1.0')[0].tag, 'v101.0.17');
   assert.deepEqual(Array.from(api.rollbackChoices([{tag:'v101.0.17'},{tag:'v101.0.16'}], '101.0.17.3 开发版'), row => row.tag), ['v101.0.17','v101.0.16']);
 });

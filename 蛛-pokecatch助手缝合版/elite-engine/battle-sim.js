@@ -18,7 +18,10 @@
     ns.simTier = tier => { chroma = tier === 6 ? 2 : 0; };
     const yes = () => true, no = () => false;
     Object.assign(zones, { state: () => 'open', shut: no, over: no, eliteOpen: yes, eliteCan: yes, eliteReplay: no, chromaStage: () => chroma, leagueOpen: yes, leagueCan: yes, histAdd: no });
-    if (MegaRaid) Object.assign(MegaRaid, { capDone: yes, open: yes, gone: no });
+    // 7 是超级团体战抓普通的那一档，只有没抓过时才进得去
+    let capture = false;
+    ns.simCapture = on => { capture = on; };
+    if (MegaRaid) Object.assign(MegaRaid, { capDone: () => !capture, open: yes, gone: no });
   }
 
   // 进场，返回要连赢几场才算过
@@ -99,6 +102,64 @@
     const last = await run({ target, team: teams[index], runs, ms }, token);
     return last.cancelled || rate(last) > rate(first) ? { index, ...last } : { index: 0, ...first };
   }
+  /* ---------- 垫球：多久抛一球 ----------
+   * 照真的来：从进场起打完前面的小兵和首领，抛完一球接着打下一轮，打输了重来的时间也算进去。返回步数，一步多少秒由外面换算 */
+  function laps(target, mons, balls) {
+    const { Game, Adventure, Raids } = ns, S = Game.S, adv = Adventure.ensure(), uids = mons.map(mon => mon.uid), kept = S.mons, out = { balls: 0, steps: 0, lost: 0 };
+    // 副本里抓到了也要接着抛
+    adv.capture = { ...adv.capture, on: true, target: 'all', shiny: true };
+    S.mons = [...mons.map(mon => structuredClone(mon)), ...kept.filter(mon => !uids.includes(mon.uid))];
+    S.road = null;
+    const go = () => {
+      Object.assign(adv, { event: null, zone: null, league: null, tower: null, battle: null, pending: null });
+      if (target.raid) {
+        // 今天是谁由服务器定，副本里问不到，照外面读到的那只拼一场
+        const state = Raids.state, date = Raids.dateKey(), team = Game.eventTeam(Raids.teamKey(target.raid));
+        Object.assign(state, { pity: {}, tried: {}, done: {}, allies: state.allies || [], allyFrom: [] });
+        if (!team.some(uid => Game.getMon(uid))) team.splice(0, team.length, ...S.team.slice(0, 2));
+        adv.event = { raid: true, reg: target.raid, date, id: target.foe, seq: `R:${target.raid}:${date}`, level: ns.CONFIG.RAID.LEVEL, back: adv.chapter, loops: 0, loopMs: 0, loopSteps: 0, loopAway: 0, runMs: 0 };
+        Object.assign(adv, { nodes: Raids.buildRun(adv.event), node: 0 });
+        Game.healTeam();
+        return true;
+      }
+      ns.simCapture(target.tier === 7);
+      ns.simTier(target.tier === 7 ? 0 : target.tier);
+      S.eventTeams['zone:' + target.zoneId] = [...uids];
+      return !!Adventure.startZone(target.zoneId, target.tier) && !!adv.zone;
+    };
+    try {
+      if (!go()) return null;
+      while (out.balls < balls && out.steps < 4000) {
+        out.steps++;
+        let again = false;
+        for (const event of Adventure.tick()) {
+          if (event.type === 'defeat' || event.type === 'fled' && event.enemy?.hp > 0) { out.lost++; if (!out.balls && out.lost >= 6) return out; }
+          if (event.type === 'capture' && event.ball) { out.balls++; again ||= event.success; }
+        }
+        if (again || !(adv.zone || adv.event)) { if (out.balls < balls && !go()) break; }
+      }
+      return out;
+    } finally { S.mons = kept; ns.simCapture(false); }
+  }
+  // teams 里挑一支抛球最快的。先各打两轮，慢的不用再打
+  async function pace({ target, teams, ms = 5000 }) {
+    if (!ns) throw Error('还没有载入游戏');
+    const token = ++turn, { Game } = ns, rows = teams.map((_, index) => ({ index, balls: 0, steps: 0, lost: 0 }));
+    const cost = row => row.balls ? row.steps / row.balls : Infinity, limit = performance.now() + ms;
+    let left = [...rows];
+    for (let round = 0; round < 6 && left.length && performance.now() < limit; round++) {
+      for (const row of left) {
+        const got = Game.sandbox(copy, () => laps(target, teams[row.index], 3));
+        if (!got) return { blocked: true };
+        for (const key of ['balls', 'steps', 'lost']) row[key] += got[key];
+        await breathe();
+        if (token !== turn) return { cancelled: true };
+      }
+      if (round === 0) { const best = Math.min(...left.map(cost)); left = left.filter(row => cost(row) <= best * 1.15 && row.balls); }
+    }
+    const [best] = rows.sort((x, y) => cost(x) - cost(y));
+    return best;
+  }
   // 方块首领：游戏一次算完整场，换不同的随机数各算一遍取平均
   function bloc({ day, boss, taste, team, runs = 300 }) {
     const { Game, BlocBoss } = ns, out = { runs, steps: 0, damage: 0 };
@@ -122,6 +183,7 @@
       let data = null;
       if (type === 'boot') boot(message);
       else if (type === 'pick') data = await pick(message);
+      else if (type === 'pace') data = await pace(message);
       else if (type === 'bloc') data = bloc(message);
       else if (type === 'cancel') turn++;
       port.postMessage({ id, ok: true, data });
@@ -129,7 +191,7 @@
       port.postMessage({ id, ok: false, error: String(error?.message || error) });
     }
   }
-  module.exports = { ...module.exports, boot, run, pick, bloc };
+  module.exports = { ...module.exports, boot, run, pick, pace, bloc };
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('message', event => {
     const port = event.data?.type === 'spider-battle-sim:connect' && event.ports?.[0];
     if (!port) return;

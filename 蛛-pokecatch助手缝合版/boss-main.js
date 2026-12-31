@@ -6,15 +6,21 @@
   const { add, blocked } = window.SpiderMainOps;
   const ARCEUS = 493, PICKED = 'spiderBossPicked';
   const step = zone => zone.chroma ? 6 : zone.mcap ? 7 : zone.elite || 0;
+  // 传说超级团体战一周有两三只，都算
+  const weekly = ns => ns.MegaRaid?.bosses?.() || [ns.MegaRaid?.boss?.()].filter(Boolean);
+  const ORDER = 'spiderTitanOrder', GEM = 'spiderArceusGem';
+  // 「垫球」页选来垫球的那只：zone:编号:第几档。抓普通和抓异色才会抛球，别的档照打
+  const lockedStep = (id, tier) => { try { return tier >= 6 && localStorage.getItem('spiderPadLock') === 'zone:' + id + ':' + tier; } catch { return false; } };
+  const stored = (key, empty) => { try { return JSON.parse(localStorage.getItem(key)) ?? empty; } catch { return empty; } };
 
   /* ---------- 盯着正在打的那一场 ---------- */
   // 游戏输了会自己重来，不留记录。对手的编号每场不同：换了对手而胜场没涨，就是输了一场
   let watch = null;
   function current(ns) {
-    const adv = ns.Adventure.state || {}, boss = ns.MegaRaid?.boss?.();
+    const adv = ns.Adventure.state || {};
     if (adv.event?.raid && !adv.event.fete) return { kind: 'raid', key: adv.event.reg };
-    if (adv.zone && !adv.zone.riddle && adv.zone.id === ARCEUS) return { kind: 'arceus', key: '' };
-    if (adv.zone && boss && adv.zone.id === boss) return { kind: 'titan', key: String(step(adv.zone)) };
+    if (adv.zone && !adv.zone.riddle && adv.zone.id === ARCEUS) return { kind: 'arceus', key: String(step(adv.zone)) };
+    if (adv.zone && weekly(ns).includes(adv.zone.id)) return { kind: 'titan', key: String(step(adv.zone)) };
     return null;
   }
   function look() {
@@ -89,6 +95,7 @@
       const { reg, id, date } = Game.S.adv.event;
       return { running: true, short: Raids.mine(reg).length < CONFIG.RAID.MINE, reg, id, name: Game.DEX[id]?.name || '', tried: Raids.tried(reg, date), pity: Math.max(0, CONFIG.RAID.PITY - Raids.pity(reg, date)), rate: CONFIG.RAID.CATCH, lost: watch?.lost || 0 };
     }
+    const end = Raids.nextDay?.() || 0, clock = Game.time();
     if (!Raids.unlocked()) return { why: '还没解锁' };
     if (!Raids.ready()) { void Raids.sync(); return { why: '今天的首领还没读到', wait: true }; }
     // 已经有这只异色的地区不打：抓到只换成经验，不值得占几个小时
@@ -96,7 +103,7 @@
     if (!list.length) return { why: '还没有能打的地区' };
     if (!open) return { done: true, why: left.length ? '今天是' + left.map(({ key }) => Game.DEX[Raids.bossOn(key)]?.name || '').join('、') + '，异色您已经有了，不打' : '今天的抓到了' };
     const reg = open.key, id = Raids.formOf?.(Raids.bossOn(reg), reg) || Raids.bossOn(reg), block = Raids.block(reg);
-    return { reg, id, byHand: byHand(ns, reg), name: Game.DEX[id]?.name || '', tried: Raids.tried(reg), pity: Math.max(0, CONFIG.RAID.PITY - Raids.pity(reg)), rate: CONFIG.RAID.CATCH, next: window.SpiderRaidReroll?.(ns)?.name || '',
+    return { reg, id, end, now: clock, byHand: byHand(ns, reg), name: Game.DEX[id]?.name || '', tried: Raids.tried(reg), pity: Math.max(0, CONFIG.RAID.PITY - Raids.pity(reg)), rate: CONFIG.RAID.CATCH, next: window.SpiderRaidReroll?.(ns)?.name || '',
       // 队伍空着不算，开打前会自动放
       why: block && Raids.mine(reg).length ? block : '' };
   }
@@ -122,49 +129,74 @@
     const { WorldBoss, Game, CONFIG } = ns;
     if (!WorldBoss?.state || !CONFIG.WORLDBOSS) return { why: '当前游戏版本没有世界首领' };
     void WorldBoss.refresh?.();
-    const now = WorldBoss.state(), base = { phase: now.phase, next: now.next || 0, tries: WorldBoss.tries(now), rate: CONFIG.WORLDBOSS.CATCH };
-    if (current(ns)?.kind === 'arceus') return { ...base, running: true, end: now.captureEnd || 0, lost: watch?.lost || 0 };
+    const now = WorldBoss.state(), base = { phase: now.phase, next: now.next || 0, tries: WorldBoss.tries(now), rate: CONFIG.WORLDBOSS.CATCH, end: now.captureEnd || 0, gem: stored(GEM, '') };
+    const second = WorldBoss.second?.() || null, L = ns.LegendZones, zone = L.get(ARCEUS), best = Number(L.eliteBest?.(ARCEUS)) || 0, stage = Number(L.chromaStage?.(ARCEUS)) || 0, caught = WorldBoss.caught(now);
+    const bars = second && { n: second.bars, left: second.barsLeft, pct: second.pct, type: second.type, types: second.types || [second.type], down: !!second.fallAt };
+    const picks = (L.wbPicks?.() || []).map(({ ed, t, of }) => ({ ed, t, of }));
+    // 走到哪一步：1 第一面护盾，2 抓，3 第二面护盾，4 精英档，5 抓异色
+    const at = now.phase === 'shield' ? 1 : now.phase !== 'capture' ? 0 : !caught ? 2 : !second?.fallAt ? 3 : stage >= 3 ? 6 : stage === 2 ? 5 : 4;
+    Object.assign(base, { at, best, second: bars, picks, three: (bars?.types || []).length > 1 });
+    if (current(ns)?.kind === 'arceus') return { ...base, running: true, tier: step(Game.S.adv.zone), lost: watch?.lost || 0 };
     if (!WorldBoss.open()) return { ...base, why: '先赢下神奥联盟' };
-    if (now.phase === 'shield') {
-      const left = WorldBoss.left(now), ready = left > 0 && WorldBoss.autoTeam(now).length > 0;
-      return { ...base, quick: ready, left, perDay: CONFIG.WORLDBOSS.PER_DAY, pct: now.pct, dayEnd: now.dayEnd, done: !ready };
-    }
-    if (now.phase === 'capture') return WorldBoss.caught(now) ? { ...base, done: true, got: true } : { ...base, end: now.captureEnd, go: WorldBoss.catchable(now), why: WorldBoss.catchable(now) ? '' : '现在不能抓' };
-    return { ...base, done: now.phase === 'gone' || now.phase === 'over' };
+    const hits = (shield, two) => { const left = WorldBoss.left(shield), ready = left > 0 && !WorldBoss.barred?.(shield) && WorldBoss.autoTeam(shield).length > 0; return { ...base, quick: ready, two, left, perDay: CONFIG.WORLDBOSS.PER_DAY, pct: shield.pct, dayEnd: shield.dayEnd, done: !ready }; };
+    if (at === 1) return hits(now, false);
+    if (at === 2) return { ...base, tier: 0, go: WorldBoss.catchable(now), why: WorldBoss.catchable(now) ? '' : '现在不能抓' };
+    if (at === 3) return second ? hits(second, true) : { ...base, done: true, got: true };
+    if (at === 4) { const tier = Number(L.eliteNext?.(ARCEUS)) || 0, open = tier && L.eliteOpen?.(zone); return open ? { ...base, tier, go: true } : { ...base, done: true, got: true, why: ns.Underground?.unlocked?.() === false ? '精英档要先开放地下通道' : '' }; }
+    if (at === 5) return { ...base, tier: 6, go: true };
+    return { ...base, done: true, got: at === 6 };
+  }
+  // 精英 I 到 IV 给的至尊宝石要自己选属性：按玩家选的来，这次没有就拿第一种
+  function takeGems({ type }, ns) {
+    if (type !== undefined) { try { localStorage.setItem(GEM, JSON.stringify(type)); } catch {} }
+    const got = [];
+    for (const { ed, t, of } of ns?.LegendZones?.wbPicks?.()?.slice() || []) { const want = stored(GEM, ''), one = of.includes(want) ? want : of[0]; if (ns.LegendZones.wbPick(ed, t, one)) got.push(one); }
+    if (got.length) try { ns.App?.refresh?.(); } catch {}
+    return { ok: true, got };
   }
   // 打护盾：一次派没出手过的最强 6 只，伤害由游戏算、交给服务器
   async function hit(_, ns) {
     const stop = blocked(ns);
     if (stop) return { error: stop };
-    const { WorldBoss } = ns, now = WorldBoss.state(), team = now.phase === 'shield' && WorldBoss.left(now) > 0 ? WorldBoss.autoTeam(now) : [];
+    // 第二面护盾要自己抓到过才能打，属性相克的伤害 ×1.5，游戏的自动配队已经算进去了
+    const { WorldBoss } = ns, first = WorldBoss.state(), two = first.phase === 'capture', now = two ? WorldBoss.second?.() || first : first, team = now.phase === 'shield' && WorldBoss.left(now) > 0 && !WorldBoss.barred?.(now) ? WorldBoss.autoTeam(now) : [];
     if (!team.length) return { error: '今天没有能出手的了' };
-    const reply = await WorldBoss.attack(team);
+    const reply = await WorldBoss.attack(team, two);
     if (!reply || reply.error) return { error: reply?.error || '服务器没有回应' };
     try { ns.App?.refresh?.(); } catch {}
-    return { ok: true, dmg: reply.plan.dmg, wait: Math.round(reply.plan.dur * 1000), left: WorldBoss.left() };
+    return { ok: true, dmg: reply.plan.dmg, wait: Math.round(reply.plan.dur * 1000), two, left: WorldBoss.left(two ? WorldBoss.second?.() || first : WorldBoss.state()) };
   }
 
   /* ---------- 传说超级团体战 ---------- */
-  function titanState(ns) {
+  // tired：刚连输过、先歇着的，[编号, 第几档]。有别的能打就先打别的
+  function titanState(ns, tired = []) {
     const { MegaRaid, LegendZones, Game } = ns, now = current(ns);
     if (!MegaRaid?.nextStep || !MegaRaid.on()) return { why: '当前游戏版本没有传说超级团体战' };
     const next = MegaRaid.weekEnds(), soon = MegaRaid.next?.();
-    if (now?.kind === 'titan') { const { id, foe } = Game.S.adv.zone; return { running: true, id, foe, name: Game.DEX[foe]?.name || '', tier: Number(now.key), end: next, lost: watch?.lost || 0, tries: Game.S.adv.zone.tries || 1 }; }
+    if (now?.kind === 'titan') { const { id, foe } = Game.S.adv.zone; return { running: true, id, foe, name: Game.DEX[foe]?.name || '', tier: Number(now.key), end: next, list: weekly(ns).map(one => { const zone = LegendZones.get(one), form = zone ? Number(LegendZones.eliteFoe(zone)) || one : one; return { id: one, foe: form, name: Game.DEX[form]?.name || '', best: Number(LegendZones.eliteBest(one)) || 0, caught: !!MegaRaid.capDone?.(one), shiny: Number(LegendZones.chromaStage(one)) >= 3, tier: MegaRaid.why(one) ? 0 : Number(MegaRaid.nextStep(one)) || 0, done: MegaRaid.why(one) === 'done', off: stored(ORDER, []).includes(-one) }; }), lost: watch?.lost || 0, tries: Game.S.adv.zone.tries || 1 }; }
     if (!MegaRaid.unlocked()) return { why: '先赢下卡洛斯联盟' };
     if (MegaRaid.closed()) return { closed: true, next, name: soon ? Game.DEX[soon.boss]?.name || '' : '' };
-    const id = MegaRaid.boss();
-    if (!id) { void MegaRaid.loadWeek(); return { why: '本周的首领还没读到', wait: true }; }
-    const why = MegaRaid.why(id), zone = LegendZones.get(id), foe = zone ? Number(LegendZones.eliteFoe(zone)) || id : id, name = Game.DEX[foe]?.name || '';
-    if (why === 'done') return { done: true, id, foe, name };
-    if (why) return { id, foe, name, why: why === 'base' ? '要先有「' + (Game.DEX[zone?.base]?.name || '它的普通形态') + '」' : '现在不能打' };
-    return { id, foe, name, tier: MegaRaid.nextStep(id), end: next };
+    const all = weekly(ns);
+    if (!all.length) { void MegaRaid.loadWeek(); return { why: '本周的首领还没读到', wait: true }; }
+    const order = stored(ORDER, []), rank = id => { const at = order.indexOf(id); return at < 0 ? 99 + all.indexOf(id) : at; };
+    const list = [...all].sort((x, y) => rank(x) - rank(y)).map(id => {
+      const why = MegaRaid.why(id), zone = LegendZones.get(id), foe = zone ? Number(LegendZones.eliteFoe(zone)) || id : id;
+      return { id, foe, name: Game.DEX[foe]?.name || '', best: Number(LegendZones.eliteBest(id)) || 0, caught: !!MegaRaid.capDone?.(id), shiny: Number(LegendZones.chromaStage(id)) >= 3, tier: why ? 0 : Number(MegaRaid.nextStep(id)) || 0,
+        done: why === 'done', off: order.includes(-id), why: why && why !== 'done' ? why === 'base' ? '要先有「' + (Game.DEX[zone?.base]?.name || '它的普通形态') + '」' : '现在不能打' : '' };
+    });
+    for (const x of list) { x.locked = lockedStep(x.id, x.tier); x.tired = tired.some(([id, tier]) => id === x.id && tier === x.tier); }
+    // 点灭的不打；玩家排的在前。锁住的先跳过，别的都没得打时才写它，由外面说明原因
+    const one = list.find(x => x.tier && !x.off && !x.locked && !x.tired) || list.find(x => x.tier && !x.off && !x.locked) || list.find(x => x.tier && !x.off), shown = one || list[0];
+    if (list.every(x => x.done)) return { done: true, id: shown.id, foe: shown.foe, name: list.map(x => x.name).join('、'), list };
+    if (!one) return { id: shown.id, foe: shown.foe, name: shown.name, list, ...list.some(x => x.tier) ? { done: true } : { why: shown.why || '现在不能打' } };
+    return { id: one.id, foe: one.foe, name: one.name, tier: one.tier, end: next, list };
   }
-  function goZone(ns, kind) {
-    const { Game, CONFIG } = ns, now = kind === 'arceus' ? arceusState(ns) : titanState(ns);
+  function goZone(ns, kind, tired) {
+    const { Game, CONFIG } = ns, now = kind === 'arceus' ? arceusState(ns) : titanState(ns, tired);
     if (now.running) return { ok: true };
-    const id = kind === 'arceus' ? ARCEUS : now.id, foe = kind === 'arceus' ? ARCEUS : now.foe, tier = kind === 'arceus' ? 0 : now.tier;
+    const id = kind === 'arceus' ? ARCEUS : now.id, tier = now.tier || 0, foe = kind === 'arceus' ? tier ? Number(ns.LegendZones.eliteFoe(ns.LegendZones.get(ARCEUS))) || ARCEUS : ARCEUS : now.foe;
     if (now.why || !id || kind === 'arceus' && !now.go || kind === 'titan' && !tier) return { error: now.why || '现在没有能打的' };
-    const elite = kind === 'titan', trouble = fill(ns, Game.zoneTeam(id), 'zone:' + id, elite ? 'step' + tier : 'capture',
+    const elite = tier > 0, trouble = fill(ns, Game.zoneTeam(id), 'zone:' + id, elite ? 'step' + tier : 'capture',
       { foe, level: CONFIG.MAX_LEVEL, size: CONFIG.TEAM_SIZE, legends: elite ? CONFIG.ELITE.LEGENDS : Infinity, zone: id, species: elite });
     if (trouble) return { error: trouble };
     window.SpiderGo.zone(ns, id, tier);
@@ -174,15 +206,28 @@
 
   /* ---------- 对外 ---------- */
   const STATES = { raid: raidState, arceus: arceusState, titan: titanState };
-  const safe = (read, ns) => { try { return read(ns); } catch (error) { return { why: '暂时读不到：' + (error?.message || error) }; } };
+  const safe = (read, ns, tired) => { try { return read(ns, tired); } catch (error) { return { why: '暂时读不到：' + (error?.message || error) }; } };
   add({
-    'boss-state': (_, ns) => ns ? { now: ns.Game.time(), ...Object.fromEntries(Object.entries(STATES).map(([kind, read]) => [kind, safe(read, ns)])) } : null,
-    'boss-go'({ kind, borrow }, ns) {
+    'boss-state': ({ tired } = {}, ns) => ns ? { now: ns.Game.time(), ...Object.fromEntries(Object.entries(STATES).map(([kind, read]) => [kind, safe(read, ns, tired)])) } : null,
+    'boss-go'({ kind, borrow, tired }, ns) {
       if (ns?.CandyRun?.run?.() || ns?.Screens?.bloc?.playing?.()) return {error:'等待日常战斗结算'};
       const stop = blocked(ns);
-      return stop ? { error: stop } : kind === 'raid' ? goRaid(ns, borrow) : goZone(ns, kind);
+      return stop ? { error: stop } : kind === 'raid' ? goRaid(ns, borrow) : goZone(ns, kind, tired);
     },
     'boss-hit': hit,
+    'boss-gems': takeGems,
+    // 这周两三只里先打谁：编号按次序排，负的是不打
+    'titan-order'({ order }) { try { localStorage.setItem(ORDER, JSON.stringify((order || []).filter(Number.isInteger).slice(0, 12))); } catch {} return { ok: true }; },
+    // 限时 Mega 战快关了还没打完：吃一个雾莲果多留 1 小时
+    'raid-berry'({ keep = 0 }, ns) {
+      const stop = blocked(ns);
+      if (stop) return { error: stop };
+      if (ns.Game.itemCount('rowap-berry') <= keep) return { error: '雾莲果不够' };
+      if (!ns.Game.useBuffBerry('rowap-berry')) return { error: '雾莲果没吃成' };
+      ns.Game.save();
+      try { ns.App?.refresh?.(); } catch {}
+      return { ok: true, left: ns.Game.itemCount('rowap-berry') };
+    },
     'boss-refill': refill,
     // 打完手上这一场再离开：fights 是开口时已经打完的场数
     'boss-leave'({ kind, fights = null, now: force = false }, ns) {
