@@ -177,18 +177,6 @@
           <div id="sweep-card-queue" class="sweep-card-queue" aria-label="后面的目标"></div>
           <ul id="sweep-card-log" class="sweep-card-log" aria-live="polite"></ul>
         </details>
-        <div id="pad-box" class="pad-box house-pane" data-modes="sweep" hidden>
-          <div class="seg house-tabs is-two" role="group" aria-label="怎么抓"><button type="button" data-pad-method="pad">垫球抓</button><button type="button" data-pad-method="direct">直接反复打</button></div>
-          <div id="pad-pane" class="house-pane">
-            <p id="pad-error" class="quiet is-warn" role="status" hidden></p>
-            <section class="set-group house-hero pad-hero"><div><b id="pad-title" class="house-big">正在看下一球…</b><p id="pad-sub" class="quiet" role="status"></p></div><span id="pad-pic" class="house-pic"></span><div id="pad-track" class="pad-track" aria-hidden="true" hidden></div></section>
-            <section class="set-group"><header><h3>接下来谁中</h3><button id="pad-reset" type="button" class="ghost" hidden>恢复自动安排</button></header><p class="quiet">第几球会中早就定好，首领共用一个次数。点右边可以把那一球换给别人。</p><div id="pad-hits"></div></section>
-            <section class="set-group"><header><h3>中的球留给谁</h3><span class="quiet">点亮的先后就是次序</span></header><div id="pad-keep" class="chips"></div></section>
-            <section class="set-group"><header><h3>用谁垫</h3><span class="quiet">打得快的自动排在最上面</span></header><div id="pad-pads"></div><p class="quiet">只能用还没抓到的来垫，抓到过的神兽进不去了。没打过的会先试两球，量一量快慢。</p>
-              <label class="chip-check"><input id="pad-warn" type="checkbox" checked><span>我自己去打最快的那只时，弹窗提醒</span></label></section>
-            <div class="line"><button id="pad-more" type="button" class="ghost" aria-expanded="false">更多选项 ▸</button><span class="quiet">禁用宝可梦、借助战，还有顺便打的精英档和联盟</span></div>
-          </div>
-        </div>
         <div class="elite-card elite-config-card">
           <div id="elite-daily-info" class="elite-daily-info" hidden></div>
           <div class="elite-grid" id="elite-grid">
@@ -291,6 +279,18 @@
           </div>
         </div>
         <div id="elite-sweep-panel" class="elite-card elite-sweep-panel" data-modes="sweep" hidden>
+          <div class="line elite-method">
+            <span class="opt-name">抓捕方式</span>
+            <div class="seg" id="elite-method" role="group" aria-label="抓捕方式">
+              <button type="button" data-pad-method="pad" aria-pressed="true">垫球抓</button><button type="button" data-pad-method="direct" aria-pressed="false">反复打</button>
+            </div>
+          </div>
+          <div id="pad-box" class="pad-box">
+            <div class="pad-head"><strong>用谁垫</strong><span id="pad-note" class="quiet" role="status"></span><button id="pad-calc" type="button" class="primary">开始计算</button></div>
+            <div id="pad-pads" class="pp-pads pad-pads"></div>
+            <p id="pad-say" class="quiet" role="status"></p>
+            <label class="pp-switch"><input id="pad-eat" type="checkbox" class="filter-toggle" role="switch" checked><span>自动吃果</span><small class="quiet">有的球吃了蔓莓果才会中，轮到它时先吃一颗再打</small></label>
+          </div>
           <p id="elite-sweep-shiny-hint" class="elite-sweep-hint">关闭捕捉异色：仅扫荡精英 1–5 阶与第 6 阶闪光挑战，不继续抓异色精灵。</p>
           <div class="elite-sweep-group">
             <div class="elite-sweep-head">
@@ -1121,8 +1121,10 @@
   <h2 id="pp-title" class="vh">垫球</h2>
   <div class="casino-scroll house-page pp">
     <p id="pp-error" class="quiet is-warn" role="status" hidden></p>
-    <section class="set-group pp-ks"><header><details id="pp-stop" class="pp-stop"><summary>大师球留给谁：<b id="pp-stop-sum">未选择</b></summary><div id="pp-goals" role="group" aria-label="大师球留给谁，可以勾几类"></div></details><span id="pp-now" class="quiet"></span></header>
-      <div id="pp-table" class="pp-table" role="group" aria-label="K 值表，点一行就垫到它的前一球"></div></section>
+    <section class="set-group"><header><h3>大师球留给谁</h3><span id="pp-now" class="quiet"></span></header>
+      <div id="pp-goals" class="pp-goals" role="group" aria-label="大师球留给谁，点哪个选哪个，可以选几类"></div>
+      <div id="pp-table" class="pp-table" role="group" aria-label="K 值表，点一行就垫到它的前一球"></div>
+      <div class="pp-switches"><label class="pp-switch"><input id="pp-eat" type="checkbox" class="filter-toggle" role="switch" checked><span>自动吃果</span></label><label class="pp-switch"><input id="pp-ding" type="checkbox" class="filter-toggle" role="switch" checked><span>到了叮一声</span></label></div></section>
     <section class="set-group"><header><h3>用谁垫</h3><span id="pp-calc-note" class="quiet" role="status"></span><button id="pp-calc" type="button" class="primary">开始计算</button></header>
       <div id="pp-pads" class="pp-pads"></div><p id="pp-lock" class="quiet" hidden></p></section>
     <div class="pp-foot"><p id="pp-say" role="status"></p><button id="pp-go" type="button" class="primary">开始垫步</button></div>
@@ -1388,13 +1390,13 @@
           <li><strong>自动禁技能 ⓘ</strong> 在传说精英、精英联盟、一键扫荡中开启后，一键应用或扫荡出发时自动按推荐方案禁用变化技；击败、中途退出、切换其他战斗或刷新页面后自动原样复原初始技能状态。</li>
           <li><strong>借助战 ⓘ</strong> 用于传说精英、精英联盟、传说团体战和一键扫荡，默认「不借」。可以选择胜率低于 30%、50%、70% 或 100% 时借：先只用自己的宝可梦模拟，胜率低于所选数值才把好友助战加进来再算一次，胜率更高才借；达到所选数值就不借。扫荡时想靠助战达到胜率要求，请选不低于扫荡胜率的数值。一支队伍最多带一只，借来的不能禁招；打赢后归还，当天不能再借同一只。每位好友每天最多借 3 只，与地下通道、每日团闪共用次数。</li>
           <li><strong>一键扫荡与后台运行</strong> 传说神兽按 6 大地区分类多选（严格按精确形态独立判定，含合众<strong>盖诺赛克特 4 个卡带关卡</strong>），「胜率至少」自己填 1～100，低于它的先跳过；点亮「不看胜率，直接打」就多低都去打，输够「连输就跳过」的场数再换下一个。支持失败无限自动重打且无时间上限、<strong>「捕捉普通传说」</strong>（默认开启。先捉未捉的普通神兽，关闭后没捉过的神兽会跳过；游走队伍写入 5 号位，游走果不足 1 小时自动补吃。扫荡配队会排除正在挖矿和当前无法上阵的宝可梦，配队失败时跳过捕捉）、<strong>「捕捉异色」</strong>与<strong>「跳过宝石选择」</strong>；临时没能打成的目标会在打完别的之后再试，最多 3 次；跳过了哪些目标、为什么跳过，会列在开始按钮附近。所有选项自动记忆，收起悬浮窗后后台持续扫荡。</li>
-          <li><strong>垫球：看 K 值</strong> 在「战斗 → 垫球」。神兽、团闪、Mega 团、精英异色、阿尔宙斯共用一个抛球编号 K，每抛一球走一格，哪一格会中早就定好。表里写着后面每个会中的 K，和那一球哪几类能中。点「大师球留给谁」勾选要留的，可以勾几类，哪一类先会中就停在哪一球前面。想停在别的球，点表里那一行。吃着加捕捉机会的果子时，会多出几行「要吃着果」的，点了它，停下以后也要吃着果子去打。</li>
+          <li><strong>垫球：看 K 值</strong> 在「战斗 → 垫球」。神兽、团闪、Mega 团、精英异色、阿尔宙斯共用一个抛球编号 K，每抛一球走一格，哪一格会中早就定好。表里写着后面每个会中的 K，和那一球哪几类能中。「大师球留给谁」点哪个选哪个，可以选几类，哪一类先会中就停在哪一球前面；想停在别的球，点表里那一行。</li>
+          <li><strong>垫球：要吃果</strong> 写着「要吃果」的球，只有吃着蔓莓果（机会 ×1.25）或金蔓莓果（×1.5）去打才会中。果子只对每日团闪、普通神兽、游走神兽有用。开着「自动吃果」时，这些球也会被选上，等您进去打那一球，插件先替您吃一颗够用的；关掉就只在您正吃着果时才列出来，也不会自动选。</li>
           <li><strong>垫球：用谁垫</strong> 点「开始计算」，插件用您现在的宝可梦给每只配一支打得最快的队伍，在副本里真打几轮，算出多久抛一球，快的排上面。选一只来垫；打过几球以后，时间会按您这台的实际速度重新换算。选中的那只会锁住：一键扫荡、限时首领、一键日常都不去打它，您自己去打也会先停住战斗弹窗问一声。再点一下就解锁。</li>
-          <li><strong>垫球：开始垫步</strong> 只用选的那只一直打，到选好的 K 的前一球停下来，退回原来的地图，叮一声，页面上方写明下一球留给谁，由您自己去抓。垫之前在做的任务会接着做，但不会去碰那一球。途中有一球会抓到垫的那只时，换另一只代垫那一球；谁抛都会中的那一球，会先停在它前面。停下以后，路上碰到没抓过的卡比兽、洛托姆这类定点，打赢也会用掉那一球，所以会先把战斗停住。</li>
-          <li><strong>垫球抓</strong> 在「战斗 → 一键扫荡」。神兽、团闪、第 6 阶闪光和 Mega 神兽共用一个抛球次数，第几球会中早就定好。插件算出后面会中的球，前面不会中的用打得最快的去垫，快到那一球时自动退出来，换成您想要的去抓，一球就中。抛的球总数不会变少，省的是每一场的时间。</li>
-          <li><strong>垫球抓：中的球留给谁</strong> 点亮的才留，点亮的先后就是次序；同一类里先抓打得慢的，打得最快的留到最后，好接着垫。「接下来谁中」里每一球右边的「换」可以指定别人。没点亮的那类只拿来垫，不会占用会中的球。</li>
-          <li><strong>垫球抓：用谁垫</strong> 按实际打出来的「几秒一球」排，快的在上面；没打过的会先试两球。只能用还没抓到的，抓到过的神兽进不去了；不想用的点灭。您自己去打最快的那只时，会先暂停战斗、弹窗提醒：抓了它，最快的垫步精灵就没了。选「先不打」会退出来，选「照样打」当天不再问，也可以整个关掉。</li>
-          <li><strong>垫球抓：要注意的</strong> 切走页面或最小化时会先退出那场，免得游戏回来一口气补打、把会中的球抛过头；一直挂着请打开「最小化保持在线」。游戏的「自动捕捉」要开着。想像以前那样对着一只反复打，点上面的「直接反复打」。精英 1–5 阶和联盟不抛球，在「更多选项」里勾上会接着打。</li>
+          <li><strong>垫球：开始垫步</strong> 只用选的那只一直打，到选好的 K 的前一球停下来，退回原来的地图，叮一声（可以关掉），页面上方写明下一球留给谁，由您自己去抓。垫之前在做的任务会接着做，但不会去碰那一球。途中有一球会抓到垫的那只时，换另一只代垫那一球；谁抛都会中的那一球，会先停在它前面。停下以后，路上碰到没抓过的卡比兽、洛托姆这类定点，打赢也会用掉那一球，所以会先把战斗停住。</li>
+          <li><strong>垫球抓</strong> 在「战斗 → 一键扫荡」的「抓捕方式」里选。先把勾选的精英 1–5 阶、第 6 阶闪光挑战和联盟打一圈，这些不抛球；再把勾选里要抓的放在一起排：每个会中的球给谁、前面用谁垫，各种次序都算一遍，取总用时最短的。比如只有游走能中的那一球先抓游走的，什么都能中的留给别的。抓到一只、解开了新的挑战，就先去打完，再回来接着抓。</li>
+          <li><strong>垫球抓：用谁垫</strong> 点「开始计算」，给每只配一支打得最快的队伍，在副本里真打几轮，算出多久抛一球；不点也行，开始扫荡时会先算。没勾选的只拿来垫，不会去抓。每一行右边写着排在第几个 K 抓，下面写着先后和大概要多久。在「垫球」页锁住的那只，这里不碰。</li>
+          <li><strong>垫球抓：要注意的</strong> 切走页面或最小化时会先退出那场，免得游戏回来一口气补打、把会中的球抛过头；一直挂着请打开「最小化保持在线」。游戏的「自动捕捉」要开着。想对着一只一直打到抓到为止，把「抓捕方式」换成「反复打」。</li>
           <li><strong>盖诺赛克特卡带</strong> 在「传说精英」的合众列表选水流、闪电、火焰或冰冻卡带，可单独模拟普通捕捉和异色捕捉。</li>
           <li><strong>状态卡和连输就跳过</strong> 扫荡时最上面显示正在打谁、胜率、连输几场、每个球抓到的机会。同一个目标连输您设的场数、一个球都没扔出，就换下一个，原因列在下面。</li>
           <li><strong>最低养成</strong> 打不过时，算出每只要练到几级几阶、要多少糖果和宝石。算出来的是够用的练法，不一定是最省的。</li>

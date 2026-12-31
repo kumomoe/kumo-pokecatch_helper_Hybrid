@@ -37,11 +37,29 @@
 
   /* ---------- 停在必中的前一球以后 ----------
    * 路上的定点（卡比兽、洛托姆这些）没抓过时也用同一个编号，打赢就把必中的那球用掉了。碰到时先停住，去打首领了再放开 */
-  let park = 0, parked = '';
+  let park = 0, parked = '', eats = {}, ate = '';
+  // 加捕捉机会的果子：手上有的，加得少的在前
+  const fruitsOf = ns => Object.entries(ns.CONFIG.BUFF_BERRIES || {}).filter(([, row]) => row.family === 'capture').map(([key, row]) => ({ key, mult: Number(row.mult) || 1, have: Number(ns.Game.itemCount?.(key)) || 0 })).filter(one => one.have > 0).sort((x, y) => x.mult - y.mult);
+  // 吃到至少乘 mult。已经够、还有三分钟以上就不再吃
+  function eat(ns, mult) {
+    const { Game: g } = ns, enough = () => (g.buffMult?.('capture') || 1) >= mult - 1e-9, active = g.buff?.('capture');
+    if (enough() && active && active.until - g.time() > 180000) return { ok: true };
+    for (const one of fruitsOf(ns)) if (one.mult >= mult - 1e-9 && g.useBuffBerry?.(one.key) && enough()) { try { g.save(); ns.App?.refresh?.(); } catch {} return { ok: true, ate: one.key }; }
+    return { ok: enough() };
+  }
   function keepBall(ns, n, key) {
     const { Game: g } = ns, adv = ns.Adventure.state || {}, foe = adv.battle?.enemies?.[0], cap = adv.capture || {};
     if (!park || n >= park) { park = 0; if (parked) { parked = ''; adv.paused = false; } return; }
-    if (key || adv.zone || adv.event) { if (parked) { parked = ''; adv.paused = false; } return; }
+    if (key || adv.zone || adv.event) {
+      if (parked) { parked = ''; adv.paused = false; }
+      // 这一球要吃果才中：玩家进去打的时候替他吃上
+      if (key && n === park - 1 && ate !== key + n) {
+        ate = key + n;
+        const mult = eats[targetsOf(ns).find(one => one.key === key)?.type] || 0, got = mult && eat(ns, mult);
+        if (got) document.dispatchEvent(new CustomEvent('spider-pad-ate', { detail: JSON.stringify({ ok: got.ok, ate: got.ate || '', k: park }) }));
+      }
+      return;
+    }
     if (n !== park - 1 || adv.battle?.kind !== 'static' || !foe || parked === String(foe.uid)) return;
     const throws = cap.on !== false && !g.isDup?.(foe, null) && !g.overRoom?.(foe, null) && (!['new', 'missing'].includes(cap.target) || foe.shiny && cap.shiny || !g.ownsHere?.(foe.id));
     if (!throws) return;
@@ -124,19 +142,26 @@
     for (const k of rolled.lows.keys()) if (k <= n) rolled.lows.delete(k);
     return [...rolled.lows];
   }
+  // 今天还没抓的团闪，每个地区一只，一次只能打一只。第一只已经在能打的名单里，这里是排在后面的
+  function laterRaids({ Raids, Game: g }) {
+    if (!Raids?.regions || !Raids.unlocked?.() || !Raids.ready?.()) return [];
+    return Raids.regions().filter(({ key }) => Raids.bossOn(key) && !Raids.done(key) && !g.isDup?.({ id: Raids.bossOn(key), shiny: true }, key)).slice(1)
+      .map(({ key }) => { const foe = Raids.formOf?.(Raids.bossOn(key), key) || Raids.bossOn(key); return { reg: key, foe, name: g.DEX[foe]?.name || '' }; });
+  }
   function soloState(_, ns) {
     if (!ns) return { error: '等待游戏载入。' };
     const { Game: g, CONFIG: C } = ns, n = Number(g.S.bossN) || 0, boost = g.buffMult?.('capture') || 1, one = C.ELITE?.CHROMA?.CATCH || .01;
     const kinds = { raid: { p: C.RAID.CATCH, boost }, mega: { p: one }, arceus: { p: C.WORLDBOSS.CATCH }, chroma: { p: one }, legend: { p: C.LEGENDARY_CAPTURE_RATE / 255, boost }, roam: { p: C.ROAMING.CATCH, boost } };
     const targets = targetsOf(ns).map(({ step, grow, ...row }) => ({ ...row, tier: step, step: grow || 0 }));
-    return { account: [g.S.trainer.id, g.S.trainer.since].join(':'), n, lows: lowsOf(g, n), kinds, boost, targets, here: hereKey(ns), guard, capture: ns.Adventure.state.capture?.on !== false, room: g.hasRoom?.() !== false, stop: blocked(ns) || '' };
+    return { account: [g.S.trainer.id, g.S.trainer.since].join(':'), n, lows: lowsOf(g, n), kinds, boost, fruits: fruitsOf(ns), later: laterRaids(ns), now: g.time?.() || Date.now(), targets, here: hereKey(ns), guard, capture: ns.Adventure.state.capture?.on !== false, room: g.hasRoom?.() !== false, stop: blocked(ns) || '' };
   }
   add({
     'pad-state': state,
     'pad-solo': soloState,
     'pad-guard'({ key = '', until = 0 }) { guard = key ? { key, until } : null; return { ok: true }; },
     'pad-here': (_, ns) => ns ? { n: Number(ns.Game.S.bossN) || 0, here: hereKey(ns), guard, busy: !!ns.Adventure.state.battle } : null,
-    'pad-park'({ k = 0 }) { park = k; return { ok: true }; },
+    'pad-park'({ k = 0, eats: need = {} }) { park = k; eats = need; ate = ''; return { ok: true }; },
+    'pad-eat': ({ mult = 1 }, ns) => ns ? eat(ns, mult) : { ok: false },
     'pad-leave'(_, ns) { if (ns && hereKey(ns)) leave(ns); return { ok: true }; },
     // 弹窗问玩家的时候先停住，免得还没点就抓到了
     'pad-hold'({ on, out }, ns) {

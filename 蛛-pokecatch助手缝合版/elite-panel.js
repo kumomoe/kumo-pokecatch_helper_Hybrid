@@ -57,7 +57,7 @@
     const lendKey='spiderEliteLend', lendRateKey='spiderEliteLendRate';
     const berryKey='spiderEliteSweepBerry', streakKey='spiderEliteSweepStreak';
     const raidKey='spiderEliteSweepRaid', sweepRaid=byId('elite-sweep-raid');
-    const pad=window.SpiderPadPanel.setup(send,{onChange:()=>{updateSweepStartLabel();updateSweepHint();}});
+    const pad=window.SpiderPadPanel.setup(send,{onChange:()=>{updateSweepStartLabel();updateSweepHint();syncPadRows();if(activeMode==='sweep')renderSweepLists();},goals:()=>padGoals(getSweepLegendEntries().filter(e=>sweepSelectedLegends.has(e.zid))),measure:(...args)=>measurePads(...args),busy:()=>autoGoRunning});
     const strategyKey='spiderEliteStrategy', strategyBtns=[...document.querySelectorAll('#elite-strategy [data-strategy]')];
     let strategy='steady';
     const setStrategy=value=>{
@@ -348,11 +348,11 @@
 
     function updateSweepHint(){
       if(!sweepShinyHint||!sweepCatchShiny)return;
-      if(pad.method()==='pad'){sweepShinyHint.textContent='抛球的事交给垫球抓。下面勾上的，再把精英 1–5 阶、第 6 阶闪光挑战和联盟打上去。';sweepShinyHint.classList.add('is-on');return;}
       const normalOn=!!sweepCatchNormal?.checked;
       const shinyOn=sweepCatchShiny.checked;
       const steps=[normalOn&&'抓还没抓过的',"打精英 1–5 阶和第 6 阶闪光挑战",shinyOn&&'继续抓异色，抓到为止'].filter(Boolean);
-      sweepShinyHint.textContent='顺序：'+steps.join(' → ')+'。'+(isFloating?'收起面板后继续在后台运行。':'请在游戏网页的悬浮窗里开始，这个小窗关掉就会停。');
+      const order=pad.method()==='pad'?'先把勾选的精英 1–5 阶、第 6 阶闪光挑战和联盟打一圈'+(normalOn||shinyOn||sweepRaid.checked?' → 再把要抓的放在一起，用打得最快的垫，会中的那一球再换过去抓':''):steps.join(' → ');
+      sweepShinyHint.textContent='顺序：'+order+'。'+(isFloating?'收起面板后继续在后台运行。':'请在游戏网页的悬浮窗里开始，这个小窗关掉就会停。');
       sweepShinyHint.classList.toggle('is-on',shinyOn||normalOn);
     }
 
@@ -381,6 +381,10 @@
       return [...byZone.values()].sort((a,b)=>Number(b.isOpen)-Number(a.isOpen));
     }
 
+    // 勾选的这些里，哪些要抛球去抓：没抓过的普通、第 6 阶异色、超级团体战、游走的，加上今日团闪
+    const padGoals=entries=>({wanted:entries.flatMap(({zid})=>[...sweepCatchNormal?.checked?['zone:'+zid+':0','zone:'+zid+':7','roam:'+zid]:[],...sweepCatchShiny?.checked?['zone:'+zid+':6']:[]]),raid:sweepRaid.checked});
+    // 垫球抓有自己的「自动吃果」，反复打用原来那个蔓莓果开关
+    const syncPadRows=()=>{const wrap=byId('elite-berry-wrap');if(wrap)wrap.hidden=activeMode!=='sweep'||pad.method()==='pad';};
     function getSweepLeagueEntries(){
       if(!catalog?.leagueRegions)return [];
       const hasOpen=Object.keys(cleared.openLeague||{}).length>0;
@@ -397,12 +401,6 @@
       const nL=lEntries.filter(e=>sweepSelectedLegends.has(e.zid)).length;
       const nG=gEntries.filter(e=>sweepSelectedLeagues.has(e.key)).length;
       const total=nL+nG+(sweepRaid.checked?1:0);
-      if(pad.method()==='pad'){
-        const many=pad.wanted().length,extra=nL+nG;
-        autoGoBtn.textContent=pad.usable()||extra?'开始'+(many?`（要抓 ${many} 只${extra?`，再打 ${extra} 项`:''}）`:`（打 ${extra} 项）`):'现在没有要抓的';
-        autoGoBtn.disabled=!pad.usable()&&!extra;
-        return;
-      }
       autoGoBtn.textContent=total
         ?`开始一键扫荡（已选 ${total} 项 · ${autoGoThreshold?`胜率 ≥ ${minRate}%`:'不看胜率'}）`
         :'请先勾选至少一个扫荡目标';
@@ -595,6 +593,7 @@
       submitRow.hidden=isSweep;
       applyBtn.hidden=isTower;
       submitRow.classList.toggle('is-single',isTower);
+      syncPadRows();
       if(isSweep)renderSweepLists();
       drawCard();
       renderDailyInfo();
@@ -1380,6 +1379,7 @@
       };
     }
 
+    const longText=ms=>{const min=Math.max(1,Math.round(ms/60000)),hours=Math.floor(min/60);return hours>=10?hours+' 小时':hours?hours+' 小时'+(min%60?' '+min%60+' 分':''):min+' 分钟';};
     /* ---------- 垫球：算每只多久抛一球 ----------
      * 先模拟出打得快的几支队伍，再用游戏自己的程序各打几轮，挑抛球最快的那支 */
     const zoneOf=one=>one.type==='raid'?{raid:one.reg,foe:one.foe}:{zoneId:one.zone,tier:one.tier};
@@ -1471,13 +1471,13 @@
           return state;
         });
         const runCount=Number(plan.runs)||300;
-        // 垫球抓：抛球的都归它管，下面勾的只用来打精英档和联盟
+        // 垫球抓：勾选的挑战照打，抛球的都放在一起排，由它来抓
         const padMode=plan.method==='pad';
         const isCatchShinyOn=()=>!padMode&&!!sweepCatchShiny?.checked;
         const solo=plan.method==='solo', heldZone=()=>solo?'':String(pad.lock()?.zone||'');
         const initialLegends=getSweepLegendEntries().filter(e=>plan.legends.includes(e.zid)&&e.zid!==heldZone());
         const initialLeagues=getSweepLeagueEntries().filter(e=>plan.leagues.includes(e.key));
-        if(!solo&&!initialLegends.length&&!initialLeagues.length&&!sweepRaid.checked&&!(padMode&&pad.wanted().length)){
+        if(!solo&&!initialLegends.length&&!initialLeagues.length&&!sweepRaid.checked){
           await checkpoint('finish',{lease:sweepLease});
           held?.disconnect();
           sweepLease=null;
@@ -1927,37 +1927,73 @@
             if(targets.length&&!autoGoStop)await readBox();
           }
           /* ---------- 垫球抓 ----------
-           * 首领共用一个抛球次数，第几球会中早就定好。每一步都重新看：下一颗会中的球留给谁、现在用谁垫、垫到第几球 */
+           * 首领共用一个抛球次数，第几球会中早就定好。每抓一只、每垫完一段都重新排：会中的球给谁、现在用谁垫，总用时最短。
+           * 返回 again：抓到的那只解开了新的挑战，先去打一圈再回来；none：没有要抓的了 */
+          const padTeams=new Set(), padTried=new Set();
+          let padTimedAt=0, padFruitOff=false;
           async function padCatch(){
-            const ask=(op,more={})=>sweepSend('mega-pad',{op,...more}), teams=new Set(), entered=new Set();
+            const ask=(op,more={})=>sweepSend('mega-pad',{op,...more}), entered=new Set();
+            const goals=()=>({...padGoals(initialLegends),skip:[...padSkips],fruitOff:padFruitOff});
+            // 每只打一球要多久：开始时算一遍，中途多出来的补算
+            async function times(view,keys){
+              const list=view.all.filter(one=>keys.includes(one.key)), rows={};
+              for(let i=0;i<list.length&&!autoGoStop&&!pauseWanted;i++){
+                const one=list[i];
+                padTried.add(one.key);
+                status.textContent=`垫球抓 · 正在算打一球要多久 ${i+1}/${list.length}：${one.name}`;
+                setLive({step:`正在算打一球要多久 ${i+1}/${list.length}`});
+                try{rows[one.key]=await measureOne(one);}catch(error){if(error.retryable)throw error;rows[one.key]={foe:one.foe,bad:error.message};}
+              }
+              await ask('pace-save',{rows,account:view.account});
+            }
+            const fit=async (one,old,now)=>{
+              if(one.type==='raid')return {ok:true};
+              if(one.type==='roam')return old();
+              // 要抓的第 6 阶：自己的快队伍胜率不够时，照原来的办法配，可以借助战
+              const weak=now.kind==='hit'&&one.tier===6&&autoGoThreshold>0&&one.lost>1-autoGoThreshold;
+              if(one.team&&!weak){const reply=await applyTeam(one,one.team,sweepSend);if(reply.ok)return reply;}
+              if(now.kind==='hit')return old();
+              const row=await measureOne(one), reply=row.team?await applyTeam(one,row.team,sweepSend):{error:row.bad||'配不出队伍'};
+              if(!reply.ok)failure={temp:true,reason:one.name+'：'+reply.error};
+              return reply;
+            };
             let shown='';
             try{
               while(!autoGoStop){
                 if(pauseWanted){autoGoStop=true;break;}
-                const view=await ask('read',{skip:[...padSkips]});
+                const view=await ask('plan',goals());
                 if(view.error||view.stop){setLive({step:view.error||view.stop});await new Promise(r=>setTimeout(r,2500));continue;}
-                if(!view.capture){noteSkip('pad','垫球抓：游戏的「自动捕捉」关着，打赢了也不会抛球');return;}
-                if(!view.room){noteSkip('pad','垫球抓：电脑满了，抓到也放不下');return;}
-                const {now,hits}=view.plan, one=now&&view.targets.find(x=>x.key===now.key), next=hits[0]&&view.targets.find(x=>x.key===hits[0].key);
-                if(!one||!view.wanted.length)return;
-                const name=(one.shiny&&one.type!=='raid'?'异色 ':'')+one.name, goal=next?`第 ${hits[0].i} 球抓${next.name}`:'后面还没有会中的球';
-                const doing=now.kind==='hit'?`这一球会中，去抓${name}`:`用${name}垫 ${now.until-view.n} 球 · ${goal}`;
+                if(view.hold){noteSkip('pad','垫球抓：'+view.hold);return 'none';}
+                if(!view.wanted.length)return 'none';
+                if(!view.capture){noteSkip('pad','垫球抓：游戏的「自动捕捉」关着，打赢了也不会抛球');return 'none';}
+                if(!view.room){noteSkip('pad','垫球抓：电脑满了，抓到也放不下');return 'none';}
+                const fresh=!padTimedAt&&Date.now()-(view.at||0)>600000?view.all.filter(one=>one.pad!==false).map(one=>one.key):view.missing.filter(key=>!padTried.has(key));
+                padTimedAt=Date.now();
+                if(fresh.length){await times(view,fresh);continue;}
+                const {now,hits,total}=view.plan, find=key=>view.all.find(x=>x.key===key), one=now&&find(now.key), next=hits[0]&&find(hits[0].key);
+                if(!one){noteSkip('pad','垫球抓：后面 2000 球里没有会中的');return 'none';}
+                const title=x=>(x.shiny&&x.type!=='raid'?'异色 ':'')+x.name, name=title(one);
+                const doing=now.kind==='hit'?`K ${hits[0].k} 会中，去抓${name}`:next?`用${name}垫到 K ${hits[0].k-1}，再抓${title(next)}`:`用${name}垫着，后面还没有会中的球`;
                 if(shown!==now.kind+one.key+(hits[0]?.k||0)){shown=now.kind+one.key+(hits[0]?.k||0);logLive(doing,'');}
-                pad.now({key:one.key,name,kind:now.kind});
+                pad.now({key:one.key,kind:now.kind});
                 liveTarget(one.foe,one.shiny,name,doing);
-                showQueue([]);
-                setLive({queue:hits.slice(now.kind==='hit'?1:0,6).map(hit=>{const x=view.targets.find(t=>t.key===hit.key);return {foe:x.foe,shiny:x.shiny,name:'第 '+hit.i+' 球 '+x.name};})});
-                status.textContent='垫球抓 · '+doing;
-                setApplyMsg('垫球抓 · '+doing,'ok');
+                setLive({queue:hits.slice(now.kind==='hit'?1:0,6).map(hit=>{const x=find(hit.key);return {foe:x.foe,shiny:x.shiny,name:'K '+hit.k+' '+x.name};})});
+                status.textContent='垫球抓 · '+doing+(total>120000?'，全抓完约 '+longText(total):'');
+                setApplyMsg(status.textContent,'ok');
                 failure=null;
-                const end=await padFight(ask,one,now,{teams,entered});
+                // 这一球要吃果才中：先吃上再去打。吃不上就当没有果子，重新排
+                if(now.kind==='hit'&&now.fruit>1&&!(await ask('eat',{mult:now.fruit})).ok){padFruitOff=true;continue;}
+                const end=await padFight(ask,one,now,{teams:padTeams,entered,fit});
                 if(end==='stopped')break;
-                if(end==='skip'){padSkips.add(one.key);noteSkip('pad:'+one.key,failure?.reason||name+'：打不过');continue;}
+                if(end==='skip'){padSkips.add(one.key);padTeams.delete(one.key);noteSkip('pad:'+one.key,failure?.reason||name+'：打不过');continue;}
+                const after=await ask('plan',goals());
+                if(after.error||after.n<=view.n||after.all.some(x=>x.key===one.key))continue;
                 // 这只不在名单里了，就是抓到了
+                clearedCount++;gotOne(one.foe,one.shiny,one.name);entered.delete(one.key);padTeams.delete(one.key);
                 await readBox();
-                const after=await ask('read');
-                if(!after.error&&!after.targets.some(x=>x.key===one.key)&&after.n>view.n){clearedCount++;gotOne(one.foe,one.shiny,one.name);entered.delete(one.key);}
+                if(pendingPool.some(t=>!doneKeys.has(t.kind+':'+(t.zid||t.key))&&openNow(t)))return 'again';
               }
+              return 'none';
             }finally{
               pad.now(null);
               await ask('guard',{}).catch(()=>{});
@@ -1969,10 +2005,11 @@
           async function padFight(ask,one,now,{teams,entered,fit}){
             const title=solo?'垫球':'垫球抓', prefix=title+' · '+one.name, streak=countStreak(), zid=one.zone, key=one.key, boss=zid+':'+one.foe;
             // 队伍配一次就够，之后再进来用的还是放好的那一支
-            const prepare=()=>fit?fit(one):one.type==='legend'?simulateAndApply({mode:'legend_capture',boss},prefix,{ignoreWinRate:true,applyMode:'legend_elite',plain:true})
+            const usual=()=>one.type==='legend'?simulateAndApply({mode:'legend_capture',boss},prefix,{ignoreWinRate:true,applyMode:'legend_elite',plain:true})
               :one.type==='roam'?simulateAndApply({mode:'legend_capture',boss:(getSweepLegendEntries().find(e=>e.zid===String(zid))?.item.key)||boss},prefix,{ignoreWinRate:true,applyMode:'roam_team',plain:true})
               :one.type==='mega'?simulateAndApply({mode:'mega_raid',boss,tier:one.tier===7?0:6},prefix,{ignoreWinRate:one.tier===7,applyMode:'mega_raid',plain:true})
               :one.type==='chroma'?simulateAndApply({mode:'legend_elite',boss,tier:6},prefix,{plain:true}):{ok:true};
+            const prepare=()=>fit?fit(one,usual,now):usual();
             if(!teams.has(key)){
               const prep=await prepare();
               if(prep.stopped||autoGoStop)return 'stopped';
@@ -2050,11 +2087,11 @@
                 const view=await ask('solo');
                 if(view.error||view.stop){setLive({step:view.error||view.stop});await new Promise(r=>setTimeout(r,2500));continue;}
                 if(!k){k=view.k;await ask('solo-on',{k});if(k!==view.prefs.k)continue;}
-                const {way,fit:gets}=view, goal=window.SpiderPadPlan.names(gets.types)+(gets.fruit?'，要吃着加捕捉机会的果子去打':'');
+                const {way,fit:gets}=view, goal=window.SpiderPadPlan.names(gets.types)+(gets.fruit.length?view.prefs.eat?'，到时候自动吃果':'，要先吃果再去打':'');
                 if(!view.capture)return stopAt('游戏的「自动捕捉」关着，打赢了也不会抛球，没有垫。');
                 if(!view.room)return stopAt('电脑满了，游戏不会抛球，垫不了。');
                 if(view.n>=k)return stopAt('K '+k+' 已经过了，现在是 K '+view.n+'。');
-                if(view.n===k-1){const text='到了：下一球 K '+k+' 必中，留给'+goal;logLive(text,'ok');await ask('arrive',{text,k,fit:gets.types});return text;}
+                if(view.n===k-1){const text='到了：下一球 K '+k+' 必中，留给'+goal;logLive(text,'ok');await ask('arrive',{text,k,fit:gets.types,eats:view.prefs.eat?gets.eats:{}});return text;}
                 if(!view.pad)return stopAt('选来垫球的那只不在了，请重新选一只。现在 K '+view.n+'。');
                 if(way.kind==='stop')return stopAt('先停在 K '+view.n+'：下一球谁抛都会中，再垫就抓到'+view.pad.name+'了。');
                 const one=view.pads.find(x=>x.key===way.key), sub=way.kind==='sub';
@@ -2079,10 +2116,11 @@
             const state=cleared.normalState?.[t.zid], lock=cleared.eliteLock?.[t.zid];
             // 要先抓到另一只的异色，而那只这次也在扫，就先等它
             if(lock?.pending)return '';
-            if(lock)return isCatchShinyOn()&&remaining.some(other=>other.zid===lock.after)?'':lock.text;
+            if(lock)return (padMode?!!sweepCatchShiny?.checked&&!padSkips.has(`zone:${lock.after}:6`)&&initialLegends.some(other=>other.zid===lock.after):isCatchShinyOn()&&remaining.some(other=>other.zid===lock.after))?'':lock.text;
             if(!state||state==='done')return '';
-            if(padMode)return ['open','roam_open'].includes(state)&&pad.wanted().some(key=>key===`zone:${t.zid}:0`||key===`roam:${t.zid}`)&&!padSkips.has(`zone:${t.zid}:0`)?'':'还没抓到普通的，抓到以后才能打精英档';
             if(!sweepCatchNormal?.checked)return '还没抓到普通的。打开「捕捉普通传说」后才会去抓';
+            const lost=['zone:'+t.zid+':0','zone:'+t.zid+':7','roam:'+t.zid].find(key=>padSkips.has(key));
+            if(lost)return skips.get('pad:'+lost)||'普通的没有抓到';
             if(normalGivenUp.has(t.zid))return skips.get('legend:'+t.zid)||'普通的没有抓到';
             if(state==='sealed')return '需要先在游戏里解谜';
             if(state==='locked')return cleared.isRoam?.[t.zid]?'还没解锁，或者抓到后已不在仓库里，游戏不会再让它出现':'还没解锁';
@@ -2104,8 +2142,6 @@
             if(solo){soloEnd=await padSolo();break;}
             const lock=pad.lock();
             if(lock&&!skips.has('lock'))noteSkip('lock',lock.name+'：锁住了，'+lock.text);
-            if(padMode)await padCatch();
-            if(autoGoStop)break;
             await catchRaid();
             if(autoGoStop)break;
             await readBox();
@@ -2113,7 +2149,7 @@
             if(pauseWanted)autoGoStop=true;
             if(autoGoStop)break;
             const remaining=pendingPool.filter(t=>!doneKeys.has(t.kind+':'+(t.zid||t.key)));
-            if(!remaining.length)break;
+            if(!remaining.length&&!padMode)break;
 
             const readyNow=[];
             const deferred=[];
@@ -2125,6 +2161,12 @@
               noteSkip(key,skips.has(key)?reason:nameOf(t)+'：'+reason);
             }
 
+            // 勾选的挑战都打过一圈了，再把要抓的放在一起排
+            if(padMode&&!readyNow.length){
+              const end=await padCatch();
+              if(autoGoStop)break;
+              if(end==='again')continue;
+            }
             if(!readyNow.length&&!deferred.length)break;
 
             if(readyNow.length){
@@ -2245,14 +2287,14 @@
         return '';
       },
       stop(){padJob=false;if(soloOn&&autoGoRunning)autoGoBtn.onclick();},
-      locked:()=>{renderSweepLists();updateSweepStartLabel();}
+      locked:()=>void pad.refresh()
     });
     // 给任务优先级列表用：能不能扫、开始、打完手上这场就停、接着扫
     const sweepIdle=()=>new Promise(resolve=>{
       const timer=setInterval(()=>{if(!autoGoRunning&&!sweepLease){clearInterval(timer);resolve();}},300);
     });
-    const chosenKey=()=>[...pad.wanted(),...sweepSelectedLegends,...sweepSelectedLeagues,...sweepRaid.checked?['raid'+new Date().toDateString()]:[]].sort().join();
-    const chosen=()=>pad.wanted().length+(pad.method()!=='pad'&&sweepRaid.checked?1:0)+getSweepLegendEntries().filter(e=>sweepSelectedLegends.has(e.zid)).length+getSweepLeagueEntries().filter(e=>sweepSelectedLeagues.has(e.key)).length;
+    const chosenKey=()=>[...sweepSelectedLegends,...sweepSelectedLeagues,...sweepRaid.checked?['raid'+new Date().toDateString()]:[]].sort().join();
+    const chosen=()=>(sweepRaid.checked?1:0)+getSweepLegendEntries().filter(e=>sweepSelectedLegends.has(e.zid)).length+getSweepLeagueEntries().filter(e=>sweepSelectedLeagues.has(e.key)).length;
     async function beginSweep(){
       if(padJob)return beginPad();
       if(!catalog&&!load.disabled)await load.onclick();

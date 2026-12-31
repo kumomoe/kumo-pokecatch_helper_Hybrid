@@ -1,20 +1,18 @@
-// 垫球抓的取舍：第几球会中早就定好，会中的那球留给想要的，其余的球用打得最快的去垫。只做算术，不碰游戏
+// 垫球的取舍：第几球会中早就定好，会中的那球给想要的，其余的球用打得最快的去垫。只做算术，不碰游戏
 globalThis.SpiderPadPlan = (() => {
   'use strict';
-  const TYPES = { mega: 'Mega 神兽', raid: '今日团闪', chroma: '第 6 阶闪光', legend: '普通神兽', roam: '游走神兽', arceus: '阿尔宙斯' };
-  // 「垫球」页：大师球留给谁，可以勾几类，哪一类先会中就停在哪一球前面
+  // 「垫球」页：大师球留给谁，可以选几类，哪一类先会中就停在哪一球前面
   const GOALS = { raid: '每日团闪', mega: 'Mega 团', arceus: '阿尔宙斯', chroma: '精英异色', legend: '普通神兽', roam: '游走神兽' };
-  const DEFAULTS = { method: 'pad', keep: ['mega', 'raid', 'chroma', 'legend'], off: [], swaps: {}, warn: true, raid: false, goals: ['raid'], k: 0, pick: null, there: 0, fit: [] };
+  const DEFAULTS = { method: 'pad', raid: false, goals: ['raid'], k: 0, pick: null, there: 0, fit: [], eats: {}, ding: true, eat: true };
+  // LOW：游戏侧只报抽得比这低的号。SELF：没量过的打一球当作 4 分钟
+  const LOW = .12, SELF = 240000;
   const pickTypes = (value, or) => Array.isArray(value) ? Object.keys(GOALS).filter(type => value.includes(type)) : or;
-  // LOW：游戏侧只报抽得比这低的号
-  const PROBE = 2, LOW = .12;
   function clean(value) {
-    const list = (x, ok) => Array.isArray(x) ? [...new Set(x.filter(ok))] : null, text = x => typeof x === 'string' && x.length < 60;
+    const text = x => typeof x === 'string' && x.length < 60, whole = x => Math.max(0, Math.floor(Number(x) || 0));
     return {
-      method: value?.method === 'direct' ? 'direct' : 'pad', keep: list(value?.keep, x => Object.hasOwn(TYPES, x)) || [...DEFAULTS.keep], off: (list(value?.off, text) || []).slice(-80),
-      swaps: Object.fromEntries(Object.entries(value?.swaps || {}).filter(([k, key]) => /^\d+$/.test(k) && text(key)).slice(-20)), warn: value?.warn !== false, raid: value?.raid === true,
+      method: value?.method === 'direct' ? 'direct' : 'pad', raid: value?.raid === true, ding: value?.ding !== false, eat: value?.eat !== false,
       // 早一版只能选一类，存的是 goal
-      goals: pickTypes(value?.goals, Object.hasOwn(GOALS, value?.goal) ? [value.goal] : [...DEFAULTS.goals]), fit: pickTypes(value?.fit, []), k: Math.max(0, Math.floor(Number(value?.k) || 0)), there: Math.max(0, Math.floor(Number(value?.there) || 0)),
+      goals: pickTypes(value?.goals, Object.hasOwn(GOALS, value?.goal) ? [value.goal] : [...DEFAULTS.goals]), fit: pickTypes(value?.fit, []), eats: Object.fromEntries(Object.entries(value?.eats || {}).filter(([type, mult]) => Object.hasOwn(GOALS, type) && mult > 1 && mult < 5)), k: whole(value?.k), there: whole(value?.there),
       pick: text(value?.pick?.key) ? { key: value.pick.key, foe: Number(value.pick.foe) || 0, name: String(value.pick.name || '').slice(0, 30) } : null,
     };
   }
@@ -22,64 +20,32 @@ globalThis.SpiderPadPlan = (() => {
   const chance = (one, nth = 1) => one.sure && nth >= one.sure ? 1 : Math.min(1, one.p + Math.max(0, (one.tries || 0) + nth - 1 - (one.from ?? Infinity) + 1) * (one.step || 0));
   // 算「会不会误中」时，把正在生效的蔓莓果也算进去
   const risk = (one, nth) => Math.min(1, chance(one, nth) * (one.boost || 1));
-  /* data: n 已经抛到第几球；need 往后每球要多少机会才中；targets 现在能打的；prefs 玩家的选择；skip 刚才打不过的 */
-  function plan({ n, need, targets }, prefs, skip = []) {
-    const usable = targets.filter(one => !skip.includes(one.key)), timed = one => one.ms > 0;
-    const pads = usable.filter(one => one.pad !== false).sort((x, y) => Number(timed(y)) - Number(timed(x)) || (x.ms || 0) - (y.ms || 0));
-    const lit = pads.filter(one => !prefs.off.includes(one.key)), fastest = lit.find(timed) || null;
-    // 每颗会中的球分给谁：先看玩家指定的，再按「留给谁」的次序；同一类里把最快的留着垫球，先抓慢的
-    const hits = [], left = new Set(usable);
-    for (let i = 0; i < need.length && hits.length < 8 && left.size; i++) {
-      const k = n + i + 1, able = [...left].filter(one => need[i] < one.p);
-      const wanted = able.filter(one => prefs.keep.includes(one.type));
-      const chosen = able.find(one => one.key === prefs.swaps[k]);
-      if (!wanted.length && !chosen) continue;
-      const pick = chosen || wanted.sort((x, y) => prefs.keep.indexOf(x.type) - prefs.keep.indexOf(y.type) || Number(x.key === fastest?.key) - Number(y.key === fastest?.key) || (y.ms || 0) - (x.ms || 0))[0];
-      hits.push({ i: i + 1, k, key: pick.key, swapped: !!chosen, alts: able.map(one => one.key), only: [...new Set(able.map(one => one.type))].length === 1 ? pick.type : '' });
-      left.delete(pick);
-    }
-    const [first] = hits;
-    if (!usable.length) return { hits, pads, fastest, now: null };
-    if (first?.i === 1) return { hits, pads, fastest, now: { kind: 'hit', key: first.key, until: first.k } };
-    // 用谁垫：这一球不会中它的里面最快的；一直垫到它会中、或者轮到要抓的那球之前
-    const limit = first ? first.i - 1 : need.length;
-    const safe = one => { let i = 0; while (i < limit && need[i] >= risk(one, i + 1)) i++; return i; };
-    const from = lit.length ? lit : pads, ok = from.map(one => ({ one, balls: safe(one) })).filter(x => x.balls > 0);
-    if (!ok.length) {
-      // 这一球谁抛都会中，又不是想要的：让给最慢的那只，快的留着
-      const [slow] = [...from].sort((x, y) => (y.ms || Infinity) - (x.ms || Infinity));
-      return { hits, pads, fastest, now: slow ? { kind: 'spare', key: slow.key, until: n + 1 } : null };
-    }
-    // 没打过的先各打两球，量一下快慢；快到要中的球了就不试了
-    const fresh = ok.filter(x => !timed(x.one) && x.balls >= PROBE);
-    if (fresh.length && limit > PROBE * fresh.length + 4) return { hits, pads, fastest, now: { kind: 'pad', key: fresh[0].one.key, until: n + PROBE, probe: true } };
-    const { one, balls } = ok.sort((x, y) => Number(timed(y.one)) - Number(timed(x.one)) || (x.one.ms || 0) - (y.one.ms || 0))[0];
-    return { hits, pads, fastest, now: { kind: 'pad', key: one.key, until: n + balls } };
-  }
+  // 表里没有的号，只知道不低于 LOW；机会涨到这么高、或者到了保底，就当作会中
+  const misser = lows => { const need = new Map(lows); return (one, at, nth) => need.has(at) ? need.get(at) >= risk(one, nth) : risk(one, nth) < LOW; };
+
   /* ---------- 「垫球」页 ----------
-   * lows：往后每一号里抽得低的，[第几号, 要多少机会才中]；kinds：每一类现在一球多少机会、吃着的果子再乘多少 */
+   * lows：往后每一号里抽得低的，[第几号, 要多少机会才中]；kinds：每一类现在一球多少机会，吃果最多能再乘多少 */
   function table(lows, kinds) {
     return lows.flatMap(([k, low]) => {
-      const types = Object.keys(GOALS).filter(type => low < kinds[type].p), fruit = Object.keys(GOALS).filter(type => low >= kinds[type].p && low < kinds[type].p * (kinds[type].boost || 1));
-      return types.length || fruit.length ? [{ k, types, fruit }] : [];
+      const types = Object.keys(GOALS).filter(type => low < kinds[type].p), fruit = Object.keys(GOALS).filter(type => low >= kinds[type].p && low < kinds[type].p * (kinds[type].fruit || 1));
+      return types.length || fruit.length ? [{ k, low, types, fruit }] : [];
     });
   }
-  // 没点过哪一号，或者那一号已经过了、不中了，就用勾选的几类里最先会中的那一号。要吃着果子才中的不自动选，自己点的算数
-  const goalK = (rows, n, { goals, k }) => {
+  // 没点过哪一号，或者那一号已经过了、不中了，就用选的几类里最先会中的那一号。要吃果的，开着「自动吃果」才自动选，关着时自己点的算数
+  const goalK = (rows, n, { goals, k, eat }) => {
     const has = types => goals.some(type => types.includes(type));
-    return rows.find(row => row.k === k && k > n && (has(row.types) || has(row.fruit)))?.k || rows.find(row => row.k > n && has(row.types))?.k || 0;
+    return rows.find(row => row.k === k && k > n && (has(row.types) || has(row.fruit)))?.k || rows.find(row => row.k > n && (has(row.types) || eat && has(row.fruit)))?.k || 0;
   };
-  // 那一号上，勾选的几类里谁会中。fruit：都要吃着果子才中
-  function fitOf(rows, k, goals) {
-    const row = rows.find(one => one.k === k), sure = goals.filter(type => row?.types.includes(type));
-    return sure.length ? { types: sure, fruit: false } : { types: goals.filter(type => row?.fruit.includes(type)), fruit: true };
+  // 那一号上，选的几类里谁会中。fruit：其中要吃果才中的；全都要吃果才中、又没开自动吃果时也照列
+  function fitOf(rows, k, goals, eat) {
+    const row = rows.find(one => one.k === k), sure = goals.filter(type => row?.types.includes(type)), fruit = goals.filter(type => row?.fruit.includes(type));
+    return { types: eat || !sure.length ? goals.filter(type => sure.includes(type) || fruit.includes(type)) : sure, fruit: eat || !sure.length ? fruit : [] };
   }
   const names = types => types.map(type => GOALS[type]).join('、');
   /* 从第 n 球垫到第 k 球的前一球。垫的那只自己会中的那一球，换别的代垫一球；没有能代垫的就停。
    * subs 是能代垫的，快的在前 */
   function route({ n, lows, pad, subs, k }) {
-    // 表里没有的号，只知道不低于 LOW；机会涨到这么高、或者到了保底，就当作会中
-    const need = new Map(lows), miss = (one, at, nth) => need.has(at) ? need.get(at) >= risk(one, nth) : risk(one, nth) < LOW;
+    const miss = misser(lows);
     if (!pad) return { kind: 'gone', breaks: [] };
     if (!k || n >= k) return { kind: 'past', breaks: [] };
     const breaks = [];
@@ -95,5 +61,80 @@ globalThis.SpiderPadPlan = (() => {
     if (first?.k === n + 1) return first.key ? { ...base, kind: 'sub', key: first.key, until: n + 1 } : { ...base, kind: 'stop' };
     return { ...base, kind: 'pad', key: pad.key, until: first ? first.k - 1 : k - 1 };
   }
-  return { TYPES, GOALS, DEFAULTS, clean, chance, plan, table, goalK, fitOf, names, route };
+
+  /* ---------- 「一键扫荡 → 垫球抓」：第几球给谁、用谁垫，总用时最短 ----------
+   * targets 现在能打的，secs 是打一球要多久（没有就是没量过）；wanted 要抓的；fruit 吃果最多能乘多少，1 就是不吃。
+   * 每一个会中的号，要么给一只想要的，要么让一只不会中的垫过去。抓到一只，就少一只能垫的。把各种次序都走一遍，取总用时最短的。
+   * 机会一样的归一类，类里先抓慢的：谁先谁后总球数不变，快的留着垫才省时间 */
+  function best({ n, lows, targets, wanted, fruit = 1, now = 0 }, raidFirst = false) {
+    const want = targets.filter(one => wanted.has(one.key)), pads = targets.filter(one => one.pad !== false && one.secs > 0).sort((x, y) => x.secs - y.secs), none = { hits: [], total: 0, now: null };
+    if (!want.length) return none;
+    const reach = one => Math.min(1, chance(one) * (one.boost ? Math.max(one.boost, fruit) : 1)), miss = misser(lows), groups = new Map();
+    for (const one of want) { const key = reach(one).toFixed(6) + '|' + risk(one).toFixed(6) + '|' + (one.pad !== false); groups.has(key) ? groups.get(key).push(one) : groups.set(key, [one]); }
+    const slow = one => one.secs > 0 && one.pad !== false ? one.secs : Infinity, early = one => Number(raidFirst && one.type === 'raid');
+    const kinds = [...groups.values()].map(list => ({ list: list.sort((x, y) => early(y) - early(x) || (slow(y) === slow(x) ? 0 : slow(y) - slow(x))), reach: reach(list[0]) }));
+    let states = 1;
+    for (const kind of kinds) { kind.stride = states; states *= kind.list.length + 1; }
+    const count = (state, kind) => Math.floor(state / kind.stride) % (kind.list.length + 1);
+    // 抓到这些以后，还剩哪几只能垫（快的在前）
+    const left = Array.from({ length: states }, (_, state) => { const gone = new Set(kinds.flatMap(kind => kind.list.slice(0, count(state, kind)).map(one => one.key))); return pads.filter(one => !gone.has(one.key)); });
+    // 只会抓到垫的那只的号也算进来：那一球要换别的代垫
+    const top = Math.max(...kinds.map(kind => kind.reach), ...pads.map(one => risk(one))), marks = lows.filter(([k, low]) => k > n && low < top).sort((x, y) => x[0] - y[0]).slice(0, 240);
+    let cost = new Float64Array(states).fill(Infinity), before = n, end = null;
+    const steps = [];
+    cost[0] = 0;
+    for (const [k, low] of marks) {
+      const next = new Float64Array(states).fill(Infinity), how = new Int16Array(states).fill(-2);
+      let least = Infinity;
+      for (let state = 0; state < states - 1; state++) {
+        if (cost[state] === Infinity) continue;
+        const base = cost[state] + (k - before - 1) * (left[state][0]?.secs || SELF);
+        let some = false;
+        kinds.forEach((kind, at) => {
+          const c = count(state, kind);
+          if (c >= kind.list.length || low >= kind.reach) return;
+          some = true;
+          const to = state + kind.stride, value = base + (kind.list[c].secs || SELF);
+          if (value < next[to]) { next[to] = value; how[to] = at; }
+        });
+        // 让过这一球：得有一只这一球不会中的来抛
+        const safe = left[state].find(one => low >= risk(one));
+        if (safe || !some) { const value = base + (safe?.secs || SELF); if (value < next[state]) { next[state] = value; how[state] = -1; } }
+      }
+      steps.push({ k, low, how });
+      if (next[states - 1] < (end?.total ?? Infinity)) end = { total: next[states - 1], at: steps.length - 1, state: states - 1 };
+      for (let state = 0; state < states - 1; state++) least = Math.min(least, next[state]);
+      cost = next; before = k;
+      if (end && least >= end.total) break;
+    }
+    // 看得到的 2000 球里排不完：先按抓得最多的来
+    if (!end) {
+      const size = state => kinds.reduce((sum, kind) => sum + count(state, kind), 0);
+      for (let state = 0; state < states; state++) if (cost[state] < Infinity && (!end || size(state) > size(end.state) || size(state) === size(end.state) && cost[state] < end.total)) end = { total: cost[state], at: steps.length - 1, state };
+    }
+    const hits = [];
+    if (end) for (let at = end.at, state = end.state; at >= 0; at--) {
+      const { k, low, how } = steps[at];
+      if (how[state] < 0) continue;
+      const kind = kinds[how[state]], c = count(state, kind) - 1, one = kind.list[c];
+      hits.unshift({ k, i: k - n, key: one.key, fruit: low < chance(one) ? 0 : low / chance(one) });
+      state -= kind.stride;
+    }
+    // 每只大概什么时候抓到
+    let time = 0, last = n;
+    const out = new Set();
+    for (const hit of hits) { const fast = pads.find(one => !out.has(one.key)); time += (hit.k - last - 1) * (fast?.secs || SELF) + (targets.find(one => one.key === hit.key).secs || SELF); hit.at = time; last = hit.k; out.add(hit.key); }
+    const raid = !raidFirst && hits.find(hit => { const one = targets.find(x => x.key === hit.key); return one.type === 'raid' && one.end && now + hit.at > one.end; });
+    // 今天的团闪赶不上换天，就让它排到同类的最前面
+    if (raid) { const again = best({ n, lows, targets, wanted, fruit, now }, true), hit = again.hits.find(x => x.key === raid.key); if (hit && hit.at < raid.at) return again; }
+    const [first] = hits, total = end?.total || 0;
+    if (first?.i === 1) return { hits, total, now: { kind: 'hit', key: first.key, until: first.k, fruit: first.fruit } };
+    const limit = first ? first.k - 1 : n + 1, safe = one => { let at = n + 1; while (at <= limit && miss(one, at, at - n)) at++; return at - 1 - n; };
+    const pad = pads.find(one => safe(one) > 0) || want.find(one => one.pad !== false && safe(one) > 0);
+    if (pad) return { hits, total, now: { kind: 'pad', key: pad.key, until: n + safe(pad), next: first?.key || '' } };
+    // 只剩游走的，或者能垫的这一球都会中：让想要的里面不会中的那只自己抛
+    const own = want.find(one => safe(one) > 0) || want[0];
+    return { hits, total, now: { kind: 'pad', key: own.key, until: n + 1, next: first?.key || '' } };
+  }
+  return { GOALS, DEFAULTS, clean, chance, risk, table, goalK, fitOf, names, route, best };
 })();
