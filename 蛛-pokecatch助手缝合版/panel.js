@@ -873,7 +873,8 @@
   });
   async function init(){
     const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry',verifiedBuildKey,releaseNotesKey]);
-    releaseConfirmed=data[releaseNotesKey]===true;
+    // 四段编号的包没有公告
+    releaseConfirmed=data[releaseNotesKey]===true||extVer.split('.').length>3;
     if(!releaseConfirmed){
       releaseNotes.showModal();
       // 打开时会自动选中最下面的「确定」，公告要从第一条看起

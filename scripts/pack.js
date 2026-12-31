@@ -91,7 +91,7 @@ function packZip(srcDir, topFolderName, destZip, tag, releasedAt, manifestOverri
       const entries = collectReleaseHistory(repoRoot, JSON.parse(raw));
       const notes = extractReleaseNotes(srcDir);
       const history = new Map(entries.map(entry => [entry.tag, entry]));
-      if (notes.length) history.set(tag, {tag, releasedAt, notes});
+      if (notes.length && !tag.endsWith('-dev')) history.set(tag, {tag, releasedAt, notes});
       raw = Buffer.from(JSON.stringify([...history.values()], null, 2) + '\n', 'utf8');
     }
     const stat = fs.statSync(f.full);
@@ -214,7 +214,7 @@ if (process.argv[2] === '--beta' || process.argv[2] === '--dev') {
     channel, version, tag, zipPath, zipName,
     sha256: crypto.createHash('sha256').update(zip).digest('hex'),
     releasedAt,
-    changelog: extractReleaseNotes(srcDir)
+    changelog: channel === 'dev' ? [] : extractReleaseNotes(srcDir)
   };
   fs.writeFileSync(path.join(repoRoot, 'update.json'), JSON.stringify(signManifest(update), null, 2) + '\n', 'utf8');
   console.log('Updated ' + channel + ' update.json and ' + zipPath);

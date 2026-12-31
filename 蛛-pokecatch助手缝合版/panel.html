@@ -1297,33 +1297,22 @@
 </section>
 <section id="update-module" class="module-content" hidden aria-labelledby="update-title">
   <h2 id="update-title" class="vh">插件更新</h2>
-  <div class="casino-scroll">
-    <section class="casino-block update-card">
-      <h3 class="update-channel-title">正式版</h3>
-      <div class="update-ver-row">
-        <div><small>当前版本</small><strong id="update-cur-ver">—</strong></div>
-        <span class="update-arrow" aria-hidden="true">→</span>
-        <div><small>云端最新</small><strong id="update-latest-ver" data-state="idle">待检测</strong></div>
+  <div class="casino-scroll up">
+    <section id="up-hero" class="up-hero" data-state="idle">
+      <span class="up-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path class="is-ok" d="m5.5 12.5 4.2 4.2 8.8-9.4"/><path class="is-new" d="M12 18.5v-13M6.5 11 12 5.5l5.5 5.5"/><path class="is-bad" d="M12 6v7.5M12 17.8v.2"/><path class="is-wait" d="M12 5a7 7 0 1 1-6.6 4.7"/></svg></span>
+      <div class="up-say" role="status">
+        <strong id="up-title">正在检查</strong>
+        <span id="up-ver" class="up-ver">—</span>
+        <p id="up-sub"></p>
       </div>
-      <p id="update-status-text" class="update-status" role="status" data-tone="idle">每 3 小时及打开面板时检查。先连 GitHub，连不上才用镜像。</p>
-      <p id="update-meta-text" class="update-meta">上次检测：尚未检测</p>
-      <div class="update-actions">
-        <button id="update-check-btn" type="button">检查更新</button>
-        <button id="update-install-btn" class="primary" type="button">一键安装</button>
-      </div>
-      <div class="update-rollback">
-        <label for="update-rollback-select">回退版本</label>
-        <select id="update-rollback-select" disabled><option value="">暂无可选版本</option></select>
-        <button id="update-rollback-btn" type="button" disabled>回退</button>
-      </div>
-      <p class="update-rollback-hint">最多保留 8 个旧正式版，最早可回退到重构版 1.0。</p>
+      <div class="up-acts"><button id="up-go" type="button">重新安装</button><button id="up-check" type="button">再查一次</button></div>
     </section>
-    <details id="update-changelog" class="casino-block update-history" open>
-      <summary>更新内容</summary>
-      <div id="update-changelog-list"></div>
-      <p id="update-history-status" role="status" hidden></p>
-    </details>
-      </div>
+    <section id="up-lab" class="casino-block up-lab" hidden></section>
+    <section class="casino-block up-history">
+      <header><h3>版本记录</h3><small id="up-line-note" role="status"></small></header>
+      <ol id="up-line" class="up-line"></ol>
+    </section>
+  </div>
 </section>
 <section id="help-module" class="module-content" hidden aria-labelledby="help-title">
   <h2 id="help-title" class="vh">使用指南</h2>

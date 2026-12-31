@@ -33,7 +33,7 @@ function readUpdateState() {
         var st = (o && o[key]) || {};
         var current = getCurrentVersion();
         if (st.latest && (!self.SpiderUpdateMirrors.canRollback(st.tag) || st.tag !== 'v' + st.latest ||
-            self.SpiderUpdateMirrors.cmpVersion(st.latest, current) < 0)) {
+            self.SpiderUpdateMirrors.cmpVersion(st.latest, self.SpiderUpdateMirrors.stableOf(current)) < 0)) {
           st = {};
         }
         st.current = current;
@@ -180,12 +180,13 @@ function flushReloadFlag() {
   } catch (e) { /* ignore */ }
 }
 
-function openUpdaterTab(rollback) {
+function openUpdaterTab(rollback, channel) {
   if (rollback != null && (!self.SpiderUpdateMirrors.canRollback(rollback) || self.SpiderUpdateMirrors.cmpVersion(rollback, getCurrentVersion()) >= 0)) {
     return Promise.resolve({ok:false, error:'无效的正式版回退版本'});
   }
   var targetUrl = new URL(chrome.runtime.getURL('updater.html'));
   if (rollback) targetUrl.searchParams.set('rollback', rollback);
+  else if (channel === 'dev') targetUrl.searchParams.set('channel', 'dev');
   targetUrl = targetUrl.href;
   return new Promise(function (resolve) {
     try {
@@ -255,7 +256,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     return true;
   }
 
-  if (msg.channel && msg.channel !== 'stable' && /^spider-update-(state|check|open-page)$/.test(msg.type)) {
+  if (msg.channel && msg.channel !== 'stable' && !(msg.channel === 'dev' && msg.type === 'spider-update-open-page') && /^spider-update-(state|check|open-page)$/.test(msg.type)) {
     sendResponse({ ok: false, error: '仅支持正式版更新' });
     return false;
   }
@@ -272,7 +273,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   }
 
   if (msg.type === 'spider-update-open-page') {
-    openUpdaterTab(msg.rollback).then(function (r) { sendResponse(r); });
+    openUpdaterTab(msg.rollback, msg.channel).then(function (r) { sendResponse(r); });
     return true;
   }
 

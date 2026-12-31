@@ -94,6 +94,10 @@
     var hit = /^v(\d+)(?:\.\d+){1,3}$/.exec(String(tag || ''));
     return !!hit && Number(hit[1]) > 100;
   }
+  // 另一条渠道的标签，写法固定，别的一律不认
+  function isDevTag(tag) {
+    return /^v\d{3,}(?:\.\d+){3}-dev$/.test(String(tag || ''));
+  }
   // 回退列表只取比已装版本早的八个正式版。历史公告可以包含其他版本。
   function rollbackChoices(entries, installed) {
     if (!installed) return [];
@@ -247,9 +251,10 @@
   }
 
   async function fetchUpdateManifest(channel, pinnedTag) {
-    if (channel && channel !== 'stable') throw new Error('仅支持正式版更新');
+    var dev = channel === 'dev' && !pinnedTag;
+    if (channel && channel !== 'stable' && !dev) throw new Error('仅支持正式版更新');
     if (pinnedTag && !canRollback(pinnedTag)) throw new Error('无效的正式版回退版本');
-    var branch = pinnedTag || DEFAULT_BRANCH;
+    var branch = pinnedTag || (dev ? 'dev' : DEFAULT_BRANCH);
     var bust = Date.now();
     // For update.json on main, prioritize live non-CDN-cached origins (native GitHub + ghproxy)
     // so new releases appear immediately without waiting for jsDelivr @main CDN cache expiry.
@@ -261,10 +266,13 @@
       if (!json || !json.version || !json.zipPath) {
         throw new Error('清单字段不完整');
       }
-      if ((json.channel && json.channel !== 'stable') || !canRollback(json.tag) ||
-          json.tag !== 'v' + json.version || json.zipPath !== 'releases/kumo-pokecatch-' + json.tag + '.zip' ||
+      if (dev ? json.channel !== 'dev' || !isDevTag(json.tag) || json.tag !== 'v' + json.version + '-dev'
+        : (json.channel && json.channel !== 'stable') || !canRollback(json.tag) || json.tag !== 'v' + json.version) {
+        throw new Error('更新清单无效');
+      }
+      if (json.zipPath !== 'releases/kumo-pokecatch-' + json.tag + '.zip' ||
           !/^[a-f0-9]{64}$/i.test(json.sha256 || '')) {
-        throw new Error('正式版清单无效');
+        throw new Error('更新清单无效');
       }
       if (pinnedTag && json.tag !== pinnedTag) throw new Error('回退版本清单无效');
       await checkSigned(json);
@@ -297,7 +305,7 @@
 
   // 安装包约 4 MB：先比谁先响应，只让最快的那个下载，其余立即取消；它没下好再换下一批
   async function downloadZipWithMirrors(ref, zipPath, expectedSha256, onAttempt) {
-    if (!canRollback(ref) || zipPath !== 'releases/kumo-pokecatch-' + ref + '.zip') {
+    if (!(canRollback(ref) || isDevTag(ref)) || zipPath !== 'releases/kumo-pokecatch-' + ref + '.zip') {
       throw new Error('仅支持正式版安装包');
     }
     if (!expectedSha256) throw new Error('清单缺少校验值');
@@ -329,10 +337,12 @@
     throw lastErr || new Error('所有更新节点均无法连通');
   }
 
-  // 开发版 1.0.0.x 是正式版 1.0 之前的试做，1.0 出来时也算有新版本
+  // 开发版 1.0.17.x 是在正式版 1.0.17 上改的：只有比它更新的正式版才算新版本
+  function stableOf(current) {
+    return / 开发版$/.test(current) ? current.split(/[. ]/).slice(0, 3).join('.') : String(current || '');
+  }
   function isNewer(latest, current) {
-    var dev = / 开发版$/.test(current);
-    return cmpVersion(latest, dev ? current.split('.').slice(0, 2).join('.') : current) >= (dev ? 0 : 1);
+    return cmpVersion(latest, stableOf(current)) > 0;
   }
 
   root.SpiderUpdateMirrors = {
@@ -344,6 +354,7 @@
     buildUrl: buildUrl,
     cmpVersion: cmpVersion,
     isNewer: isNewer,
+    stableOf: stableOf,
     showVersion: showVersion,
     canRollback: canRollback,
     installedVersion: installedVersion,

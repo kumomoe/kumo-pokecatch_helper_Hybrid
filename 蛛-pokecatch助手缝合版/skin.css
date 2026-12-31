@@ -114,7 +114,7 @@ body.ui :is(input.filter-toggle,.elite-mining-toggle input[role=switch],.shiny-m
 body.ui :is(input.filter-toggle,.elite-mining-toggle input[role=switch],.shiny-master-switch):checked{background:var(--acc);border-color:var(--acc)}
 body.ui :is(input.filter-toggle,.elite-mining-toggle input[role=switch],.shiny-master-switch):checked::before{transform:translateX(14px);background:var(--acc-ink)}
 /* ---- 分组块：标题一行加细线，不再层层套框 ---- */
-body.ui :is(.set-group,.casino-block,.elite-card,.mega-fold,.batch,.coyote-card,.coyote-head,.update-card,.loop-card,.loop-loot-card,.candy-config-card,.shiny-section,.elite-sweep-panel){margin:0;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surf);background-image:none;box-shadow:var(--shade);color:var(--ink)}
+body.ui :is(.set-group,.casino-block,.elite-card,.mega-fold,.batch,.coyote-card,.coyote-head,.loop-card,.loop-loot-card,.candy-config-card,.shiny-section,.elite-sweep-panel){margin:0;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surf);background-image:none;box-shadow:var(--shade);color:var(--ink)}
 .set-group>header{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px;margin-bottom:7px}
 .set-group>header:last-child{margin-bottom:0}
 body.ui .set-group .filter-sub-label{margin:9px 0 5px;padding:0;border:0;font-size:12px;font-weight:500;color:var(--ink2);display:flex;align-items:center;gap:8px;background:none}
@@ -260,9 +260,9 @@ body.ui :is(.elite-daily-info,.elite-result-card,#elite-result>*){color:var(--in
 /* 状态行、折叠标题 */
 body.ui .loop-status{margin:0;padding:0 2px;border:0;background:none;color:var(--ink2);font-size:12.5px;font-weight:500}
 body.ui :is(summary){color:var(--ink)}
-body.ui :is(.casino-fold,.mega-fold,.craft-stock-details,.update-history){padding:0 11px}
-body.ui :is(.casino-fold-summary,.craft-stock-summary,.mega-fold-summary,.update-history>summary,.shiny-section>summary,.coyote-diag>summary){min-height:32px;padding:0;margin:0;font-size:13px;font-weight:600;background:none;cursor:pointer}
-body.ui :is(.casino-fold,.craft-stock-details,.update-history)[open]{padding-bottom:9px}
+body.ui :is(.casino-fold,.mega-fold,.craft-stock-details){padding:0 11px}
+body.ui :is(.casino-fold-summary,.craft-stock-summary,.mega-fold-summary,.shiny-section>summary,.coyote-diag>summary){min-height:32px;padding:0;margin:0;font-size:13px;font-weight:600;background:none;cursor:pointer}
+body.ui :is(.casino-fold,.craft-stock-details)[open]{padding-bottom:9px}
 /* 游戏城 */
 body.ui .casino-tabs{display:inline-flex;align-self:flex-start;padding:2px;gap:1px;margin:0;border:1px solid var(--line);border-radius:8px;background:var(--well)}
 body.ui .casino-tabs button{min-height:24px;padding:1px 12px;border:0;border-radius:6px;background:none;color:var(--ink2);box-shadow:none!important}
@@ -346,31 +346,42 @@ body.ui .help-arrow{width:auto;height:auto;border:0;background:none;box-shadow:n
 body.ui .help-copy{padding:0 0 10px;color:var(--ink2);font-size:13px;line-height:1.65;background:none;border:0}
 body.ui .help-copy :is(strong,b){color:var(--ink)}
 body.ui .help-copy ul{margin:6px 0 0;padding-left:18px}
-body.ui .update-ver-row{display:flex;align-items:center;gap:10px;margin:0;padding:0;background:none;border:0}
-body.ui .update-ver-row>div{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0;padding:0;border:0;background:none}
-body.ui .update-ver-row strong{font-size:14px;color:var(--ink)}
-body.ui :is(.update-status,.update-meta){font-size:12.5px;font-weight:400;margin:3px 0 0;color:var(--ink2);background:none;padding:0}
-body.ui :is(.update-actions,.update-rollback){display:flex;align-items:center;gap:6px;margin:7px 0 0;padding:0;border:0;background:none;color:var(--ink2);font-size:12.5px}
-body.ui #update-module .casino-scroll{container-type:inline-size}
-body.ui .update-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center}
-body.ui .update-card>:is(.update-status,.update-meta){grid-column:1}
-body.ui .update-card>.update-actions{grid-column:2;grid-row:1/4;margin:0;flex-direction:column;align-items:stretch}
-body.ui .update-card>.update-channel-title{grid-column:1;margin:0 0 6px}
-body.ui .update-card>:is(.update-rollback,.update-rollback-hint){grid-column:1/-1}
-body.ui .update-card>.update-rollback-hint{margin:6px 0 0;color:var(--ink2);font-size:12px}
-body.ui .update-card .update-rollback{flex-wrap:wrap}
-body.ui .update-rollback select{min-width:0;max-width:100%}
-@container (max-width:460px){
-  body.ui .update-card{grid-template-columns:minmax(0,1fr)}
-  body.ui .update-card>.update-actions{grid-area:auto;flex-direction:row;flex-wrap:wrap}
-  body.ui .update-actions button{flex:1 1 auto}
-  body.ui .update-ver-row>div{flex:1;align-items:flex-start;flex-direction:column;gap:2px}
-  body.ui .update-rollback select{flex:1 1 auto}
+/* 更新页 */
+body.ui .up{container-type:inline-size}
+.up-hero{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 16px;padding:18px 16px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(110deg,color-mix(in srgb,var(--tone) 20%,var(--surf)),var(--surf) 62%);box-shadow:var(--shade);--tone:var(--ink2);transition:background .3s}
+.up-hero[data-state=ok]{--tone:var(--ok)}.up-hero[data-state=new]{--tone:var(--acc);border-color:color-mix(in srgb,var(--acc) 55%,var(--line))}.up-hero[data-state=bad]{--tone:var(--danger)}
+.up-mark{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;color:var(--tone);background:color-mix(in srgb,var(--tone) 16%,transparent);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--tone) 60%,transparent)}
+.up-mark svg{width:34px;height:34px}.up-mark path{display:none}
+.up-hero[data-state=ok] .is-ok,.up-hero[data-state=new] .is-new,.up-hero[data-state=bad] .is-bad,.up-hero:is([data-state=wait],[data-state=idle]) .is-wait{display:block}
+.up-hero[data-state=wait] .up-mark svg{animation:up-turn 1s linear infinite}
+.up-hero[data-state=new] .up-mark svg{animation:up-hop 1.6s ease-in-out infinite}
+@keyframes up-turn{to{transform:rotate(1turn)}}@keyframes up-hop{50%{transform:translateY(-4px)}}
+.up-say{min-width:0}.up-say strong{display:block;font-size:13.5px;font-weight:600;color:var(--tone)}.up-hero:is([data-state=idle],[data-state=wait]) strong{color:var(--ink2)}
+.up-ver{display:block;margin:1px 0 3px;font-size:34px;font-weight:800;line-height:1.1;letter-spacing:.01em;font-variant-numeric:tabular-nums;color:var(--ink)}
+body.ui .up-say p{font-size:12.5px;color:var(--ink2)}
+.up-acts{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+body.ui .up-hero[data-state=new] #up-go{min-height:40px;padding:0 18px;font-size:15px;font-weight:700}
+body.ui .up-lab{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;border-style:dashed;border-color:var(--violet)}
+.up-lab b{color:var(--violet)}
+.up-history>header{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+body.ui .up-history h3{margin:0;font-size:14px}.up-history small{color:var(--ink2);font-size:12px}
+.up-line{position:relative;margin:0;padding:0;list-style:none}
+.up-line::before{content:"";position:absolute;left:6px;top:16px;bottom:16px;width:2px;border-radius:2px;background:var(--line)}
+.up-row{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px;padding-left:24px}
+.up-row::before{content:"";position:absolute;left:2px;top:12px;width:10px;height:10px;border-radius:50%;background:var(--surf);box-shadow:0 0 0 2px var(--line)}
+.up-row.is-here::before{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 30%,transparent)}.up-row.is-fresh::before{background:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
+body.ui .up-row-head{display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:34px;padding:0 6px;border:0;border-radius:7px;background:none;box-shadow:none;color:var(--ink);font-size:13px;text-align:left;cursor:pointer}
+body.ui .up-row-head:hover{background:var(--ctl)}.up-row-head b{font-size:14px;font-variant-numeric:tabular-nums}
+.up-row-head time{flex:none;font-size:12px;color:var(--ink2)}.up-row-first{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--ink2)}
+.up-tag{flex:none;padding:0 7px;border-radius:9px;font-size:11.5px;line-height:18px;background:color-mix(in srgb,var(--ok) 20%,transparent);color:var(--ok)}.up-tag.is-new{background:var(--acc);color:var(--acc-ink);font-weight:700}.up-tag.is-old{background:var(--ctl);color:var(--ink2)}
+body.ui .up-back{min-height:26px;padding:0 11px;font-size:12.5px}
+.up-notes{grid-column:1/-1;margin:2px 0 10px;padding:9px 12px 9px 28px;border-radius:9px;background:var(--well);color:var(--ink2);font-size:12.5px;line-height:1.6}.up-notes li+li{margin-top:4px}
+@container (max-width:430px){
+  .up-hero{grid-template-columns:auto minmax(0,1fr);padding:14px 13px;gap:10px 13px}.up-mark{width:50px;height:50px}.up-mark svg{width:27px;height:27px}.up-ver{font-size:28px}
+  .up-acts{grid-column:1/-1;flex-direction:row}body.ui .up-acts button{flex:1;min-height:38px}
+  .up-row-first{display:none}.up-row-head time{margin-left:auto}
 }
-body.ui{--stable:#ffab4a;--beta:#7db8ff}body.ui[data-skin=light]{--stable:#b04a00;--beta:#1f5fb8}
-body.ui .update-history-version>summary{color:var(--stable);font-size:13px}
-body.ui .update-history-version[data-channel=beta]>summary{color:var(--beta)}
-body.ui .update-history :is(li,p){color:var(--ink2);font-size:12.5px}
+@media (prefers-reduced-motion:reduce){.up-mark svg{animation:none!important}}
 /* 异色 */
 body.ui[data-page=egg] #egg-module :is(#spiky-predict-details,.shiny-section-wrap:has(#road-predict-details)),body.ui[data-page=road] #egg-module :is(#spiky-predict-details,.shiny-section-wrap:has(#egg-predict-details)),body.ui[data-page=special] #egg-module .shiny-section-wrap{display:none}
 body.ui .shiny-section-wrap{position:relative;margin:0}
@@ -466,7 +477,7 @@ body.ui #elite-sweep-league-list .elite-sweep-chip{padding-left:10px}
   body.ui .stone-name{min-height:30px}.stone-place{margin-top:-8px;padding-bottom:4px}
   body.ui .stone>input,body.ui .loop-quest-item input[type=checkbox]{width:30px!important;height:30px!important;padding:5px}
   .stone{grid-template-columns:30px minmax(0,1fr) auto 50px;padding-left:4px}
-  body.ui :is(#queue-details>summary,.update-history-version>summary,.filter-sub-fold-summary){min-height:34px;display:flex;align-items:center}
+  body.ui :is(#queue-details>summary,.filter-sub-fold-summary){min-height:34px;display:flex;align-items:center}
   body.ui .elite-sweep-reg-head button{min-height:32px}
 }
 /* 勾选框自己画：系统默认的白方块在深色底上太刺眼 */
@@ -680,7 +691,6 @@ body.ui .elite-team-table .elite-col-ban.is-ban{color:var(--danger)}
 body.ui .elite-col-name .mini{width:30px;height:26px;margin:0 6px 0 0;vertical-align:middle;object-fit:contain}
 body.ui :is(.elite-ban-alert,.ban-recommend-note){border-color:var(--danger);background:none;color:var(--ink)}
 body.ui :is(.elite-ban-alert-title,.elite-ban-alert-body){color:var(--danger)}
-body.ui .update-history-time{margin-inline-start:8px;font-weight:400;font-size:12px;color:var(--ink2)}
 /* ---- farm：吃树果、定点循环的范围、预测校验 ---- */
 .predict-warning{display:flex;align-items:center;gap:8px;padding:5px 10px;border:1px solid var(--danger);border-radius:8px;background:var(--well);font-size:12.5px;line-height:1.45}.predict-warning>span{flex:1;min-width:0}
 .berry-more{grid-column:1/-1;display:flex;flex-direction:column;gap:7px;padding-top:2px}

@@ -30,14 +30,22 @@ test('回退只列出实际可用版本，不补入旧缝合版或其他渠道',
   assert.ok(api.isNewer('101.0.11', '101.0.8.2 测试版'));
 });
 
-test('旧渠道请求、非正式版标签和混用的安装包路径在联网前被拒绝', async () => {
+test('测试版、非正式版标签和混用的安装包路径在联网前被拒绝', async () => {
   const api = updater();
   assert.equal(api.DEFAULT_BRANCH, 'main');
-  for (const channel of ['beta','dev']) {
-    const tag = 'v101.0.8.1-' + channel;
-    await assert.rejects(api.fetchUpdateManifest(channel), /仅支持正式版/);
-    await assert.rejects(api.fetchUpdateManifest('stable',tag), /无效的正式版/);
-    await assert.rejects(api.downloadZipWithMirrors(tag,'releases/kumo-pokecatch-'+tag+'.zip','x'), /仅支持正式版/);
-    await assert.rejects(api.downloadZipWithMirrors('v101.0.8','releases/kumo-pokecatch-'+tag+'.zip','x'), /仅支持正式版/);
-  }
+  await assert.rejects(api.fetchUpdateManifest('beta'), /仅支持正式版/);
+  for (const channel of ['beta','dev']) await assert.rejects(api.fetchUpdateManifest('stable', 'v101.0.8.1-' + channel), /无效的正式版/);
+  await assert.rejects(api.fetchUpdateManifest('dev', 'v101.0.8.1-dev'), /仅支持正式版/);
+  await assert.rejects(api.downloadZipWithMirrors('v101.0.8.1-beta','releases/kumo-pokecatch-v101.0.8.1-beta.zip','x'), /仅支持正式版/);
+  await assert.rejects(api.downloadZipWithMirrors('v101.0.8','releases/kumo-pokecatch-v101.0.8.1-dev.zip','x'), /仅支持正式版/);
+  await assert.rejects(api.downloadZipWithMirrors('v101.0.8.1-dev','releases/kumo-pokecatch-v101.0.8.zip','x'), /仅支持正式版/);
+});
+
+test('四段编号的包只在有更新的正式版时才提示，不会把底下那一版当新版', () => {
+  const api = updater();
+  assert.equal(api.isNewer('101.0.17', '101.0.17.3 开发版'), false);
+  assert.equal(api.isNewer('101.0.18', '101.0.17.3 开发版'), true);
+  assert.equal(api.isNewer('101.0.17', '101.0.0.7 开发版'), true);
+  assert.equal(api.isNewer('101.0.17', '101.0.17'), false);
+  assert.deepEqual(Array.from(api.rollbackChoices([{tag:'v101.0.17'},{tag:'v101.0.16'}], '101.0.17.3 开发版'), row => row.tag), ['v101.0.17','v101.0.16']);
 });

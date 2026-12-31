@@ -4,8 +4,8 @@
   "tag": "v101.0.17",
   "zipPath": "releases/kumo-pokecatch-v101.0.17.zip",
   "zipName": "蛛-重构版-v1.0.17.zip",
-  "sha256": "880092182db709356ae34d35088dea1ba1e4742e4637f7467ad1a0fd907d02e6",
-  "releasedAt": "2026-12-31T10:23:29.475Z",
+  "sha256": "aca295b3a43cf6fe28b4b414b9e838d6ee765805f55ab4f2b75aa2f735aebea8",
+  "releasedAt": "2026-12-31T11:16:52.450Z",
   "changelog": [
     "地下通道适配游戏 v0.6.401：守卫层的至尊、传说晶洞重新算准，新的招式威力规则也算进去了。游戏更新后变慢的计算恢复到原来的速度。",
     "地下通道的阿尔宙斯：游戏现在每场会自动换成克制对手的形态，排班已经照这样算；同色的各个形态一天只派一次，保留其中一只就都不派。",
@@ -14,5 +14,5 @@
     "一键日常：游戏里有窗口挡着时，方块首领会写明在等什么；弹窗点掉后接着打剩下的次数。",
     "每日团闪：「重新抽取」旁边写明会换成谁，已有异色的会注明，对应的立绘上标「下一个」。"
   ],
-  "signature": "cdr/GJGS8vTPIp5JKbfvjFBey6PiC9u1QM4ubQwE58eKm8AOJ9Xm4uTeERJAIcIMCbAK4NxtNBf+amUgR4cW+Q=="
+  "signature": "Hdsz/NhQNdUfS2V48idh+ZDridWZXfYyd/vUR4/q8WTTaaK+qz7EHKZQrM9oOPHMcECDlKaexI/GLhJr8888Ow=="
 }
