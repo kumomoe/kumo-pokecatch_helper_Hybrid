@@ -2,9 +2,10 @@
 globalThis.SpiderPadPlan = (() => {
   'use strict';
   const TYPES = { mega: 'Mega 神兽', raid: '今日团闪', chroma: '第 6 阶闪光', legend: '普通神兽', roam: '游走神兽', arceus: '阿尔宙斯' };
-  // 「垫球」页：大师球留给哪一类，一次只留一类
+  // 「垫球」页：大师球留给谁，可以勾几类，哪一类先会中就停在哪一球前面
   const GOALS = { raid: '每日团闪', mega: 'Mega 团', arceus: '阿尔宙斯', chroma: '精英异色', legend: '普通神兽', roam: '游走神兽' };
-  const DEFAULTS = { method: 'pad', keep: ['mega', 'raid', 'chroma', 'legend'], off: [], swaps: {}, warn: true, raid: false, goal: 'raid', k: 0, pick: null, there: 0 };
+  const DEFAULTS = { method: 'pad', keep: ['mega', 'raid', 'chroma', 'legend'], off: [], swaps: {}, warn: true, raid: false, goals: ['raid'], k: 0, pick: null, there: 0, fit: [] };
+  const pickTypes = (value, or) => Array.isArray(value) ? Object.keys(GOALS).filter(type => value.includes(type)) : or;
   // LOW：游戏侧只报抽得比这低的号
   const PROBE = 2, LOW = .12;
   function clean(value) {
@@ -12,7 +13,8 @@ globalThis.SpiderPadPlan = (() => {
     return {
       method: value?.method === 'direct' ? 'direct' : 'pad', keep: list(value?.keep, x => Object.hasOwn(TYPES, x)) || [...DEFAULTS.keep], off: (list(value?.off, text) || []).slice(-80),
       swaps: Object.fromEntries(Object.entries(value?.swaps || {}).filter(([k, key]) => /^\d+$/.test(k) && text(key)).slice(-20)), warn: value?.warn !== false, raid: value?.raid === true,
-      goal: Object.hasOwn(GOALS, value?.goal) ? value.goal : 'raid', k: Math.max(0, Math.floor(Number(value?.k) || 0)), there: Math.max(0, Math.floor(Number(value?.there) || 0)),
+      // 早一版只能选一类，存的是 goal
+      goals: pickTypes(value?.goals, Object.hasOwn(GOALS, value?.goal) ? [value.goal] : [...DEFAULTS.goals]), fit: pickTypes(value?.fit, []), k: Math.max(0, Math.floor(Number(value?.k) || 0)), there: Math.max(0, Math.floor(Number(value?.there) || 0)),
       pick: text(value?.pick?.key) ? { key: value.pick.key, foe: Number(value.pick.foe) || 0, name: String(value.pick.name || '').slice(0, 30) } : null,
     };
   }
@@ -62,8 +64,17 @@ globalThis.SpiderPadPlan = (() => {
       return types.length || fruit.length ? [{ k, types, fruit }] : [];
     });
   }
-  // 没点过哪一号，或者那一号已经过了、不中了，就用最近的那一号
-  const goalK = (rows, n, prefs) => rows.find(row => row.k === prefs.k && row.k > n && row.types.includes(prefs.goal))?.k || rows.find(row => row.k > n && row.types.includes(prefs.goal))?.k || 0;
+  // 没点过哪一号，或者那一号已经过了、不中了，就用勾选的几类里最先会中的那一号。要吃着果子才中的不自动选，自己点的算数
+  const goalK = (rows, n, { goals, k }) => {
+    const has = types => goals.some(type => types.includes(type));
+    return rows.find(row => row.k === k && k > n && (has(row.types) || has(row.fruit)))?.k || rows.find(row => row.k > n && has(row.types))?.k || 0;
+  };
+  // 那一号上，勾选的几类里谁会中。fruit：都要吃着果子才中
+  function fitOf(rows, k, goals) {
+    const row = rows.find(one => one.k === k), sure = goals.filter(type => row?.types.includes(type));
+    return sure.length ? { types: sure, fruit: false } : { types: goals.filter(type => row?.fruit.includes(type)), fruit: true };
+  }
+  const names = types => types.map(type => GOALS[type]).join('、');
   /* 从第 n 球垫到第 k 球的前一球。垫的那只自己会中的那一球，换别的代垫一球；没有能代垫的就停。
    * subs 是能代垫的，快的在前 */
   function route({ n, lows, pad, subs, k }) {
@@ -84,5 +95,5 @@ globalThis.SpiderPadPlan = (() => {
     if (first?.k === n + 1) return first.key ? { ...base, kind: 'sub', key: first.key, until: n + 1 } : { ...base, kind: 'stop' };
     return { ...base, kind: 'pad', key: pad.key, until: first ? first.k - 1 : k - 1 };
   }
-  return { TYPES, GOALS, DEFAULTS, clean, chance, plan, table, goalK, route };
+  return { TYPES, GOALS, DEFAULTS, clean, chance, plan, table, goalK, fitOf, names, route };
 })();

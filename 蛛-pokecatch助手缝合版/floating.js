@@ -1,6 +1,8 @@
 (() => {
   'use strict';
   const host=document.createElement('div');
+  // 要有自己的编号：有的插件会把页面底部没有编号的老版「蛛」悬浮按钮当残留删掉
+  host.id='spider-rebuilt-float';
   const root=host.attachShadow({mode:'closed'});
   const style=document.createElement('style');
   style.textContent=`

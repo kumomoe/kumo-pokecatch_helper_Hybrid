@@ -5,7 +5,7 @@
   const {keys,all,scopeOf}=window.SpiderMineSettings, KEY=keys.auto, STOP='spiderStopAllTasksAt';
   let prefs={}, state={}, paused=false, wait='正在核对日常和传说团体战';
   const isOn=()=>prefs[KEY]?.on===true;
-  const tell=()=>window.postMessage({type:'pc-ch:auto',on:isOn()&&!paused,account:prefs[KEY]?.account||'',wait,scope:scopeOf(prefs,'ten')},location.origin);
+  const tell=()=>window.postMessage({type:'spz-ch:auto',on:isOn()&&!paused,account:prefs[KEY]?.account||'',wait,scope:scopeOf(prefs,'ten')},location.origin);
   function save(patch){
     prefs[KEY]={...prefs[KEY],...patch};
     try{void chrome.storage.local.set({[KEY]:prefs[KEY]}).catch(()=>{});}catch{}
@@ -26,7 +26,7 @@
     if(was||isOn())tell();
   });
   window.addEventListener('message',event=>{
-    if(event.source!==window||event.origin!==location.origin||event.data?.type!=='pc-ch:auto-state')return;
+    if(event.source!==window||event.origin!==location.origin||event.data?.type!=='spz-ch:auto-state')return;
     const {type,log:line,reason,...next}=event.data;
     state=next;
     if(line)log(line);

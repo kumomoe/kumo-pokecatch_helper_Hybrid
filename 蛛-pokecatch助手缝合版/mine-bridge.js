@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  // 频道名是我们自己的：别的插件里带着老版本的引擎，用原来的名字两边会把同一个操作各做一遍
   const pending=new Map();
   const ops=new Set(['apply-preset','reports','pokeblock','elite-box','elite-sim-team','elite-rules','elite-apply','elite-restore-bans','elite-restore-team','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','zone-enter']);
 
@@ -23,12 +24,12 @@
 
   const returnTimeKey = 'spiderMineReturnEta';
   const sendReturnSetting = enabled => {
-    window.postMessage({ type: 'pc-ch:eta-setting', enabled: enabled === true }, location.origin);
+    window.postMessage({ type: 'spz-ch:eta-setting', enabled: enabled === true }, location.origin);
   };
   // 全天规划和旧版已经去掉，它们存过的数据（断点可达几兆）一并清掉
   try{void chrome.storage.local.remove(['spiderMineDaySettings','spiderMineDayCheckpoint','spiderMineDaySavedPlan','spiderMineMode','mineExcludeDeep','mineStart150','mineFastMode','mineLegendPriority','mineCorePct']).catch(()=>{});}catch{}
   if (location.hostname === 'pokecatch-online.app') {
-    window.postMessage({ type: 'pc-ch:debug', enabled: true }, location.origin);
+    window.postMessage({ type: 'spz-ch:debug', enabled: true }, location.origin);
     chrome.storage.local.get(returnTimeKey).then(value => sendReturnSetting(value[returnTimeKey])).catch(() => {});
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && changes[returnTimeKey]) sendReturnSetting(changes[returnTimeKey].newValue);
@@ -78,7 +79,7 @@
       if(ok){sbStats.sims++;sbStats.waitMs+=waited;sbStats.maxWaitMs=Math.max(sbStats.maxWaitMs,waited);}
       else if(++sbStats.failed<=60)sbNote('单场失败',{ms:waited,error});
     }
-    if(list.length)window.postMessage({type:'pc-ch:mr',list},location.origin);
+    if(list.length)window.postMessage({type:'spz-ch:mr',list},location.origin);
   }
 
   function openSandbox(){
@@ -166,19 +167,19 @@
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin||!event.data)return;
     const msg=event.data;
-    if(msg.type==='pc-ch:d'){
+    if(msg.type==='spz-ch:d'){
       pending.get(msg.id)?.(msg.data);
       return;
     }
     // 计算线程闲置了，关掉沙盒腾出内存；下次读入存档时会重新打开
-    if(msg.type==='pc-ch:x'){
+    if(msg.type==='spz-ch:x'){
       if(!sbPort||sbBooting)return;
       const seq=sbSeq+1;
       // 先留一份统计给调试日志；这期间又开始计算就不关了
       sbCall({type:'stats'},5000).then(stats=>{sbLast=stats;},()=>{}).then(()=>{if(sbSeq===seq&&!sbBooting&&!simsOut.size)closeSandbox();});
       return;
     }
-    if(msg.type==='pc-ch:s'){
+    if(msg.type==='spz-ch:s'){
       (async()=>{
         const startedAt=Date.now();
         let bootedAt=startedAt;
@@ -188,26 +189,26 @@
           bootedAt=Date.now();
           const syncRes=await sbCall({type:'sync',saveJson:msg.saveJson,lent:msg.lent},150000);
           sbNote('读入存档',{bootMs:bootedAt-startedAt,syncMs:Date.now()-bootedAt,workers:syncRes?.workers||1,corePct:msg.corePct});
-          window.postMessage({type:'pc-ch:sr',id:msg.id,ok:true,workers:syncRes?.workers||1,level:syncRes?.level},location.origin);
+          window.postMessage({type:'spz-ch:sr',id:msg.id,ok:true,workers:syncRes?.workers||1,level:syncRes?.level},location.origin);
         }catch(err){
           sbNote('读入存档失败',{ms:Date.now()-startedAt,error:String(err?.message||err)});
-          window.postMessage({type:'pc-ch:sr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
+          window.postMessage({type:'spz-ch:sr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);
         }
       })();
       return;
     }
     // 自检在后台进行，算完时再问结果
-    if(msg.type==='pc-ch:v'){
+    if(msg.type==='spz-ch:v'){
       sbCall({type:'verdict'},90000).then(({level})=>({ok:true,level}),error=>({ok:false,error:String(error?.message||error)}))
-        .then(answer=>window.postMessage({type:'pc-ch:sr',id:msg.id,...answer},location.origin));
+        .then(answer=>window.postMessage({type:'spz-ch:sr',id:msg.id,...answer},location.origin));
       return;
     }
-    if(msg.type==='pc-ch:p'){
+    if(msg.type==='spz-ch:p'){
       sbCall({type:'search',kit:msg.kit,input:msg.input,how:msg.how},600000).then(found=>({ok:true,...found}),error=>({ok:false,error:String(error?.message||error)}))
-        .then(answer=>window.postMessage({type:'pc-ch:pr',id:msg.id,...answer},location.origin));
+        .then(answer=>window.postMessage({type:'spz-ch:pr',id:msg.id,...answer},location.origin));
       return;
     }
-    if(msg.type==='pc-ch:m'){
+    if(msg.type==='spz-ch:m'){
       for(const {id} of msg.list)simsOut.set(id,Date.now());
       if(sbPort)sbPort.postMessage({type:'sims',list:msg.list});
       else simsBack(msg.list.map(({id})=>({id,ok:false,error:'sandbox not ready'})));
@@ -242,7 +243,7 @@
         lend:request.lend===true,bans:request.bans===true,corePct:request.corePct,scanDepth:request.scanDepth,capDepth:request.capDepth,excludedUids:request.excludedUids,
         from:request.from,pace:request.pace,hours:request.hours,want:request.want,skipTeam:request.skipTeam===true
       } : op==='reports' ? {day:request.day} : {};
-      window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,options:request.options,calculation,...details},location.origin);
+      window.postMessage({type:'spz-ch:r',id,op,bay:request.bay,options:request.options,calculation,...details},location.origin);
     });
   };
 })();

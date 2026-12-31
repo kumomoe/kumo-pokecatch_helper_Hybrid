@@ -252,9 +252,32 @@
   }
 
   /* ---------- 排队 ---------- */
-  const uses = key => config.on ? config.use[key] : !!together?.includes(key);
+  /* 垫球是借「一键扫荡」的位子跑的，只做这一回：停下来就把位子让出来，不会接着去扫荡。
+   * had：扫荡本来就排着，垫完照旧排它；first：玩家刚点的垫球，排最前 */
+  let once = null;
+  function settlePad() {
+    const s = stateOf('sweep');
+    if (s.pad) { if (once) once.seen = true; else once = { at: Date.now(), seen: true, had: config.on && config.use.sweep === true, first: false }; return; }
+    // 刚点完，面板的报告还没到
+    if (!once || !once.seen && Date.now() - once.at < 20000) return;
+    const { had } = once;
+    once = null;
+    paused.delete('sweep'); failed.delete('sweep');
+    if (rush === 'sweep') rush = '';
+    if (!had) { if (together) together = together.filter(key => key !== 'sweep'); if (current === 'sweep') current = ''; }
+    idleAt = waitAt = 0;
+    log('垫球停了，接着做原来的');
+  }
+  const uses = key => key === 'sweep' && once ? true : config.on ? config.use[key] : !!together?.includes(key);
   // 单独启动多项时，临近闪点才抢占。远处的垫步可以让给日常或刚点的任务。
   const active = () => {
+    const keys = lined();
+    if (!once) return keys;
+    const rest = keys.filter(key => key !== 'sweep');
+    if (!once.first) return keys.includes('sweep') ? keys : [...rest, 'sweep'];
+    return rest.includes('road') && stateOf('road').urgent ? ['road', 'sweep', ...rest.filter(key => key !== 'road')] : ['sweep', ...rest];
+  };
+  const lined = () => {
     if (config.on) return config.order.filter(key => config.use[key]);
     const urgent = stateOf('road').urgent;
     const priority = key => key === 'road' && urgent ? 0 : key === rush ? 1 : key === 'daily' ? 2 : key === 'road' ? 3 : 4;
@@ -367,6 +390,7 @@
   }
   async function step() {
     if (switching) return;
+    settlePad();
     if (clearing) return clearZone();
     if (!config.on && !await gather()) return;
     const account = accountNow();
@@ -471,11 +495,13 @@
     mineWait: () => loaded ? mineWait() : '先看今天的糖果和方块打了没有',
     // 玩家在任务自己的页面上按了停止：这一项先放一小时，列表接着做别的。想马上再做，把它点灭再点亮
     // 玩家单独点了开始。返回空表示没有别的在忙，照常开始；返回文字表示已经排上，由这里换过去
-    join(key) {
+    join(key, pad) {
       const busy = alive().filter(item => item !== key && (item !== 'road' || stateOf(item).running));
       if (!busy.length && !(together && current && current !== key && current !== 'road')) return '';
       failed.delete(key); byHand.delete(key);
       const [first] = busy, name = TASKS[first || current];
+      if (pad) once = { at: Date.now(), seen: false, had: config.on ? config.use.sweep === true : !!together?.includes('sweep'), first: true };
+      if (config.on && pad) { rush = key; startedAt = 0; return '「' + name + '」打完这一场就换过来垫球，垫完再接着它。'; }
       if (config.on) {
         if (!config.use[key]) { config = { ...config, use: { ...config.use, [key]: true } }; void save(); }
         return '战斗任务开着，已替您点亮「' + TASKS[key] + '」，按「总览」里的顺序轮到它就做。';
@@ -526,7 +552,7 @@
         if (key === 'daily') return this.handle({ op: 'daily', on: false });
         void hooks[key].pause();
       }
-      if (request.op === 'join') return { wait: this.join(request.key) };
+      if (request.op === 'join') return { wait: this.join(request.key, request.pad === true) };
       if (request.op === 'daily') {
         const doing = ['titan', 'arceus', 'mega', 'sweep', 'quest', 'rotom', 'loop'].find(key => stateOf(key).running), big = config.daily.candy && fightable(dailyState?.candy) || config.daily.raid && raidNow().ready;
         dailyStop = blocStop = ''; blocRetryAt = 0;
@@ -558,7 +584,7 @@
         }
         sweepState = request.state;
         sweepAt = Date.now();
-        if (sweepState.halted && current === 'sweep') this.halted(['sweep']);
+        if (sweepState.halted && current === 'sweep' && !once) this.halted(['sweep']);
         const cmd = sweepCmd;
         sweepCmd = '';
         return { cmd, prep: globalThis.SpiderBossPrep.take() };
@@ -577,7 +603,11 @@
   const sweepNow = () => Date.now() - sweepAt < 90000 ? sweepState : null;
   hooks.sweep = {
     name: TASKS.sweep,
-    state: () => sweepNow() || { note: '打开面板后可用' },
+    // 停在必中的前一球时，扫荡不许自己开起来把那一球用掉
+    state: () => {
+      const s = sweepNow(), keep = s && !s.running && !s.pad && globalThis.SpiderPad?.holds('sweep');
+      return keep ? { ...s, ready: false, done: false, note: keep } : s || { note: '打开面板后可用' };
+    },
     start() { sweepCmd = 'start'; },
     pause: () => new Promise(resolve => { sweepCmd = 'pause'; const timer = setInterval(() => { if (!sweepNow()?.running) { clearInterval(timer); resolve(); } }, 500); }),
   };

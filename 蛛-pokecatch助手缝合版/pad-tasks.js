@@ -22,8 +22,11 @@
     // 过了的球上的指定就不留着了
     const old = Object.keys(prefs.swaps).filter(k => Number(k) <= data.n);
     if (old.length) void save({ swaps: Object.fromEntries(Object.entries(prefs.swaps).filter(([k]) => Number(k) > data.n)) });
+    kinds = new Map(data.targets.map(one => [one.key, one.type]));
+    // 停在必中的前一球时，那一球先给勾选的几类
+    const mine = waiting() ? { ...prefs, keep: [...new Set([...kept(), ...prefs.keep])] } : prefs;
     const { need, ...rest } = data, locked = data.targets.find(one => one.key === prefs.pick?.key), out = locked ? [...skip, locked.key] : skip;
-    return { prefs, ...rest, plan: Plan.plan(data, prefs, out), lock: locked ? { key: locked.key, zone: locked.zone || 0, name: locked.name, foe: locked.foe, shiny: locked.shiny, text: WHY } : null, wanted: data.targets.filter(one => prefs.keep.includes(one.type) && !out.includes(one.key)).map(one => one.key) };
+    return { prefs, ...rest, plan: Plan.plan(data, mine, out), lock: locked ? { key: locked.key, zone: locked.zone || 0, name: locked.name, foe: locked.foe, shiny: locked.shiny, text: WHY } : null, wanted: data.targets.filter(one => prefs.keep.includes(one.type) && !out.includes(one.key)).map(one => one.key) };
   }
 
   /* ---------- 「垫球」页：选一类、选一号、选一只去垫 ---------- */
@@ -38,10 +41,11 @@
     await ready;
     const data = await main('pad-solo');
     if (!data || data.error) return { prefs, error: data?.error || '请打开并刷新游戏页。' };
-    const { lows, kinds, targets, n } = data, rows = pace?.account === data.account ? pace.rows || {} : {};
+    const { lows, kinds: odds, targets, n } = data, rows = pace?.account === data.account ? pace.rows || {} : {};
     // 抛得多了机会会涨、团闪到了保底必中：按现在能打的那只算
-    for (const one of targets) kinds[one.type].p = Math.max(kinds[one.type].p, Plan.chance(one, 1));
-    const list = Plan.table(lows, kinds), unit = stepMs(targets, rows);
+    for (const one of targets) odds[one.type].p = Math.max(odds[one.type].p, Plan.chance(one, 1));
+    kinds = new Map(targets.map(one => [one.key, one.type]));
+    const list = Plan.table(lows, odds), unit = stepMs(targets, rows);
     const pads = targets.filter(one => one.pad !== false).map(one => { const row = rows[one.key]?.foe === one.foe ? rows[one.key] : null; return { ...one, secs: row?.cost ? Math.round(row.cost * unit) : 0, cost: row?.cost || 0, lost: row?.lost || 0, team: row?.team || null, bad: row?.bad || '', known: !!row }; })
       .sort((x, y) => Number(y.cost > 0) - Number(x.cost > 0) || x.cost - y.cost);
     const pad = pads.find(one => one.key === prefs.pick?.key && one.foe === prefs.pick.foe) || null;
@@ -49,19 +53,29 @@
     const gone = !pad && prefs.pick && !data.stop ? prefs.pick : null;
     const k = Plan.goalK(list, n, prefs), way = Plan.route({ n, lows, pad, subs: pads.filter(one => one.cost > 0), k });
     if (going && (n >= k || !k)) going = false;
-    return { prefs, n, k, boost: data.boost, rows: list.slice(0, 90), count: Object.fromEntries(Object.keys(Plan.GOALS).map(type => [type, targets.filter(one => one.type === type).length])), pads, pad, gone, way, at: rows && Object.keys(rows).length ? pace.at : 0,
+    return { prefs, n, k, fit: Plan.fitOf(list, k, prefs.goals), boost: data.boost, rows: list.slice(0, 90), count: Object.fromEntries(Object.keys(Plan.GOALS).map(type => [type, targets.filter(one => one.type === type).length])), pads, pad, gone, way, at: rows && Object.keys(rows).length ? pace.at : 0,
       here: data.here, capture: data.capture, room: data.room, stop: data.stop, account: data.account };
   }
   const bossN = () => Number(globalThis.SpiderSave?.read()?.bossN) || 0;
   // 这一场是不是选来垫球的那只：zone 和第几档，或者团闪
   const isPick = ({ zone, tier, raid }) => !!prefs.pick && (raid ? prefs.pick.key.startsWith('raid:') : prefs.pick.key === 'zone:' + Number(zone) + ':' + Number(tier || 0));
+  // 停在必中的前一球时，别的自动任务想对谁抛球：不是留给它的就拦下。kinds 是最近读到的每只属于哪一类
+  let kinds = new Map();
+  const waiting = () => prefs.there > 0 && bossN() === prefs.there - 1;
+  function denies(key) {
+    if (prefs.pick?.key === key) return '锁住了。' + WHY;
+    const type = key.startsWith('raid:') ? 'raid' : kinds.get(key);
+    return waiting() && type && !kept().includes(type) ? '下一球 K ' + prefs.there + ' 必中，留给' + Plan.names(kept()) + '，先不打它。改主意了就到「战斗 → 垫球」重新勾选' : '';
+  }
+  // 停下来的那一球留给谁：勾选的几类里，那一球真会中的
+  const kept = () => prefs.fit.length ? prefs.fit : prefs.goals;
   const KIND = { raid: 'raid', titan: 'mega', arceus: 'arceus' };
   // 自动打的那几样来问能不能打：锁住的不打；正在垫球、或者已经停在必中的前一球时，也不去抛球
   function holds(kind, one = {}) {
     if (kind !== 'raid' && ![0, 6, 7].includes(Number(one.tier) || 0)) return '';
     if (isPick({ raid: kind === 'raid', ...one })) return prefs.pick.name + '留着垫球：' + WHY;
     if (going) return '正在垫球，先不打，免得把必中的那一球用掉';
-    if (prefs.there && bossN() === prefs.there - 1 && KIND[kind] !== prefs.goal) return '下一球 K ' + prefs.there + ' 必中，留给' + Plan.GOALS[prefs.goal];
+    if (waiting() && !kept().includes(KIND[kind])) return '下一球 K ' + prefs.there + ' 必中，留给' + Plan.names(kept());
     return '';
   }
   function ding() {
@@ -142,7 +156,7 @@
       root.append(css, box); document.documentElement.append(host); box.showModal(); stay.focus();
     });
   }
-  document.addEventListener('spider-pad-parked', event => { try { const { name, k } = JSON.parse(event.detail); toast('路上碰到' + name + '，打赢它会用掉必中的 K ' + k + '，先把战斗停住了。去打' + Plan.GOALS[prefs.goal] + '就会接着动；想先打它，在冒险页点继续'); ding(); } catch { /* 别人的消息 */ } });
+  document.addEventListener('spider-pad-parked', event => { try { const { name, k } = JSON.parse(event.detail); toast('路上碰到' + name + '，打赢它会用掉必中的 K ' + k + '，先把战斗停住了。去打' + Plan.names(kept()) + '就会接着动；想先打它，在冒险页点继续'); ding(); } catch { /* 别人的消息 */ } });
   document.addEventListener('spider-pad-enter', event => { try { void entered(JSON.parse(event.detail).key).catch(() => { asking = false; }); } catch { /* 别人的消息 */ } });
 
   async function handle(request) {
@@ -159,12 +173,12 @@
     if (op === 'solo-on') { await ready; going = true; await save({ k: request.k, there: 0 }); void main('pad-park', { k: 0 }); return { ok: true }; }
     if (op === 'solo-off') { going = false; return { ok: true }; }
     // 停在必中的前一球：叮一声，并记着这一球留给谁
-    if (op === 'arrive') { going = false; await save({ there: request.k || 0 }); void main('pad-park', { k: request.k || 0 }); toast(request.text); globalThis.SpiderLog?.note?.('home', '垫球：' + request.text); return { ok: true, sound: ding() }; }
+    if (op === 'arrive') { going = false; await save({ there: request.k || 0, fit: request.fit || [] }); void main('pad-park', { k: request.k || 0 }); toast(request.text); globalThis.SpiderLog?.note?.('home', '垫球：' + request.text); return { ok: true, sound: ding() }; }
     if (op === 'okay') { okay[request.key] = day(); return { ok: true }; }
     return read(Array.isArray(request.skip) ? request.skip.slice(0, 60) : []);
   }
   globalThis.SpiderPad = {
-    handle, read, holds, isPick, why: () => WHY, get prefs() { return prefs; },
+    handle, read, holds, denies, pickedRaid: () => !!prefs.pick?.key.startsWith('raid:'), get prefs() { return prefs; },
     // 一键日常问：今天的团闪要不要留着垫球。离换下一只不到一小时还没抓到，就不留了，直接打
     keepsRaid: raid => prefs.raid && !!raid?.end && raid.end - (raid.now || Date.now()) > HOUR,
   };

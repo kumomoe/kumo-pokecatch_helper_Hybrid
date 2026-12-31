@@ -2050,11 +2050,11 @@
                 const view=await ask('solo');
                 if(view.error||view.stop){setLive({step:view.error||view.stop});await new Promise(r=>setTimeout(r,2500));continue;}
                 if(!k){k=view.k;await ask('solo-on',{k});if(k!==view.prefs.k)continue;}
-                const goal=window.SpiderPadPlan.GOALS[view.prefs.goal], {way}=view;
+                const {way,fit:gets}=view, goal=window.SpiderPadPlan.names(gets.types)+(gets.fruit?'，要吃着加捕捉机会的果子去打':'');
                 if(!view.capture)return stopAt('游戏的「自动捕捉」关着，打赢了也不会抛球，没有垫。');
                 if(!view.room)return stopAt('电脑满了，游戏不会抛球，垫不了。');
                 if(view.n>=k)return stopAt('K '+k+' 已经过了，现在是 K '+view.n+'。');
-                if(view.n===k-1){const text='到了：下一球 K '+k+' 必中，留给'+goal;logLive(text,'ok');await ask('arrive',{text,k});return text;}
+                if(view.n===k-1){const text='到了：下一球 K '+k+' 必中，留给'+goal;logLive(text,'ok');await ask('arrive',{text,k,fit:gets.types});return text;}
                 if(!view.pad)return stopAt('选来垫球的那只不在了，请重新选一只。现在 K '+view.n+'。');
                 if(way.kind==='stop')return stopAt('先停在 K '+view.n+'：下一球谁抛都会中，再垫就抓到'+view.pad.name+'了。');
                 const one=view.pads.find(x=>x.key===way.key), sub=way.kind==='sub';
@@ -2239,7 +2239,7 @@
       forget(){soloSaid='';},
       async start(){
         padJob=true;restUntil=0;soloSaid='';
-        const reply=await send('mega-tasks',{op:'join',key:'sweep'}).catch(()=>null);
+        const reply=await send('mega-tasks',{op:'join',key:'sweep',pad:true}).catch(()=>null);
         if(reply?.wait)return reply.wait;
         await beginPad();
         return '';
@@ -2265,7 +2265,7 @@
       :!chosen()?'没有勾选关卡':sweepDone===chosenKey()?'勾选的都扫完了':'勾选了 '+chosen()+' 个';
     (window.SpiderTaskHooks||={}).sweep={
       name:'一键扫荡',
-      state:()=>({ready:!simulating&&Date.now()>restUntil&&(padJob||!!catalog&&chosen()>0),running:autoGoRunning,waiting:idleWait,halted:Date.now()-haltedAt<5000,done:!padJob&&!soloOn&&!!catalog&&(chosen()===0||sweepDone===chosenKey()),note:padJob&&!autoGoRunning?'等着接着垫球':sweepNote()}),
+      state:()=>({ready:!simulating&&Date.now()>restUntil&&(padJob||!!catalog&&chosen()>0),running:autoGoRunning,pad:padJob||soloOn,waiting:idleWait,halted:Date.now()-haltedAt<5000,done:!padJob&&!soloOn&&!!catalog&&(chosen()===0||sweepDone===chosenKey()),note:padJob&&!autoGoRunning?'等着接着垫球':sweepNote()}),
       start:()=>{pausedDone=null;restUntil=0;return beginSweep();},
       pause:()=>{if(autoGoRunning)pauseWanted=true;return sweepIdle();},
       resume:beginSweep

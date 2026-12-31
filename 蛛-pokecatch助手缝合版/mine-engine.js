@@ -843,7 +843,7 @@
     window.addEventListener('message', (event) => {
       if (event.source !== window || event.origin !== location.origin || !event.data) return;
       const msg = event.data;
-      if (msg.type === 'pc-ch:sr' || msg.type === 'pc-ch:mr' || msg.type === 'pc-ch:pr') {
+      if (msg.type === 'spz-ch:sr' || msg.type === 'spz-ch:mr' || msg.type === 'spz-ch:pr') {
         ugSbBeat++;
         ugSbUsedAt = Date.now();
         for (const item of msg.list || [msg]) {
@@ -861,12 +861,12 @@
     if (!ugSbUsedAt || ugJob || ugChecking || ugSbPending.size) return;
     if (Date.now() - ugSbUsedAt < (ugSbStopped ? UG_SB_STOPPED : UG_SB_IDLE)) return;
     ugSbUsedAt = 0;
-    window.postMessage({ type: 'pc-ch:x' }, location.origin);
+    window.postMessage({ type: 'spz-ch:x' }, location.origin);
   }
   function ugSbCall(type, payload, timeoutMs) {
     if (typeof window === 'undefined' || typeof window.postMessage !== 'function') return Promise.resolve({ ok: false });
     ugSbUsedAt = Date.now();
-    if (type === 'pc-ch:s') ugSbStopped = false;
+    if (type === 'spz-ch:s') ugSbStopped = false;
     return new Promise((resolve) => {
       const id = ++ugSbSeq;
       const clear = ugSbLimit(timeoutMs, () => { ugSbPending.delete(id); resolve({ ok: false, error: 'timeout' }); });
@@ -893,7 +893,7 @@
     });
     let left = list.length;
     const clear = ugSbLimit(120000, () => { for (const { id } of list) { const cb = ugSbPending.get(id); ugSbPending.delete(id); cb?.({ ok: false, error: 'timeout' }); } });
-    window.postMessage({ type: 'pc-ch:m', list }, location.origin);
+    window.postMessage({ type: 'spz-ch:m', list }, location.origin);
   }
   if (ugSimsCh) ugSimsCh.port1.onmessage = ugSendSims;
   const ugSbSend = (payload) => new Promise((resolve) => {
@@ -904,7 +904,7 @@
     try {
       job.corePct ??= job.scope?.corePct ?? 100;
       if (fresh && job.corePct) job.corePct = job.corePct > 50 ? 50 : 25;
-      const res = await ugSbCall('pc-ch:s', { saveJson: job.saveJson, lent: job.lent || [], corePct:job.corePct, fresh }, 300000);
+      const res = await ugSbCall('spz-ch:s', { saveJson: job.saveJson, lent: job.lent || [], corePct:job.corePct, fresh }, 300000);
       job.useSandbox = !!res?.ok;
       job.workers = job.useSandbox ? Math.max(1, Number(res?.workers) || 1) : 0;
       if (job.useSandbox) {
@@ -921,7 +921,7 @@
   // 初始化和中途重建都可能改变算法档位。混用不同档位的结果时，整轮重新核对。
   async function ugTrusted(job) {
     if (!job.useSandbox || job.level === undefined) return true;
-    const res = await ugSbCall('pc-ch:v', {}, 90000);
+    const res = await ugSbCall('spz-ch:v', {}, 90000);
     if (!res?.ok) throw new Error('沙盒校验未完成，保留上次排班');
     if (!job.changedLevel && res.level === job.level) return true;
     job.changedLevel = false;
@@ -2870,7 +2870,7 @@
   async function ugFindRoutesIn(input,job,how){
     // 单条路线异常才回退，已经完成的路线保留。
     if(input.remote&&job.useSandbox&&job.workers>=1){
-      const res=await ugSbCall('pc-ch:p',{kit:ugSearchKit(),input:input.remote,how},600000);
+      const res=await ugSbCall('spz-ch:p',{kit:ugSearchKit(),input:input.remote,how},600000);
       if(job.stop)throw new Error('stopped');
       if(!res?.ok&&/\bbeyond\b/.test(res?.error||''))throw input.beyond;
       if(res?.ok&&Array.isArray(res.states))return res;
@@ -3975,7 +3975,7 @@
     }
   }, 1500);
 
-  const MINE_RESUME_PREFIX='spider-mine-resume:';
+  const MINE_RESUME_PREFIX='spz-mine-resume:';
   function rememberMine(kind,plan){
     try{
       const key=MINE_RESUME_PREFIX+kind;
@@ -4125,11 +4125,11 @@
   let eliteRoster=null;
   const ELITE_TEMP_BANS_KEY='spiderEliteTempBans';
   let eliteTempBanTimer=0;
-  // 每个存档各记各的；以前不分存档的那一份，读到就用
+  // 每个存档各记各的。不带存档编号的那一份是别的插件里的老引擎在用，不去碰
   const eliteBansKey=()=>ELITE_TEMP_BANS_KEY+':'+trainerKey();
   function readEliteTempBans(){
     try{
-      const raw=localStorage.getItem(eliteBansKey())||localStorage.getItem(ELITE_TEMP_BANS_KEY);
+      const raw=localStorage.getItem(eliteBansKey());
       if(!raw)return null;
       const obj=JSON.parse(raw);
       return obj&&Array.isArray(obj.entries)?obj:null;
@@ -4139,7 +4139,6 @@
     try{
       if(snap)localStorage.setItem(eliteBansKey(),JSON.stringify(snap));
       else localStorage.removeItem(eliteBansKey());
-      localStorage.removeItem(ELITE_TEMP_BANS_KEY);
     }catch{}
   }
   function restoreEliteTempBans(){
@@ -5196,7 +5195,7 @@
   const ugAuto={on:false,account:'',scope:null,note:'',at:0,fails:0,retryAt:0,planned:'',acting:false,timer:0,entered:0,uids:[],done:false,wait:'',day:'',dayAt:0};
   const ugClock=at=>new Date(at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
   function ugAutoTell(extra={}){
-    window.postMessage({type:'pc-ch:auto-state',on:ugAuto.on,account:ugAuto.account,note:ugAuto.note,at:ugAuto.at,done:ugAuto.done,uids:ugAuto.on?ugAuto.uids:[],...extra},location.origin);
+    window.postMessage({type:'spz-ch:auto-state',on:ugAuto.on,account:ugAuto.account,note:ugAuto.note,at:ugAuto.at,done:ugAuto.done,uids:ugAuto.on?ugAuto.uids:[],...extra},location.origin);
   }
   function ugAutoSay(note,at=0,done=false){
     if(ugAuto.note===note&&ugAuto.at===at&&ugAuto.done===done)return;
@@ -5721,13 +5720,13 @@
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
-    if(type==='spider-mine-resume-settings'){restoreMineTasks(enabled===true);return;}
-    if(type==='pc-ch:auto'){ugAutoSet(event.data);return;}
-    if(type==='pc-ch:eta-setting'){
+    if(type==='spz-mine-resume-settings'){restoreMineTasks(enabled===true);return;}
+    if(type==='spz-ch:auto'){ugAutoSet(event.data);return;}
+    if(type==='spz-ch:eta-setting'){
       try { setUgReturnTime(enabled === true); } catch {}
       return;
     }
-    if(type==='pc-ch:debug'){
+    if(type==='spz-ch:debug'){
       if(enabled!==true||ugTrace.on)return;
       ugTrace.on=true;
       for(const name of ['visibilitychange','freeze','resume'])document.addEventListener(name,()=>ugNote(name,{visible:document.visibilityState}));
@@ -5741,12 +5740,12 @@
     if(isCalculation&&typeof id==='string'&&op==='debug-log'){
       let data;
       try{data=ugTraceExport();}catch(error){data={error:'日志整理失败：'+ugErrorText(error)};}
-      window.postMessage({type:'pc-ch:d',id,data},location.origin);
+      window.postMessage({type:'spz-ch:d',id,data},location.origin);
       return;
     }
     if((isCalculation&&op!=='status')||op==='apply-preset')ugNote('操作',{op,bay,options,start:event.data.start,runN:event.data.runN,
       ten:event.data.ten,deepMode:event.data.deepMode,lend:event.data.lend,corePct:event.data.corePct,scanDepth:event.data.scanDepth,capDepth:event.data.capDepth,excluded:event.data.excludedUids?.length});
-    if(type!=='pc-ch:r'||typeof id!=='string'||(!isCalculation&&!operations.has(op)))return;
+    if(type!=='spz-ch:r'||typeof id!=='string'||(!isCalculation&&!operations.has(op)))return;
     const colorFeed=op==='pokeblock'&&options?.op==='feed';
     if(op==='candy-feed'||op==='elite-apply'||colorFeed){
       (async()=>{
@@ -5758,13 +5757,13 @@
         }catch{
           data={error:colorFeed?'喂养失败，请刷新重试。':op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':'喂糖失败，请刷新重试。'};
         }
-        window.postMessage({type:'pc-ch:d',id,data},location.origin);
+        window.postMessage({type:'spz-ch:d',id,data},location.origin);
       })();
       return;
     }
     if(op==='elite-box'&&options?.lent===true){
       void eliteBoxWithLent(options).catch(()=>({error:'好友助战数据暂时不可用，请稍后重试。'}))
-        .then(data=>window.postMessage({type:'pc-ch:d',id,data},location.origin));
+        .then(data=>window.postMessage({type:'spz-ch:d',id,data},location.origin));
       return;
     }
     if(op==='lend'||options?.lent===true&&['apply','apply-ten','apply-preset'].includes(op)){
@@ -5779,7 +5778,7 @@
             data=await ugHandleLent(op,ugScopeOf(event.data),{bay,options,start:event.data.start,runN:event.data.runN,day:typeof day==='string'?day:''});
           }
         }catch{data={error:'好友助战数据暂时不可用，请打开游戏内地下通道后重试。'};}
-        window.postMessage({type:'pc-ch:d',id,data},location.origin);
+        window.postMessage({type:'spz-ch:d',id,data},location.origin);
       })();
       return;
     }
@@ -5846,7 +5845,7 @@
         if(clearing&&!clearBlocked)clearSavedSchedule(op==='clear-ten');
         if(op==='export-schedule'){
           data=exportSavedSchedule(options?.ten===true);
-          window.postMessage({type:'pc-ch:d',id,data},location.origin);
+          window.postMessage({type:'spz-ch:d',id,data},location.origin);
           return;
         }
         if(op==='import-schedule'){
@@ -5857,7 +5856,7 @@
             const res=importSavedSchedule(targetTen,options?.text,scope);
             data=res.ok?{ok:true,snapshot:snapshot(typeof day==='string'?day:'',scope)}:res;
           }
-          window.postMessage({type:'pc-ch:d',id,data},location.origin);
+          window.postMessage({type:'spz-ch:d',id,data},location.origin);
           return;
         }
         if(op==='apply'||op==='apply-preset'||op==='apply-ten'){
@@ -5887,7 +5886,7 @@
         op==='pokeblock'?'宝可方块数据暂不可用。':'地下通道数据暂时不可用，请打开游戏内地下通道后重试。';
       data={error};
     }
-    window.postMessage({type:'pc-ch:d',id,data},location.origin);
+    window.postMessage({type:'spz-ch:d',id,data},location.origin);
   });
 
   // ---- 培育屋「寄放中」满级经验时间显示（严格按游戏原版 pensionTick / feedFamily 规则推算） ----

@@ -50,12 +50,12 @@ test('蔓莓果和保底会让机会变大，垫球时要算进去；团闪到�
   assert.equal(chance({p: .01, sure: 3}, 2), .01); assert.equal(chance({p: .01, sure: 3}, 3), 1);
 });
 test('坏掉的设置读成默认的', () => {
-  assert.deepEqual(plain(clean()), {method: 'pad', keep: ['mega', 'raid', 'chroma', 'legend'], off: [], swaps: {}, warn: true, raid: false, goal: 'raid', k: 0, pick: null, there: 0});
-  assert.deepEqual(plain(clean({method: 'x', keep: ['legend', 'legend', '乱'], off: [1, 'a'], swaps: {a: 'b', 5: 'c'}, warn: false, raid: true})), {method: 'pad', keep: ['legend'], off: ['a'], swaps: {5: 'c'}, warn: false, raid: true, goal: 'raid', k: 0, pick: null, there: 0});
+  assert.deepEqual(plain(clean()), {method: 'pad', keep: ['mega', 'raid', 'chroma', 'legend'], off: [], swaps: {}, warn: true, raid: false, goals: ['raid'], k: 0, pick: null, there: 0, fit: []});
+  assert.deepEqual(plain(clean({method: 'x', keep: ['legend', 'legend', '乱'], off: [1, 'a'], swaps: {a: 'b', 5: 'c'}, warn: false, raid: true})), {method: 'pad', keep: ['legend'], off: ['a'], swaps: {5: 'c'}, warn: false, raid: true, goals: ['raid'], k: 0, pick: null, there: 0, fit: []});
 });
 
 /* ---------- 「垫球」页 ---------- */
-const {table, goalK, route, GOALS} = c.SpiderPadPlan;
+const {table, goalK, fitOf, names, route, GOALS} = c.SpiderPadPlan;
 const kinds = {raid: {p: .01, boost: 1}, mega: {p: .01}, arceus: {p: .01}, chroma: {p: .01}, legend: {p: legend, boost: 1}, roam: {p: .04, boost: 1}};
 
 test('K 值表：每个号写明哪几类能中，吃着果才中的另外标', () => {
@@ -64,8 +64,8 @@ test('K 值表：每个号写明哪几类能中，吃着果才中的另外标', 
   assert.deepEqual(rows[1].types, ['legend', 'roam']); assert.equal(rows[2].types.length, 6);
   assert.deepEqual(rows[3], {k: 130, types: ['roam'], fruit: ['legend']});
   // 没点过、点的已经过了、点的那号这一类不中：都用最近的一号
-  assert.equal(goalK(rows, 100, {goal: 'raid', k: 0}), 110); assert.equal(goalK(rows, 100, {goal: 'legend', k: 110}), 110);
-  assert.equal(goalK(rows, 100, {goal: 'raid', k: 105}), 110); assert.equal(goalK(rows, 110, {goal: 'raid', k: 110}), 0);
+  assert.equal(goalK(rows, 100, {goals: ['raid'], k: 0}), 110); assert.equal(goalK(rows, 100, {goals: ['legend'], k: 110}), 110);
+  assert.equal(goalK(rows, 100, {goals: ['raid'], k: 105}), 110); assert.equal(goalK(rows, 110, {goals: ['raid'], k: 110}), 0);
 });
 
 test('垫到前一球就停，途中会抓到自己的那一球换别的代垫', () => {
@@ -88,8 +88,21 @@ test('团闪快到保底时不会垫过头：保底那一球当作会中', () =>
   assert.equal(way.until, 102); assert.equal(way.breaks[0].k, 103); assert.equal(way.breaks[0].key, 'mega');
 });
 
-test('设置：大师球只能留给一类，垫的只能选一只', () => {
-  const value = clean({goal: 'chroma', k: 4956.7, pick: {key: 'zone:382:0', foe: 382, name: '盖欧卡'}});
-  assert.equal(value.goal, 'chroma'); assert.equal(value.k, 4956); assert.equal(value.pick.key, 'zone:382:0');
-  assert.equal(clean({goal: 'x', pick: {key: 5}}).goal, 'raid'); assert.equal(clean({pick: {key: 5}}).pick, null); assert.equal(Object.keys(GOALS).length, 6);
+test('大师球可以留给几类：哪一类先会中就停在哪一球前面', () => {
+  const rows = plain(table([[101, .03], [105, .011], [110, .005], [120, .013]], {...kinds, legend: {p: legend, boost: 1.5}}));
+  assert.equal(goalK(rows, 100, {goals: ['raid', 'legend'], k: 0}), 105); assert.equal(goalK(rows, 100, {goals: ['raid', 'roam'], k: 0}), 101);
+  assert.equal(goalK(rows, 100, {goals: [], k: 110}), 0);
+  // 那一球只有真会中的才算留给它：105 团闪不会中
+  assert.deepEqual(plain(fitOf(rows, 105, ['raid', 'legend'])), {types: ['legend'], fruit: false});
+  assert.deepEqual(plain(fitOf(rows, 110, ['raid', 'legend'])).types, ['raid', 'legend']);
+  // 要吃着果才中的：不自动选，自己点了就算
+  assert.equal(goalK(rows, 110, {goals: ['legend'], k: 0}), 0); assert.equal(goalK(rows, 110, {goals: ['legend'], k: 120}), 120);
+  assert.deepEqual(plain(fitOf(rows, 120, ['legend'])), {types: ['legend'], fruit: true}); assert.equal(names(['raid', 'mega']), '每日团闪、Mega 团');
+});
+
+test('设置：留给谁可以勾几类也可以都不勾，垫的只能选一只，早一版存的一类接得上', () => {
+  const value = clean({goals: ['roam', 'raid', '乱'], k: 4956.7, pick: {key: 'zone:382:0', foe: 382, name: '盖欧卡'}});
+  assert.deepEqual(plain(value.goals), ['raid', 'roam']); assert.equal(value.k, 4956); assert.equal(value.pick.key, 'zone:382:0');
+  assert.deepEqual(plain(clean({goals: []}).goals), []); assert.deepEqual(plain(clean({goal: 'chroma'}).goals), ['chroma']);
+  assert.equal(clean({pick: {key: 5}}).pick, null); assert.equal(Object.keys(GOALS).length, 6);
 });

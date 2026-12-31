@@ -239,10 +239,10 @@
     if(!document.hidden)rewardPending();
   });
   const accountOf=save=>JSON.stringify([save.trainer?.id,save.trainer?.since]);
-  const MEGA_RESUME_KEY='spider-mega-resume';
-  const LEGACY_SWEEP_KEY='spider-sweep-resume';
-  const FARM_RESUME_PREFIX='spider-farm-resume:';
-  const MINE_RESUME_PREFIX='spider-mine-resume:';
+  const MEGA_RESUME_KEY='spz-mega-resume';
+  const LEGACY_SWEEP_KEY='spz-sweep-resume';
+  const FARM_RESUME_PREFIX='spz-farm-resume:';
+  const MINE_RESUME_PREFIX='spz-mine-resume:';
   let sweepRun=null;
   let sweepRunLoaded=false;
   let sweepStoreReady;
@@ -2944,11 +2944,12 @@
   function handle(request){
     if(request.type==='mega-tasks')return globalThis.SpiderTasks?.handle(request)||{};
     if(request.type==='mega-limit')return request.op==='order'?globalThis.SpiderMain('titan-order',{order:request.order}).then(()=>globalThis.SpiderBosses?.refresh()):request.op==='gem'?globalThis.SpiderMain('boss-gems',{type:String(request.gem||'')}).then(()=>globalThis.SpiderBosses?.refresh()):Promise.resolve(globalThis.SpiderBosses?.refresh()).then(limitState);
-    // 选来垫球的那只锁着：除了垫球自己，谁来开打都拦下
+    // 选来垫球的那只锁着；停在必中的前一球时，那一球只给勾选的几类。除了垫球自己，谁来开打都先问
     if((request.type==='mega-elite-start-battle'||request.type==='mega-daily-raid'&&request.op==='start')&&sweepRun?.plan?.method!=='solo'){
       const {mode='',zoneId=0,tier=0,allowCatch}=request.options||{},raid=request.type==='mega-daily-raid';
-      const at=mode==='legend_normal'?[0,7]:mode==='legend_elite'&&Number(tier)===6&&allowCatch!==false?[6]:[];
-      if(raid?globalThis.SpiderPad?.isPick({raid}):at.some(step=>globalThis.SpiderPad?.isPick({zone:zoneId,tier:step})))return {error:'锁住了。'+globalThis.SpiderPad.why(),locked:true};
+      const keys=raid?['raid:']:mode==='legend_normal'?[0,7].map(step=>'zone:'+Number(zoneId)+':'+step):mode==='legend_elite'&&Number(tier)===6&&allowCatch!==false?['zone:'+Number(zoneId)+':6']:mode==='roam_normal'?['roam:'+Number(zoneId)]:[];
+      const why=raid&&globalThis.SpiderPad?.pickedRaid()?globalThis.SpiderPad.holds('raid'):keys.map(key=>globalThis.SpiderPad?.denies(key)).find(Boolean);
+      if(why)return {error:why,locked:true};
     }
     if(request.type==='mega-pad')return globalThis.SpiderPad?.handle(request)||{error:'请刷新游戏页再试。'};
     if(request.type==='mega-daily-raid')return globalThis.SpiderDailyRaid?.handle(request)||{error:'请刷新游戏页再试。'};
@@ -3244,7 +3245,7 @@
         const record=JSON.parse(sessionStorage.getItem(key));
         if(!resumes()||(record&&!(record.savedAt>stopAllAt)))sessionStorage.removeItem(key);
       }
-      window.postMessage({type:'spider-mine-resume-settings',enabled:resumes()},location.origin);
+      window.postMessage({type:'spz-mine-resume-settings',enabled:resumes()},location.origin);
     }catch{}
   }
   function restoreFarmRuns(){
