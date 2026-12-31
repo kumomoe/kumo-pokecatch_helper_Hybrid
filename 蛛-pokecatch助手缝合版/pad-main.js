@@ -153,18 +153,12 @@
     for (const k of rolled.lows.keys()) if (k <= n) rolled.lows.delete(k);
     return [...rolled.lows];
   }
-  // 今天还没抓的团闪，每个地区一只，一次只能打一只。第一只已经在能打的名单里，这里是排在后面的
-  function laterRaids({ Raids, Game: g }) {
-    if (!Raids?.regions || !Raids.unlocked?.() || !Raids.ready?.()) return [];
-    return Raids.regions().filter(({ key }) => Raids.bossOn(key) && !Raids.done(key) && !g.isDup?.({ id: Raids.bossOn(key), shiny: true }, key)).slice(1)
-      .map(({ key }) => { const foe = Raids.formOf?.(Raids.bossOn(key), key) || Raids.bossOn(key); return { reg: key, foe, name: g.DEX[foe]?.name || '' }; });
-  }
   function soloState({ pick = '' }, ns) {
     if (!ns) return { error: '等待游戏载入。' };
     const { Game: g, CONFIG: C } = ns, n = Number(g.S.bossN) || 0, boost = g.buffMult?.('capture') || 1, one = C.ELITE?.CHROMA?.CATCH || .01;
     const kinds = { raid: { p: C.RAID.CATCH, boost }, mega: { p: one }, arceus: { p: C.WORLDBOSS.CATCH }, chroma: { p: one }, legend: { p: C.LEGENDARY_CAPTURE_RATE / 255, boost }, roam: { p: C.ROAMING.CATCH, boost } };
     const targets = targetsOf(ns).map(({ step, grow, ...row }) => ({ ...row, tier: step, step: grow || 0 }));
-    return { account: [g.S.trainer.id, g.S.trainer.since].join(':'), n, lows: lowsOf(g, n), kinds, boost, fruits: fruitsOf(ns), later: laterRaids(ns), gone: pickGone(ns, pick, targets), now: g.time?.() || Date.now(), targets, here: hereKey(ns), guard, capture: ns.Adventure.state.capture?.on !== false, room: g.hasRoom?.() !== false, stop: blocked(ns) || '' };
+    return { account: [g.S.trainer.id, g.S.trainer.since].join(':'), n, lows: lowsOf(g, n), kinds, boost, fruits: fruitsOf(ns), gone: pickGone(ns, pick, targets), now: g.time?.() || Date.now(), targets, here: hereKey(ns), guard, capture: ns.Adventure.state.capture?.on !== false, room: g.hasRoom?.() !== false, stop: blocked(ns) || '' };
   }
   add({
     'pad-state': state,

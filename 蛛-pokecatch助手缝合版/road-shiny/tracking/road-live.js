@@ -1352,33 +1352,36 @@
       return {...row,fill:demand.get(hatch)};
     });
   }
-  /* 辅助位（游戏 v0.6.40 起）：百变怪和各种辅助都放这里，放上以后 6 小时内动不了，许过愿的基拉祈是 24 小时 */
+  /* 辅助位（游戏 v0.6.41 起）：两个都能放别的。影响蛋的几种放上以后 4 小时内动不了，其余随时能取，但正在找的东西从头算。
+   * 异色百变怪放在辅助位才加异色机会，也照样能让大家下蛋；普通的只能放它自己的位置 */
   const kinds = c => c.ns.CONFIG.PENSION.SUPPORTS || {};
-  const aideCard = (c, mon) => ({uid: mon.uid, id: mon.id, name: zh(c, c.g.DEX[mon.id].name), shiny: !!mon.shiny, rank: c.g.rankOf(mon), key: c.g.supportKey(mon.id) || ''});
-  // 异色百变怪按等阶把闪光机会乘上去，比克提尼再抬一级
-  const ditto2sd = (c, mon, lift = 0) => mon?.shiny ? kinds(c).eggs.v[Math.min(kinds(c).eggs.v.length - 1, (mon.rank || 0) + lift)] : 1;
+  const fresh = g => { if (typeof g.toLay !== 'function' || typeof g.wishLeft !== 'function') throw Error('游戏更新过了，请刷新游戏页'); };
+  const aideCard = (c, mon) => ({uid: mon.uid, id: mon.id, name: zh(c, c.g.DEX[mon.id].name), shiny: !!mon.shiny, rank: c.g.rankOf(mon), key: c.g.supportOf(mon) || ''});
+  // 异色百变怪按等阶把闪光机会乘上去
+  const ditto2sd = (c, mon) => mon?.shiny ? kinds(c).eggs.v[Math.min(kinds(c).eggs.v.length - 1, mon.rank || 0)] : 1;
   function palOf(c) {
     const mon = c.g.pensionDitto?.();
-    return mon ? {...aideCard(c, mon), sd: mon.shiny ? c.g.support('eggs') || 1 : 1} : null;
+    return mon ? {...aideCard(c, mon), sd: c.g.support('eggs') || 1} : null;
   }
   // 双胞胎：放着吉利蛋这类时，按编号定好哪几颗是两只，百分之几
   function twinOf(c) {
     const one = aidesOf(c.g.pension()).find(x => c.g.supportKey(x.mon.id) === 'hatch');
     return one ? kinds(c).hatch.two[c.g.supportRank(one.mon)] || 0 : 0;
   }
-  // 手里能放上辅助位的：每种精灵留等阶最高的一只，百变怪先异色。在队伍、预设、排班里的不拿
+  // 手里能放上辅助位的：每种精灵留等阶最高的一只，百变怪只有异色的算。在队伍、预设、排班里的不拿。dittos：能放到百变怪那个位置的，普通的在前
   function aidePool(c) {
-    const {g, s} = c, kept = keptOf(c), here = new Set(aidesOf(g.pension()).map(x => x.mon.uid)), best = new Map();
+    const {g, s} = c, kept = keptOf(c), lay = layOf(g.pension()), here = new Set(aidesOf(g.pension()).map(x => x.mon.uid)), best = new Map();
     const guests = guestsOf(g.pension()).map(x => x.mon);
-    const score = mon => Number(here.has(mon.uid)) + g.rankOf(mon) * 10 + Number(!!mon.shiny) * (mon.id === g.DITTO ? 1000 : 1);
-    for (const mon of [...s.mons, ...aidesOf(g.pension()).map(x => x.mon)]) {
-      const key = g.supportKey(mon.id);
-      if (!key || mon.lent || !here.has(mon.uid) && (kept.has(mon.uid) || !g.onSide(mon))) continue;
+    const score = mon => Number(here.has(mon.uid)) + g.rankOf(mon) * 10 + Number(!!mon.shiny);
+    const able = mon => !mon.lent && (here.has(mon.uid) || mon === lay || !kept.has(mon.uid) && g.onSide(mon)), all = [...s.mons, ...aidesOf(g.pension()).map(x => x.mon), ...lay ? [lay] : []].filter(able);
+    for (const mon of all) {
+      if (!g.supportOf(mon)) continue;
       best.set(mon.id, [...best.get(mon.id) || [], mon]);
     }
     // 能叠加的（差不多娃娃、地鼠这些）留两只，别的一种一只就够
     const most = ([mon]) => kinds(c)[g.supportKey(mon.id)]?.each || kinds(c)[g.supportKey(mon.id)]?.add ? 2 : 1;
-    return {list: [...best.values()].flatMap(all => all.sort((x, y) => score(y) - score(x)).slice(0, most(all))).sort((x, y) => score(y) - score(x)).map(mon => ({...aideCard(c, mon), of: kinds(c)[g.supportKey(mon.id)]?.of?.[mon.id] || null})), guests: guests.length};
+    return {list: [...best.values()].flatMap(all => all.sort((x, y) => score(y) - score(x)).slice(0, most(all))).sort((x, y) => score(y) - score(x)).map(mon => ({...aideCard(c, mon), of: kinds(c)[g.supportKey(mon.id)]?.of?.[mon.id] || null})), guests: guests.length,
+      dittos: all.filter(mon => mon.id === g.DITTO && !here.has(mon.uid)).sort((x, y) => Number(y === lay) - Number(x === lay) || Number(!!x.shiny) - Number(!!y.shiny) || g.rankOf(x) - g.rankOf(y)).map(mon => aideCard(c, mon))};
   }
   // 接下来每次下蛋：用第几号、轮到谁、闪不闪的点数。双胞胎会多用掉后面一号
   function laysAhead(c, first, count, fill) {
@@ -1391,6 +1394,7 @@
     return out;
   }
   function eggState(c, {count = 24, parents, fill=false, wishIds=[]}) {
+    fresh(c.g);
     const {g, s, ns} = c, P = ns.CONFIG.PENSION, pen = g.pension(), kept = parents ? keptOf(c) : null, lays = new Set(g.pensionLayers().map(x => x.mon.uid)), now = c.now;
     const laid = Number.isFinite(pen.laid) ? pen.laid : (+s.stats?.hatched || 0) + pen.eggs.length, first = laid + g.eggsWaitingN(), guests = guestsOf(pen);
     const oddsOf=egg=>g.eggRate(egg);
@@ -1404,19 +1408,19 @@
       const egg=eggOf(c,id);
       if (egg!==id && g.DEX[egg]) wishEggs[id]={id:egg,fam:famOf(c,egg),name:roadName(c,egg)};
     }
-    const pal = palOf(c), pool = parents ? aidePool(c).list : [], dittos = pool.filter(x => x.id === g.DITTO), sdBest = dittos.length ? ditto2sd(c, dittos[0]) : 1;
+    const pal = palOf(c), layer = layOf(pen), {list: pool, dittos} = parents ? aidePool(c) : {list: [], dittos: []}, star = pool.find(x => x.id === g.DITTO), sdBest = star ? ditto2sd(c, star) : 1;
     // 百变怪还没放上去时，按马上要放的那只算
-    const sd = pal ? pal.sd : sdBest;
+    const sd = pal ? pal.sd : dittos.some(x => !x.shiny) ? 1 : sdBest;
     return {
       account: c.account, busy: busyReason(c) === 'tab' ? 'tab' : busyReason(c) === 'catchup' ? 'catchup' : '',
       // 以后要是又改回由服务器抽，这里就停手
       server: !ns.CONFIG.SOLO && !!ns.Cloud?.eggServer, first, bx: Math.max(0, Math.floor(+pen.bx || 0)), berries: g.itemCount(P.SHINY_BERRY),
       // 喂了马上缩短下蛋时间的几种树果
       speed: Object.entries(P.BERRIES || {}).map(([key, {minutes}]) => ({key, minutes, have: g.itemCount(key)})),
-      ditto: g.pensionHasDitto(), pal, sd, sdBest, twin: twinOf(c), slots: g.penOpen('slots'),
+      ditto: g.pensionHasDitto(), pal, layer: layer && aideCard(c, layer), sd, sdBest, twin: twinOf(c), slots: g.penOpen('slots'),
       aides: aidesOf(pen).map(x => ({...aideCard(c, x.mon), ditto: x.mon.id === g.DITTO, left: g.supportLeft(x.mon.uid)})), aideSlots: g.penOpen('support'),
-      // 辅助位上还没有百变怪时，仓库里能拿来用的：先异色，再看等阶
-      dittos: dittos.map(x => x.uid),
+      // 能放到百变怪那个位置的
+      dittos,
       room: guests.length < g.penOpen('slots'), full: pen.eggs.length >= g.penOpen('eggs'), // 没有会下蛋的亲代时游戏给的是 0，按一整颗算，不然会当成马上要下蛋
       left: Math.max(0, (g.pensionEggGoal() || P.EGG_MIN * 6e4) - (pen.egg || 0)), each: P.EGG_MIN * 6e4,
       eggSlots: g.penOpen('eggs'), hatch: Math.min(P.HATCH_MIN, g.support('hatch') ?? P.HATCH_MIN) * 6e4,
@@ -1429,25 +1433,26 @@
     };
   }
   /* ---------- 基拉祈许愿 ----------
-   * 第几次许愿得什么也早就定好，只看它是第几次；放上比克提尼会换成高一级的那张表 */
+   * 有基拉祈就能许，一天一次，不用放进培育屋。第几次得什么早就定好，只看它是第几次和基拉祈的等阶 */
+  const wishesMade = s => Math.max(+s.wish?.n || 0, +s.pension?.prep?.wishes || 0);
   function wishState(c, {count = 20} = {}) {
-    const {g, ns} = c, pen = g.pension(), pool = aidePool(c).list, inside = aidesOf(pen).find(x => g.supportKey(x.mon.id) === 'wish')?.mon, one = inside || null;
-    const star = one ? aideCard(c, one) : pool.find(x => x.key === 'wish') || null, helper = pool.find(x => x.key === 'lift') || null, made = +pen.prep?.wishes || 0, eggs = ns.Tower?.eggList?.() || [];
-    const pick = (n, tier) => {
-      const gifts = g.wishGifts(tier);
+    fresh(c.g);
+    const {g, s, ns} = c, one = g.wishMon(), made = wishesMade(s), eggs = ns.Tower?.eggList?.() || [];
+    if (!one) return {account: c.account, star: null, left: null, made, rows: []};
+    const tier = g.wishRank(one), gifts = g.wishGifts(tier), all = gifts.reduce((sum, x) => sum + x.w, 0);
+    const pick = n => {
       if (!gifts.length) return null;
-      let left = g.fixedRoll('wish', n) * gifts.reduce((sum, x) => sum + x.w, 0);
+      let left = g.fixedRoll('wish', n) * all;
       const {key, n: many, t} = gifts.find(x => (left -= x.w) < 0) || gifts[0], id = key === 'egg' && eggs.length ? eggs[Math.floor(g.fixedRoll('wish', n, 1) * eggs.length)] : 0;
       return {key, n: many, ...t != null && {t}, ...id && {id, name: roadName(c, id)}};
     };
-    const tier = star ? star.rank : 0;
-    return {account: c.account, star, inside: !!inside, helper, helperIn: aidesOf(pen).some(x => g.supportKey(x.mon.id) === 'lift'), left: inside ? g.penWish() : null, made, tier,
-      rows: star ? Array.from({length: count}, (_, i) => ({n: made + 1 + i, own: pick(made + 1 + i, tier), up: pick(made + 1 + i, tier + 1)})) : []};
+    return {account: c.account, star: {uid: one.uid, id: one.id, name: zh(c, g.DEX[one.id].name), shiny: !!one.shiny, rank: tier}, left: g.wishLeft(), made, rows: Array.from({length: count}, (_, i) => ({n: made + 1 + i, own: pick(made + 1 + i)}))};
   }
   function wishMake(c, {account, made}) {
-    const {g, ns} = c;
-    if (account !== c.account || (+g.pension().prep?.wishes || 0) !== made || busyReason(c) === 'tab' || busyReason(c) === 'catchup') return {ok: false, text: '培育屋有变化，重新看过再做'};
-    if (g.penWish() !== 0) return {ok: false, text: '还没到能许愿的时候'};
+    fresh(c.g);
+    const {g, s, ns} = c;
+    if (account !== c.account || wishesMade(s) !== made || busyReason(c) === 'tab' || busyReason(c) === 'catchup') return {ok: false, text: '许愿次数有变化，重新看过再做'};
+    if (g.wishLeft() !== 0) return {ok: false, text: '今天已经许过了'};
     const gift = g.makeWish();
     try { ns.App?.refresh?.(); } catch {}
     return gift ? {ok: true, gift: {key: gift.key, n: gift.n, t: gift.t ?? null, name: gift.egg ? roadName(c, gift.egg.mon?.id ?? gift.egg.id) : ''}} : {ok: false, text: '没许成'};
@@ -1580,6 +1585,7 @@
     if (act === 'put') result = g.toPension(uid);
     else if (act === 'swap') result = g.swapPension(uid, out);
     else if (act === 'aide') result = out ? g.swapPension(uid, out) : g.toPension(uid, 1 / 0, true);
+    else if (act === 'lay') result = g.toLay(uid);
     else if (act === 'take') result = g.fromPension(uid);
     else if (act === 'order') { g.reorderPension(uid, at); result = {}; }
     else if (act === 'feed') result = g.feedDittoBerry() ? {} : {error: '靛莓果没喂成'};
@@ -1618,7 +1624,9 @@
     return {pickOf, first: (a, b) => gap(pickOf(a), pickOf(b)) || gradeOf(c, a) - gradeOf(c, b) || g.rankOf(b) - g.rankOf(a) || b.level - a.level || Number(!!b.fav) - Number(!!a.fav)};
   }
   // 寄放位和辅助位分开看（v0.6.40 起）：练级只用寄放位，辅助位上的一律不动
-  const guestsOf = pen => pen.mons.filter(x => !x.sup), aidesOf = pen => pen.mons.filter(x => x.sup);
+  const guestsOf = pen => pen.mons.filter(x => !x.sup), aidesOf = pen => pen.mons.filter(x => x.sup && !x.lay);
+  // 游戏 v0.6.41 起，百变怪有自己的位置，不占辅助位
+  const layOf = pen => pen.mons.find(x => x.lay)?.mon || null;
   // 真正腾不出来的：在出战、预设、排班这些地方。神兽、工厂这类专属队伍里闲着的不算，游戏会替它留着位置
   function trainLocks({s}) {
     const {adv = {}} = s, sets = [s.teamSets, s.link?.stash?.teamSets].flatMap(x => x?.list || []).flat(), locks = new Map();

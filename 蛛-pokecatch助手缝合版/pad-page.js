@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const { GOALS, names } = globalThis.SpiderPadPlan;
-  const { make, num, span, row: padRow, counter } = window.SpiderPadKit, { faster } = globalThis.SpiderPadPlan;
+  const { make, num, span, row: padRow, counter } = window.SpiderPadKit, { faster, raidFirst } = globalThis.SpiderPadPlan;
 
   function setup(send, host) {
     const $ = id => document.getElementById(id), section = $('pad-module');
@@ -48,7 +48,7 @@
       if (before !== String(k)) { const row = list.querySelector('[aria-pressed=true]'); if (row) list.scrollTop = Math.max(0, row.offsetTop - list.offsetTop - 34); list.dataset.k = k; }
     }
     function drawPads() {
-      $('pp-raid').checked = view.prefs.raid; $('pp-raid').disabled = !!running(); $('pp-swap').checked = view.prefs.swap;
+      $('pp-raid').checked = raidFirst(view.prefs); $('pp-raid').disabled = !!running(); $('pp-swap').checked = view.prefs.swap;
       const { prefs, pad, away, here } = view, pads = away ? [away, ...view.pads] : view.pads, busy = !!running();
       count.show(busy);
       if (!changed('pads', [pads.map(one => [one.key, one.secs, one.known, one.bad, Math.round(one.lost * 100)]), prefs.pick?.key, busy, count.busy, here, view.lead?.key])) return;

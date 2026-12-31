@@ -5903,27 +5903,30 @@
     const mon=slot?.mon;
     if(!G||!P||!mon)return null;
     if(typeof G.eggMaker==='function'&&G.eggMaker(mon))return null;
-    if(Number(mon.level)>=100)return {ms:0,max:true};
+    // 主线没打完时，满级不是 100
+    const cap=m=>Number(G.capFor?.(m))||100,top=cap(mon);
+    if(Number(mon.level)>=top)return {ms:0,max:true};
     if(typeof G.candyXp!=='function'||typeof G.xpForNext!=='function')return null;
     const famId=typeof G.candyFamily==='function'?G.candyFamily(mon.id):mon.id;
     const col=typeof G.collection==='function'?G.collection(mon.reg):(G.S?.mons||[]);
     const shinyMult=Number(P.SHINY_CANDY_MULT)||10;
     const tickMs=(Number(P.CANDY_MIN)||5)*60000;
-    // 统计同家族同地区寄放在培育屋里的全部贡献者（闪光 ×10，普通 ×1）
+    // 同家族同地区寄放的都算进来，异色顶好几只，再乘上辅助位给的经验加成。辅助位和百变怪那个位置上的不拿经验
+    const share=m=>(m.shiny?shinyMult:1)*(1+(Number(G.supportXp?.(m))||0));
     let totalVo=0;
     for(const s of allSlots){
       const m=s?.mon;
-      if(!m||(typeof G.eggMaker==='function'&&G.eggMaker(m)))continue;
+      if(!m||s.sup)continue;
       const fId=typeof G.candyFamily==='function'?G.candyFamily(m.id):m.id;
-      if(fId===famId&&m.reg===mon.reg)totalVo+=m.shiny?shinyMult:1;
+      if(fId===famId&&m.reg===mon.reg)totalVo+=share(m);
     }
-    if(totalVo<=0)totalVo=mon.shiny?shinyMult:1;
+    if(totalVo<=0)totalVo=share(mon);
 
     // 逐轮模拟（每 5 分钟一轮）：candyXp 随当前等级动态增长，且同家族其他成员先满级后剩余成员平分比例自动提升
     const members=[];
     let target=null;
     for(const m of (Array.isArray(col)?col:[])){
-      if(!m||Number(m.level)>=100)continue;
+      if(!m||Number(m.level)>=cap(m))continue;
       const fId=typeof G.candyFamily==='function'?G.candyFamily(m.id):m.id;
       if(fId!==famId)continue;
       const rec={mon:m,lv:Math.max(1,Math.floor(Number(m.level)||1)),xp:Math.max(0,Number(m.xp)||0),isTarget:m.uid===mon.uid};
@@ -5937,8 +5940,8 @@
 
     let ticks=0;
     const MAX_TICKS=10000;
-    while(target.lv<100&&ticks<MAX_TICKS){
-      const active=members.filter(m=>m.lv<100);
+    while(target.lv<top&&ticks<MAX_TICKS){
+      const active=members.filter(m=>m.lv<top);
       if(!active.length)break;
       ticks++;
       const nActive=active.length;
@@ -5950,7 +5953,7 @@
           continue;
         }
         m.xp+=gain;
-        while(m.lv<100){
+        while(m.lv<top){
           const need=Number(G.xpForNext(m.lv,m.mon))||0;
           if(need<=0||m.xp<need)break;
           m.xp-=need;
@@ -5958,7 +5961,7 @@
         }
       }
     }
-    if(target.lv<100)return null;
+    if(target.lv<top)return null;
     const now=typeof G.time==='function'?G.time():Date.now();
     const lastTick=Number(G.S?.pension?.tick)||now;
     const liveDelta=Math.max(0,Math.min(tickMs,now-lastTick));
@@ -5997,12 +6000,12 @@
         penEtaSnapshot=new Map();
         for(const slot of slots){
           const uid=slot?.mon?.uid;
-          const info=uid?calcPenMonEta(slot,slots):null;
+          const info=uid&&!slot.sup?calcPenMonEta(slot,slots):null;
           if(info)penEtaSnapshot.set(String(uid),{end:now+info.ms,max:info.max});
         }
       }
-      for(const card of res.querySelectorAll('.pen-res[data-uid]')){
-        const name=card.querySelector('.meta > b');
+      for(const card of res.querySelectorAll('.pen-guest[data-uid]')){
+        const name=card.querySelector('.pen-name');
         if(!name)continue;
         const info=penEtaSnapshot.get(card.dataset.uid);
         let tag=name.querySelector('.spider-pen-eta');

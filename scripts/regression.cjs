@@ -97,32 +97,34 @@ test('自选只放选中的那一只：家人不进来，辅助位不动，在�
   const done=run(['n']);assert.equal(done.next,undefined);assert.equal(done.left,0);assert.equal(inside(),'aud,mew,n');
   assert.ok(run(['n'],true).next);assert.ok(inside().includes('mew')&&inside().includes('aud'));
 });
-test('蛋屋托管：辅助位先放百变怪，满了就等，孵好自己开；空愿望单停在会闪的那颗前',async()=>{
+test('蛋屋托管：先放百变怪，满了就等，孵好自己开；空愿望单停在会闪的那颗前',async()=>{
   const settings={account:'A',on:true,speed:true,speedKeep:0,combo:'auto'};
   for(const locked of [false,true]){
     const c=env({spiderEggKeepV1:settings});c.SpiderWish={KEYS:{egg:'wish'},clean:()=>[],TIER_RANK:{},match:()=>false};
-    const ditto={uid:'d',id:132,key:'eggs',ditto:true,name:'百变怪',rank:0,left:locked?3600000:0}, parent={uid:'p',shiny:true,lays:true,name:'亲代',monName:'亲代',id:1,egg:1};
-    const state={busy:false,server:false,account:'A',slots:2,eggSlots:2,aideSlots:2,left:60000,each:60000,sd:1,sdBest:1,twin:0,mons:[],aides:[],eggs:[],base:{plain:.002,parent:.0625},rates:{plain:.002,parent:.0625,berry:2},speed:[{key:'a',minutes:1,have:50}],first:0,bx:0,berries:8};
+    // 普通百变怪放它自己的位置，随时能拿；异色的放辅助位，4 小时内动不了
+    const ditto={uid:'d',id:132,key:locked?'eggs':'',shiny:locked,ditto:true,name:'百变怪',rank:0,left:locked?3600000:0}, parent={uid:'p',shiny:true,lays:true,name:'亲代',monName:'亲代',id:1,egg:1};
+    const state={busy:false,server:false,account:'A',slots:2,eggSlots:2,aideSlots:2,left:60000,each:60000,sd:1,sdBest:1,twin:0,mons:[],aides:[],layer:null,eggs:[],base:{plain:.002,parent:.0625},rates:{plain:.002,parent:.0625,berry:2},speed:[{key:'a',minutes:1,have:50}],first:0,bx:0,berries:8};
     c.document.addEventListener('spider-road-request',e=>{
       const q=JSON.parse(e.detail);let data=[];
       if(q.cmd==='aide-kinds')data={eggs:{v:[1.03,1.3]}};
-      if(q.cmd==='egg-state')data={...state,room:state.mons.length<2,full:state.eggs.length>=2,ditto:state.aides.includes(ditto),dittos:['d'],pool:[ditto],parents:[{...parent,inPen:state.mons.includes(parent)}],next:Array.from({length:q.count},(_,i)=>({k:i+state.first,roll:i+state.first===3?.01:.9,turn:0}))};
+      if(q.cmd==='egg-state')data={...state,room:state.mons.length<2,full:state.eggs.length>=2,ditto:!!state.layer||state.aides.includes(ditto),dittos:state.aides.includes(ditto)?[]:[ditto],pool:locked?[ditto]:[],parents:[{...parent,inPen:state.mons.includes(parent)}],next:Array.from({length:q.count},(_,i)=>({k:i+state.first,roll:i+state.first===3?.01:.9,turn:0}))};
       if(q.cmd==='egg-do'){
         data={ok:true};
         if(q.act==='aide')state.aides.push(ditto);
+        if(q.act==='lay')state.layer=ditto;
         if(q.act==='put')state.mons.push(parent);
-        if(q.act==='take'){state.mons=state.mons.filter(x=>x.uid!==q.uid);state.aides=state.aides.filter(x=>x.uid!==q.uid);}
+        if(q.act==='take'){state.mons=state.mons.filter(x=>x.uid!==q.uid);state.aides=state.aides.filter(x=>x.uid!==q.uid);if(state.layer?.uid===q.uid)state.layer=null;}
         if(q.act==='speed'){state.eggs.push({uid:'e'+state.first++});data={ok:true,fed:1,laid:true,minutes:1};}
         if(q.act==='hatch')state.eggs=state.eggs.filter(x=>x.uid!==q.uid);
       }
       c.document.dispatchEvent(new CustomEvent('spider-road-result',{detail:JSON.stringify({ok:true,rid:q.rid,data})}));
     });
     vm.runInContext(read('egg-combos.js')+';'+read('egg-keeper.js'),c);await new Promise(resolve=>setImmediate(resolve));
-    const k=c.SpiderEggKeeper;await k.tick();assert.equal(state.first,2);assert.deepEqual(state.aides,[ditto]);assert.equal(state.eggs.length,2);
+    const k=c.SpiderEggKeeper;await k.tick();assert.equal(state.first,2);assert.deepEqual(locked?state.aides:[state.layer],[ditto]);assert.equal(state.eggs.length,2);
     state.eggs.forEach(x=>x.ready=true);for(let i=0;i<6;i++)await k.tick();
-    // 第 4 颗能闪：百变怪能撤就撤，还锁着就把会下蛋的请出来
+    // 第 4 颗能闪：普通百变怪直接拿下来，异色的在辅助位上就把会下蛋的请出来
     assert.equal(state.first,3);assert.match(k.note,/愿望单/);
-    assert.equal(state.aides.length,locked?1:0);assert.equal(state.mons.length,locked?0:1);
+    assert.equal(state.aides.length,locked?1:0);assert.equal(state.layer,null);assert.equal(state.mons.length,locked?0:1);
     assert.equal(k.timeline(state,{speed:true,speedKeep:0},1,0).at[0],0);
     assert.equal(k.timeline(state,{speed:false,speedKeep:0},1,0).at[0],60000);
   }

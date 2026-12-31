@@ -2,7 +2,7 @@
 // KNOWN 是配队数据对应的那一版，由 scripts/battle-rules.cjs 写入，不要手改
 (() => {
   'use strict';
-  const KNOWN = {"精灵能力":"1odobmum73e","招式":"ba39h4fo54","属性克制":"1vmkdcdne37","战斗数值":"1tl2k6rxx0x","首领强度":"uycndgk7v3","精英联盟":"cgurfghc4b","糖果工厂":"2fec69m752a","方块首领":"2emx3drfi4f","对战塔":"4kn9njpff7"};
+  const KNOWN = {"精灵能力":"1odobmum73e","招式":"ba39h4fo54","属性克制":"1vmkdcdne37","战斗数值":"1tl2k6rxx0x","首领强度":"1ngwj4s9aii","精英联盟":"cgurfghc4b","糖果工厂":"2fec69m752a","方块首领":"2emx3drfi4f","对战塔":"4kn9njpff7"};
   const FIGHT = ['TEAM_SIZE', 'MAX_LEVEL', 'TEAM_APART', 'SHINY_STAT_BONUS', 'SHINY_DEX', 'TASTES', 'ENEMY_DAMAGE', 'POWER_SLOPE', 'SPEED_WEAR', 'TYPE_POWER', 'TYPE_EFF_MAX', 'TYPE_EFF_MIN',
     'CRIT_CHANCE', 'CRIT_MULT', 'HP_LEVEL_SCALE', 'HP_LEVEL_MAX', 'HP_BOOST', 'LEVEL_GAP', 'COUNTER_READY', 'GYM_DAMAGE', 'GYM_HP_MULT', 'ENEMY_HP_PER_ALLY', 'BOSS_ZONE_TOTAL', 'DRAIN',
     'STATUS_FX', 'BOSS_STATUS', 'STATUS_SURE', 'STATUS_TEAM', 'STATUS_PARA_COST', 'STATUS_MOVE_CHANCE', 'STATUS_RESIST', 'FULL_PARA_CHANCE', 'THAW_CHANCE', 'CONFUSION_SELF_HIT',

@@ -228,17 +228,9 @@
                 <span>捕捉异色</span>
                 <input id="elite-sweep-catch-shiny" type="checkbox" role="switch">
               </label>
-              <label class="elite-mining-toggle" id="elite-sweep-raid-wrap" data-modes="sweep" hidden>
-                <span class="btn-has-tip">每日团闪 <span class="info-tip" aria-hidden="true" data-tip="开始扫荡时先抓今天的团闪，抓到了再扫别的。一球约 1%。已经有这只异色、或今天抓过了就跳过。借谁的好友，按「总览 → 一键日常」里选的来。">ⓘ</span></span>
-                <input id="elite-sweep-raid" type="checkbox" role="switch">
-              </label>
               <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-skip-gem-wrap" data-modes="sweep" hidden title="扫荡时打完精英联盟，自动弹出的选宝石窗口会点「稍后」，不会卡住。宝石留在联盟奖励条里，您自己点开来选时不会跳过">
                 <span>跳过宝石选择</span>
                 <input id="elite-skip-gem" type="checkbox" role="switch">
-              </label>
-              <label class="elite-mining-toggle" id="elite-berry-wrap" data-modes="sweep" hidden>
-                <span class="btn-has-tip">抓之前吃蔓莓果 <span class="info-tip" aria-hidden="true" data-tip="抓普通神兽时，每个球抓到的机会从约 1.18% 提到 1.47%。快到时间会补吃，每次用 1 个。对异色没有用。">ⓘ</span></span>
-                <input id="elite-sweep-berry" type="checkbox" role="switch">
               </label>
             </div>
             <div class="elite-right-col">
@@ -290,7 +282,7 @@
             <div id="pad-pads" class="pp-pads pad-pads"></div>
             <p id="pad-say" class="quiet" role="status"></p>
             <label class="pp-switch"><input id="pad-eat" type="checkbox" class="filter-toggle" role="switch" checked><span>自动吃果</span><small class="quiet">有的球吃了蔓莓果才会中，轮到它时先吃一颗再打</small></label>
-            <label class="pp-switch"><input id="pad-raid" type="checkbox" class="filter-toggle" role="switch"><span>优先用团闪垫</span><small class="quiet">有团闪就先用它，锁着的不解开；和一键日常同步</small></label>
+            <label class="pp-switch"><input id="pad-raid" type="checkbox" class="filter-toggle" role="switch" checked><span>优先用团闪垫</span><small class="quiet">有团闪就先用它，锁着的不解开；和一键日常同步</small></label>
             <label class="pp-switch"><input id="pad-keep" type="checkbox" class="filter-toggle" role="switch"><span>锁住最快的来垫</span><small id="pad-keep-note" class="quiet"></small></label>
             <label class="pp-switch" hidden><input id="pad-swap" type="checkbox" class="filter-toggle" role="switch"><span>自动换成更快的</span><small class="quiet">算出更快的就改锁它；原来那只放开，勾选了会去抓</small></label>
           </div>
@@ -1129,9 +1121,8 @@
       <div id="pp-table" class="pp-table" role="group" aria-label="K 值表，点一行就垫到它的前一球"></div>
       <div class="pp-switches"><label class="pp-switch"><input id="pp-eat" type="checkbox" class="filter-toggle" role="switch" checked><span>自动吃果</span></label><label class="pp-switch"><input id="pp-ding" type="checkbox" class="filter-toggle" role="switch" checked><span>到了叮一声</span></label></div></section>
     <section class="set-group"><header><h3>用谁垫</h3><span id="pp-calc-note" class="quiet" role="status"></span><button id="pp-calc" type="button" class="primary">开始计算</button></header>
-      <div id="pp-pads" class="pp-pads"></div><p id="pp-lock" class="quiet" hidden></p>
-      <label class="pp-switch"><input id="pp-raid" type="checkbox" class="filter-toggle" role="switch"><span>优先用团闪垫</span><small class="quiet">有团闪就先用它，锁着的不解开；和一键日常同步</small></label>
-      <label class="pp-switch"><input id="pp-swap" type="checkbox" class="filter-toggle" role="switch"><span>自动换成更快的</span><small class="quiet">算出更快的就改锁它，原来那只放开</small></label></section>
+      <div class="pp-switches is-top"><label class="pp-switch"><input id="pp-raid" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">优先用团闪垫 <span class="info-tip" aria-hidden="true" data-tip="今天还有没抓到的团闪，就先用它垫，锁着的神兽不解开。和一键日常的「团闪留着垫球」同步。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-swap" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">自动换成更快的 <span class="info-tip" aria-hidden="true" data-tip="算出更快的就改锁它，原来那只放开，在一键扫荡里勾选了就会去抓。">ⓘ</span></span></label></div>
+      <div id="pp-pads" class="pp-pads"></div><p id="pp-lock" class="quiet" hidden></p></section>
     <div class="pp-foot"><p id="pp-say" role="status"></p><button id="pp-go" type="button" class="primary">开始垫步</button></div>
   </div>
 </section>
@@ -1142,7 +1133,7 @@
     <p id="house-error" class="quiet" role="status" hidden></p>
     <div data-house-pane="eggs" class="house-pane">
       <section class="set-group house-hero"><div><b id="egg-hero-title" class="house-big">正在看培育屋…</b><p id="egg-hero-sub" class="quiet" role="status"></p></div></section>
-      <section class="set-group"><header><h3>辅助位</h3><button id="egg-combo-go" type="button" class="ghost">换组合</button></header><div id="egg-aides" class="house-slots"></div></section>
+      <section class="set-group"><header><h3>百变怪和辅助位</h3><button id="egg-combo-go" type="button" class="ghost">换组合</button></header><div id="egg-aides" class="house-slots"></div></section>
       <section class="set-group"><header><h3>接下来 40 颗</h3><span class="quiet">点一颗看怎么才会闪</span></header>
         <div id="egg-cells" class="egg-cells" role="group" aria-label="接下来 40 颗蛋"></div>
         <div class="egg-legend"><span><i class="is-sure"></i>异色亲代就闪</span><span id="egg-lg-pal"><i class="is-pal"></i><span id="egg-lg-pal-text">放异色百变怪才闪</span></span><span><i class="is-berry"></i>再喂靛莓果才闪</span><span id="egg-lg-twin"><i class="is-twin"></i>和前一颗是双胞胎</span></div>
@@ -1155,17 +1146,16 @@
     </div>
     <div data-house-pane="wish" class="house-pane" hidden>
       <section class="set-group house-hero"><span class="house-pic" data-sprite="385"></span><div><b id="wish-title" class="house-big">正在看许愿…</b><p id="wish-sub" class="quiet" role="status"></p>
-        <div class="line"><button id="wish-now" type="button" class="primary" hidden>现在许愿</button><button id="wish-put" type="button" class="primary" hidden>放上基拉祈</button><span id="wish-said" class="quiet" role="status"></span></div></div></section>
+        <div class="line"><button id="wish-now" type="button" class="primary" hidden>现在许愿</button><span id="wish-said" class="quiet" role="status"></span></div></div></section>
       <div id="wish-body" class="house-pane">
-        <section class="set-group"><header><h3>接下来 20 次</h3><span class="quiet">许一次才往后走一格，等着不会跳过</span></header><div id="wish-rows"></div>
-          <div class="egg-legend"><span><i class="is-pal"></i>至尊晶洞、必闪蛋</span><span><i class="is-berry"></i>放上比克提尼，种类就变了</span></div></section>
-        <section id="wish-tip" class="set-group wish-tip" hidden><header><h3 id="wish-tip-title"></h3><input id="wish-boost" type="checkbox" class="filter-toggle" role="switch" aria-labelledby="wish-tip-title"></header><p id="wish-tip-text" class="quiet"></p></section>
-        <section class="set-group"><header><h3>到点自动许愿</h3><input id="wish-auto" type="checkbox" class="filter-toggle" role="switch" aria-label="到点自动许愿"></header><p class="quiet">基拉祈在辅助位上时，24 小时一到就许。许完愿它 24 小时内不能换下来。</p><p id="wish-note" class="quiet wish-note-lines" role="status"></p></section>
+        <section class="set-group"><header><h3>接下来 20 次</h3><span class="quiet">一天一次，哪天不许就往后推一天</span></header><div id="wish-rows"></div>
+          <div class="egg-legend"><span><i class="is-pal"></i>至尊晶洞、必闪蛋</span></div></section>
+        <section class="set-group"><header><h3>每天自动许愿</h3><input id="wish-auto" type="checkbox" class="filter-toggle" role="switch" aria-label="每天自动许愿"></header><p class="quiet">手里有基拉祈就行，不用放进培育屋。每天北京时间早上 7 点（夏令时 6 点）重新算一天，游戏页开着时到点就许。</p><p id="wish-note" class="quiet wish-note-lines" role="status"></p></section>
       </div>
     </div>
     <div data-house-pane="nurse" class="house-pane" hidden>
       <section class="set-group house-hero"><header><h3>孵蛋托管</h3><input id="egg-keep-on" type="checkbox" class="filter-toggle" role="switch" aria-label="孵蛋托管"></header><p id="egg-keep-note" class="quiet" role="status"></p></section>
-      <section class="set-group"><header><h3>辅助组合</h3><span class="quiet">有异色百变怪先用异色的</span></header><p id="egg-combo-note" class="quiet" role="status"></p><div id="egg-combos" class="combos"></div>
+      <section class="set-group"><header><h3>辅助组合</h3><span class="quiet">百变怪有自己的位置，两个辅助位都能放别的</span></header><p id="egg-combo-note" class="quiet" role="status"></p><div id="egg-combos" class="combos"></div>
         <div id="egg-own" class="egg-own" hidden></div>
         <details id="egg-combos-rest" class="combos-rest" hidden><summary id="egg-combos-rest-n"></summary><div id="egg-combos-idle" class="combos"></div></details></section>
       <section class="set-group"><header><h3>喂树果</h3></header>
@@ -1401,8 +1391,8 @@
           <li><strong>垫球：开始垫步</strong> 只用选的那只一直打，到选好的 K 的前一球停下来，退回原来的地图，叮一声（可以关掉），页面上方写明下一球留给谁，由您自己去抓。垫之前在做的任务会接着做，但不会去碰那一球。途中有一球会抓到垫的那只时，换另一只代垫那一球；谁抛都会中的那一球，会先停在它前面。停下以后，路上碰到没抓过的卡比兽、洛托姆这类定点，打赢也会用掉那一球，所以会先把战斗停住。</li>
           <li><strong>垫球抓</strong> 在「战斗 → 一键扫荡」的「抓捕方式」里选。先把勾选的精英 1–5 阶、第 6 阶闪光挑战和联盟打一圈，这些不抛球；再把勾选里要抓的放在一起排：每个会中的球给谁、前面用谁垫，各种次序都算一遍，取总用时最短的。比如只有游走能中的那一球先抓游走的，什么都能中的留给别的。抓到一只、解开了新的挑战，就先去打完，再回来接着抓。</li>
           <li><strong>垫球抓：用谁垫</strong> 点「开始计算」，给每只配一支打得最快的队伍，在副本里真打几轮，算出多久抛一球；不点也行，开始扫荡时会先算。没勾选的只拿来垫，不会去抓。每一行右边写着排在第几个 K 抓，下面写着先后和大概要多久。</li>
-          <li><strong>垫球抓：锁住一只一直垫</strong> 打开「锁住最快的来垫」，算完时间就锁住最快的那只：只拿来垫，不会抓它，直到您自己解锁。和「垫球」页是同一把锁，那边已经锁了一只的，就算不是最快也不换；后面解锁了更快的也不换。打开「自动换成更快的」（两页都有，是同一个开关），算出更快的就改锁它，原来那只放开，在扫荡里勾选了就会去抓；快不到 5% 的不换，正在垫步时不换，新解锁的要先算过时间。自己在「垫球」页选了一只不是最快的，这个开关会关掉，以您选的为准。垫的时候仍是哪只最快就用哪只。每日团闪和 Mega 团会换，抛了很多球、每球机会涨过 5% 的留不久，这几种都不锁。会抓到它的那一球，自动换别的代垫。普通神兽对同一只抛满 250 球后，每多抛一球机会涨 0.1%，会越来越常换；精英异色一直是 1%。</li>
-          <li><strong>垫球：优先用团闪垫</strong> 「垫球」页、「一键扫荡」和一键日常的「团闪留着垫球」是同一个开关，在哪边开都一样。打开后，只要今天还有没抓到的团闪，就先用它垫，不管它是不是最快；一键日常不去打它。锁着的神兽不会因此解开：会抓到团闪的那一球、团闪快到 150 球保底时，换锁着的那只来垫，今天的团闪都抓完了也接着用它。团闪离换下一只不到 1 小时还没抓到，一键日常照旧直接去打。</li>
+          <li><strong>垫球抓：锁住一只一直垫</strong> 打开「锁住最快的来垫」，算完时间就锁住最快的那只：只拿来垫，不会抓它，直到您自己解锁。和「垫球」页是同一把锁。「自动换成更快的」默认打开（两页都有，是同一个开关），后面算出更快的就改锁它，关掉就一直锁着原来那只；换锁时原来那只放开，在扫荡里勾选了就会去抓；快不到 5% 的不换，正在垫步时不换，新解锁的要先算过时间。自己在「垫球」页选了一只不是最快的，这个开关会关掉，以您选的为准。垫的时候仍是哪只最快就用哪只。每日团闪和 Mega 团会换，抛了很多球、每球机会涨过 5% 的留不久，这几种都不锁。会抓到它的那一球，自动换别的代垫。普通神兽对同一只抛满 250 球后，每多抛一球机会涨 0.1%，会越来越常换；精英异色一直是 1%。</li>
+          <li><strong>垫球：优先用团闪垫</strong> 默认打开。「垫球」页、「一键扫荡」和一键日常的「团闪留着垫球」同步，改一处都变。只要今天还有没抓到的团闪，就先用它垫，不管它是不是最快；锁着的神兽不会因此解开，会抓到团闪的那一球换锁着的来垫。没打算抓团闪时，对它抛满 150 球保底的那一下照抛，白得一只，再用下一个地区的接着垫。一键日常：您锁了一只来垫以后才把团闪留着，没锁就照常每天去打；自己动过开关的按您选的。离换下一只不到 1 小时还没抓到，日常照旧直接去打。</li>
           <li><strong>垫球抓：要注意的</strong> 切走页面或最小化时会先退出那场，免得游戏回来一口气补打、把会中的球抛过头；一直挂着请打开「最小化保持在线」。游戏的「自动捕捉」要开着。想对着一只一直打到抓到为止，把「抓捕方式」换成「反复打」。</li>
           <li><strong>盖诺赛克特卡带</strong> 在「传说精英」的合众列表选水流、闪电、火焰或冰冻卡带，可单独模拟普通捕捉和异色捕捉。</li>
           <li><strong>状态卡和连输就跳过</strong> 扫荡时最上面显示正在打谁、胜率、连输几场、每个球抓到的机会。同一个目标连输您设的场数、一个球都没扔出，就换下一个，原因列在下面。</li>
@@ -1498,10 +1488,10 @@
           <li><strong>路闪树果</strong> 路闪会按每个地区的闪光率选择星桃果，比较稀有度果子与谜芝果的组合。只自动使用在「怎么抓」里点亮且超过保留数量的树果。当前路线的特殊现象和城镇问号格可能随换图消失。列表展示接下来最多 32 个闪点，没有排到不等于全天都没有机会。</li>
           <li><strong>路闪：快到时提醒</strong> 打开「路闪预测」后，离下一只异色还差 20 场时会响一声，并写明准备抓谁。场数和要不要响在「怎么抓」最下面的「提前提醒」里改，改了就一直记着，填 0 是不提醒。这时先别切走或最小化：页面一停，游戏回来后会在原来的地图上把落下的场次一口气补打完，来不及去目标那里。一定要切走的话，先在「设置」里打开「最小化保持在线」「静音保活」「刷新网页后接着做」。</li>
           <li><strong>路闪：全自动和愿望单</strong> 打开「全自动」后，每只异色先抓您为那一场选定的，没选就按愿望单从上往下找。愿望单可以按家族、未收集、市场热门加入。同一个家族的异色放满以后，再抓会被游戏换成经验，所以这样的会自动跳过，改抓下一个；您选定的那只遇到这种情况也会写明。不会改动您的队伍，吃果子要另外点亮。第一次打开会先说明封号风险。选择「去最快的图刷场次」后，先试灰色徽章前三场野怪就重开的跑法，再和整图路线比较。每种至少测 12 场，按含重开在内的每 K 用时自动择快。靠近闪点时优先抓目标。下面的「愿望单外的也抓，稀有的先轮着来」默认打开：愿望单里碰不到的那一场，也换图去抓，不留给灰色徽章的波波和拉达；先挑几乎必抓的，每个家族轮一次，先轮稀有的，再少见，再常见，放满了会换成经验的自动跳过。选了「抓没收集的」时，先抓没收集的，没有了才轮。除了您点亮的蔓莓果，不为它们吃别的果子（选「什么都抓」时按您点亮的吃）；也不打断列表里别的任务。当前路线已经生成的特殊现象会优先保留。「有图鉴但没留的家族」指图鉴里有过异色、现在整个家族一只异色都没留的；愿望单能加，选人时也能排在前面。全自动会记住上次开没开，重新打开网页后照样接着。</li>
-          <li><strong>蛋屋：蛋</strong> 在「异色 → 蛋屋」。第几颗蛋会不会闪早就定好了，这里一格一颗列出后面 40 颗：绿的由异色亲代来下就闪；黄的还要在辅助位放上异色百变怪；紫的还要在下蛋之前喂靛莓果。点一格，会写明这颗抽到多少、差在哪、现在轮到谁来下。放着吉利蛋这类时会有双胞胎，第二颗跟着第一颗，左边是虚线。时间跟着设置走：打开「加速果」时按喂果子算，库存喂完改回每颗约 4 小时；加速果不缩短孵化。</li>
-          <li><strong>蛋屋：许愿</strong> 基拉祈第几次许愿得什么也早就定好，等着不会跳过，许一次才往后走一格。上面一行是只放基拉祈，下面一行是旁边再放比克提尼。变成至尊晶洞或必闪蛋的那次会提醒，打开旁边的开关，托管到时就把百变怪换成比克提尼，许完再换回来，要让出至少 6 小时。必闪蛋是谁按您现在的收藏算，没有异色的家族优先。</li>
-          <li><strong>蛋屋：托管</strong> 打开后自动放百变怪和亲代、打开孵好的蛋，会闪的蛋按愿望单来下。辅助位上的精灵放上以后 6 小时内动不了，许过愿的基拉祈是 24 小时，到时间才换。百变怪先用异色的，等阶高的优先。「自动挑」按您的加速果库存，挑一天出异色最多的组合：果子少时是蛇纹熊，果子用不完时是吉利蛋，比现在的好一成以上才换。组合右上角的「禁」点亮后，自动就不会选它，您自己点它照样能用；放了也没好处的会收到「现在用不上的」里。</li>
-          <li><strong>蛋屋：愿望单和亲代</strong> 「全部未收集」把进化后才有的也算进去，比如有伊布、没有水伊布，也会孵伊布。同种亲代优先用空闲的，需要时会临时借用队员，可能影响正在进行的战斗，下完那颗蛋马上归还，换下来的亲代也会换回去。愿望单空着时照常下蛋，遇到能闪的就停下留给您：百变怪能撤就先撤，还不能动时就把会下蛋的先请出来。有异色却用不上时，愿望单会写明原因，比如在地下通道里、在交换里，或者是赌场奖品不能下蛋。</li>
+          <li><strong>蛋屋：蛋</strong> 在「异色 → 蛋屋」。第几颗蛋会不会闪早就定好了，这里一格一颗列出后面 40 颗：绿的由异色亲代来下就闪；黄的还要在辅助位放上异色百变怪（放在百变怪自己的位置不算）；紫的还要在下蛋之前喂靛莓果。点一格，会写明这颗抽到多少、差在哪、现在轮到谁来下。放着吉利蛋这类时会有双胞胎，第二颗跟着第一颗，左边是虚线。时间跟着设置走：打开「加速果」时按喂果子算，库存喂完改回每颗约 4 小时；加速果不缩短孵化。</li>
+          <li><strong>蛋屋：许愿</strong> 有基拉祈就能每天许一次，不用放进培育屋，每天北京时间早上 7 点（夏令时 6 点）重新算一天。第几次得什么早就定好，等着不会跳过，哪天不许就往后推一天。这里列出后面 20 次各得什么、最早是哪天，至尊晶洞和必闪蛋标成黄的。奖励按等阶最高的那只基拉祈算。打开「每天自动许愿」，游戏页开着时到点就许。必闪蛋是谁按您现在的收藏算，没有异色的家族优先。</li>
+          <li><strong>蛋屋：托管</strong> 打开后自动放百变怪和亲代、打开孵好的蛋，会闪的蛋按愿望单来下。百变怪有自己的位置，不占辅助位，放普通的就能下蛋；异色百变怪放到辅助位才加异色机会。两个辅助位按组合来放：每种组合写的是主要那只，另一只自动配出异色最多的。影响蛋的几种（异色百变怪、吉利蛋这类、孵出来等级高的、比克提尼、蒂安希）放上以后 4 小时内动不了，其余随时能取，但正在找的东西从头算。「自动挑」按您的精灵和加速果库存，挑一天出异色最多的组合，比现在的好一成以上才换。组合右上角的「禁」点亮后，自动就不会选它，您自己点它照样能用；放了也没好处的会收到「现在用不上的」里。</li>
+          <li><strong>蛋屋：愿望单和亲代</strong> 「全部未收集」把进化后才有的也算进去，比如有伊布、没有水伊布，也会孵伊布。同种亲代优先用空闲的，需要时会临时借用队员，可能影响正在进行的战斗，下完那颗蛋马上归还，换下来的亲代也会换回去。愿望单空着时照常下蛋，遇到能闪的就停下留给您：先把百变怪从它的位置拿下来；异色百变怪在辅助位上时，就把会下蛋的先请出来。有异色却用不上时，愿望单会写明原因，比如在地下通道里、在交换里，或者是赌场奖品不能下蛋。</li>
         <li><strong>自动练级：自选名单</strong> 在「培养 → 自动练级」。队伍和培育屋共用一份「只练这几只」，点一下加入，用箭头排先后。只认您选中的那一只，同家族的其他成员不会进来。名单练满后默认停下，也可以改成「练别的」。名单空着时按默认的次序：有等阶的异色、其他异色、有等阶的普通、其余的，同一档里阶数高、等级高的在前。</li>
           <li><strong>自动练级：队伍</strong> 野外打赢一场，队里每只都拿一整份经验。选好同时练几只，插件就把队里练满的、最弱的几只换成要练的，练满一只换下一只，其余的当打手不动。名单里的在排队时，会顶掉队里没满级、又不在名单里的。这是游戏的规则：路上换的队员，到下个宝可梦中心或重开这一章时才上场，在那之前换下来的照常打。「伙伴也跟着换」打开时，伙伴练满了就换成队里最该练的那只。十分钟里打输两次会自动少带一只。关掉时，原来的队伍、预设和伙伴都放回去；您自己换过队伍，就按您换的来。打神兽、联盟、活动和爬塔时不给经验，它也不动队伍。</li>
           <li><strong>自动练级：培育屋</strong> 练级只用寄放位，辅助位上的精灵完全不动。有空位就放进去，没有空位时换下练满的、或者不在名单里的。选中的那只在出战、预设队伍、伙伴、地下通道或辅助位时，会写明它在哪，腾出来马上放。放不进去就隔十分钟再试。阿尔宙斯、酋雷姆、洛托姆、盖诺赛克特、代欧奇希斯这类一次只能放一个形态，练满一个再换下一个。名单空着时，糖果由同地区同家族没满级的平分，家里有异色就挂异色。下一颗蛋会闪时，等它下来再换。</li>

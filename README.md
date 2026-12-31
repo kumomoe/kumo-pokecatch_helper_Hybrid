@@ -1,7 +1,7 @@
 # 蛛 · 重构版
 
 > **本插件完全免费，源码公开，可自由使用和修改，但禁止商用，请勿花钱购买。**
-> 适用于 [PokeCatch Online](https://pokecatch-online.app/)，已适配游戏 v0.6.354，其中地下通道已适配 v0.6.401。电脑用 Chrome 或 Edge，手机用支持 MV3 扩展的浏览器。
+> 适用于 [PokeCatch Online](https://pokecatch-online.app/)，已适配游戏 v0.6.41。电脑用 Chrome 或 Edge，手机用支持 MV3 扩展的浏览器。
 
 **[下载最新正式版：重构版 v1.0.17](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v101.0.17/releases/kumo-pokecatch-v101.0.17.zip)**
 

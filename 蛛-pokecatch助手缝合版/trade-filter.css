@@ -459,7 +459,7 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
   box-shadow: 0 0 8px rgba(34, 197, 94, 0.45);
 }
 
-#pen-res .pen-res .meta > b {
+#pen-res .pen-guest .pen-name:has(.spider-pen-eta) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

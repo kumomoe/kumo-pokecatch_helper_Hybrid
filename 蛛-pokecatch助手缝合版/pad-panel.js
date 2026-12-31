@@ -1,7 +1,7 @@
 // 「一键扫荡」里的抓捕方式：垫球抓还是反复打；垫球抓时列出每只打一球要多久、排好的先后
 (() => {
   'use strict';
-  const { GOALS } = globalThis.SpiderPadPlan;
+  const { GOALS, raidFirst } = globalThis.SpiderPadPlan;
   const make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text != null) el.textContent = text; return el; };
   const num = n => n.toLocaleString('en-US');
   const label = one => (one.shiny && one.type !== 'raid' ? '异色' : '') + one.name;
@@ -14,7 +14,7 @@
     window.SpiderSprite?.(face, one.foe, one.shiny);
     who.append(make('b', '', label(one)), make('i', 'pp-tag is-' + one.type, GOALS[one.type]));
     if (one.lost >= .01) who.append(make('small', '', '会输 ' + Math.round(one.lost * 100) + '%'));
-    el.append(face, who, make('span', 'pp-secs', ok ? secs(one.secs) : one.later ? '抓到前一只才轮到' : one.pad === false ? '不能垫' : one.bad || '还没算'), make('span', 'pp-pick', end));
+    el.append(face, who, make('span', 'pp-secs', ok ? secs(one.secs) : one.pad === false ? '不能垫' : one.bad || '还没算'), make('span', 'pp-pick', end));
     return el;
   }
   /* 「开始计算」：一只一只算，算出一只更新一只；算完存起来，两页共用。再点一次就停 */
@@ -77,7 +77,7 @@
       box.hidden = method() !== 'pad';
       if (!view?.prefs) return;
       eat.checked = view.prefs.eat; keep.checked = view.prefs.keep || !!view.prefs.pick;
-      first.checked = view.prefs.raid; swap.checked = view.prefs.swap; swap.closest('label').hidden = !keep.checked;
+      first.checked = raidFirst(view.prefs); swap.checked = view.prefs.swap; swap.closest('label').hidden = !keep.checked;
       const { lock } = view, note = lock ? '锁着' + label({ ...lock, type: '' }) + '，' + (lock.away ? '现在没开放，开了就用它垫。' : '只拿来垫，不会抓它。') + '关掉就解锁' + (lock.grown ? '。已经抛过 ' + num(lock.tries) + ' 球，每球 ' + (lock.p * 100).toFixed(1) + '% 会抓到它，会越来越常换别的代垫' : '')
         : view.prefs.keep ? '算完时间就锁住最快的那只。团闪和 Mega 团会换，不锁' : '锁住以后只拿来垫、不抓，您关掉才解锁';
       if ($('pad-keep-note').textContent !== note) $('pad-keep-note').textContent = note;

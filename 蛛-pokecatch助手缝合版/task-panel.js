@@ -68,9 +68,9 @@
     // 团闪留着垫球：日常不打它，留给垫球抓
     const padOn = $('daily-pad-on');
     padOn.onchange = async () => { await send('mega-pad', { op: 'set', patch: { raid: padOn.checked } }); drawn = ''; await apply(send('mega-tasks')); };
-    void send('mega-pad', { op: 'read' }).then(reply => { if (reply?.prefs) padOn.checked = reply.prefs.raid; }).catch(() => {});
+    void send('mega-pad', { op: 'read' }).then(reply => { if (reply?.prefs) padOn.checked = window.SpiderPadPlan.raidKept(reply.prefs); }).catch(() => {});
     // 「垫球」和「一键扫荡」里的「优先用团闪垫」是同一个开关，在那边改了这里跟着变
-    chrome.storage.onChanged.addListener((changes, area) => { const now = area === 'local' && changes.spiderPadV1?.newValue; if (now) padOn.checked = now.raid === true; });
+    chrome.storage.onChanged.addListener((changes, area) => { const now = area === 'local' && changes.spiderPadV1?.newValue; if (now) padOn.checked = window.SpiderPadPlan.raidKept(now); });
     function drawKeep(raid) {
       const pic = $('daily-pad-pic'), foe = raid?.on && raid.foe || 0;
       $('daily-pad').hidden = !raid?.on;

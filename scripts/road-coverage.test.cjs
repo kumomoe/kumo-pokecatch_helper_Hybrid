@@ -574,9 +574,9 @@ test('按图鉴排除重复形态只影响新规则，原未收集、手选及�
   assert.ok(c.SpiderWish.match({t:'mon',id:47902},wash));assert.ok(c.SpiderWish.match(entry,list.find(x=>x.id===26)));
 });
 
-// 游戏 v0.6.40 起的辅助位：百变怪放在这里，不占寄放位
+// 游戏 v0.6.41 起：百变怪有自己的位置，不占寄放位也不占辅助位
 const SUPPORTS={eggs:{mons:[132],v:[1.03,1.05,1.08,1.12,1.18,1.25,1.3]}};
-const supportsFor=()=>({supportKey:id=>id===132?'eggs':null,supportLeft:()=>0,supportRank:()=>0,support:()=>null,pensionDitto:()=>null,penWish:()=>null,wishGifts:()=>[]});
+const supportsFor=()=>({supportKey:id=>id===132?'eggs':null,supportOf:m=>m.id===132&&m.shiny?'eggs':null,toLay:()=>({}),supportLeft:()=>0,supportRank:()=>0,support:()=>null,pensionDitto:()=>null,wishLeft:()=>null,wishMon:()=>null,wishGifts:()=>[]});
 test('亲代在队伍、伙伴或排班中仍可登记借用，不改动原来的位置',()=>{
   const {s,c,g,ns,ask}=fixture();
   const mon={id:70062,uid:'fire',shiny:true,level:82,reg:'kanto'};
@@ -604,7 +604,7 @@ function wishParentWorld(){
   const {s,c,g,ns,ask,load,storage}=fixture();
   const fire={id:70062,uid:'parent',shiny:true,level:80,reg:'kanto'};
   const mon=(id,uid)=>({id,uid,level:30,reg:'kanto'});
-  const water=mon(7,'water'),pen={laid:29,eggs:[],mons:[{mon:mon(132,'ditto'),sup:1},{mon:water}]};
+  const water=mon(7,'water'),pen={laid:29,eggs:[],mons:[{mon:mon(132,'ditto'),sup:1,lay:1},{mon:water}]};
   const heroes=['lead','parent'];
   Object.assign(s,{team:[...heroes],road:[...heroes],teamSets:{list:[[...heroes]],on:0},eventTeams:{'zone:150':[...heroes]},teamAway:{},
     mons:[mon(25,'lead'),fire,mon(9,'sub')]});

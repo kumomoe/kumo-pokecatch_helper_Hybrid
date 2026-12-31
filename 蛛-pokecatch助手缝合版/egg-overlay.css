@@ -367,28 +367,28 @@
 }
 
 /* 左侧寄放中：下一颗蛋高亮标注 */
-#pen-res .pen-res.segg-next-parent,
-#pen-res .pen-res.segg-next-parent-shiny,
-#pen-res .pen-res.segg-next-parent-berry {
+#pen-res .pen-guest.segg-next-parent,
+#pen-res .pen-guest.segg-next-parent-shiny,
+#pen-res .pen-guest.segg-next-parent-berry {
   position: relative !important;
   overflow: visible !important;
 }
 
-#pen-res .pen-res.segg-next-parent {
+#pen-res .pen-guest.segg-next-parent {
   box-shadow: 0 0 0 2px #f59e0b, 0 2px 8px rgba(245, 158, 11, 0.35) !important;
   border-color: #f59e0b !important;
 }
 
-#pen-res .pen-res.segg-next-parent-shiny {
+#pen-res .pen-guest.segg-next-parent-shiny {
   box-shadow: 0 0 0 2.5px #ef4444, 0 0 12px rgba(239, 68, 68, 0.5) !important;
   border-color: #ef4444 !important;
-  background: linear-gradient(135deg, rgba(254, 243, 199, 0.92), rgba(254, 226, 226, 0.88)) !important;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(239, 68, 68, 0.2)) !important;
 }
 
-#pen-res .pen-res.segg-next-parent-berry {
+#pen-res .pen-guest.segg-next-parent-berry {
   box-shadow: 0 0 0 2.5px #7c3aed, 0 0 12px rgba(124, 58, 237, 0.45) !important;
   border-color: #7c3aed !important;
-  background: linear-gradient(135deg, rgba(237, 233, 254, 0.92), rgba(255, 237, 213, 0.88)) !important;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.24), rgba(245, 158, 11, 0.16)) !important;
 }
 
 .segg-parent-badge {
@@ -428,15 +428,15 @@
 }
 
 /* 右侧孵化器：闪蛋高亮标注 */
-#pen-eggs .pen-egg.segg-egg-shiny {
+#pen-eggs .pen-nest.segg-egg-shiny {
   position: relative !important;
   overflow: visible !important;
   box-shadow: 0 0 0 2.5px #f59e0b, 0 0 14px rgba(245, 158, 11, 0.55) !important;
   border-color: #f59e0b !important;
-  background: linear-gradient(135deg, rgba(254, 249, 195, 0.96), rgba(254, 215, 170, 0.92)) !important;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(239, 68, 68, 0.16)) !important;
 }
 
-#pen-eggs .pen-egg.segg-egg-spiky {
+#pen-eggs .pen-nest.segg-egg-spiky {
   position: relative !important;
   overflow: visible !important;
   box-shadow: 0 0 0 2.5px #facc15 !important;

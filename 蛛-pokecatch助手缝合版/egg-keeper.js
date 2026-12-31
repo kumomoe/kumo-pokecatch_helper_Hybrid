@@ -3,8 +3,8 @@
   'use strict';
   if (globalThis.SpiderEggRequest) return;
   const SETTINGS = 'spiderEggKeepV1', RUN = 'spiderEggKeepRunV1', TRAIN = 'spiderPenTrainV1', TRAINED = 'spiderPenTrainRunV1', PICKS = 'spiderTrainPicksV1', STAY = 'spiderEggStayV1', WISH = SpiderWish.KEYS.egg, HOUR = 3600000;
-  // combo：辅助组合，空的是还没挑过；ban：自动不会选的；own：自己搭的两只；wish：到点自动许愿；boost：值得时放上比克提尼
-  const DEFAULTS = {on:false, account:null, fill:false, feed:false, keep:5, speed:false, speedKeep:20, combo:'', ban:[], own:[], wish:false, boost:false};
+  // combo：辅助组合，空的是还没挑过；ban：自动不会选的；own：自己搭的两只；wish：每天自动许愿
+  const DEFAULTS = {on:false, account:null, fill:false, feed:false, keep:5, speed:false, speedKeep:20, combo:'', ban:[], own:[], wish:false};
   const Combos = globalThis.SpiderEggCombos, DITTO = 132;
   // stay：为了留住会闪的蛋，先请出来的那几只，留完了放回去
   const LOANS='spiderEggParentLoansV1';
@@ -31,7 +31,7 @@
     const list = value => Array.isArray(value) ? value.filter(x => typeof x === 'string').slice(0, 20) : [];
     settings = {on:next.on === true, account:next.account || null, fill:next.fill===true, feed:next.feed === true, speed:next.speed === true,
       speedKeep:Math.min(9999, Math.max(0, Math.floor(Number(next.speedKeep)) || 0)), keep:Math.min(999, Math.max(0, Math.floor(Number(next.keep)) || 0)),
-      combo:typeof next.combo === 'string' ? next.combo : '', ban:list(next.ban), own:list(next.own).slice(0, 2), wish:next.wish === true, boost:next.boost === true};
+      combo:typeof next.combo === 'string' ? Combos.OLD[next.combo] || next.combo : '', ban:list(next.ban).filter(key => !Combos.OLD[key]), own:list(next.own).slice(0, 2), wish:next.wish === true};
     if (!settings.on) note = aideNote = '';
     restUntil = wishRest = 0;
   }
@@ -260,61 +260,56 @@
 
   /* ---------- 辅助位 ---------- */
   const span = ms => { const min = Math.ceil(ms / 60000), hours = Math.floor(min / 60); return hours ? hours + ' 小时' + (min % 60 ? ' ' + min % 60 + ' 分' : '') : min + ' 分钟'; };
-  const palOf = state => state.pool.find(x => x.id === DITTO) || null, secondOf = state => state.aides.find(x => !x.ditto) || null;
   function combosOf(state) {
     kinds ||= call('aide-kinds');
-    const pal = palOf(state);
-    return Combos.rank({kinds, pool:state.pool, pal, sd:state.sdBest, slots:state.eggSlots, speed:state.speed, keep:settings.speedKeep, feed:settings.speed, belue:state.berries, belueKeep:settings.keep, useBelue:settings.feed,
-      lay:state.each / 60000, parent:state.base.parent, ban:settings.ban, aideSlots:state.aideSlots});
+    return Combos.rank({kinds, pool:state.pool, ditto:state.ditto || state.dittos.length > 0, here:state.aides.map(x => x.uid), slots:state.eggSlots, speed:state.speed, keep:settings.speedKeep, feed:settings.speed, belue:state.berries, belueKeep:settings.keep, useBelue:settings.feed,
+      lay:state.each / 60000, hatch:270, parent:state.base.parent, ban:settings.ban, aideSlots:state.aideSlots});
   }
-  // 比克提尼只在能换来至尊晶洞或必闪蛋时才值得，它得占掉百变怪的位置 6 小时
-  const worth = row => !!row?.up && (row.up.key === 'egg' || row.up.key === 'geode' && row.up.t === 4) && row.own?.key !== row.up.key;
-  // 现在该放哪两只。row 是选中的组合
+  // 现在该放哪两只。row 是选中的组合，now 是现在正好放着的那种
   function wanted(state) {
-    const pal = palOf(state), rows = combosOf(state), now = secondOf(state);
-    if (settings.combo === 'own') return {rows, row:null, list:settings.own.map(uid => state.pool.find(x => x.uid === uid)).filter(Boolean)};
-    const row = settings.combo && settings.combo !== 'auto' ? rows.find(x => x.key === settings.combo) : Combos.choose(rows, now?.key);
-    if (row?.key === 'train') return {rows, row, list:row.why ? [] : row.pair};
-    const star = row?.key === 'wish' && now?.key === 'wish' && settings.boost && call('wish-state', {count:1});
-    if (star && star.left === 0 && star.helper && worth(star.rows[0])) return {rows, row, boost:true, list:[now, state.pool.find(x => x.uid === star.helper.uid)]};
-    // 还没挑过组合的，第二个位置上玩家自己放的先不动
-    const second = !settings.combo && now ? now : row && !row.why ? row.second : null;
-    return {rows, row, list:[pal, second].filter(Boolean)};
+    const rows = combosOf(state), here = uid => state.aides.some(x => x.uid === uid), now = rows.find(x => !x.why && x.pair.every(y => here(y.uid)))?.key || '';
+    if (settings.combo === 'own') return {rows, row:null, now, list:settings.own.map(uid => state.pool.find(x => x.uid === uid)).filter(Boolean)};
+    // 还没挑过组合的，玩家自己放的辅助先不动，只管百变怪的位置
+    if (!settings.combo && state.aides.length) return {rows, row:null, now, list:[], mine:true};
+    const row = settings.combo && settings.combo !== 'auto' ? rows.find(x => x.key === settings.combo) : Combos.choose(rows, now);
+    return {rows, row, now, list:row && !row.why ? row.pair : []};
   }
   function aideStep(state, plan) {
     aideNote = '';
-    const want = wanted(state).list.slice(0, state.aideSlots), here = state.aides, missing = want.filter(x => !here.some(y => y.uid === x.uid));
-    if (!missing.length) return false;
-    const into = missing.find(x => x.id === DITTO) || missing[0], many = key => !!(kinds[key]?.each || kinds[key]?.add), spare = here.filter(x => !want.some(y => y.uid === x.uid)).sort((x, y) => x.left - y.left);
-    // 效果一样的只能对换；放不到一起的，先换掉那一只
-    const out = here.find(x => x.key === into.key && !many(x.key)) || spare.find(x => Combos.clash(kinds, x, into)) || (here.length < state.aideSlots ? null : spare[0]);
-    if (out?.left > 0) { aideNote = '再过 ' + span(out.left) + '，才能把' + out.name + '换成' + into.name; return false; }
-    // 会闪的那颗还没下，百变怪先不走
-    const [next] = plan;
-    if (out?.ditto && into.id !== DITTO && next?.name && !next.ordinary && next.result !== 'none') { aideNote = '下一颗会闪，下来以后再把百变怪换成' + into.name; return false; }
-    return acting(state)({act:'aide', uid:into.uid, ...out && {out:out.uid}}, '辅助位放上' + (into.shiny ? '异色' : '') + into.name + (out ? '，换下' + out.name : ''));
+    const act = acting(state), want = wanted(state).list.slice(0, state.aideSlots), here = state.aides, missing = want.filter(x => !here.some(y => y.uid === x.uid)), [next] = plan;
+    if (missing.length) {
+      const into = missing.find(x => x.id === DITTO) || missing[0], many = key => !!(kinds[key]?.each || kinds[key]?.add), spare = here.filter(x => !want.some(y => y.uid === x.uid)).sort((x, y) => x.left - y.left);
+      // 效果一样的只能对换；放不到一起的，先换掉那一只
+      const out = here.find(x => x.key === into.key && !many(x.key)) || spare.find(x => Combos.clash(kinds, x, into)) || (here.length < state.aideSlots ? null : spare[0]);
+      if (out?.left > 0) aideNote = '再过 ' + span(out.left) + '，才能把' + out.name + '换成' + into.name;
+      // 会闪的那颗还没下，异色百变怪先不走
+      else if (out?.ditto && into.id !== DITTO && next?.name && !next.ordinary && next.result !== 'none') aideNote = '下一颗会闪，下来以后再把百变怪换成' + into.name;
+      else if (out || here.length < state.aideSlots) return act({act:'aide', uid:into.uid, ...out && {out:out.uid}}, '辅助位放上' + (into.shiny ? '异色' : '') + into.name + (out ? '，换下' + out.name : ''));
+    }
+    // 没有百变怪在下蛋：放一只到它自己的位置，普通的就行
+    const [pal] = state.dittos;
+    return !state.ditto && !!pal && act({act:'lay', uid:pal.uid}, (pal.shiny ? '异色' : '') + '百变怪放到它的位置');
   }
   const GIFTS = {'berry-sitrus':'文柚果', 'golden-razz-berry':'金色蔓莓果', 'exp-candy-big':'经验糖果', money:'金钱', 'rare-candy':'神奇糖果', geode:'晶洞', hatch:'全部孵好', 'belue-berry':'靛莓果', 'starf-berry':'星桃果', levels:'升级', egg:'必闪蛋'};
-  // 基拉祈在辅助位上、24 小时到了就许愿。等比克提尼时先不许
-  function wishStep(state) {
-    if (!settings.wish || !state.aides.some(x => x.key === 'wish')) return false;
+  // 有基拉祈就一天许一次，不用放进培育屋
+  function wishStep() {
+    if (!settings.wish) return false;
     const info = call('wish-state', {count:1});
-    wishNote = '';
-    if (info.left !== 0) { wishRest = Date.now() + 60000; return false; }
-    if (settings.on && settings.combo === 'wish' && settings.boost && info.helper && worth(info.rows[0]) && !info.helperIn) { wishNote = '这次等比克提尼放上去再许' + (aideNote ? '，' + aideNote : ''); return false; }
-    const reply = call('wish-make', {account:state.account, made:info.made});
-    wishRest = Date.now() + 60000;
+    wishNote = info.star ? '' : '手里没有基拉祈';
+    wishRest = Date.now() + Math.min(600000, Math.max(60000, info.left || 0));
+    if (info.left !== 0) return false;
+    const reply = call('wish-make', {account:info.account, made:info.made});
     if (!reply.ok) { wishNote = reply.text; return false; }
     const {key, n, name} = reply.gift;
     wished = [{at:Date.now(), key, n, name}, ...wished].slice(0, 10);
     log('许愿得到' + (GIFTS[key] || key) + (name ? '：异色' + name : n > 1 ? ' ×' + n : ''));
     return true;
   }
-  /* 会闪的蛋要先留着：百变怪能撤就撤下来；放上还不到 6 小时、动不了的，就把会下蛋的请出来 */
+  /* 会闪的蛋要先留着：百变怪从它的位置拿下来就停了。放在辅助位上的异色百变怪也能让大家下蛋，又动不了，就把会下蛋的请出来 */
   function pause(state, why) {
-    const act = acting(state), pal = state.aides.find(x => x.ditto), mon = state.mons.find(x => x.lays);
-    if (!pal || !mon) return false;
-    if (!pal.left) return act({act:'take', uid:pal.uid}, '撤下百变怪，' + why);
+    const act = acting(state), mon = state.mons.find(x => x.lays);
+    if (!mon) return false;
+    if (state.layer && !state.aides.some(x => x.ditto)) return act({act:'take', uid:state.layer.uid}, '撤下百变怪，' + why);
     saveStay({account:state.account, uids:[...stay?.account === state.account ? stay.uids : [], mon.uid]});
     return act({act:'take', uid:mon.uid}, mon.name + '先出来，' + why);
   }
@@ -428,7 +423,7 @@
       return giveBack(state, runs.filter(x => x.account === account && first > x.k));
     }
     if (!state.ditto) {
-      note = settings.combo === 'train' ? '现在放的是只练级的组合，不下蛋' : aideNote || (settings.combo === 'own' ? '您搭的组合里没有百变怪，不下蛋' : '没有可用的百变怪，请检查仓库、队伍、预设和排班');
+      note = '没有可用的百变怪，请检查仓库、队伍、预设和排班';
       restUntil = Date.now() + 15000;
       return;
     }
@@ -559,7 +554,7 @@
       await ready;
       if (!await checkLoan() || document.hidden) return;
       keeps=settings.on && Date.now()>=restUntil;
-      if (hopes) { const {state} = look(1); if (!state.busy && !state.server) wishStep(state); }
+      if (hopes) { const {state} = look(1); if (!state.busy && !state.server) wishStep(); }
       // 做成一步就接着做下一步，不等下一轮；中间让页面喘口气
       for (let i = 0; i < 40 && keeps && settings.on && await step(); i++) await new Promise(resolve => setTimeout(resolve, 80));
       // 关了托管，为留蛋请出来的也放回去
@@ -605,11 +600,11 @@
     let view = {};
     keepGot(3000);
     try {
-      const {state, plan, pace} = look(40), now = secondOf(state), {rows, row, list, boost} = wanted(state);
+      const {state, plan, pace} = look(40), {rows, row, list, now, mine:own} = wanted(state);
       const open=new Set(state.parents.filter(p=>!p.dup).map(p=>p.fam));
       const shiny=state.parents.filter(p=>p.shiny && !p.dup);
       view = {plan, pace:{...pace, at:undefined}, state:{...state, parents:undefined, next:undefined}, cells:cellsOf(state), turns:state.next.map(x => x.turn), wish:call('wish-state', {count:20}), kinds,
-        house:{rows, now:row?.key || '', using:state.aides, list, boost:!!boost, second:now, note:aideNote, hopes:wishNote},
+        house:{rows, now:row?.key || '', using:state.aides, list, on:now, own:!!own, note:aideNote, hopes:wishNote},
         shinyParents:shiny.map(p=>p.fam),borrowable:shiny.filter(p=>p.borrow).map(p=>p.fam),
         have:state.parents.map(p=>p.fam),full:state.parents.filter(p=>p.dup&&!open.has(p.fam)).map(p=>p.fam),taken:state.taken || {}};
     } catch (error) { view = {error:error.message}; }
@@ -651,5 +646,5 @@
       return {shiny:parents.filter(x => x.shiny).map(x => x.fam + ':' + x.monName + (x.dup ? '(已集齐)' : x.borrow ? '(可临时借用)' : '')), cannot:Object.entries(taken || {}).map(([fam, x]) => fam + ':' + x.name + x.text)};
     } catch (error) { return {error:error.message}; }
   }
-  globalThis.SpiderEggKeeper = {borrowing:()=>taking||!!loans[loanAccount],decide, levelOf, cellsOf, wanted, worth, placeFor, timeline, tick, parentsLog, training:() => ({...train, note:trainNote}), get note() { return note; }, get log() { return done; }};
+  globalThis.SpiderEggKeeper = {borrowing:()=>taking||!!loans[loanAccount],decide, levelOf, cellsOf, wanted, placeFor, timeline, tick, parentsLog, training:() => ({...train, note:trainNote}), get note() { return note; }, get log() { return done; }};
 })();

@@ -1311,8 +1311,10 @@
         else wait('等待孵化结果关闭');
         return;
       }
-      const egg=[...document.querySelectorAll('.pen-egg.ready[data-egg]:not(.hatching)')]
+      const egg=[...document.querySelectorAll('.pen-nest.ready[data-egg]:not(.hatching)')]
         .find(el=>el.dataset.egg===decision.egg);
+      // 蛋在另一个分页里时先翻过去
+      if(egg&&!egg.offsetParent){click(visible('[data-pen-tab="egg"]'),'打开蛋那一页',700);return;}
       if(egg){
         if(click(egg,'孵化目标蛋',2200))turns++;
         lastStage='';

@@ -93,7 +93,7 @@
     const names = new Map();
     for (const card of document.querySelectorAll('#screen-pension [data-uid], #screen-pension .pen-card, #screen-pension .pen-slot')) {
       const uid = card.dataset?.uid || card.querySelector?.('[data-uid]')?.dataset?.uid;
-      const txt = card.querySelector('.pen-name, strong, .name')?.textContent?.replace(/[✨★✦]/g, '').trim();
+      const txt = card.querySelector('.pen-name b, .pen-name, strong, .name')?.textContent?.replace(/[✨★✦]/g, '').trim();
       if (uid && txt) names.set(uid, txt);
     }
     return names;
@@ -445,11 +445,11 @@
   function clearSideHighlights() {
     applyingHighlights = true;
     try {
-      for (const card of document.querySelectorAll('#pen-res .pen-res')) {
+      for (const card of document.querySelectorAll('#pen-res .pen-guest')) {
         card.classList.remove('segg-next-parent', 'segg-next-parent-shiny', 'segg-next-parent-berry');
         card.querySelector('.segg-parent-badge')?.remove();
       }
-      for (const card of document.querySelectorAll('#pen-eggs .pen-egg')) {
+      for (const card of document.querySelectorAll('#pen-eggs .pen-nest')) {
         card.classList.remove('segg-egg-shiny', 'segg-egg-spiky');
         card.querySelector('.segg-egg-badge')?.remove();
       }
@@ -483,7 +483,7 @@
       const nextSpiky = laysSpiky(nextItem);
       if (nextSpiky) badgeText = nextState === 'shiny' ? '✨ 下一颗闪刺' : nextState === 'berry' ? '🍇 吃果下颗闪刺' : '⚡ 下一颗普刺';
       const targetBadgeClass = 'segg-parent-badge ' + nextState + (nextSpiky ? ' spiky' : '');
-      for (const card of document.querySelectorAll('#pen-res .pen-res[data-uid]')) {
+      for (const card of document.querySelectorAll('#pen-res .pen-guest[data-uid]')) {
         const match = !!nextUid && card.dataset.uid === nextUid;
         const wantNormal = match && nextState === 'normal';
         const wantShiny = match && nextState === 'shiny';
@@ -519,7 +519,7 @@
         const shiny = isIncubatorEggShiny(save, egg), spiky = Number(egg.id) === SPIKY_ID;
         if (shiny || spiky) eggMarks.set(String(egg.uid), { shiny, text: spiky ? (shiny ? '✨ 闪刺' : '⚡ 普刺') : '✨ 闪蛋' });
       }
-      for (const card of document.querySelectorAll('#pen-eggs .pen-egg[data-egg]')) {
+      for (const card of document.querySelectorAll('#pen-eggs .pen-nest[data-egg]')) {
         const mark = eggMarks.get(card.dataset.egg || '');
         const isShiny = !!mark?.shiny, isSpiky = !!mark && !mark.shiny;
         if (card.classList.contains('segg-egg-shiny') !== isShiny) card.classList.toggle('segg-egg-shiny', isShiny);

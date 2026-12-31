@@ -3,14 +3,16 @@ globalThis.SpiderPadPlan = (() => {
   'use strict';
   // 「垫球」页：大师球留给谁，可以选几类，哪一类先会中就停在哪一球前面
   const GOALS = { raid: '每日团闪', mega: 'Mega 团', arceus: '阿尔宙斯', chroma: '精英异色', legend: '普通神兽', roam: '游走神兽' };
-  const DEFAULTS = { method: 'pad', raid: false, goals: ['raid'], k: 0, pick: null, keep: false, swap: false, there: 0, fit: [], eats: {}, ding: true, eat: true };
+  const DEFAULTS = { v: 2, method: 'pad', raid: null, goals: ['raid'], k: 0, pick: null, keep: false, swap: true, there: 0, fit: [], eats: {}, ding: true, eat: true };
   // LOW：游戏侧只报抽得比这低的号。SELF：没量过的打一球当作 4 分钟
   const LOW = .12, SELF = 240000;
   const pickTypes = (value, or) => Array.isArray(value) ? Object.keys(GOALS).filter(type => value.includes(type)) : or;
   function clean(value) {
     const text = x => typeof x === 'string' && x.length < 60, whole = x => Math.max(0, Math.floor(Number(x) || 0));
+    // 第 1 版存的：团闪那项没法知道是不是玩家自己关的，当作没动过；已经锁着一只的，自动换保持原样，免得一更新就把锁换掉
+    const old = value?.v !== 2, first = typeof value?.raid === 'boolean' && !(old && !value.raid) ? value.raid : null, swap = old && text(value?.pick?.key) ? value.swap === true : value?.swap !== false || old;
     return {
-      method: value?.method === 'direct' ? 'direct' : 'pad', raid: value?.raid === true, ding: value?.ding !== false, eat: value?.eat !== false, keep: value?.keep === true, swap: value?.swap === true,
+      v: 2, method: value?.method === 'direct' ? 'direct' : 'pad', raid: first, ding: value?.ding !== false, eat: value?.eat !== false, keep: value?.keep === true, swap,
       // 早一版只能选一类，存的是 goal
       goals: pickTypes(value?.goals, Object.hasOwn(GOALS, value?.goal) ? [value.goal] : [...DEFAULTS.goals]), fit: pickTypes(value?.fit, []), eats: Object.fromEntries(Object.entries(value?.eats || {}).filter(([type, mult]) => Object.hasOwn(GOALS, type) && mult > 1 && mult < 5)), k: whole(value?.k), there: whole(value?.there),
       pick: text(value?.pick?.key) ? { key: value.pick.key, foe: Number(value.pick.foe) || 0, name: String(value.pick.name || '').slice(0, 30) } : null,
@@ -22,6 +24,8 @@ globalThis.SpiderPadPlan = (() => {
   const keeper = pads => pads.filter(one => ['legend', 'chroma'].includes(one.type) && one.pad !== false && one.secs > 0 && !(one.lost > .5) && chance(one) <= .05).sort((x, y) => x.secs - y.secs)[0] || null;
   // 「自动换成更快的」：比锁着的快 5% 以上才换，差一点点的是量出来的误差。now：锁着的那只打一球多久，不知道就不换
   const faster = (pads, now) => { const one = now > 0 ? keeper(pads) : null; return one && one.secs < now * .95 ? one : null; };
+  // 团闪那个开关没动过时：垫球优先用团闪；一键日常要等您锁了一只来垫，才把团闪留着，不垫球的人照常每天打
+  const raidFirst = prefs => prefs.raid !== false, raidKept = prefs => prefs.raid ?? !!prefs.pick;
   // 算「会不会误中」时，把正在生效的蔓莓果也算进去
   const risk = (one, nth) => Math.min(1, chance(one, nth) * (one.boost || 1));
   // 表里没有的号，只知道不低于 LOW；机会涨到这么高、或者到了保底，就当作会中
@@ -74,13 +78,13 @@ globalThis.SpiderPadPlan = (() => {
    * 每一个会中的号，要么给一只想要的，要么让一只不会中的垫过去。抓到一只，就少一只能垫的。把各种次序都走一遍，取总用时最短的。
    * 机会一样的归一类，类里先抓慢的：谁先谁后总球数不变，快的留着垫才省时间 */
   // 标了 first 的（优先用来垫的团闪）不管快慢都先用它垫
-  function best({ n, lows, targets, wanted, fruit = 1, now = 0 }, raidFirst = false) {
+  function best({ n, lows, targets, wanted, fruit = 1 }) {
     const want = targets.filter(one => wanted.has(one.key)), rank = one => one.first ? 0 : one.secs, pads = targets.filter(one => one.pad !== false && one.secs > 0).sort((x, y) => rank(x) - rank(y)), none = { hits: [], total: 0, now: null };
     if (!want.length) return none;
     const reach = one => Math.min(1, chance(one) * (one.boost ? Math.max(one.boost, fruit) : 1)), miss = misser(lows), groups = new Map();
     for (const one of want) { const key = reach(one).toFixed(6) + '|' + risk(one).toFixed(6) + '|' + (one.pad !== false); groups.has(key) ? groups.get(key).push(one) : groups.set(key, [one]); }
-    const slow = one => one.secs > 0 && one.pad !== false ? rank(one) : Infinity, early = one => Number(raidFirst && one.type === 'raid');
-    const kinds = [...groups.values()].map(list => ({ list: list.sort((x, y) => early(y) - early(x) || (slow(y) === slow(x) ? 0 : slow(y) - slow(x))), reach: reach(list[0]) }));
+    const slow = one => one.secs > 0 && one.pad !== false ? rank(one) : Infinity;
+    const kinds = [...groups.values()].map(list => ({ list: list.sort((x, y) => slow(y) === slow(x) ? 0 : slow(y) - slow(x)), reach: reach(list[0]) }));
     let states = 1;
     for (const kind of kinds) { kind.stride = states; states *= kind.list.length + 1; }
     const count = (state, kind) => Math.floor(state / kind.stride) % (kind.list.length + 1);
@@ -132,9 +136,6 @@ globalThis.SpiderPadPlan = (() => {
     let time = 0, last = n;
     const out = new Set();
     for (const hit of hits) { const fast = pads.find(one => !out.has(one.key)); time += (hit.k - last - 1) * (fast?.secs || SELF) + (targets.find(one => one.key === hit.key).secs || SELF); hit.at = time; last = hit.k; out.add(hit.key); }
-    const raid = !raidFirst && hits.find(hit => { const one = targets.find(x => x.key === hit.key); return one.type === 'raid' && one.end && now + hit.at > one.end; });
-    // 今天的团闪赶不上换天，就让它排到同类的最前面
-    if (raid) { const again = best({ n, lows, targets, wanted, fruit, now }, true), hit = again.hits.find(x => x.key === raid.key); if (hit && hit.at < raid.at) return again; }
     const [first] = hits, total = end?.total || 0;
     if (first?.i === 1) return { hits, total, now: { kind: 'hit', key: first.key, until: first.k, fruit: first.fruit } };
     const limit = first ? first.k - 1 : n + 1, safe = one => { let at = n + 1; while (at <= limit && miss(one, at, at - n)) at++; return at - 1 - n; };
@@ -144,5 +145,5 @@ globalThis.SpiderPadPlan = (() => {
     const own = want.find(one => safe(one) > 0) || want[0];
     return { hits, total, now: { kind: 'pad', key: own.key, until: n + 1, next: first?.key || '' } };
   }
-  return { GOALS, DEFAULTS, clean, chance, keeper, faster, risk, table, goalK, fitOf, names, route, best };
+  return { GOALS, DEFAULTS, clean, chance, keeper, faster, raidFirst, raidKept, risk, table, goalK, fitOf, names, route, best };
 })();

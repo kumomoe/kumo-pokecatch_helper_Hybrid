@@ -32,7 +32,7 @@
     const rateInput=byId('elite-rate-min'), rateAny=byId('elite-rate-any');
     const sweepCatchNormal=byId('elite-sweep-catch-normal');
     const sweepCatchShiny=byId('elite-sweep-catch-shiny'),sweepShinyHint=byId('elite-sweep-shiny-hint');
-    const berryToggle=byId('elite-sweep-berry'),streakBtns=[...document.querySelectorAll('#elite-streak [data-streak]')];
+    const streakBtns=[...document.querySelectorAll('#elite-streak [data-streak]')];
     const sweepLegendList=byId('elite-sweep-legend-list'),sweepLeagueList=byId('elite-sweep-league-list');
     const sweepLegendAll=byId('elite-sweep-legend-all'),sweepLegendClear=byId('elite-sweep-legend-clear');
     const sweepLeagueAll=byId('elite-sweep-league-all'),sweepLeagueClear=byId('elite-sweep-league-clear');
@@ -55,9 +55,8 @@
     const autoBanKey='spiderEliteAutoBan';
     const skipGemKey='spiderEliteSkipGem';
     const lendKey='spiderEliteLend', lendRateKey='spiderEliteLendRate';
-    const berryKey='spiderEliteSweepBerry', streakKey='spiderEliteSweepStreak';
-    const raidKey='spiderEliteSweepRaid', sweepRaid=byId('elite-sweep-raid');
-    const pad=window.SpiderPadPanel.setup(send,{onChange:()=>{updateSweepStartLabel();updateSweepHint();syncPadRows();if(activeMode==='sweep')renderSweepLists();},goals:()=>padGoals(getSweepLegendEntries().filter(e=>sweepSelectedLegends.has(e.zid))),measure:(...args)=>measurePads(...args),busy:()=>autoGoRunning});
+    const streakKey='spiderEliteSweepStreak';
+    const pad=window.SpiderPadPanel.setup(send,{onChange:()=>{updateSweepStartLabel();updateSweepHint();if(activeMode==='sweep')renderSweepLists();},goals:()=>padGoals(getSweepLegendEntries().filter(e=>sweepSelectedLegends.has(e.zid))),measure:(...args)=>measurePads(...args),busy:()=>autoGoRunning});
     const strategyKey='spiderEliteStrategy', strategyBtns=[...document.querySelectorAll('#elite-strategy [data-strategy]')];
     let strategy='steady';
     const setStrategy=value=>{
@@ -91,7 +90,7 @@
       rateAny.setAttribute('aria-pressed',String(any));
     }
     let searchTimer=null;
-    const saved=chrome.storage.local.get([anyRateKey,raidKey,exclusionKey,withMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey,lendKey,lendRateKey,berryKey,streakKey,strategyKey]).then(data=>{
+    const saved=chrome.storage.local.get([anyRateKey,exclusionKey,withMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey,lendKey,lendRateKey,streakKey,strategyKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
       }
@@ -107,10 +106,8 @@
       // 默认开：关着时没抓到的神兽（包括游走神兽）会全部跳过
       if(sweepCatchNormal)sweepCatchNormal.checked=data[sweepCatchNormalKey]!==false;
       if(sweepCatchShiny)sweepCatchShiny.checked=!!data[sweepCatchShinyKey];
-      sweepRaid.checked=data[raidKey]===true;
       if(autoBanToggle)autoBanToggle.checked=!!data[autoBanKey];
       if(skipGemToggle)skipGemToggle.checked=!!data[skipGemKey];
-      berryToggle.checked=data[berryKey]===true;
       setStreakLimit(data[streakKey]);
       setStrategy(data[strategyKey]);
       lendSelect.value=String(lendRateOf(data[lendRateKey],data[lendKey]));
@@ -351,7 +348,7 @@
       const normalOn=!!sweepCatchNormal?.checked;
       const shinyOn=sweepCatchShiny.checked;
       const steps=[normalOn&&'抓还没抓过的',"打精英 1–5 阶和第 6 阶闪光挑战",shinyOn&&'继续抓异色，抓到为止'].filter(Boolean);
-      const order=pad.method()==='pad'?'先把勾选的精英 1–5 阶、第 6 阶闪光挑战和联盟打一圈'+(normalOn||shinyOn||sweepRaid.checked?' → 再把要抓的放在一起，用打得最快的垫，会中的那一球再换过去抓':''):steps.join(' → ');
+      const order=pad.method()==='pad'?'先把勾选的精英 1–5 阶、第 6 阶闪光挑战和联盟打一圈'+(normalOn||shinyOn?' → 再把要抓的放在一起，用打得最快的垫，会中的那一球再换过去抓':''):steps.join(' → ');
       sweepShinyHint.textContent='顺序：'+order+'。'+(isFloating?'收起面板后继续在后台运行。':'请在游戏网页的悬浮窗里开始，这个小窗关掉就会停。');
       sweepShinyHint.classList.toggle('is-on',shinyOn||normalOn);
     }
@@ -381,10 +378,8 @@
       return [...byZone.values()].sort((a,b)=>Number(b.isOpen)-Number(a.isOpen));
     }
 
-    // 勾选的这些里，哪些要抛球去抓：没抓过的普通、第 6 阶异色、超级团体战、游走的，加上今日团闪
-    const padGoals=entries=>({wanted:entries.flatMap(({zid})=>[...sweepCatchNormal?.checked?['zone:'+zid+':0','zone:'+zid+':7','roam:'+zid]:[],...sweepCatchShiny?.checked?['zone:'+zid+':6']:[]]),raid:sweepRaid.checked});
-    // 垫球抓有自己的「自动吃果」，反复打用原来那个蔓莓果开关
-    const syncPadRows=()=>{const wrap=byId('elite-berry-wrap');if(wrap)wrap.hidden=activeMode!=='sweep'||pad.method()==='pad';};
+    // 勾选的这些里，哪些要抛球去抓：没抓过的普通、第 6 阶异色、超级团体战、游走的
+    const padGoals=entries=>({wanted:entries.flatMap(({zid})=>[...sweepCatchNormal?.checked?['zone:'+zid+':0','zone:'+zid+':7','roam:'+zid]:[],...sweepCatchShiny?.checked?['zone:'+zid+':6']:[]])});
     function getSweepLeagueEntries(){
       if(!catalog?.leagueRegions)return [];
       const hasOpen=Object.keys(cleared.openLeague||{}).length>0;
@@ -400,7 +395,7 @@
       const gEntries=getSweepLeagueEntries();
       const nL=lEntries.filter(e=>sweepSelectedLegends.has(e.zid)).length;
       const nG=gEntries.filter(e=>sweepSelectedLeagues.has(e.key)).length;
-      const total=nL+nG+(sweepRaid.checked?1:0);
+      const total=nL+nG;
       autoGoBtn.textContent=total
         ?`开始一键扫荡（已选 ${total} 项 · ${autoGoThreshold?`胜率 ≥ ${minRate}%`:'不看胜率'}）`
         :'请先勾选至少一个扫荡目标';
@@ -593,7 +588,6 @@
       submitRow.hidden=isSweep;
       applyBtn.hidden=isTower;
       submitRow.classList.toggle('is-single',isTower);
-      syncPadRows();
       if(isSweep)renderSweepLists();
       drawCard();
       renderDailyInfo();
@@ -961,7 +955,7 @@
     leagueRegion.onchange=()=>updateLeagueTier();
     megaBoss.onchange=()=>updateChromaTier(megaBoss,megaTier,catalog?.megaZoneBosses);
     form.addEventListener('change',event=>{
-      if(event.target===autoBanToggle||event.target===skipGemToggle||event.target===berryToggle||event.target===form||event.target===sweepCatchNormal||event.target===sweepCatchShiny||event.target===sweepRaid)return;
+      if(event.target===autoBanToggle||event.target===skipGemToggle||event.target===form||event.target===sweepCatchNormal||event.target===sweepCatchShiny)return;
       result.replaceChildren();resetApplyBtn();
     });
 
@@ -1320,14 +1314,6 @@
         void chrome.storage.local.set({[autoBanKey]:autoBanToggle.checked}).catch(()=>{});
       };
     }
-    berryToggle.onchange=()=>{
-      void chrome.storage.local.set({[berryKey]:berryToggle.checked}).catch(()=>{});
-    };
-    sweepRaid.onchange=()=>{
-      sweepDone='';
-      updateSweepStartLabel();
-      void chrome.storage.local.set({[raidKey]:sweepRaid.checked}).catch(()=>{});
-    };
     for(const button of strategyBtns){
       button.onclick=()=>{
         setStrategy(button.dataset.strategy);
@@ -1436,7 +1422,7 @@
         runs:runs.value,threshold:autoGoThreshold,excluded:[...excluded],
         catchNormal:!!sweepCatchNormal?.checked,catchShiny:!!sweepCatchShiny?.checked,
         autoBan:!!autoBanToggle?.checked,skipGem:!!skipGemToggle?.checked,lendRate:Number(lendSelect.value),
-        berry:berryToggle.checked,streak:streakLimit,raid:sweepRaid.checked,method:pad.method()
+        streak:streakLimit,method:pad.method()
       };
     }
     let soloOn=false, padJob=false, padPage=null, soloSaid='';
@@ -1477,7 +1463,7 @@
         const solo=plan.method==='solo', heldZone=()=>solo||padMode?'':String(pad.lock()?.zone||'');
         const initialLegends=getSweepLegendEntries().filter(e=>plan.legends.includes(e.zid)&&e.zid!==heldZone());
         const initialLeagues=getSweepLeagueEntries().filter(e=>plan.leagues.includes(e.key));
-        if(!solo&&!initialLegends.length&&!initialLeagues.length&&!sweepRaid.checked){
+        if(!solo&&!initialLegends.length&&!initialLeagues.length){
           await checkpoint('finish',{lease:sweepLease});
           held?.disconnect();
           sweepLease=null;
@@ -1524,7 +1510,8 @@
             if(shiny&&!isCatchShinyOn())return 'off';
             await new Promise(r=>setTimeout(r,2000));
             if(autoGoStop)break;
-            const state=await sweepSend('mega-elite-battle-state',{options:{captureBerry:!shiny&&berryToggle.checked}});
+            // 抓普通神兽时，没吃着蔓莓果就先补一个
+            const state=await sweepSend('mega-elite-battle-state',{options:{captureBerry:!shiny}});
             if(state.error)continue;
             if(zid!=null?Number(state.zoneId)!==Number(zid):state.leagueReg!==region)return 'done';
             streak.feed(state);
@@ -1877,32 +1864,6 @@
           }
           // 先抓勾选里还没抓到的普通传说。限时段的、正在游走的，每轮都重新看一次，开放了就去抓
           const normalTries=new Map(), normalGivenUp=new Set();
-          // 每日团闪：开始时先抓。配队、连输就走、保底都由一键日常那边管，这里只负责开始和看着
-          let raidOver=false;
-          async function catchRaid(){
-            if(padMode||!sweepRaid.checked||raidOver)return;
-            const ask=op=>sweepSend('mega-daily-raid',{op});
-            let state=await ask('state');
-            for(let i=0;i<20&&/^正在读取|还没读到/.test(state.note||'')&&!autoGoStop;i++){await new Promise(r=>setTimeout(r,1500));state=await ask('state');}
-            const giveUp=reason=>{raidOver=true;noteSkip('raid','每日团闪：'+reason);};
-            if(state.done){raidOver=true;await ask('free');return;}
-            if(!state.running&&!state.ready){giveUp(state.note||'现在不能打');return;}
-            liveTarget(state.foe,true,state.name,'每日团闪');
-            setApplyMsg('每日团闪 · 正在配队，配好就开打');
-            const begun=await ask('start');
-            if(begun.error){giveUp(begun.error);return;}
-            state={...state,...begun};
-            while(!autoGoStop&&!pauseWanted){
-              await new Promise(r=>setTimeout(r,2500));
-              const next=await ask('state');
-              if(next.error)continue;
-              if(next.running){status.textContent='每日团闪 · '+next.note;setLive({step:next.note});continue;}
-              if(next.done){clearedCount++;gotOne(state.foe,true,state.name);raidOver=true;}else giveUp(next.note||'没有抓到');
-              break;
-            }
-            if(pauseWanted)autoGoStop=true;
-            await ask('leave');
-          }
           async function catchNormals(){
             if(padMode||!sweepCatchNormal?.checked)return;
             const targets=initialLegends.filter(e=>['open','roam_open'].includes(cleared.normalState?.[e.zid])&&!normalGivenUp.has(e.zid));
@@ -2164,8 +2125,6 @@
           keepDone=()=>[...doneKeys].filter(key=>key!=='legend:'+lockedZid);
           while(!autoGoStop){
             if(solo){soloEnd=await padSolo();break;}
-            await catchRaid();
-            if(autoGoStop)break;
             await readBox();
             await catchNormals();
             if(pauseWanted)autoGoStop=true;
@@ -2317,8 +2276,8 @@
     const sweepIdle=()=>new Promise(resolve=>{
       const timer=setInterval(()=>{if(!autoGoRunning&&!sweepLease){clearInterval(timer);resolve();}},300);
     });
-    const chosenKey=()=>[...sweepSelectedLegends,...sweepSelectedLeagues,...sweepRaid.checked?['raid'+new Date().toDateString()]:[]].sort().join();
-    const chosen=()=>(sweepRaid.checked?1:0)+getSweepLegendEntries().filter(e=>sweepSelectedLegends.has(e.zid)).length+getSweepLeagueEntries().filter(e=>sweepSelectedLeagues.has(e.key)).length;
+    const chosenKey=()=>[...sweepSelectedLegends,...sweepSelectedLeagues].sort().join();
+    const chosen=()=>getSweepLegendEntries().filter(e=>sweepSelectedLegends.has(e.zid)).length+getSweepLeagueEntries().filter(e=>sweepSelectedLeagues.has(e.key)).length;
     async function beginSweep(){
       if(padJob)return beginPad();
       if(!catalog&&!load.disabled)await load.onclick();
@@ -2376,11 +2335,9 @@
       for(const key of plan.excluded)excluded.add(key);
       if(sweepCatchNormal)sweepCatchNormal.checked=plan.catchNormal;
       if(sweepCatchShiny)sweepCatchShiny.checked=plan.catchShiny;
-      sweepRaid.checked=plan.raid===true;
       if(autoBanToggle)autoBanToggle.checked=plan.autoBan;
       if(skipGemToggle)skipGemToggle.checked=plan.skipGem;
       lendSelect.value=String(lendRateOf(plan.lendRate,plan.lend));
-      berryToggle.checked=plan.berry===true;
       setStreakLimit(plan.streak);
       runs.value=plan.runs;
       setRate(plan.threshold>0?plan.threshold*100:minRate,!(plan.threshold>0));
