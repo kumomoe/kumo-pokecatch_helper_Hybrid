@@ -98,14 +98,43 @@
     }
     const put = (selector, text) => { const node = strip.querySelector(selector); if (node && node.textContent !== text) node.textContent = text; };
     put('strong', view.name || '');
-    put('small', `已打 ${view.fought} 场`);
+    put('small', view.capture ? view.info : `已打 ${view.fought} 场`);
     put('b', view.main);
     const bar = strip.querySelector('.meter > i');
     if (bar) bar.style.width = Math.round(Math.max(0, Math.min(1, view.part)) * 100) + '%';
   }
 
+  // 捕获战复用战场下方的唯一进度条。路闪计数与捕获进度互不影响。
+  let capture = null, pending = false, peakBalls = 0;
+  async function updateCapture() {
+    if (pending || document.hidden || !enabled || !document.querySelector('#screen-adventure.active')) return;
+    pending = true;
+    try {
+      const row = await globalThis.SpiderMain('boss-capture-strip', {}, 1500);
+      if (!row?.id) {
+        if (capture) { capture = null; peakBalls = 0; tick(); }
+        return;
+      }
+      const id = 'capture-' + row.id + '-' + row.shiny + '-' + row.raid;
+      const n = row.count;
+      if (capture?.id !== id || !n || n > peakBalls) peakBalls = n || 0;
+      capture = { id, capture: true, mon: spriteOf(row.id, row.shiny),
+        name: (row.shiny ? '异色' : '') + row.name,
+        info: n ? row.info : '捕获预测',
+        main: !n ? row.info : n === 1 ? '预计下球捕获' : n > 3000 ? '3000 球内未命中' : `预计还需 ${n} 球`,
+        part: !n || n > 3000 ? undefined : 1 - (n - 1) / Math.max(1, peakBalls - 1) };
+      tick();
+    } catch { if (capture) { capture = null; tick(); } }
+    finally { pending = false; }
+  }
+
   function tick() {
     if (document.hidden) return;
+    if (enabled && capture) {
+      last = null;
+      if (document.querySelector('#screen-adventure.active')) draw(capture);
+      return;
+    }
     let view = null;
     try {
       const farm = globalThis.SpiderFarmNow?.();
@@ -124,4 +153,7 @@
   void load();
   chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && (changes[KEY] || changes[PAGE_KEY])) void load(); });
   setInterval(tick, 1000);
+  setInterval(updateCapture, 400);
+  document.addEventListener('visibilitychange', updateCapture);
+  void updateCapture();
 })();

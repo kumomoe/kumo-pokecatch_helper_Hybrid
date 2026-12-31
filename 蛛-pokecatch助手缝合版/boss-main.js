@@ -198,3 +198,200 @@
     },
   });
 })();
+
+// 本地扩展 · 神兽捕获倒计数（v0.6.401）。仅读取当前战斗，绝不代投、切区或写档。
+;(() => {
+  'use strict';
+  const limit = 3000;
+  let memo;
+  function predict(ns) {
+    const { Game: g, Adventure: a, CONFIG: c, LegendZones: zones } = ns;
+    const s = g.S, adv = s.adv, z = adv?.zone, b = adv?.battle, event = adv?.event;
+    const raid = !!event?.raid;
+    if (!raid && (!z || z.riddle || z.mch || (z.elite && !z.chroma && !z.mcap))) return;
+    const id = raid ? event.id : z.foe || z.id;
+    const zone = !raid && zones.get(z.id);
+    if (!raid && (!zone || zone.roam)) return;
+    const name = g.DEX[id]?.name || '#' + id;
+    const target = {name, id, shiny: !!(raid || z.chroma), raid: !!raid};
+    const note = info => ({...target, info});
+    if (!ns.CHANGELOG?.[0]?.title?.includes('v0.6.401 ') || typeof g.fixedRoll !== 'function')
+      return note('游戏版本未验证，暂停预测');
+    if (ns.CatchUp?.held || !g.hasRoom()) return note('结算中或仓库已满');
+    if (!raid && !z.chroma && !z.mcap && s.dex?.[id]?.caught && !zone.wb && !b && adv.node >= adv.nodes?.length)
+      return;
+    let rate, tries = 0, pity, mult = 1, cap = 1, boosted = false;
+    if (raid) {
+      tries = ns.Raids.pity(event.reg, event.date);
+      rate = b?.raid && b.rate != null ? b.rate / 255 : c.RAID.CATCH;
+      mult = g.buffMult('capture');
+      boosted = mult !== 1;
+      cap = c.CAPTURE_MAX;
+    } else if (z.chroma || z.mcap) {
+      rate = c.ELITE.CHROMA.CATCH;
+      if (zone.mega) {
+        tries = s.elite?.[z.id]?.[z.chroma ? 'cx' : 'mc']?.tries || 0;
+        pity = c.MEGA_RAID.PITY;
+      }
+    } else if (zone.wb) rate = c.WORLDBOSS.CATCH;
+    else {
+      const mon = g.DEX[id];
+      if (!(mon?.legendary || mon?.mythical)) return;
+      const target = adv.nodes?.find(n => n.type === 'static' && n.id === id);
+      const inFight = b?.zone === z.id && b.enemies?.[0]?.id === id;
+      if (inFight && b.enemies[0].wk != null) return note('当前对手使用其他捕获规则');
+      rate = ((inFight ? b.rate : target?.rate) ?? c.LEGENDARY_CAPTURE_RATE) / 255;
+      tries = s.legTries?.[id] || 0;
+      if (!zone.mega) pity = c.LEGEND_PITY;
+      mult = g.buffMult('capture');
+      boosted = mult !== 1;
+      cap = c.CAPTURE_MAX;
+    }
+    const start = Number(s.bossN) || 0;
+    const key = JSON.stringify([s.trainer.id,s.trainer.since,start,target,rate,mult,cap,tries,pity,!!raid]);
+    if (memo?.key === key) return memo.value;
+    const chance = i => raid && tries+i >= c.RAID.PITY ? 1 :
+      Math.min(cap,rate + (pity ? Math.max(0,tries+i-pity.FROM)*pity.STEP : 0))*mult;
+    const p = chance(1);
+    if (!Number.isFinite(p) || p <= 0) return note('暂时无法读取捕获率');
+    let count = 1;
+    for (; count <= limit; count++) {
+      const threshold = Math.pow(chance(count), .25);
+      let shake = 0;
+      while (shake < 4 && g.fixedRoll('bosscatch', start+count, shake) < threshold) shake++;
+      if (shake === 4) break;
+    }
+    const value = {...target, count, info:'下球 ' + +(p*100).toFixed(3) + '% · ' +
+      (boosted ? '按当前增益估算' : '含下一球')};
+    memo = {key,value};
+    return value;
+  }
+
+  // 序列按当前单球门槛比较。连续捕获模拟才推进各自的保底。
+  let rolls = [], identity = '', origin = 0;
+  function board(ns, options) {
+    if (!ns?.Game?.S?.adv) return {error:'等待游戏进入冒险页面'};
+    const {Game:g, LegendZones:l, CONFIG:c, Raids:r, Fete15:f, Events:e, STORY:t, MegaRaid:m} = ns;
+    const s=g.S, a=s.adv, start=Number(s.bossN)||0, mult=g.buffMult('capture');
+    if (!ns.CHANGELOG?.[0]?.title?.includes('v0.6.401 ') || typeof g.fixedRoll!=='function')
+      return {error:'当前游戏版本尚未验证，已暂停预测'};
+    if (ns.CatchUp?.held) return {error:'正在结算离线进度'};
+    const key=JSON.stringify([s.trainer.since,s.trainer.id]);
+    if (key!==identity || start<origin) rolls=[];
+    else if (start!==origin) rolls=rolls.slice(start-origin);
+    identity=key; origin=start;
+    function draw(n) {
+      if (rolls[n-1]===undefined) {
+        let max=0;
+        for(let j=0;j<4;j++) max=Math.max(max,g.fixedRoll('bosscatch',start+n,j));
+        rolls[n-1]=max;
+      }
+      return rolls[n-1];
+    }
+    const targets=[], notes=[], seen=new Set();
+    const check=(name,fn)=>{try{fn()}catch(err){notes.push(name+'读取失败')}};
+    const region=k=>t.REGIONS.find(x=>x.key===k)?.name||k;
+    function add(type,id,source,rate,opt={}) {
+      const mon=g.DEX[id], k=[type,id,source].join('/');
+      if (!mon || seen.has(k) || !Number.isFinite(rate) || rate<=0) return;
+      seen.add(k);
+      const {tries=0,pity,boost=false,raid=false}=opt;
+      const chance=n=>raid && tries+n>=c.RAID.PITY ? 1 :
+        Math.min(boost?c.CAPTURE_MAX:1,rate+(pity?Math.max(0,tries+n-pity.FROM)*pity.STEP:0))*(boost?mult:1);
+      let n=1;
+      while(n<=limit && draw(n)>=Math.pow(chance(n),.25))n++;
+      targets.push({type,id,source,name:mon.name,shiny:!!opt.shiny,active:!!opt.active,
+        rate:chance(1),count:n<=limit?n:null,boost:boost&&mult!==1,
+        pity:raid?'距保底 '+Math.max(1,c.RAID.PITY-tries)+' 球':pity?
+        (tries>=pity.FROM?'已递增 · '+tries+' 次':'递增进度 '+tries+'/'+pity.FROM):opt.note||''});
+    }
+    const base=id=>(g.DEX[id]?.legendary||g.DEX[id]?.mythical)?c.LEGENDARY_CAPTURE_RATE/255:g.DEX[id]?.captureRate*c.CAPTURE_BONUS/255;
+    const zones=new Map([...l.ZONES,...l.ROAM_ZONES,...l.MEGA_ZONES,l.get(493)].filter(Boolean).map(z=>[z.id,z]));
+    for(const z of zones.values()) check('区域 '+z.id,()=>{
+      const here=a.zone?.id===z.id?a.zone:null;
+      if(z.mch || l.shut(z.id)&&!here)return;
+      const place=region(z.region);
+      // 代欧奇希斯第一次查状态可能会抽本周形态。只使用已经确定的结果。
+      if(z.forms && !here && s.aurora?.week!==ns.Tower.weekKey() && s.dex?.[z.forms[0]] && z.forms.some(x=>!s.dex?.[x])) {
+        notes.push('代欧奇希斯本周形态待游戏确认');return;
+      }
+      if(!z.mega&&!z.roam&&(l.state(z)==='open'||here&&!here.elite&&!here.riddle)){
+        const id=here?.foe||l.foe(z);
+        add(z.wb?'世界首领':'传说',id,place,z.wb?c.WORLDBOSS.CATCH:base(id),{
+          active:here&&!here.elite,boost:!z.wb,tries:s.legTries?.[id]||0,pity:z.wb?null:c.LEGEND_PITY});
+      }
+      if(z.mega&&(here?.mcap||m.open(z.id)&&!m.capDone(z.id))){
+        add('超级团战',l.eliteFoe(z),place,c.ELITE.CHROMA.CATCH,{active:here?.mcap,
+          tries:s.elite?.[z.id]?.mc?.tries||0,pity:c.MEGA_RAID.PITY});
+      }
+      const stage=l.chromaStage(z.id);
+      if(here?.chroma || ((stage===2||stage===1) && (z.chromaOf?stage===2:l.eliteOpen(z)))){
+        const id=here?.chroma?here.foe:l.chromaFoe(z);
+        add(z.mega?'超级团战':z.wb?'世界首领':'异色首领',id,place+' · 异色',c.ELITE.CHROMA.CATCH,
+          {shiny:true,active:here?.chroma,tries:s.elite?.[z.id]?.cx?.tries||0,pity:z.mega?c.MEGA_RAID.PITY:null});
+      }
+    });
+    function raid(reg,id,date,festival) {
+      if(!id||r.done(reg,date,id))return;
+      const active=a.event?.raid&&a.event.reg===reg&&a.event.date===date;
+      add(festival?'活动团闪':'每日团闪',id,region(reg),c.RAID.CATCH,{
+        active,shiny:true,boost:true,raid:true,tries:r.pity(reg,date)});
+    }
+    check('每日团闪',()=>{
+      if(a.event?.raid)raid(a.event.reg,a.event.id,a.event.date,a.event.fete);
+      if(!r.unlocked())return;
+      if(!r.ready()){notes.push('每日团闪数据未就绪');return}
+      if(r.drawing()&&!r.revealed()){notes.push('今日团闪尚未揭晓');return}
+      for(const {key} of r.regions())raid(key,r.bossOn(key),r.dateKey(),false);
+    });
+    check('活动团闪',()=>{if(f?.open())for(const {key} of f.regions())raid(key,f.picked(key)?.id,f.DATE,true)});
+    check('活动神兽',()=>{
+      if(!e.unlocked()&&!a.event&&!e.priv())return;
+      for(const v of [e.cur,e.priv(),a.event])if(v&&!v.raid&&e.isOpen(v.seq))
+        add('活动神兽',v.id,v.priv?'个人活动':'限时活动',base(v.id),{boost:true,active:a.event?.seq===v.seq});
+    });
+    check('游走',()=>{
+      for(const [key,pos] of Object.entries(s.roam?.at||{})){
+        const id=+key;
+        if(pos.until<=g.time()||pos.ch>a.unlocked||!ns.Roaming.free(id))continue;
+        const master=g.itemCount('master-ball')>0;
+        add('游走',id,t.CHAPTERS[pos.ch]?.name||region(t.regionOf(pos.ch)?.key),
+          master?1:c.ROAMING.CATCH*mult,{note:master?'大师球':'遇到后投球',active:a.battle?.roam&&a.battle.enemies[0]?.id===id});
+      }
+    });
+    // 定点怪只有通过自动捕获筛选、且不走重复收取分支才会消耗序号。
+    check('定点',()=>{
+      if(!a.capture?.on)return;
+      for(let ch=0;ch<=Math.min(a.unlocked,t.CHAPTERS.length-1);ch++){
+        const chapter=t.CHAPTERS[ch], reg=t.regionOf(ch)?.key;
+        if(!t.regionUnlocked(reg,a))continue;
+        for(const v of chapter.steps){
+          if(v.kind!=='static'||v.spirit||v.nocatch||v.chapterBoss)continue;
+          const live=!a.event&&!a.zone&&a.chapter===ch&&a.nodes?.slice(a.node).some(x=>x.type==='static'&&x.id===v.id);
+          if(!live&&(v.once&&a.gifts?.[v.once]||v.after&&!a.gifts?.[v.after]||
+            v.needs&&g.itemCount(v.needs)<(v.needN||1)||v.caught&&!v.caught.every(i=>s.dex[i])||
+            v.night&&ns.DAYTIME.phase().key!=='night'||v.day&&ns.DAYTIME.phase().key==='night'||
+            v.skies&&!v.skies.includes(ns.WEATHER.current({...v,ch}))))continue;
+          const mon={id:v.id,shiny:!!v.shiny,reg};
+          if(g.isDup(mon,reg)||g.overRoom(mon,reg))continue;
+          if(!(mon.shiny&&a.capture.shiny)&&['new','missing'].includes(a.capture.target)&&g.allMons().some(x=>x.id===v.id&&g.sideOf(x.reg)===g.sideOf(reg))&&!g.fitsFamily(mon,reg))continue;
+          add('定点',v.id,region(reg)+' · '+chapter.name,v.rate==null?base(v.id):v.rate/255,
+            {boost:true,shiny:v.shiny,active:live&&a.battle?.kind==='static'&&a.battle.enemies[0]?.id===v.id,
+            note:!live&&v.chance?'概率出现':'需遇到目标'});
+        }
+      }
+    });
+    if(!g.hasRoom())notes.push('仓库已满，暂不能投球');
+    if(m.unlocked()&&!m.bosses().length)notes.push('超级团战周表未就绪');
+    targets.sort((x,y)=>(x.count??Infinity)-(y.count??Infinity)||x.id-y.id);
+    const span=[100,500,1000].includes(options?.span)?options.span:100;
+    const sequence=[];
+    for(let i=1;i<=span;i++)sequence.push(draw(i));
+    return {start,targets,notes:[...new Set(notes)],sequence};
+  }
+
+  window.SpiderMainOps.add({
+    'boss-prediction': (options, ns) => !ns || ns.Game.inSandbox() ? board(ns,options) : ns.Game.sandbox(structuredClone(ns.Game.S),()=>board(ns,options)),
+    'boss-capture-strip': (_, ns) => ns ? predict(ns) || null : null,
+  });
+})();

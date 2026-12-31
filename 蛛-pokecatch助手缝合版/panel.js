@@ -230,6 +230,7 @@
   const casino=window.MegaCasinoPanel.setup(send);
   const mine=window.MegaMinePanel.setup(send);
   const home=window.SpiderHomePanel.setup(send);
+  window.SpiderBossPage?.(send);
   const settings=window.SpiderSettingsPanel.setup(send);
   window.SpiderTaskPanel.setup(send);
   window.SpiderCompatPanel.setup(send);

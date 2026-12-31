@@ -949,3 +949,35 @@ body.ui #road-pick-region{max-width:100%;flex-wrap:wrap}
   #road-predict-host .road-who:has(.road-name)>.mini,#road-predict-host .road-who:has(.road-name)>.spider-shiny{grid-row:1/3}
   #road-predict-host .road-who:has(.road-name)>:is(.road-name,small){grid-column:2}
 }
+
+/* 神兽预测，沿用路闪列表与主题 */
+body:not([data-page=beasts]) #boss-page,
+body[data-page=beasts] #egg-module .filter-scroll > :not(#boss-page),
+#boss-page [hidden]{display:none!important}
+#boss-page{font-size:13px;line-height:1.5;min-width:0;padding:12px}
+#boss-page .bp-head,#boss-page .bp-tools{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+#boss-page .bp-head strong{font-size:16px}
+#bp-total{flex:1;color:var(--ink2);font-variant-numeric:tabular-nums}
+#bp-status,#bp-guide,.bp-foot,#bp-all{font-size:12px;color:var(--ink2);margin:6px 0}
+#bp-status:empty{display:none}
+#bp-status{color:var(--gold)}
+#bp-mode{display:inline-flex;margin:10px 0}
+#bp-search{flex:1 1 100px;min-width:70px}
+#boss-page select{max-width:115px}
+#boss-page .bp-count{margin-left:auto;color:var(--acc);font-size:15px;text-align:right;white-space:nowrap;font-weight:700}
+#boss-page .bp-hit{color:var(--ok)}
+#boss-page .road-row{display:flex;align-items:center;gap:9px;padding:7px 5px;border-bottom:1px solid var(--line)}
+#boss-page .bp-slot{background:var(--well);border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin:2px 0}
+#boss-page .bp-slot-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#boss-page .bp-slot-head strong{font-size:15px;color:var(--acc)}
+#boss-page .bp-slot-head small{color:var(--ink2);font-size:11.5px}
+#boss-page .bp-slot-head .road-tag{margin-left:auto}
+#boss-page .bp-group{display:grid;grid-template-columns:4.4em minmax(0,1fr);gap:6px;border-top:1px solid var(--line);margin-top:6px;padding-top:6px;line-height:21px}
+#boss-page .bp-kind{color:var(--ink2);font-size:12px}
+#boss-page .bp-names{display:flex;flex-wrap:wrap;gap:2px 12px}
+#boss-page .bp-name{font-size:13px;color:var(--ink);overflow-wrap:anywhere}
+#boss-page .bp-current{font-weight:700;color:var(--gold)}
+#bp-more{margin-top:9px}
+#bp-all{align-items:center;cursor:pointer}
+#bp-all input{vertical-align:middle}
+#boss-page .bp-empty{padding:18px 0;text-align:center;color:var(--ink2)}
