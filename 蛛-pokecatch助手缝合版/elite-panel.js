@@ -443,12 +443,15 @@
         head.append(node('span',(regKey==='mega'?'传说超级团体战':regions[regKey]||regKey)+'（'+listInReg.length+'）'),toggleBtn);
         const chips=node('div','','elite-sweep-chips');
         for(const entry of listInReg){
-          const checked=sweepSelectedLegends.has(entry.zid);
+          const lock=pad.lock(), held=!!lock&&String(lock.zone)===entry.zid;
+          const checked=sweepSelectedLegends.has(entry.zid)&&!held;
           const label=document.createElement('label');
-          label.className='elite-sweep-chip'+(checked?' is-checked':'')+(entry.isOpen?'':' is-locked');
+          label.className='elite-sweep-chip'+(checked?' is-checked':'')+(entry.isOpen&&!held?'':' is-locked')+(held?' is-held':'');
+          if(held)label.title=lock.text;
           const cb=document.createElement('input');
           cb.type='checkbox';
           cb.checked=checked;
+          cb.disabled=held;
           cb.onchange=()=>{
             if(cb.checked)sweepSelectedLegends.add(entry.zid);
             else sweepSelectedLegends.delete(entry.zid);
@@ -475,6 +478,7 @@
           label.append(cb,node('span',shortName.replace('游走神兽 ','')));
           if(entry.item.mega)badge=cleared.eliteLock?.[entry.zid]?.text || (entry.normSt==='open'?'普通捕捉':badge||'精英挑战');
           if(cleared.isRoam?.[entry.zid])badge=['游走',badge].filter(Boolean).join(' · ');
+          if(held)badge='🔒 留着垫球';
           if(badge)label.append(node('small',badge));
           window.SpiderSprite?.(label,cleared.openElite?.[entry.zid]||entry.zid);
           chips.append(label);
@@ -1376,6 +1380,52 @@
       };
     }
 
+    /* ---------- 垫球：算每只多久抛一球 ----------
+     * 先模拟出打得快的几支队伍，再用游戏自己的程序各打几轮，挑抛球最快的那支 */
+    const zoneOf=one=>one.type==='raid'?{raid:one.reg,foe:one.foe}:{zoneId:one.zone,tier:one.tier};
+    async function measureOne(one){
+      if(one.type==='raid'){
+        const got=await send('mega-pad',{op:'pace',target:zoneOf(one),ms:4000});
+        return got?.balls?{foe:one.foe,cost:got.steps/got.balls+3,lost:got.lost/(got.lost+got.balls),team:null}:{foe:one.foe,bad:got?.error||'先在游戏的团体战窗口放好队伍再算'};
+      }
+      const box=await readBox({mode:one.type==='mega'?'mega_raid':'legend_elite',zoneId:one.zone});
+      const indices=box.mons.flatMap((_,index)=>excluded.has(box.choices?.[index]?.key)?[]:[index]);
+      if(!indices.length)return {foe:one.foe,bad:'没有可以上阵的'};
+      const groupMap=new Map(), groups=indices.map(index=>{const key=box.choices?.[index]?.key??index;if(!groupMap.has(key))groupMap.set(key,groupMap.size);return groupMap.get(key);});
+      const boss=one.zone+':'+one.foe, base=one.type==='arceus'?{mode:'world_boss'}:one.type==='mega'?{mode:'mega_raid',boss,tier:one.tier===7?0:6}:one.tier===6?{mode:'legend_elite',boss,tier:6}:{mode:'legend_capture',boss};
+      const value=await request('run',{...base,runs:300,strategy:'fast',autoSwitch:box.autoSwitch,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
+      const teams=[value.team,...value.others||[]].filter(team=>team?.length&&team.every(mon=>Number.isInteger(mon.boxIndex))).map(team=>team.map(mon=>indices[mon.boxIndex]));
+      if(!teams.length)return {foe:one.foe,bad:'配不出队伍'};
+      const got=await send('mega-pad',{op:'pace',rosterId:box.rosterId,target:zoneOf(one),teams:teams.map(team=>team.map(index=>({index}))),ms:4000});
+      if(!got?.balls)return {foe:one.foe,bad:got?.error?got.error:got?.blocked?'游戏不让这支队伍进场':'打不过'};
+      return {foe:one.foe,cost:got.steps/got.balls+3,lost:got.lost/(got.lost+got.balls),team:teams[got.index].map(index=>box.choices[index].key)};
+    }
+    async function applyTeam(one,uids,ask){
+      const box=await readBox({mode:one.type==='mega'?'mega_raid':'legend_elite',zoneId:one.zone}), at=new Map((box.choices||[]).map((choice,index)=>[choice.key,index])), slots=uids.map(uid=>at.get(uid));
+      if(slots.some(index=>index===undefined))return {error:'队伍里有的不在了'};
+      const reply=await ask('mega-elite-apply',{options:{rosterId:box.rosterId,slots:slots.map(index=>({index,id:box.mons[index].id,shiny:!!box.mons[index].shiny,banKeys:[]})),mode:one.type==='mega'?'mega_raid':'legend_elite',zoneId:one.zone,silent:true,autoBan:false,manualRestore:true}});
+      return reply?.applied?{ok:true}:{error:reply?.error||'游戏没有回应'};
+    }
+    async function measurePads(targets,{onRow,stopped}){
+      if(simulating||autoGoRunning||rosterBusy)return {error:'正忙着算别的，等一下再点。'};
+      simulating=true;
+      try{
+        if(!catalog&&!load.disabled)await load.onclick();
+        for(let i=0;i<targets.length&&!stopped();i++){
+          onRow(targets[i],null,i);
+          let row;
+          try{row=await measureOne(targets[i]);}catch(error){row={foe:targets[i].foe,bad:error.message};}
+          onRow(targets[i],row,i);
+        }
+        return {ok:true};
+      }finally{simulating=false;updateSweepStartLabel();}
+    }
+    async function beginPad(){
+      if(!catalog&&!load.disabled)await load.onclick();
+      for(let i=0;i<20&&rosterBusy;i++)await new Promise(r=>setTimeout(r,300));
+      void startSweep(null,true);
+    }
+
     let sweepLease=null;
     let startingSweep=false;
 
@@ -1389,18 +1439,19 @@
         berry:berryToggle.checked,streak:streakLimit,raid:sweepRaid.checked,method:pad.method()
       };
     }
-    async function startSweep(restored){
+    let soloOn=false, padJob=false, padPage=null, soloSaid='';
+    async function startSweep(restored,soloRun){
         if(startingSweep||autoGoRunning||simulating||!catalog){
           // 正忙着算别的：把接续让出来，过几秒再接
           if(restored?.lease&&!autoGoRunning){await checkpoint('release',{lease:restored.lease});queueSweepResume(3000);}
           return;
         }
         if(!restored&&rosterBusy){setApplyMsg('正在读取仓库，请稍等一秒再点。');return;}
-        if(!restored&&activeMode!=='sweep')return;
+        if(!restored&&!soloRun&&activeMode!=='sweep')return;
         startingSweep=true;
         let checkpointState;
         try{
-          checkpointState=restored||await checkpoint('start',{plan:currentSweepPlan()});
+          checkpointState=restored||await checkpoint('start',{plan:soloRun?{...currentSweepPlan(),legends:[],leagues:[],raid:false,method:'solo'}:currentSweepPlan()});
         }finally{startingSweep=false;}
         if(!checkpointState?.lease){
           setApplyMsg(checkpointState?.error||'等待游戏载入后再启动扫荡','err');
@@ -1423,9 +1474,10 @@
         // 垫球抓：抛球的都归它管，下面勾的只用来打精英档和联盟
         const padMode=plan.method==='pad';
         const isCatchShinyOn=()=>!padMode&&!!sweepCatchShiny?.checked;
-        const initialLegends=getSweepLegendEntries().filter(e=>plan.legends.includes(e.zid));
+        const solo=plan.method==='solo', heldZone=()=>solo?'':String(pad.lock()?.zone||'');
+        const initialLegends=getSweepLegendEntries().filter(e=>plan.legends.includes(e.zid)&&e.zid!==heldZone());
         const initialLeagues=getSweepLeagueEntries().filter(e=>plan.leagues.includes(e.key));
-        if(!initialLegends.length&&!initialLeagues.length&&!sweepRaid.checked&&!(padMode&&pad.wanted().length)){
+        if(!solo&&!initialLegends.length&&!initialLeagues.length&&!sweepRaid.checked&&!(padMode&&pad.wanted().length)){
           await checkpoint('finish',{lease:sweepLease});
           held?.disconnect();
           sweepLease=null;
@@ -1435,16 +1487,18 @@
         autoGoRunning=true;
         autoGoStop=false;
         simulating=true;
-        autoGoBtn.textContent='停止扫荡';
+        soloOn=solo;
+        autoGoBtn.textContent=solo?'停止垫球':'停止扫荡';
         autoGoBtn.disabled=false;
         autoGoBtn.classList.add('is-running');
-        live={startAt:Date.now(),endAt:0,foe:0,shiny:false,name:'一键扫荡',step:'正在准备…',stuck:'',winRate:null,losses:null,limit:streakLimit,
+        padPage?.changed();
+        live={startAt:Date.now(),endAt:0,foe:0,shiny:false,name:solo?'垫球':'一键扫荡',step:'正在准备…',stuck:'',winRate:null,losses:null,limit:streakLimit,
           balls:null,rate:0,won:0,caught:[],queue:[],log:[]};
         clearInterval(liveTimer);
         liveTimer=setInterval(drawTime,1000);
         card.open=true;
         drawCard();
-        let clearedCount=0, skippedCount=0;
+        let clearedCount=0, skippedCount=0, soloEnd='';
         let keepDone=()=>[];
         sweepDone='';
         // 跳过的目标和原因一直列在下方；failure 是当前目标刚才没打成的原因，temp 表示临时情况，稍后会再试
@@ -1912,10 +1966,10 @@
             }
           }
           // 进去打到指定的那一球为止。出来的时候返回 done；打不过返回 skip
-          async function padFight(ask,one,now,{teams,entered}){
-            const prefix='垫球抓 · '+one.name, streak=countStreak(), zid=one.zone, key=one.key, boss=zid+':'+one.foe;
+          async function padFight(ask,one,now,{teams,entered,fit}){
+            const title=solo?'垫球':'垫球抓', prefix=title+' · '+one.name, streak=countStreak(), zid=one.zone, key=one.key, boss=zid+':'+one.foe;
             // 队伍配一次就够，之后再进来用的还是放好的那一支
-            const prepare=()=>one.type==='legend'?simulateAndApply({mode:'legend_capture',boss},prefix,{ignoreWinRate:true,applyMode:'legend_elite',plain:true})
+            const prepare=()=>fit?fit(one):one.type==='legend'?simulateAndApply({mode:'legend_capture',boss},prefix,{ignoreWinRate:true,applyMode:'legend_elite',plain:true})
               :one.type==='roam'?simulateAndApply({mode:'legend_capture',boss:(getSweepLegendEntries().find(e=>e.zid===String(zid))?.item.key)||boss},prefix,{ignoreWinRate:true,applyMode:'roam_team',plain:true})
               :one.type==='mega'?simulateAndApply({mode:'mega_raid',boss,tier:one.tier===7?0:6},prefix,{ignoreWinRate:one.tier===7,applyMode:'mega_raid',plain:true})
               :one.type==='chroma'?simulateAndApply({mode:'legend_elite',boss,tier:6},prefix,{plain:true}):{ok:true};
@@ -1961,8 +2015,8 @@
               }
               if(at.guard?.hit||at.here!==key&&Date.now()-begun>2500)return 'done';
               const left=now.until-at.n;
-              status.textContent=now.kind==='hit'?`垫球抓 · 这一球会中，正在打${one.name}`:`垫球抓 · 用${one.name}垫，还差 ${left} 球`;
-              setLive({step:now.kind==='hit'?'这一球会中，等打赢':`垫球，还差 ${left} 球`});
+              status.textContent=now.kind==='hit'?`垫球抓 · 这一球会中，正在打${one.name}`:solo?`用${one.name}垫，还差 ${Math.max(0,now.goal-1-at.n)} 球就停`:`垫球抓 · 用${one.name}垫，还差 ${left} 球`;
+              setLive({step:now.kind==='hit'?'这一球会中，等打赢':`垫球，还差 ${solo?Math.max(0,now.goal-1-at.n):left} 球`});
               const state=await sweepSend('mega-elite-battle-state',{options:{}});
               if(!state.error&&(one.zone?Number(state.zoneId)===Number(one.zone):false)){
                 streak.feed(state);
@@ -1971,6 +2025,53 @@
             }
             await ask('leave').catch(()=>{});
             return 'stopped';
+          }
+          // 「垫球」页：只用选的那只，垫到选的那一号的前一球停下来叫玩家
+          async function padSolo(){
+            const ask=(op,more={})=>sweepSend('mega-pad',{op,...more}), teams=new Set(), entered=new Set();
+            let k=0, lastKey='';
+            // 用测时挑出来的那支；里面有的不在了，就重新配一次
+            const fit=async one=>{
+              // 团闪开打时自己会配队
+              if(one.type==='raid')return {ok:true};
+              setLive({step:'正在给'+one.name+'配队'});
+              let reply=one.team?await applyTeam(one,one.team,sweepSend):{};
+              if(!reply.ok){
+                const row=await measureOne(one);
+                reply=row.team?await applyTeam(one,row.team,sweepSend):{error:row.bad||'配不出队伍'};
+              }
+              if(!reply.ok)failure={temp:true,reason:one.name+'：'+reply.error};
+              return reply;
+            };
+            const stopAt=async text=>{logLive(text,'ok');await ask('arrive',{text,k:0});return text;};
+            try{
+              while(!autoGoStop){
+                if(pauseWanted){autoGoStop=true;break;}
+                const view=await ask('solo');
+                if(view.error||view.stop){setLive({step:view.error||view.stop});await new Promise(r=>setTimeout(r,2500));continue;}
+                if(!k){k=view.k;await ask('solo-on',{k});if(k!==view.prefs.k)continue;}
+                const goal=window.SpiderPadPlan.GOALS[view.prefs.goal], {way}=view;
+                if(!view.capture)return stopAt('游戏的「自动捕捉」关着，打赢了也不会抛球，没有垫。');
+                if(!view.room)return stopAt('电脑满了，游戏不会抛球，垫不了。');
+                if(view.n>=k)return stopAt('K '+k+' 已经过了，现在是 K '+view.n+'。');
+                if(view.n===k-1){const text='到了：下一球 K '+k+' 必中，留给'+goal;logLive(text,'ok');await ask('arrive',{text,k});return text;}
+                if(!view.pad)return stopAt('选来垫球的那只不在了，请重新选一只。现在 K '+view.n+'。');
+                if(way.kind==='stop')return stopAt('先停在 K '+view.n+'：下一球谁抛都会中，再垫就抓到'+view.pad.name+'了。');
+                const one=view.pads.find(x=>x.key===way.key), sub=way.kind==='sub';
+                if(!one)return stopAt('没有能垫的了，停在 K '+view.n+'。');
+                if(lastKey!==one.key){lastKey=one.key;logLive(sub?'K '+way.until+' 会抓到'+view.pad.name+'，换'+one.name+'代垫这一球':'用'+one.name+'垫到 K '+(k-1),'');}
+                liveTarget(one.foe,one.shiny,one.name,sub?'代垫一球':'垫到 K '+(k-1));
+                failure=null;
+                const end=await padFight(ask,one,{kind:'pad',key:one.key,until:way.until,goal:k},{teams,entered,fit});
+                if(end==='stopped')break;
+                if(end==='skip')return stopAt((failure?.reason||one.name+'：打不过').replace(/。$/,'')+'。停在 K '+view.n+'。');
+              }
+              return autoGoStop&&!pauseWanted?'已停止垫球。':'';
+            }finally{
+              await ask('guard',{}).catch(()=>{});
+              if([...entered].some(key=>key.startsWith('raid:')))await sweepSend('mega-daily-raid',{op:'free'}).catch(()=>{});
+              await sweepSend('mega-elite-restore-team').catch(()=>{});
+            }
           }
           // 等多久都不会开放的目标，返回原因；只是时段没到的返回空，继续等
           function neverOpens(t,remaining){
@@ -2000,6 +2101,9 @@
           const retries=new Map();
           keepDone=()=>[...doneKeys];
           while(!autoGoStop){
+            if(solo){soloEnd=await padSolo();break;}
+            const lock=pad.lock();
+            if(lock&&!skips.has('lock'))noteSkip('lock',lock.name+'：锁住了，'+lock.text);
             if(padMode)await padCatch();
             if(autoGoStop)break;
             await catchRaid();
@@ -2076,13 +2180,13 @@
             if(pauseWanted)restUntil=Date.now()+600000;
             idleWait=false;
           }
-          if(!autoGoStop)sweepDone=chosenKey();
-          const doneMsg=pauseWanted?'先让别的任务做，做完再接着扫。':autoGoStop
+          if(!autoGoStop&&!solo)sweepDone=chosenKey();
+          const doneMsg=solo?pauseWanted?'先让别的任务做，做完再接着垫。':soloEnd||'垫球已停止。':pauseWanted?'先让别的任务做，做完再接着扫。':autoGoStop
             ?`已手动停止一键扫荡（已挑战 ${clearedCount} 场，跳过 ${skippedCount} 项）。`
             :`一键扫荡全部完成！共挑战 ${clearedCount} 场${skips.size?`，跳过 ${skips.size} 个目标，原因见下方`:''}。`;
           status.textContent=doneMsg;
           setApplyMsg(doneMsg,'ok');
-          setLive({name:pauseWanted?'先停一下':autoGoStop?'已停止':'扫荡完成',step:doneMsg});
+          setLive({name:pauseWanted?'先停一下':autoGoStop?'已停止':solo?'垫球停了':'扫荡完成',step:doneMsg});
         }catch(err){
           // 出错停下的，战斗任务过十分钟再来试，先做别的
           if(!autoGoStop)restUntil=Date.now()+600000;
@@ -2095,7 +2199,9 @@
           autoGoRunning=false;
           autoGoStop=false;
           simulating=false;
-          if(pauseWanted)pausedDone=keepDone();
+          if(solo){soloSaid=pauseWanted?'':soloEnd||(/^先让/.test(status.textContent)?'':status.textContent);padJob=pauseWanted;if(!pauseWanted)await send('mega-pad',{op:'solo-off'});}
+          soloOn=false;
+          if(pauseWanted&&!solo)pausedDone=keepDone();
           pauseWanted=idleWait=false;
           clearInterval(liveTimer);
           setLive({endAt:Date.now(),stuck:'',queue:[],winRate:null,losses:null,balls:null,rate:0});
@@ -2106,6 +2212,7 @@
           await checkpoint('finish',{lease:sweepLease}).catch(()=>{});
           held?.disconnect();
           sweepLease=null;
+          padPage?.changed();
         }
     }
 
@@ -2124,6 +2231,22 @@
         }
       };
     }
+    padPage=window.SpiderPadPage?.setup(send,{
+      measure:measurePads,
+      running:()=>soloOn?status.textContent:padJob?'排着队，等手上这一场打完':'',
+      busy:()=>autoGoRunning&&!soloOn?'一键扫荡正在打，先停下它。':'',
+      said:()=>soloSaid,
+      forget(){soloSaid='';},
+      async start(){
+        padJob=true;restUntil=0;soloSaid='';
+        const reply=await send('mega-tasks',{op:'join',key:'sweep'}).catch(()=>null);
+        if(reply?.wait)return reply.wait;
+        await beginPad();
+        return '';
+      },
+      stop(){padJob=false;if(soloOn&&autoGoRunning)autoGoBtn.onclick();},
+      locked:()=>{renderSweepLists();updateSweepStartLabel();}
+    });
     // 给任务优先级列表用：能不能扫、开始、打完手上这场就停、接着扫
     const sweepIdle=()=>new Promise(resolve=>{
       const timer=setInterval(()=>{if(!autoGoRunning&&!sweepLease){clearInterval(timer);resolve();}},300);
@@ -2131,6 +2254,7 @@
     const chosenKey=()=>[...pad.wanted(),...sweepSelectedLegends,...sweepSelectedLeagues,...sweepRaid.checked?['raid'+new Date().toDateString()]:[]].sort().join();
     const chosen=()=>pad.wanted().length+(pad.method()!=='pad'&&sweepRaid.checked?1:0)+getSweepLegendEntries().filter(e=>sweepSelectedLegends.has(e.zid)).length+getSweepLeagueEntries().filter(e=>sweepSelectedLeagues.has(e.key)).length;
     async function beginSweep(){
+      if(padJob)return beginPad();
       if(!catalog&&!load.disabled)await load.onclick();
       if(activeMode!=='sweep')setMode('sweep');
       for(let i=0;i<20&&rosterBusy;i++)await new Promise(r=>setTimeout(r,300));
@@ -2141,7 +2265,7 @@
       :!chosen()?'没有勾选关卡':sweepDone===chosenKey()?'勾选的都扫完了':'勾选了 '+chosen()+' 个';
     (window.SpiderTaskHooks||={}).sweep={
       name:'一键扫荡',
-      state:()=>({ready:!!catalog&&!simulating&&chosen()>0&&Date.now()>restUntil,running:autoGoRunning,waiting:idleWait,halted:Date.now()-haltedAt<5000,done:!!catalog&&(chosen()===0||sweepDone===chosenKey()),note:sweepNote()}),
+      state:()=>({ready:!simulating&&Date.now()>restUntil&&(padJob||!!catalog&&chosen()>0),running:autoGoRunning,waiting:idleWait,halted:Date.now()-haltedAt<5000,done:!padJob&&!soloOn&&!!catalog&&(chosen()===0||sweepDone===chosenKey()),note:padJob&&!autoGoRunning?'等着接着垫球':sweepNote()}),
       start:()=>{pausedDone=null;restUntil=0;return beginSweep();},
       pause:()=>{if(autoGoRunning)pauseWanted=true;return sweepIdle();},
       resume:beginSweep
@@ -2176,6 +2300,8 @@
         return;
       }
       const {plan}=restored;
+      // 垫球不看一键扫荡里的勾选，也不去改它
+      if(plan.method==='solo'){await startSweep(restored);return;}
       sweepSelectedLegends.clear();
       sweepSelectedLeagues.clear();
       for(const key of plan.legends)sweepSelectedLegends.add(key);
@@ -2201,7 +2327,7 @@
       await startSweep(restored);
     }
     form.addEventListener('change',()=>{
-      if(autoGoRunning&&!autoGoStop&&sweepLease)void checkpoint('settings',{lease:sweepLease,plan:currentSweepPlan()});
+      if(autoGoRunning&&!soloOn&&!autoGoStop&&sweepLease)void checkpoint('settings',{lease:sweepLease,plan:currentSweepPlan()});
     });
     chrome.storage.onChanged.addListener((changes,area)=>{
       if(area==='local'&&changes.spiderStopAllTasksAt?.newValue&&autoGoRunning){

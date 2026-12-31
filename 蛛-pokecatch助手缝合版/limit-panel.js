@@ -31,12 +31,12 @@
       text('limit-titan-note', !s ? '正在读取' : view.notes.titan || (s.closed ? '周二开放' : s.why || ''));
       if (!changed('titan', [list, s?.running && s.id])) return;
       $('limit-titan-list').replaceChildren(...list.map((one, i) => {
-        const card = make('div', 'limit-boss' + (one.off ? ' is-off' : s.running && s.id === one.id ? ' is-on' : '')), head = make('button', 'limit-boss-head'), at = one.done || one.shiny ? 7 : one.tier === 7 ? 0 : one.tier === 6 ? 6 : one.tier || (one.caught ? one.best + 1 : 0);
+        const card = make('div', 'limit-boss' + (one.off || one.locked ? ' is-off' : s.running && s.id === one.id ? ' is-on' : '')), head = make('button', 'limit-boss-head'), at = one.done || one.shiny ? 7 : one.tier === 7 ? 0 : one.tier === 6 ? 6 : one.tier || (one.caught ? one.best + 1 : 0);
         head.type = 'button'; head.setAttribute('aria-pressed', String(!one.off)); head.title = one.off ? '点一下加回来' : '点一下不打它';
         window.SpiderSprite?.(head, one.foe, false);
         head.append(make('i', '', one.off ? '−' : i + 1), make('b', '', one.name));
         head.onclick = () => void order(list.map(x => x.id === one.id ? { ...x, off: !x.off } : x));
-        card.append(head, steps(STEPS, at, one.done), make('small', '', one.off ? '不打' : one.done ? '全打完了' : one.why || (s.running && s.id === one.id ? '正在打' : one.tier === 7 ? '该抓普通的' : one.tier === 6 ? '该抓异色' : one.tier ? '该打精英 ' + STEPS[one.tier] : '')));
+        card.append(head, steps(STEPS, at, one.done), make('small', '', one.off ? '不打' : one.locked ? '🔒 留着垫球，抓到就没了。到「战斗 → 垫球」里点掉就解锁' : one.done ? '全打完了' : one.why || (s.running && s.id === one.id ? '正在打' : one.tier === 7 ? '该抓普通的' : one.tier === 6 ? '该抓异色' : one.tier ? '该打精英 ' + STEPS[one.tier] : '')));
         if (i && !one.off && !one.done) { const up = make('button', 'ghost', '先打它'); up.type = 'button'; up.onclick = () => void order([one, ...list.filter(x => x !== one)]); card.append(up); }
         return card;
       }));

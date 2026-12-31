@@ -9,6 +9,8 @@
   // 传说超级团体战一周有两三只，都算
   const weekly = ns => ns.MegaRaid?.bosses?.() || [ns.MegaRaid?.boss?.()].filter(Boolean);
   const ORDER = 'spiderTitanOrder', GEM = 'spiderArceusGem';
+  // 「垫球」页选来垫球的那只：zone:编号:第几档。抓普通和抓异色才会抛球，别的档照打
+  const lockedStep = (id, tier) => { try { return tier >= 6 && localStorage.getItem('spiderPadLock') === 'zone:' + id + ':' + tier; } catch { return false; } };
   const stored = (key, empty) => { try { return JSON.parse(localStorage.getItem(key)) ?? empty; } catch { return empty; } };
 
   /* ---------- 盯着正在打的那一场 ---------- */
@@ -181,8 +183,9 @@
       return { id, foe, name: Game.DEX[foe]?.name || '', best: Number(LegendZones.eliteBest(id)) || 0, caught: !!MegaRaid.capDone?.(id), shiny: Number(LegendZones.chromaStage(id)) >= 3, tier: why ? 0 : Number(MegaRaid.nextStep(id)) || 0,
         done: why === 'done', off: order.includes(-id), why: why && why !== 'done' ? why === 'base' ? '要先有「' + (Game.DEX[zone?.base]?.name || '它的普通形态') + '」' : '现在不能打' : '' };
     });
-    // 点灭的不打；玩家排的在前
-    const one = list.find(x => x.tier && !x.off), shown = one || list[0];
+    for (const x of list) x.locked = lockedStep(x.id, x.tier);
+    // 点灭的不打；玩家排的在前。锁住的先跳过，别的都没得打时才写它，由外面说明原因
+    const one = list.find(x => x.tier && !x.off && !x.locked) || list.find(x => x.tier && !x.off), shown = one || list[0];
     if (list.every(x => x.done)) return { done: true, id: shown.id, foe: shown.foe, name: list.map(x => x.name).join('、'), list };
     if (!one) return { id: shown.id, foe: shown.foe, name: shown.name, list, ...list.some(x => x.tier) ? { done: true } : { why: shown.why || '现在不能打' } };
     return { id: one.id, foe: one.foe, name: one.name, tier: one.tier, end: next, list };

@@ -50,6 +50,46 @@ test('蔓莓果和保底会让机会变大，垫球时要算进去；团闪到�
   assert.equal(chance({p: .01, sure: 3}, 2), .01); assert.equal(chance({p: .01, sure: 3}, 3), 1);
 });
 test('坏掉的设置读成默认的', () => {
-  assert.deepEqual(plain(clean()), {method: 'pad', keep: ['mega', 'raid', 'chroma', 'legend'], off: [], swaps: {}, warn: true, raid: false});
-  assert.deepEqual(plain(clean({method: 'x', keep: ['legend', 'legend', '乱'], off: [1, 'a'], swaps: {a: 'b', 5: 'c'}, warn: false, raid: true})), {method: 'pad', keep: ['legend'], off: ['a'], swaps: {5: 'c'}, warn: false, raid: true});
+  assert.deepEqual(plain(clean()), {method: 'pad', keep: ['mega', 'raid', 'chroma', 'legend'], off: [], swaps: {}, warn: true, raid: false, goal: 'raid', k: 0, pick: null, there: 0});
+  assert.deepEqual(plain(clean({method: 'x', keep: ['legend', 'legend', '乱'], off: [1, 'a'], swaps: {a: 'b', 5: 'c'}, warn: false, raid: true})), {method: 'pad', keep: ['legend'], off: ['a'], swaps: {5: 'c'}, warn: false, raid: true, goal: 'raid', k: 0, pick: null, there: 0});
+});
+
+/* ---------- 「垫球」页 ---------- */
+const {table, goalK, route, GOALS} = c.SpiderPadPlan;
+const kinds = {raid: {p: .01, boost: 1}, mega: {p: .01}, arceus: {p: .01}, chroma: {p: .01}, legend: {p: legend, boost: 1}, roam: {p: .04, boost: 1}};
+
+test('K 值表：每个号写明哪几类能中，吃着果才中的另外标', () => {
+  const rows = plain(table([[101, .03], [105, .011], [110, .005], [120, .08], [130, .015]], {...kinds, legend: {p: legend, boost: 1.5}}));
+  assert.deepEqual(rows.map(row => row.k), [101, 105, 110, 130]);
+  assert.deepEqual(rows[1].types, ['legend', 'roam']); assert.equal(rows[2].types.length, 6);
+  assert.deepEqual(rows[3], {k: 130, types: ['roam'], fruit: ['legend']});
+  // 没点过、点的已经过了、点的那号这一类不中：都用最近的一号
+  assert.equal(goalK(rows, 100, {goal: 'raid', k: 0}), 110); assert.equal(goalK(rows, 100, {goal: 'legend', k: 110}), 110);
+  assert.equal(goalK(rows, 100, {goal: 'raid', k: 105}), 110); assert.equal(goalK(rows, 110, {goal: 'raid', k: 110}), 0);
+});
+
+test('垫到前一球就停，途中会抓到自己的那一球换别的代垫', () => {
+  const pad = one('fast', 'legend', legend, 0), subs = [one('mega', 'mega', .01, 0), one('mid', 'legend', legend, 0)], lows = [[105, .011], [110, .005]];
+  const at = n => plain(route({n, lows, pad, subs, k: 110}));
+  assert.deepEqual(at(100), {breaks: [{k: 105, key: 'mega'}], balls: 9, kind: 'pad', key: 'fast', until: 104});
+  assert.equal(at(104).kind, 'sub'); assert.equal(at(104).key, 'mega'); assert.equal(at(104).until, 105);
+  assert.equal(at(105).until, 109); assert.equal(at(109).kind, 'there'); assert.equal(at(110).kind, 'past');
+});
+
+test('谁抛都会中的那一球，停在它前面；没有能代垫的也停', () => {
+  const pad = one('fast', 'legend', legend, 0), lows = [[105, .005], [110, .005]];
+  const far = plain(route({n: 100, lows, pad, subs: [one('mega', 'mega', .01, 0)], k: 110}));
+  assert.equal(far.until, 104); assert.deepEqual(far.breaks, [{k: 105, key: ''}]);
+  assert.equal(route({n: 104, lows, pad, subs: [], k: 110}).kind, 'stop'); assert.equal(route({n: 100, lows, pad: null, subs: [], k: 110}).kind, 'gone');
+});
+
+test('团闪快到保底时不会垫过头：保底那一球当作会中', () => {
+  const raid = one('raid', 'raid', .01, 0, {sure: 3, boost: 1}), way = plain(route({n: 100, lows: [[110, .005]], pad: raid, subs: [one('mega', 'mega', .01, 0)], k: 110}));
+  assert.equal(way.until, 102); assert.equal(way.breaks[0].k, 103); assert.equal(way.breaks[0].key, 'mega');
+});
+
+test('设置：大师球只能留给一类，垫的只能选一只', () => {
+  const value = clean({goal: 'chroma', k: 4956.7, pick: {key: 'zone:382:0', foe: 382, name: '盖欧卡'}});
+  assert.equal(value.goal, 'chroma'); assert.equal(value.k, 4956); assert.equal(value.pick.key, 'zone:382:0');
+  assert.equal(clean({goal: 'x', pick: {key: 5}}).goal, 'raid'); assert.equal(clean({pick: {key: 5}}).pick, null); assert.equal(Object.keys(GOALS).length, 6);
 });

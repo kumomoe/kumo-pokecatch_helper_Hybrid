@@ -75,6 +75,9 @@
       if (!s) return { pending:true, note: '正在读取' };
       if (who === 'daily' && bySweep()) return { done: !!s.done, note: s.running || preparing ? '一键扫荡正在打' : s.done ? s.why : '等一键扫荡去打' };
       if (preparing) return { ready: true, note: preparing };
+      // 选来垫球了，或者正在垫球：当它不用打
+      const held = !s.running && !s.done && globalThis.SpiderPad?.holds('raid');
+      if (held && s.reg) return { done: true, kept: true, locked: true, foe: s.id, name: s.name, note: held };
       // 留着垫球：日常当它不用打
       if (who === 'daily' && s.reg && !s.running && !s.done && globalThis.SpiderPad?.keepsRaid(s)) return { done: true, kept: true, foe: s.id, name: s.name, note: s.name + '留着垫球，离换下一只还有 ' + span(s.end - s.now) };
       const stop = !s.running && resting('raid', s), ball = s.name + ' 第 ' + ((s.tried || 0) + 1) + ' 球，最多再 ' + s.pity + ' 球必中';
@@ -120,6 +123,8 @@
       const more = { foe: s.foe, detail: s };
       if (s.running) return { ...more, running: true, note: (s.tier ? TIERS[s.tier] || '' : '第 ' + ((s.tries || 0) + 1) + ' 球') + end };
       if (hitting && s.quick !== undefined) return { ...more, note: hitting };
+      const held = s.phase === 'capture' && !s.done && s.at !== 3 && globalThis.SpiderPad?.holds('arceus', { zone: 493, tier: s.tier });
+      if (held) return { ...more, locked: true, note: held };
       if (stop) return { note: stop };
       if (s.why) return { note: s.why };
       if (s.at === 3 || s.phase === 'shield') return { ...more, quick: s.quick, ready: false, done: !!s.done, note: (s.two ? '第二面护盾还剩 ' : '护盾还剩 ') + Math.ceil(s.pct * 100) + '%，今天' + (s.left ? '还能打 ' + s.left + ' 次' : '打完了') };
@@ -178,10 +183,12 @@
     state() {
       const s = state('titan');
       if (!s) return { pending:true, note: '正在读取' };
-      if (sweepOwns('titan',s)) return { foe:s.foe, tier:s.tier, reserved:!!(s.running || !s.why && !s.done && !s.closed), note:'一键扫荡正在处理该首领' };
+      if (sweepOwns('titan',s)) return { foe:s.foe, tier:s.tier, reserved:!!(s.running || !s.why && !s.done && !s.closed), note:globalThis.SpiderPad?.holds('titan', { zone: s.id, tier: s.tier }) || '一键扫荡正在处理该首领' };
       const stop = !s.running && resting('titan', s), tier = s.name + ' · ' + (STEPS[s.tier] || '');
       const { foe } = s;
       if (s.running) return { foe, tier: s.tier, running: true, note: tier + ' · 第 ' + s.tries + ' 场' };
+      const held = s.id && !s.closed && !s.done && globalThis.SpiderPad?.holds('titan', { zone: s.id, tier: s.tier });
+      if (held) return { foe, locked: true, note: held };
       if (stop) return { foe, note: stop };
       if (s.closed) return { note: opens(s.next) + (s.name ? '，下一只是' + s.name : '') };
       if (s.done) return { foe, done: true, note: s.name + '这周全打完了' };

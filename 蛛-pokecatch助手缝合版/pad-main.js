@@ -35,6 +35,22 @@
     try { localStorage.setItem(SPEED, JSON.stringify(speeds)); } catch { /* 存不下就只记在这一次 */ }
   }
 
+  /* ---------- 停在必中的前一球以后 ----------
+   * 路上的定点（卡比兽、洛托姆这些）没抓过时也用同一个编号，打赢就把必中的那球用掉了。碰到时先停住，去打首领了再放开 */
+  let park = 0, parked = '';
+  function keepBall(ns, n, key) {
+    const { Game: g } = ns, adv = ns.Adventure.state || {}, foe = adv.battle?.enemies?.[0], cap = adv.capture || {};
+    if (!park || n >= park) { park = 0; if (parked) { parked = ''; adv.paused = false; } return; }
+    if (key || adv.zone || adv.event) { if (parked) { parked = ''; adv.paused = false; } return; }
+    if (n !== park - 1 || adv.battle?.kind !== 'static' || !foe || parked === String(foe.uid)) return;
+    const throws = cap.on !== false && !g.isDup?.(foe, null) && !g.overRoom?.(foe, null) && (!['new', 'missing'].includes(cap.target) || foe.shiny && cap.shiny || !g.ownsHere?.(foe.id));
+    if (!throws) return;
+    // 每只只停一次：玩家自己点了继续就不再拦
+    parked = String(foe.uid); adv.paused = true;
+    try { ns.App?.refresh?.(); } catch {}
+    document.dispatchEvent(new CustomEvent('spider-pad-parked', { detail: JSON.stringify({ name: g.DEX[foe.id]?.name || '', k: park }) }));
+  }
+
   /* ---------- 抛到指定那一号就离开 ---------- */
   let guard = null, last = '';
   function tick() {
@@ -42,6 +58,7 @@
     if (!ns) return;
     const n = Number(ns.Game.S.bossN) || 0, key = hereKey(ns);
     measure(ns, key, n);
+    keepBall(ns, n, key);
     if (guard && key === guard.key && n >= guard.until) { leave(ns); guard = { ...guard, hit: true }; }
     // 不是垫球抓自己进的，告诉内容脚本一声：可能是玩家要去打最快的那只
     if (key !== last) {
@@ -97,10 +114,29 @@
     const targets = targetsOf(ns).map(({ step, grow, ...row }) => ({ ...row, tier: step, step: grow || 0 }));
     return { account: [g.S.trainer.id, g.S.trainer.since].join(':'), n, need, targets, here: hereKey(ns), guard, capture: ns.Adventure.state.capture?.on !== false, shiny: ns.Adventure.state.capture?.shiny !== false, room: g.hasRoom?.() !== false, stop: blocked(ns) || '' };
   }
+  /* ---------- 「垫球」页要的：后面 2000 球里抽得低的 ---------- */
+  const SPAN = 2000, LOW = .12;
+  let rolled = { who: '', lows: new Map(), to: 0 };
+  function lowsOf(g, n) {
+    const who = [g.S.trainer.id, g.S.trainer.since].join(':');
+    if (rolled.who !== who || rolled.to < n) rolled = { who, lows: new Map(), to: n };
+    for (let k = rolled.to + 1; k <= n + SPAN; k++) { const low = Math.max(g.fixedRoll('bosscatch', k, 0), g.fixedRoll('bosscatch', k, 1), g.fixedRoll('bosscatch', k, 2), g.fixedRoll('bosscatch', k, 3)) ** 4; if (low < LOW) rolled.lows.set(k, low); rolled.to = k; }
+    for (const k of rolled.lows.keys()) if (k <= n) rolled.lows.delete(k);
+    return [...rolled.lows];
+  }
+  function soloState(_, ns) {
+    if (!ns) return { error: '等待游戏载入。' };
+    const { Game: g, CONFIG: C } = ns, n = Number(g.S.bossN) || 0, boost = g.buffMult?.('capture') || 1, one = C.ELITE?.CHROMA?.CATCH || .01;
+    const kinds = { raid: { p: C.RAID.CATCH, boost }, mega: { p: one }, arceus: { p: C.WORLDBOSS.CATCH }, chroma: { p: one }, legend: { p: C.LEGENDARY_CAPTURE_RATE / 255, boost }, roam: { p: C.ROAMING.CATCH, boost } };
+    const targets = targetsOf(ns).map(({ step, grow, ...row }) => ({ ...row, tier: step, step: grow || 0 }));
+    return { account: [g.S.trainer.id, g.S.trainer.since].join(':'), n, lows: lowsOf(g, n), kinds, boost, targets, here: hereKey(ns), guard, capture: ns.Adventure.state.capture?.on !== false, room: g.hasRoom?.() !== false, stop: blocked(ns) || '' };
+  }
   add({
     'pad-state': state,
+    'pad-solo': soloState,
     'pad-guard'({ key = '', until = 0 }) { guard = key ? { key, until } : null; return { ok: true }; },
     'pad-here': (_, ns) => ns ? { n: Number(ns.Game.S.bossN) || 0, here: hereKey(ns), guard, busy: !!ns.Adventure.state.battle } : null,
+    'pad-park'({ k = 0 }) { park = k; return { ok: true }; },
     'pad-leave'(_, ns) { if (ns && hereKey(ns)) leave(ns); return { ok: true }; },
     // 弹窗问玩家的时候先停住，免得还没点就抓到了
     'pad-hold'({ on, out }, ns) {

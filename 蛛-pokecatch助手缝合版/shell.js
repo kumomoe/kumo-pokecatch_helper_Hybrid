@@ -58,7 +58,7 @@
     ['home', '总览', 'ui/town-map', [['home', '总览', 'total-plan']]],
     ['farm', '刷取', 'ui/mega-symbol', [['mega', 'Mega 石', 'mega'], ['loop', '定点循环', 'loop', '[data-loop-tab=custom]'], ['quest', '任务道具', 'loop', '[data-loop-tab=quest]'], ['rotom', '洛托姆', 'loop', '[data-loop-tab=rotom]']]],
     ['mine', '地下', 'ui/explorer-kit', [['ten', '十次排班', 'mine'], ['slots', '空闲排班', 'mine'], ['manual', '手动排班', 'mine']]],
-    ['battle', '战斗', 'ui/vs-recorder', [['elite', '配队模拟', 'elite', '.elite-mode-tab:not(.elite-mode-sweep)'], ['sweep', '一键扫荡', 'elite', '.elite-mode-sweep'], ['story', '主线', 'story'], ['ban', '禁用技能', 'ban']]],
+    ['battle', '战斗', 'ui/vs-recorder', [['elite', '配队模拟', 'elite', '.elite-mode-tab:not(.elite-mode-sweep)'], ['pad', '垫球', 'pad'], ['sweep', '一键扫荡', 'elite', '.elite-mode-sweep'], ['story', '主线', 'story'], ['ban', '禁用技能', 'ban']]],
     ['shiny', '异色', 'ui/shiny-charm', [['egg', '蛋屋', 'house'], ['road', '路闪', 'egg'], ['dex', '闪光图鉴', 'dex'], ['special', '特殊预测', 'egg']]],
     ['raise', '培养', 'items/rare-candy', [['candy', '喂糖', 'candy'], ['train', '自动练级', 'train'], ['craft', '宝石', 'craft'], ['pokeblock', '方块口味', 'pokeblock']]],
     ['bag', '背包', 'ui/coin-case', [['sell', '卖道具', 'sell'], ['casino', '游戏城', 'casino']]],
@@ -177,7 +177,8 @@
   const loop = (key, stop) => [key, () => !!task(key)?.running, () => task(key).note, stop];
   const TASKS = [
     ['mega', () => !!window.SpiderMegaRunning?.(), () => text('task'), 'stop'], loop('loop', 'loop-custom-stop'), loop('quest', 'loop-quest-stop'), loop('rotom', 'loop-rotom-stop'),
-    ['sweep', () => $('elite-autogo-btn').classList.contains('is-running') || /停止/.test(text('elite-autogo-btn')), () => text('elite-status'), 'elite-autogo-btn'],
+    ['pad', () => $('pp-go').className === 'danger', () => text('pp-say'), 'pp-go'],
+    ['sweep', () => $('pp-go').className !== 'danger' && $('elite-autogo-btn').classList.contains('is-running') || /停止/.test(text('elite-autogo-btn')), () => text('elite-status'), 'elite-autogo-btn'],
     ['road', () => !!$('road-auto-on')?.checked, () => text('road-status'), 'road-auto-on'], ['egg', () => !!$('egg-keep-on')?.checked, () => text('egg-keep-note'), 'egg-keep-on'],
     ['candy', () => shown('candy-stop'), () => text('candy-status'), 'candy-stop'], ['craft', () => shown('craft-stop'), () => text('craft-status'), 'craft-stop'], ['sell', () => shown('sell-stop'), () => text('sell-status'), 'sell-stop'], ['casino', () => shown('casino-auto-stop'), () => text('casino-auto-status'), 'casino-auto-stop'],
   ];

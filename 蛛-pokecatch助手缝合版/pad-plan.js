@@ -2,13 +2,18 @@
 globalThis.SpiderPadPlan = (() => {
   'use strict';
   const TYPES = { mega: 'Mega 神兽', raid: '今日团闪', chroma: '第 6 阶闪光', legend: '普通神兽', roam: '游走神兽', arceus: '阿尔宙斯' };
-  const DEFAULTS = { method: 'pad', keep: ['mega', 'raid', 'chroma', 'legend'], off: [], swaps: {}, warn: true, raid: false };
-  const PROBE = 2;
+  // 「垫球」页：大师球留给哪一类，一次只留一类
+  const GOALS = { raid: '每日团闪', mega: 'Mega 团', arceus: '阿尔宙斯', chroma: '精英异色', legend: '普通神兽', roam: '游走神兽' };
+  const DEFAULTS = { method: 'pad', keep: ['mega', 'raid', 'chroma', 'legend'], off: [], swaps: {}, warn: true, raid: false, goal: 'raid', k: 0, pick: null, there: 0 };
+  // LOW：游戏侧只报抽得比这低的号
+  const PROBE = 2, LOW = .12;
   function clean(value) {
     const list = (x, ok) => Array.isArray(x) ? [...new Set(x.filter(ok))] : null, text = x => typeof x === 'string' && x.length < 60;
     return {
       method: value?.method === 'direct' ? 'direct' : 'pad', keep: list(value?.keep, x => Object.hasOwn(TYPES, x)) || [...DEFAULTS.keep], off: (list(value?.off, text) || []).slice(-80),
       swaps: Object.fromEntries(Object.entries(value?.swaps || {}).filter(([k, key]) => /^\d+$/.test(k) && text(key)).slice(-20)), warn: value?.warn !== false, raid: value?.raid === true,
+      goal: Object.hasOwn(GOALS, value?.goal) ? value.goal : 'raid', k: Math.max(0, Math.floor(Number(value?.k) || 0)), there: Math.max(0, Math.floor(Number(value?.there) || 0)),
+      pick: text(value?.pick?.key) ? { key: value.pick.key, foe: Number(value.pick.foe) || 0, name: String(value.pick.name || '').slice(0, 30) } : null,
     };
   }
   // 对它抛第 nth 球时抓到的机会。抛得多了每球加一点，团闪到了保底是必中
@@ -49,5 +54,35 @@ globalThis.SpiderPadPlan = (() => {
     const { one, balls } = ok.sort((x, y) => Number(timed(y.one)) - Number(timed(x.one)) || (x.one.ms || 0) - (y.one.ms || 0))[0];
     return { hits, pads, fastest, now: { kind: 'pad', key: one.key, until: n + balls } };
   }
-  return { TYPES, DEFAULTS, clean, chance, plan };
+  /* ---------- 「垫球」页 ----------
+   * lows：往后每一号里抽得低的，[第几号, 要多少机会才中]；kinds：每一类现在一球多少机会、吃着的果子再乘多少 */
+  function table(lows, kinds) {
+    return lows.flatMap(([k, low]) => {
+      const types = Object.keys(GOALS).filter(type => low < kinds[type].p), fruit = Object.keys(GOALS).filter(type => low >= kinds[type].p && low < kinds[type].p * (kinds[type].boost || 1));
+      return types.length || fruit.length ? [{ k, types, fruit }] : [];
+    });
+  }
+  // 没点过哪一号，或者那一号已经过了、不中了，就用最近的那一号
+  const goalK = (rows, n, prefs) => rows.find(row => row.k === prefs.k && row.k > n && row.types.includes(prefs.goal))?.k || rows.find(row => row.k > n && row.types.includes(prefs.goal))?.k || 0;
+  /* 从第 n 球垫到第 k 球的前一球。垫的那只自己会中的那一球，换别的代垫一球；没有能代垫的就停。
+   * subs 是能代垫的，快的在前 */
+  function route({ n, lows, pad, subs, k }) {
+    // 表里没有的号，只知道不低于 LOW；机会涨到这么高、或者到了保底，就当作会中
+    const need = new Map(lows), miss = (one, at, nth) => need.has(at) ? need.get(at) >= risk(one, nth) : risk(one, nth) < LOW;
+    if (!pad) return { kind: 'gone', breaks: [] };
+    if (!k || n >= k) return { kind: 'past', breaks: [] };
+    const breaks = [];
+    let thrown = 0;
+    for (let at = n + 1; at < k; at++) {
+      if (miss(pad, at, thrown + 1)) { thrown++; continue; }
+      const sub = subs.find(one => one.key !== pad.key && miss(one, at, 1));
+      breaks.push({ k: at, key: sub?.key || '' });
+      if (!sub) break;
+    }
+    const base = { breaks, balls: k - 1 - n }, [first] = breaks;
+    if (n === k - 1) return { ...base, kind: 'there' };
+    if (first?.k === n + 1) return first.key ? { ...base, kind: 'sub', key: first.key, until: n + 1 } : { ...base, kind: 'stop' };
+    return { ...base, kind: 'pad', key: pad.key, until: first ? first.k - 1 : k - 1 };
+  }
+  return { TYPES, GOALS, DEFAULTS, clean, chance, plan, table, goalK, route };
 })();

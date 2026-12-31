@@ -250,7 +250,7 @@
   let sweepLease=null;
   // 扫荡中的本周首领和独立团战共用同一块区域，调度器只能认一个执行者。
   globalThis.SpiderSweepOwnsZone = zoneId => !!zoneId && !!sweepLease &&
-    (sweepRun?.plan?.method === 'pad' || sweepRun?.plan?.legends?.some(id => Number(id) === Number(zoneId)) === true);
+    (['pad', 'solo'].includes(sweepRun?.plan?.method) || sweepRun?.plan?.legends?.some(id => Number(id) === Number(zoneId)) === true);
   globalThis.SpiderSweepRunning = () => !!sweepLease;
   let sweepAccount=null;
   let sweepEnded='';
@@ -2944,6 +2944,12 @@
   function handle(request){
     if(request.type==='mega-tasks')return globalThis.SpiderTasks?.handle(request)||{};
     if(request.type==='mega-limit')return request.op==='order'?globalThis.SpiderMain('titan-order',{order:request.order}).then(()=>globalThis.SpiderBosses?.refresh()):request.op==='gem'?globalThis.SpiderMain('boss-gems',{type:String(request.gem||'')}).then(()=>globalThis.SpiderBosses?.refresh()):Promise.resolve(globalThis.SpiderBosses?.refresh()).then(limitState);
+    // 选来垫球的那只锁着：除了垫球自己，谁来开打都拦下
+    if((request.type==='mega-elite-start-battle'||request.type==='mega-daily-raid'&&request.op==='start')&&sweepRun?.plan?.method!=='solo'){
+      const {mode='',zoneId=0,tier=0,allowCatch}=request.options||{},raid=request.type==='mega-daily-raid';
+      const at=mode==='legend_normal'?[0,7]:mode==='legend_elite'&&Number(tier)===6&&allowCatch!==false?[6]:[];
+      if(raid?globalThis.SpiderPad?.isPick({raid}):at.some(step=>globalThis.SpiderPad?.isPick({zone:zoneId,tier:step})))return {error:'锁住了。'+globalThis.SpiderPad.why(),locked:true};
+    }
     if(request.type==='mega-pad')return globalThis.SpiderPad?.handle(request)||{error:'请刷新游戏页再试。'};
     if(request.type==='mega-daily-raid')return globalThis.SpiderDailyRaid?.handle(request)||{error:'请刷新游戏页再试。'};
     if(request.type==='mega-predict-status')return {kinds:window.SpiderPredictCheck?.list()||[]};

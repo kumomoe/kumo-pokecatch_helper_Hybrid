@@ -107,8 +107,9 @@
     }
     function drawPads() {
       const { plan, prefs, targets } = view, { pads, fastest } = plan;
-      if (!changed('pads', [pads.map(x => [x.key, Math.round(x.ms / 200)]), prefs.off, running?.key, fastest?.key])) return;
-      $('pad-pads').replaceChildren(...pads.map(one => {
+      if (!changed('pads', [pads.map(x => [x.key, Math.round(x.ms / 200)]), prefs.off, running?.key, fastest?.key, view.lock?.key])) return;
+      const { lock } = view, held = () => { const row = make('div', 'pad-pad is-held'), body = make('div', 'pad-who'), head = make('div'); head.append(make('b', '', '🔒 ' + lock.name)); body.append(head, make('small', '', lock.text)); row.append(pic(lock), body); return row; };
+      $('pad-pads').replaceChildren(...lock ? [held()] : [], ...pads.map(one => {
         const row = make('label', 'pad-pad'), body = make('div', 'pad-who'), head = make('div'), use = make('input', 'filter-toggle');
         head.append(make('b', '', label(one) + (one.type === 'raid' ? '（今日团闪）' : '')), ...running?.key === one.key ? [make('span', 'house-tag is-ok', running.kind === 'hit' ? '正在抓' : '正在垫')] : one.key === fastest?.key ? [make('span', 'house-tag is-on', '最快')] : []);
         body.append(head, make('small', '', one.ms ? secs(one.ms) : one.best ? '还没量过，赢得最快的一场 ' + Math.round(one.best / (one.best > 1000 ? 1000 : 1)) + ' 秒' : '还没打过，会先试两球'));
@@ -128,7 +129,7 @@
       if (stop) { $('pad-error').hidden = false; text('pad-error', stop); }
       $('pad-warn').checked = view.prefs.warn;
       drawHero(); drawHits(); drawKeep(); drawPads();
-      if (changed('wanted', [view.wanted?.length, view.capture, view.prefs.method])) onChange();
+      if (changed('wanted', [view.wanted?.length, view.capture, view.prefs.method, view.lock?.key])) onChange();
     }
     let asking = false;
     async function refresh() {
@@ -140,7 +141,7 @@
     let turns = 0;
     setInterval(() => { if ((seen() && !box.querySelector('select:focus,button:active')) || ++turns % 6 === 0) void refresh(); }, 2500);
     void refresh();
-    return { refresh, method, get view() { return view; }, wanted: () => method() === 'pad' ? view?.wanted || [] : [], usable: () => method() === 'pad' && !view?.error && !!view?.capture && !!view?.wanted?.length,
+    return { refresh, method, lock: () => view?.lock || null, get view() { return view; }, wanted: () => method() === 'pad' ? view?.wanted || [] : [], usable: () => method() === 'pad' && !view?.error && !!view?.capture && !!view?.wanted?.length,
       // 正在打谁，由扫荡告诉这里
       now(value) { if (JSON.stringify(value) === JSON.stringify(running)) return; running = value; if (view && !view.error) draw(); } };
   }

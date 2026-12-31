@@ -20,6 +20,7 @@
     <button id="toggle-filter" class="module-shortcut" type="button" aria-expanded="false" aria-controls="filter-module" aria-label="优化模块" title="优化模块"><span aria-hidden="true">优</span></button>
     <button id="toggle-ban" class="module-shortcut" type="button" aria-expanded="false" aria-controls="ban-module" aria-label="禁用技能精灵" title="禁用技能精灵"><span aria-hidden="true">技</span></button>
     <button id="toggle-egg" class="module-shortcut" type="button" aria-expanded="false" aria-controls="egg-module" aria-label="异色" title="异色"><span class="egg-shiny-glyph" aria-hidden="true">闪</span></button>
+    <button id="toggle-pad" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pad-module" aria-label="垫球" title="垫球"><span aria-hidden="true">垫</span></button>
     <button id="toggle-house" class="module-shortcut" type="button" aria-expanded="false" aria-controls="house-module" aria-label="蛋屋" title="蛋屋"><span aria-hidden="true">蛋</span></button>
     <button id="toggle-dex" class="module-shortcut" type="button" aria-expanded="false" aria-controls="dex-module" aria-label="闪光图鉴" title="闪光图鉴"><span aria-hidden="true">图</span></button>
     <button id="toggle-train" class="module-shortcut" type="button" aria-expanded="false" aria-controls="train-module" aria-label="自动练级" title="自动练级"><span aria-hidden="true">练</span></button>
@@ -1116,6 +1117,18 @@
     <div id="ban-list" class="ban-grid"></div>
   </div>
 </section>
+<section id="pad-module" class="module-content casino-module" hidden aria-labelledby="pp-title">
+  <h2 id="pp-title" class="vh">垫球</h2>
+  <div class="casino-scroll house-page pp">
+    <p id="pp-error" class="quiet is-warn" role="status" hidden></p>
+    <section class="set-group"><header><h3>大师球留给谁</h3><span id="pp-now" class="quiet"></span></header>
+      <div id="pp-goals" class="seg pp-goals" role="group" aria-label="大师球留给谁"></div>
+      <div id="pp-table" class="pp-table" role="group" aria-label="K 值表，点一行就垫到它的前一球"></div></section>
+    <section class="set-group"><header><h3>用谁垫</h3><span id="pp-calc-note" class="quiet" role="status"></span><button id="pp-calc" type="button" class="primary">开始计算</button></header>
+      <div id="pp-pads" class="pp-pads"></div><p id="pp-lock" class="quiet" hidden></p></section>
+    <div class="pp-foot"><p id="pp-say" role="status"></p><button id="pp-go" type="button" class="primary">开始垫步</button></div>
+  </div>
+</section>
 <section id="house-module" class="module-content casino-module" hidden aria-labelledby="house-title">
   <h2 id="house-title" class="vh">蛋屋</h2>
   <div class="casino-scroll house-page">
@@ -1376,6 +1389,9 @@
           <li><strong>自动禁技能 ⓘ</strong> 在传说精英、精英联盟、一键扫荡中开启后，一键应用或扫荡出发时自动按推荐方案禁用变化技；击败、中途退出、切换其他战斗或刷新页面后自动原样复原初始技能状态。</li>
           <li><strong>借助战 ⓘ</strong> 用于传说精英、精英联盟、传说团体战和一键扫荡，默认「不借」。可以选择胜率低于 30%、50%、70% 或 100% 时借：先只用自己的宝可梦模拟，胜率低于所选数值才把好友助战加进来再算一次，胜率更高才借；达到所选数值就不借。扫荡时想靠助战达到胜率要求，请选不低于扫荡胜率的数值。一支队伍最多带一只，借来的不能禁招；打赢后归还，当天不能再借同一只。每位好友每天最多借 3 只，与地下通道、每日团闪共用次数。</li>
           <li><strong>一键扫荡与后台运行</strong> 传说神兽按 6 大地区分类多选（严格按精确形态独立判定，含合众<strong>盖诺赛克特 4 个卡带关卡</strong>），「胜率至少」自己填 1～100，低于它的先跳过；点亮「不看胜率，直接打」就多低都去打，输够「连输就跳过」的场数再换下一个。支持失败无限自动重打且无时间上限、<strong>「捕捉普通传说」</strong>（默认开启。先捉未捉的普通神兽，关闭后没捉过的神兽会跳过；游走队伍写入 5 号位，游走果不足 1 小时自动补吃。扫荡配队会排除正在挖矿和当前无法上阵的宝可梦，配队失败时跳过捕捉）、<strong>「捕捉异色」</strong>与<strong>「跳过宝石选择」</strong>；临时没能打成的目标会在打完别的之后再试，最多 3 次；跳过了哪些目标、为什么跳过，会列在开始按钮附近。所有选项自动记忆，收起悬浮窗后后台持续扫荡。</li>
+          <li><strong>垫球：看 K 值</strong> 在「战斗 → 垫球」。神兽、团闪、Mega 团、精英异色、阿尔宙斯共用一个抛球编号 K，每抛一球走一格，哪一格会中早就定好。表里写着后面每个会中的 K，和那一球哪几类能中。先选「大师球留给谁」，再点表里的一行，不点就用最近的那一行。</li>
+          <li><strong>垫球：用谁垫</strong> 点「开始计算」，插件用您现在的宝可梦给每只配一支打得最快的队伍，在副本里真打几轮，算出多久抛一球，快的排上面。选一只来垫；打过几球以后，时间会按您这台的实际速度重新换算。选中的那只会锁住：一键扫荡、限时首领、一键日常都不去打它，您自己去打也会先停住战斗弹窗问一声。再点一下就解锁。</li>
+          <li><strong>垫球：开始垫步</strong> 只用选的那只一直打，到选好的 K 的前一球停下来，叮一声，页面上方写明下一球留给谁，由您自己去抓。途中有一球会抓到垫的那只时，换另一只代垫那一球；谁抛都会中的那一球，会先停在它前面。停下以后，路上碰到没抓过的卡比兽、洛托姆这类定点，打赢也会用掉那一球，所以会先把战斗停住。</li>
           <li><strong>垫球抓</strong> 在「战斗 → 一键扫荡」。神兽、团闪、第 6 阶闪光和 Mega 神兽共用一个抛球次数，第几球会中早就定好。插件算出后面会中的球，前面不会中的用打得最快的去垫，快到那一球时自动退出来，换成您想要的去抓，一球就中。抛的球总数不会变少，省的是每一场的时间。</li>
           <li><strong>垫球抓：中的球留给谁</strong> 点亮的才留，点亮的先后就是次序；同一类里先抓打得慢的，打得最快的留到最后，好接着垫。「接下来谁中」里每一球右边的「换」可以指定别人。没点亮的那类只拿来垫，不会占用会中的球。</li>
           <li><strong>垫球抓：用谁垫</strong> 按实际打出来的「几秒一球」排，快的在上面；没打过的会先试两球。只能用还没抓到的，抓到过的神兽进不去了；不想用的点灭。您自己去打最快的那只时，会先暂停战斗、弹窗提醒：抓了它，最快的垫步精灵就没了。选「先不打」会退出来，选「照样打」当天不再问，也可以整个关掉。</li>
@@ -1609,5 +1625,5 @@
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
 <script src="compat.js"></script><script src="compat-panel.js"></script>
-<script src="elite-site.js"></script><script src="elite-raise.js"></script><script src="elite-story.js"></script><script src="tower-pen-panel.js"></script><script src="limit-panel.js"></script><script src="pad-plan.js"></script><script src="pad-panel.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="home-panel.js"></script><script src="settings-panel.js"></script><script src="predict-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="gem-plan.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-plan.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="wishlist.js"></script><script src="egg-combos.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="dex-panel.js"></script><script src="train-panel.js"></script><script src="settings-file.js"></script><script src="task-panel.js"></script><script src="panel.js"></script><script src="shell.js"></script>
+<script src="elite-site.js"></script><script src="elite-raise.js"></script><script src="elite-story.js"></script><script src="tower-pen-panel.js"></script><script src="limit-panel.js"></script><script src="pad-plan.js"></script><script src="pad-panel.js"></script><script src="pad-page.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="home-panel.js"></script><script src="settings-panel.js"></script><script src="predict-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="gem-plan.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-plan.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="wishlist.js"></script><script src="egg-combos.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="dex-panel.js"></script><script src="train-panel.js"></script><script src="settings-file.js"></script><script src="task-panel.js"></script><script src="panel.js"></script><script src="shell.js"></script>
 </body></html>
