@@ -155,11 +155,11 @@
       if (!plan) return;
       // 近的 6 颗都列出来，后面的只列能闪的
       const rows = [...plan.slice(0, 6), ...plan.slice(6).filter(row => row.result !== 'none').slice(0, 4)];
-      if (changed('plan', rows.map(row => [row.k, row.index, row.result, row.name, row.id, todo(row), later(row.at)]))) {
+      if (changed('plan', rows.map(row => [row.k, row.index, row.twin, row.result, row.name, row.id, todo(row), later(row.at)]))) {
         $('egg-plan').replaceChildren(...rows.map(row => {
           const el = make('div', 'row egg-row'), [text, tone] = RESULT[row.result], who = make('span', 'egg-who');
           if (row.name) { who.append(row.name); window.SpiderSprite?.(who, row.id, !row.ordinary); }
-          el.append(make('span', 'egg-no', row.index ? '再过 ' + row.index + ' 颗' : '下一颗'), make('small', '', later(row.at)), make('span', 'road-tag ' + tone, text), who, make('small', 'egg-todo', todo(row)));
+          el.append(make('span', 'egg-no', (row.index ? '再过 ' + row.index + ' 次' : '下一次') + (row.twin ? ' ×2' : '')), make('small', '', later(row.at)), make('span', 'road-tag ' + tone, text), who, make('small', 'egg-todo', todo(row)));
           return el;
         }));
       }

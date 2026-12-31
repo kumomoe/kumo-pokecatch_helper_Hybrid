@@ -4691,11 +4691,17 @@
     if(!Number.isSafeInteger(laid)||laid<0)return {...result,error:'暂未读到累计产蛋数，请刷新游戏页。'};
     // 排队等入栏的蛋会先占掉序号
     const first=laid+(Array.isArray(pension.wait)?pension.wait.length:0);
-    const key=trainerKey()+'|'+first;
+    const mult=game.pensionDitto?.()?.shiny ? game.support?.('eggs') || 1 : 1;
+    const hatch=game.penSupports?.().find(x=>game.supportKey(x.mon.id)==='hatch');
+    const two=hatch ? game.twinRate(game.supportRank(hatch.mon))/100 : 0;
+    const key=trainerKey()+'|'+first+'|'+mult+'|'+two;
     if(spikyMemo?.key!==key){
-      const {SHINY_PARENT_RATE:rate=0,SHINY_BERRY_MULT:boost=1}=NS.CONFIG.PENSION, found={};
+      const {SHINY_PARENT_RATE:base=0,SHINY_BERRY_MULT:boost=1}=NS.CONFIG.PENSION, rate=base*mult, found={};
       for(let offset=0;offset<10000&&!found.shiny;offset++){
-        if(game.fixedRoll('egg',first+offset,2)>=config.rate)continue;
+        if(game.fixedRoll('egg',first+offset,2)>=config.rate){
+          if(two && game.fixedRoll('two',first+offset)<two)offset++;
+          continue;
+        }
         const shine=game.fixedRoll('egg',first+offset,0);
         found.next??=offset+1;
         if(shine<rate*boost)found.berry??=offset+1;
@@ -5903,14 +5909,14 @@
     const famId=typeof G.candyFamily==='function'?G.candyFamily(mon.id):mon.id;
     const col=typeof G.collection==='function'?G.collection(mon.reg):(G.S?.mons||[]);
     const shinyMult=Number(P.SHINY_CANDY_MULT)||10;
-    const tickMs=(Number(P.CANDY_MIN)||5)*60000;
-    // 统计同家族同地区寄放在培育屋里的全部贡献者（闪光 ×10，普通 ×1）
+    const tickMs=G.pensionCandyGoal?.(mon) || (Number(P.CANDY_MIN)||5)*60000;
+    // 统计同家族同地区寄放在培育屋里的全部贡献者（计入异色与辅助经验加成）
     let totalVo=0;
     for(const s of allSlots){
       const m=s?.mon;
       if(!m||(typeof G.eggMaker==='function'&&G.eggMaker(m)))continue;
       const fId=typeof G.candyFamily==='function'?G.candyFamily(m.id):m.id;
-      if(fId===famId&&m.reg===mon.reg)totalVo+=m.shiny?shinyMult:1;
+      if(fId===famId&&m.reg===mon.reg)totalVo+=(m.shiny?shinyMult:1)*(1+(G.supportXp?.(m)||0));
     }
     if(totalVo<=0)totalVo=mon.shiny?shinyMult:1;
 
@@ -5988,7 +5994,7 @@
     try{
       if(!penEtaSnapshot){
         if(NS.CatchUp?.held)return;
-        const slots=Array.isArray(NS.Game.S.pension?.mons)?NS.Game.S.pension.mons:[];
+        const slots=NS.Game.penGuests?.() ?? (NS.Game.S.pension?.mons||[]).filter(x=>!x.sup);
         penEtaSnapshot=new Map();
         for(const slot of slots){
           const uid=slot?.mon?.uid;

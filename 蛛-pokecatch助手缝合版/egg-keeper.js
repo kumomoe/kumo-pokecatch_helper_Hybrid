@@ -81,7 +81,7 @@
     // 孵化器里等着的异色蛋也算有了，不再给同一家族。例外是找「未收集」时，进化后还缺好几种的（伊布），缺几种就能同时等几颗
     const laying = state.mons.filter(x => x.lays), parents = state.parents || [], coming = new Map();
     const expect = fam => coming.set(fam, (coming.get(fam) || 0) + 1);
-    for (const egg of state.eggs) if (egg.shiny) expect(egg.fam);
+    for (const egg of state.eggs) { if (egg.shiny) expect(egg.fam); if (egg.twinShiny) expect(egg.fam); }
     const open = (x, wish) => !x.dup && (!coming.has(x.fam) || wish?.need === 'dex' && coming.get(x.fam) < (x.more || 0));
     const grown = (wish, x) => wish.need === 'dex' ? SpiderWish.facesOf(wish, x).filter(face => face !== x) : [];
     let spare = state.berries - keep;
@@ -105,14 +105,15 @@
       return Object.assign(row,{id:hatch,name,ordinary:true,remaining:need-queued,weather,result:'none',parent:parent.uid});
     }
     const hasShiny = wish => parents.some(x => x.shiny && SpiderWish.match(wish, x, hotList));
-    return state.next.map(({k, roll, turn}, i) => {
+    return state.next.map(({k, roll, turn, twin}, i) => {
+      const offset = Number.isFinite(state.first) ? k - state.first : i;
       let level = levelOf(roll, state.rates);
       // 喂果谁下都闪的，用异色亲代不喂果也会闪。不能喂果，或者愿望单里都有异色亲代了，就改用异色亲代；
       // 能喂果时留给还没有异色亲代的，它们只有这种蛋才下得出
       const shinyFor = wish => parents.some(x => x.shiny && open(x, wish) && SpiderWish.match(wish, x, hotList));
-      if (level === 'anyBerry' && roll < state.rates.parent && state.bx <= i && wishes.some(shinyFor) && (!feed || spare <= 0 || wishes.every(shinyFor))) level = 'shiny';
+      if (level === 'anyBerry' && roll < state.rates.parent && state.bx <= offset && wishes.some(shinyFor) && (!feed || spare <= 0 || wishes.every(shinyFor))) level = 'shiny';
       const needs = level.startsWith('shiny'), berry = level.endsWith('Berry');
-      const eats = berry && state.bx <= i, row = {k, index:i, level, at:Date.now() + state.left + i * state.each, feed:false, move:null, result:'none', name:''};
+      const eats = berry && state.bx <= offset, row = {k, twin, index:i, level, at:Date.now() + state.left + i * state.each, feed:false, move:null, result:'none', name:''};
       if (!level) return fillOrdinary(row,turn);
       const slot = laying.length ? Math.floor(turn * laying.length) : 0, who = laying[slot];
       row.result = berry ? 'berry' : 'yes';
@@ -181,7 +182,7 @@
       return;
     }
     if (state.parents.some(p=>!p.borrow) || state.mons.some(m=>m.lays)) return;
-    const incubating=new Set(state.eggs.filter(e=>e.shiny).map(e=>e.fam));
+    const incubating=new Set(state.eggs.filter(e=>e.shiny||e.twinShiny).map(e=>e.fam));
     for (const wish of targets) {
       const parent=state.parents.find(p=>p.borrow && !p.dup && !incubating.has(p.fam) && SpiderWish.match(wish,p,hotList()));
       if (!parent) continue;
@@ -254,12 +255,13 @@
   }
   function noFreeParent(state) {
     if (!state.parents.some(p=>p.borrow)) return '没有能下蛋的亲代';
-    if (state.eggs.some(e=>e.shiny&&state.parents.some(p=>p.borrow&&p.fam===e.fam))) return '对应家族已有异色蛋在孵化，暂不重复借用';
+    if (state.eggs.some(e=>(e.shiny||e.twinShiny)&&state.parents.some(p=>p.borrow&&p.fam===e.fam))) return '对应家族已有异色蛋在孵化，暂不重复借用';
     return '没有空闲亲代，等待可用的愿望单亲代';
   }
   function bringIn(state, plan) {
     if (state.full) { note = '孵化器满了，先不换百变怪'; return; }
     const target = plan[0];
+    if (state.separateSupport && !state.supportRoom) { note='辅助位已满，无法放入百变怪'; restUntil=Date.now()+15000; return; }
     const [ditto] = state.dittos;
     if (!ditto) { note = '没有可用的百变怪，请检查仓库、队伍、预设和排班'; restUntil = Date.now() + 15000; return; }
     const best = ordinaryParent(state);
@@ -268,21 +270,22 @@
     const before = state.mons.map(x => x.uid), act = acting(state);
     const purpose = target.name || '普通蛋';
     // 位置不够才换下来：先换已经满级、吃不到经验的，再换等级高的
-    const free = Math.max(0, state.slots - state.mons.length), need = parent.inPen ? 1 : 2;
+    const free = Math.max(0, state.slots - state.mons.length), need = (parent.inPen ? 0 : 1) + (state.separateSupport ? 0 : 1);
     const out = state.mons.filter(x => x.uid !== parent.uid).sort((x, y) => Number(y.top) - Number(x.top) || y.level - x.level).slice(0, Math.max(0, need - free));
     if (out.length + free < need) { note = '培育屋位置不够放百变怪和亲代'; restUntil = Date.now() + 60000; return; }
     saveStay({account:state.account, before, k:target.k, name:purpose});
-    const enter = (uid, name) => { const old = out.shift(); return act(old ? {act:'swap', uid, out:old.uid} : {act:'put', uid}, '为了孵' + purpose + '，放入' + name + (old ? '，' + old.name + '先出来' : '')); };
+    const enter = (uid, name) => { const old = state.separateSupport && uid === ditto ? null : out.shift(); return act(old ? {act:'swap', uid, out:old.uid} : {act:'put', uid}, '为了孵' + purpose + '，放入' + name + (old ? '，' + old.name + '先出来' : '')); };
     if (!enter(ditto, '百变怪')) { saveStay(null); return; }
     // 百变怪入屋后重新读一次，按真正轮到的槽位借亲代。
     return parent.inPen || parent.borrow || enter(parent.uid, (parent.shiny ? '异色' : '') + parent.name);
   }
   function putBack(state) {
+    if (state.dittoHeld && !stay.before.some(uid=>state.mons.some(m=>m.ditto && m.uid===uid))) { note='等待百变怪解锁，'+state.dittoHeld; return false; }
     const {before} = stay, act = acting(state), here = new Set(state.mons.map(x => x.uid)), extra = state.mons.filter(x => !before.includes(x.uid));
     const missing = before.filter(uid => !here.has(uid));
     for (const mon of extra) {
       let done = false;
-      while (!done && missing.length) done = act({act:'swap', uid:missing.shift(), out:mon.uid}, '孵完了，' + mon.name + '出来，换回原来的');
+      while (!done && missing.length && !(state.separateSupport && mon.ditto)) done = act({act:'swap', uid:missing.shift(), out:mon.uid}, '孵完了，' + mon.name + '出来，换回原来的');
       if (!done && !act({act:'take', uid:mon.uid}, '孵完了，' + mon.name + '出来')) return false;
     }
     saveRuns(runs.filter(x => x.account !== state.account));
@@ -319,7 +322,7 @@
       const plan=call('egg-parent-loan',{phase:'plan',account,first,uid,out});
       if (!plan.ticket) {
         note=plan.error||'等待借用亲代';
-        if (state.ditto && !state.busy) {
+        if (state.ditto && !state.busy && !state.dittoHeld) {
           const ditto=state.mons.find(x=>x.ditto);
           if (ditto) acting(state)({act:'take',uid:ditto.uid},'暂时撤下百变怪，留住愿望单的蛋');
         }
@@ -381,7 +384,10 @@
     const stop = !!next?.hold;
     if (state.full || stop) {
       note = state.full ? '孵化器已满，空出位置再下蛋' : next.why;
-      if (state.ditto) {
+      if (state.dittoHeld) {
+        note += '，百变怪暂不能撤下，无法暂停产蛋。' + state.dittoHeld;
+        if (stop || !ripe) return;
+      } else if (state.ditto) {
         if (stay) return putBack(state);
         const ditto = state.mons.find(x => x.ditto);
         if (ditto) {
@@ -412,7 +418,7 @@
       const layers = state.mons.filter(x => x.lays);
       if (!layers.length || parent.shiny && !layers.some(x => x.shiny)) {
         const out = state.room ? null : state.mons.filter(x => !x.ditto).sort((a,b) => b.level-a.level)[0];
-        if (!state.room && !out) { note = '培育屋需要至少两个位置'; return; }
+        if (!state.room && !out) { note = state.separateSupport ? '普通位不足，无法放入亲代' : '培育屋需要至少两个位置'; return; }
         if (!parent.inPen) return act({act:out ? 'swap' : 'put', uid:parent.uid, out:out?.uid}, '放入亲代' + parent.monName);
       }
       // 普通蛋优先使用愿望单里可用的异色亲代，没有时沿用现有异色。

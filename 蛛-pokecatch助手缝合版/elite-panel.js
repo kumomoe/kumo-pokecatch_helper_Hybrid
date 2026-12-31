@@ -1477,7 +1477,7 @@
             const name=(last.shiny?'异色 ':'')+last.name;
             if(last.caught)live.caught.push({foe:last.foe,shiny:last.shiny,name});
             else if(!last.again)offlineFailed.set(last.raid?'raid':last.zoneId+(last.shiny?':s':''),name+'：'+last.reason);
-            live.log.push({text:last.caught?`离线抓到 ${name}，换了 ${last.rolls} 次结果，用了 ${clock(last.ms)}`:name+'：'+last.reason,tone:last.caught?'ok':last.again?'warn':'err'});
+            live.log.push({text:last.caught?`离线抓到 ${name}，复算 ${last.rolls} 次，用了 ${clock(last.ms)}`:name+'：'+last.reason,tone:last.caught?'ok':last.again?'warn':'err'});
           }
           void chrome.storage.local.remove([cardKey,'spiderOfflineLast']).catch(()=>{});
         }

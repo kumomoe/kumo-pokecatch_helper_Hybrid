@@ -5,17 +5,6 @@
   const { bootGame } = module.exports;
   let source = '', running = null;
 
-  // 按「平均多久能抓到」和「重来一次要多久」，算出超过多久就不值得等
-  function bestCut(mean, overhead) {
-    let best = { cut: mean, cost: Infinity };
-    for (let cut = 5000; cut <= 3600000; cut = Math.ceil(cut * 1.06)) {
-      const chance = 1 - Math.exp(-cut / mean);
-      const cost = overhead * (1 / chance - 1) + mean - cut / Math.expm1(cut / mean);
-      if (cost < best.cost) best = { cut, cost };
-    }
-    return best;
-  }
-
   function boot(src) {
     source = src;
   }
@@ -36,9 +25,11 @@
     const day = raid && here().date;
     const caught = () => raid ? ns.Raids.done(raid, day, target.foe) : target.shiny ? L.cxOf(target.zoneId, target.foe)?.caught === true || L.chromaStage(target.zoneId) === 3 : zone.mega ? !!ns.MegaRaid.capDone(target.zoneId) : !!G.S.dex[target.foe];
     if (caught()) return { state: 'caught', tick };
-    const rate = raid ? ns.CONFIG.RAID.CATCH : (target.shiny || here().mcap) ? ns.CONFIG.ELITE.CHROMA.CATCH : ns.Adventure.catchProb({ mon: { id: target.foe, shiny: false }, level: here().level });
-    // 团闪有保底：球数攒满必中，平均要扔的球比单看机会少
-    const mean = raid ? (1 - (1 - rate) ** Math.max(1, ns.CONFIG.RAID.PITY - ns.Raids.pity(raid, day))) / rate : 1 / rate;
+    const cfg = ns.CONFIG;
+    const rate = raid ? (ns.Raids.pityReady(raid, day) ? 1 : Math.min(1, cfg.RAID.CATCH * G.buffMult('capture')))
+      : zone.mega && (target.shiny || here().mcap) ? ns.MegaRaid.odds(target.zoneId, !!target.shiny)
+      : target.shiny ? cfg.ELITE.CHROMA.CATCH : zone.wb ? cfg.WORLDBOSS.CATCH
+      : ns.Adventure.catchProb({ mon: { id: target.foe, shiny: false }, level: here().level });
     const thrown = G.S.stats.throws, setClock = G.setClock;
     let hit = null, last = tick, balls = 0, lastBall = tick, left = null;
     G.setClock = at => {
@@ -61,7 +52,7 @@
       if (hit == null && caught()) hit = last;
       const defeats = Number(trip.sum?.defeats) || 0;
       return { state: hit != null ? 'hit' : left != null ? 'left' : 'miss', tick, ms: hit != null ? hit - tick : null,
-        balls, ballMs: balls ? (lastBall - tick) / balls : 0, defeats, rate, mean, simMs: last - tick, leftMs: left != null ? left - tick : null };
+        balls, ballMs: balls ? (lastBall - tick) / balls : 0, defeats, rate, simMs: last - tick, leftMs: left != null ? left - tick : null };
     } finally {
       G.setClock = setClock;
       if (running === token) running = null;
@@ -74,14 +65,13 @@
       let data = null;
       if (type === 'boot') boot(message.src);
       else if (type === 'away') data = await away(message);
-      else if (type === 'cut') data = bestCut(message.mean, message.overhead);
       else if (type === 'cancel') running = null;
       port.postMessage({ id, ok: true, data });
     } catch (error) {
       port.postMessage({ id, ok: false, error: String(error?.message || error) });
     }
   }
-  module.exports = { ...module.exports, boot, away, bestCut };
+  module.exports = { ...module.exports, boot, away };
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('message', event => {
     const port = event.data?.type === 'spider-away:connect' && event.ports?.[0];
     if (!port) return;
