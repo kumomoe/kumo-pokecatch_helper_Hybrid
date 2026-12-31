@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>地下通道（新版 · 传说精英本地预测）</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: system-ui, -apple-system, "Microsoft YaHei UI", sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <template id="mine-integrated-calculation-template">
+    <div id="mine-calculation-view" class="mine-integrated-calculation">
+    <div class="mine-tools">
+      <button id="mine-stop" type="button" hidden>停止计算</button>
+      <span id="mine-completed-time" class="mine-timer" hidden>已用时 <time id="mine-finished">00:00</time></span>
+    </div>
+    <div id="mine-progress-row" class="mine-progress-row" hidden>
+      <progress id="mine-progress" max="100" aria-label="配队模拟进度"></progress>
+      <span id="mine-percent" aria-hidden="true"></span>
+      <span class="mine-timer">用时 <time id="mine-elapsed">00:00</time></span>
+    </div>
+    <p id="mine-status" role="status"></p>
+    <div id="mine-results"></div>
+  </div>
+  </template>
+  <script src="compat.js"></script>
+  <script src="mine-cores.js"></script>
+  <script src="mine-settings.js"></script>
+  <script src="pcc/data.js"></script>
+  <script src="save-reader.js"></script>
+  <script src="pcc/core.js"></script>
+  <script src="pcc/store.js"></script>
+  <script src="pcc/record.js"></script>
+  <script src="pcc/underground.js"></script>
+  <script src="pcc/engine-client.js"></script>
+  <script src="pcc/ui-style.js"></script>
+  <script src="pcc/ui.js"></script>
+  <script src="pcc/views.js"></script>
+  <script src="pcc/world.js"></script>
+  <script src="pcc/extras.js"></script>
+  <script src="pcc/priors.js"></script>
+  <script src="sandbox/trip-time.js"></script>
+  <script src="pcc/floor-review.js"></script>
+  <script src="pcc/sim.js"></script>
+  <script src="pcc/under-plan.js"></script>
+  <script src="pcc/gem-plan.js"></script>
+  <script src="pcc/rotation.js"></script>
+  <script src="mine-calculation-panel.js"></script>
+  <script src="pcc-under-host.js"></script>
+</body>
+</html>

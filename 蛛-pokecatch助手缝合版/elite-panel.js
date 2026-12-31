@@ -1,0 +1,2232 @@
+(() => {
+  'use strict';
+  const site=new URL(chrome.runtime.getURL('elite-engine/host.html?spiderElite=1'));
+  const regions={kanto:'关都',johto:'城都',hoenn:'丰缘',sinnoh:'神奥',unova:'合众',kalos:'卡洛斯'};
+  const pctFmt=new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:1});
+  const numFmt=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:0});
+
+  function setup(send,{resume=false,hold}={}) {
+    const byId=id=>document.getElementById(id);
+    const form=byId('elite-form'),load=byId('elite-load'),launch=byId('elite-launch'),status=byId('elite-status');
+    const result=byId('elite-result');
+    const grid=byId('elite-grid'),dailyInfo=byId('elite-daily-info'),actionRow=byId('elite-action-row');
+    const leftCol=byId('elite-left-col');
+    const boss=byId('elite-boss'),tier=byId('elite-tier');
+    const leagueRegion=byId('elite-league-region'),leagueTier=byId('elite-league-tier');
+    const megaBoss=byId('elite-mega-boss'),megaTier=byId('elite-mega-tier');
+    const runs=byId('elite-runs'),runsLabel=byId('elite-runs-label');
+    const miningBtns=[...document.querySelectorAll('#elite-mining [data-mining]')];
+    // 配队时要不要把正在挖矿的也算进来
+    let withMining=false;
+    const setMining=value=>{
+      withMining=value;
+      for(const button of miningBtns)button.setAttribute('aria-pressed',String((button.dataset.mining==='1')===value));
+    };
+    const hideCleared=byId('elite-hide-cleared'),hideClearedWrap=byId('elite-hide-cleared-wrap');
+    const hideTiers=byId('elite-hide-tiers');
+    const autoBanToggle=byId('elite-auto-ban');
+    const skipGemToggle=byId('elite-skip-gem');
+    const lendSelect=byId('elite-lend-rate');
+    const submitRow=byId('elite-submit-row'),applyBtn=byId('elite-apply-btn'),applyMsg=byId('elite-apply-msg');
+    const autoGoWrap=byId('elite-autogo-wrap'),autoGoBtn=byId('elite-autogo-btn');
+    const rateInput=byId('elite-rate-min'), rateAny=byId('elite-rate-any');
+    const sweepCatchNormal=byId('elite-sweep-catch-normal');
+    const sweepCatchShiny=byId('elite-sweep-catch-shiny'),sweepShinyHint=byId('elite-sweep-shiny-hint');
+    const berryToggle=byId('elite-sweep-berry'),streakBtns=[...document.querySelectorAll('#elite-streak [data-streak]')];
+    const sweepLegendList=byId('elite-sweep-legend-list'),sweepLeagueList=byId('elite-sweep-league-list');
+    const sweepLegendAll=byId('elite-sweep-legend-all'),sweepLegendClear=byId('elite-sweep-legend-clear');
+    const sweepLeagueAll=byId('elite-sweep-league-all'),sweepLeagueClear=byId('elite-sweep-league-clear');
+    const exclusionsWrap=byId('elite-exclusions-wrap');
+    const search=byId('elite-exclusion-search'),refresh=byId('elite-exclusion-refresh');
+    const list=byId('elite-exclusion-list'),count=byId('elite-exclusion-count'),exclusions=byId('elite-exclusions');
+    const modeTabs=[...form.querySelectorAll('.elite-mode-tab')];
+    const modeFields=[...form.querySelectorAll('[data-modes]')];
+    const exclusionKey='spiderEliteExclusions';
+    const withMiningKey='spiderEliteIgnoreMining';
+    const hideClearedKey='spiderEliteHideCleared';
+    const hideTiersKey='spiderEliteHideTiers';
+    const sweepCatchNormalKey='spiderEliteSweepCatchNormal';
+    const sweepCatchShinyKey='spiderEliteSweepCatchShiny';
+    const sweepLegendsKey='spiderEliteSweepLegends';
+    const sweepLeaguesKey='spiderEliteSweepLeagues';
+    const activeModeKey='spiderEliteActiveMode';
+    const sweepRateKey='spiderEliteSweepRate', anyRateKey='spiderEliteSweepAnyRate';
+    const runsKey='spiderEliteRuns';
+    const autoBanKey='spiderEliteAutoBan';
+    const skipGemKey='spiderEliteSkipGem';
+    const lendKey='spiderEliteLend', lendRateKey='spiderEliteLendRate';
+    const berryKey='spiderEliteSweepBerry', streakKey='spiderEliteSweepStreak';
+    const raidKey='spiderEliteSweepRaid', sweepRaid=byId('elite-sweep-raid');
+    const pad=window.SpiderPadPanel.setup(send,{onChange:()=>{updateSweepStartLabel();updateSweepHint();}});
+    const strategyKey='spiderEliteStrategy', strategyBtns=[...document.querySelectorAll('#elite-strategy [data-strategy]')];
+    let strategy='steady';
+    const setStrategy=value=>{
+      strategy=value==='fast'?'fast':'steady';
+      for(const button of strategyBtns)button.setAttribute('aria-pressed',String(button.dataset.strategy===strategy));
+    };
+    const streakChoices=[3,5,10,0];
+    let streakLimit=5;
+    const lendRates=[0,30,50,70,100];
+    // 12.96.0.5 存的是开关，开着的按「低于 100%」接续
+    const lendRateOf=(rate,oldSwitch)=>lendRates.includes(rate)?rate:oldSwitch===true?100:0;
+    const isFloating=new URLSearchParams(location.search).has('floating');
+    const excluded=new Set();
+    const sweepSelectedLegends=new Set();
+    const sweepSelectedLeagues=new Set();
+    let activeMode='legend_elite';
+    let catalog=null;
+    let cleared={elite:{},league:{},shinyCaught:{},openElite:{},openChroma:{},chromaStage:{},normalState:{},normalFoe:{},isRoam:{},eliteLock:{},opensAt:{},openLeague:{}};
+    let pendingApply=null;
+    let daily={candy:null,bloc:null};
+    let dailyRetryTimer=null;
+    let choices=[], rosterBusy=false, simulating=false;
+    let pauseWanted=false, pausedDone=null, sweepDone='', idleWait=false, restUntil=0, haltedAt=0;
+    // 胜率门槛：minRate 是玩家填的百分数；不看胜率时门槛当成 0
+    let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75, minRate=75;
+    function setRate(pct,any){
+      minRate=Math.min(100,Math.max(1,Math.round(Number(pct))||75));
+      autoGoThreshold=any?0:minRate/100;
+      rateInput.value=minRate;
+      rateInput.disabled=any;
+      rateAny.setAttribute('aria-pressed',String(any));
+    }
+    let searchTimer=null;
+    const saved=chrome.storage.local.get([anyRateKey,raidKey,exclusionKey,withMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey,lendKey,lendRateKey,berryKey,streakKey,strategyKey]).then(data=>{
+      if(Array.isArray(data[exclusionKey])){
+        for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
+      }
+      if(Array.isArray(data[sweepLegendsKey])){
+        for(const key of data[sweepLegendsKey])if(typeof key==='string')sweepSelectedLegends.add(key);
+      }
+      if(Array.isArray(data[sweepLeaguesKey])){
+        for(const key of data[sweepLeaguesKey])if(typeof key==='string')sweepSelectedLeagues.add(key);
+      }
+      setMining(!!data[withMiningKey]);
+      hideCleared.checked=!!data[hideClearedKey];
+      if(hideTiers)hideTiers.checked=!!data[hideTiersKey];
+      // 默认开：关着时没抓到的神兽（包括游走神兽）会全部跳过
+      if(sweepCatchNormal)sweepCatchNormal.checked=data[sweepCatchNormalKey]!==false;
+      if(sweepCatchShiny)sweepCatchShiny.checked=!!data[sweepCatchShinyKey];
+      sweepRaid.checked=data[raidKey]===true;
+      if(autoBanToggle)autoBanToggle.checked=!!data[autoBanKey];
+      if(skipGemToggle)skipGemToggle.checked=!!data[skipGemKey];
+      berryToggle.checked=data[berryKey]===true;
+      setStreakLimit(data[streakKey]);
+      setStrategy(data[strategyKey]);
+      lendSelect.value=String(lendRateOf(data[lendRateKey],data[lendKey]));
+      if(typeof data[activeModeKey]==='string'&&modeTabs.some(t=>t.dataset.mode===data[activeModeKey])){
+        activeMode=data[activeModeKey];
+      }
+      setRate(data[sweepRateKey],data[anyRateKey]===true);
+      if(['100','300','1000'].includes(String(data[runsKey]))){
+        runs.value=String(data[runsKey]);
+      }
+      updateSweepHint();
+    }).catch(()=>{});
+    let frame;
+    const pending=new Map();
+
+    function node(tag,text,className){
+      const el=document.createElement(tag);
+      if(text!==undefined&&text!==null)el.textContent=text;
+      if(className)el.className=className;
+      return el;
+    }
+
+    // 扫荡中跳过的目标和原因，留在提示下方，方便扫完再看
+    function renderSkips(skips){
+      const box=byId('elite-sweep-skips');
+      if(!box)return;
+      box.hidden=!skips.size;
+      box.querySelector('summary').textContent='已跳过 '+skips.size+' 个目标，点开看原因';
+      box.querySelector('ul').replaceChildren(...[...skips.values()].map(text=>node('li',text)));
+    }
+    function setApplyMsg(text,tone=''){
+      if(!applyMsg)return;
+      applyMsg.textContent=text||'';
+      applyMsg.hidden=!text;
+      applyMsg.dataset.tone=tone||'';
+    }
+
+    function setStreakLimit(value){
+      streakLimit=streakChoices.includes(Number(value))&&value!=null?Number(value):5;
+      for(const button of streakBtns)button.setAttribute('aria-pressed',String(Number(button.dataset.streak)===streakLimit));
+    }
+
+    // ---------- 状态卡：扫荡时放在最上面，一眼看到在打谁、打得怎样、后面还有谁 ----------
+    const card=byId('sweep-card');
+    let live=null, liveTimer=0;
+    const clock=ms=>{
+      const s=Math.max(0,Math.floor(ms/1000)), h=Math.floor(s/3600), two=n=>String(n).padStart(2,'0');
+      return (h?h+':'+two(Math.floor(s/60)%60):Math.floor(s/60))+':'+two(s%60);
+    };
+    function drawTime(){
+      if(live)byId('sweep-card-time').textContent=clock((live.endAt||Date.now())-live.startAt);
+    }
+    function drawCard(){
+      card.hidden=!live||activeMode!=='sweep';
+      form.classList.toggle('has-sweep-card',!card.hidden);
+      if(!live)return;
+      const art=byId('sweep-card-art'), sprite=(live.foe||'')+(live.shiny?'s':'');
+      if(art.dataset.sprite!==sprite){
+        art.dataset.sprite=sprite;
+        art.replaceChildren();
+        if(live.foe)window.SpiderSprite?.(art,live.foe,live.shiny);
+      }
+      byId('sweep-card-name').textContent=live.name;
+      byId('sweep-card-step').textContent=live.stuck||live.step;
+      drawTime();
+      const nums=[];
+      if(live.winRate!=null)nums.push(['胜率',pctFmt.format(live.winRate),live.winRate<.5?'warn':'']);
+      if(live.losses!=null)nums.push(['连输',live.losses+(live.limit?' / '+live.limit:''),live.losses>=3?'warn':'']);
+      if(live.balls!=null)nums.push(['扔了',live.balls+' 球','']);
+      if(live.rate)nums.push(['每球抓到',(live.rate*100).toFixed(2).replace(/0$/,'')+'%','']);
+      if(live.won)nums.push(['已过关',live.won+' 场','ok']);
+      byId('sweep-card-nums').replaceChildren(...nums.map(([name,value,tone])=>{
+        const item=node('div');
+        item.append(node('dt',name),node('dd',value));
+        if(tone)item.dataset.tone=tone;
+        return item;
+      }));
+      const queue=byId('sweep-card-queue'), shown=live.queue.slice(0,8), key=JSON.stringify([shown,live.queue.length,live.caught]);
+      if(queue.dataset.key!==key){
+        queue.dataset.key=key;
+        const chip=({foe,shiny,name})=>{
+          const el=node('span',foe?'':name,'sweep-card-mon');
+          el.title=name;
+          if(foe)window.SpiderSprite?.(el,foe,shiny);
+          return el;
+        };
+        const row=(label,list,rest)=>{
+          const line=node('div','','sweep-card-row');
+          line.append(node('small',label),...list.map(chip));
+          if(rest>0)line.append(node('small','还有 '+rest+' 个'));
+          return line;
+        };
+        queue.replaceChildren(...[
+          live.queue.length&&row('后面',shown,live.queue.length-shown.length),
+          live.caught.length&&row('抓到',live.caught.slice(-8),0)
+        ].filter(Boolean));
+      }
+      byId('sweep-card-log').replaceChildren(...live.log.slice(-4).reverse().map(({text,tone})=>{
+        const line=node('li',text);
+        line.dataset.tone=tone;
+        return line;
+      }));
+    }
+    function setLive(data){
+      if(!live)return;
+      Object.assign(live,data);
+      drawCard();
+    }
+    const logLive=(text,tone='')=>{
+      if(!live)return;
+      live.log.push({text,tone});
+      drawCard();
+    };
+    // 换一个目标或换一步时，把上一步的数字清掉
+    const liveTarget=(foe,shiny,name,step)=>setLive({foe:Number(foe)||0,shiny,name,step,winRate:null,losses:null,balls:null,rate:0});
+    const foeOf=zid=>cleared.normalFoe?.[zid]||cleared.openElite?.[zid]||Number(zid);
+
+    // 连续输了几场还没扔出球：扔出一个就重新数。游走神兽还混着普通野怪，打赢任何一场也重新数
+    function countStreak(){
+      let last=null, count=0;
+      return {
+        get count(){return count;},
+        get over(){return streakLimit>0&&count>=streakLimit;},
+        feed(state){
+          if(!Number.isFinite(state?.losses))return;
+          const more=last?(state.losses<last.losses?(state.total?0:state.losses):state.losses-last.losses):0;
+          if(last&&((state.balls||0)>(last.balls||0)||(state.wins||0)>(last.wins||0)))count=0;
+          else count+=more;
+          last=state;
+          setLive({losses:count,limit:streakLimit,balls:state.balls??null,rate:state.rate||0});
+        }
+      };
+    }
+
+    function resetApplyBtn(){
+      pendingApply=null;
+      applyBtn.textContent='一键应用';
+      applyBtn.disabled=true;
+      applyBtn.title='请先点击「模拟配队」生成推荐阵容';
+      setApplyMsg('');
+    }
+
+    function bossBestTier(item){
+      const zid=String(item?.key||'').split(':')[0];
+      return Number(cleared.elite?.[zid])||0;
+    }
+
+    function bossShinyCaught(item){
+      const [zid,foeId]=String(item?.key||'').split(':');
+      if(cleared.shinyFoes)return !!cleared.shinyFoes[foeId||zid];
+      return (!cleared.openElite?.[zid]||Number(foeId||zid)===Number(cleared.openElite[zid]))&&!!cleared.shinyCaught?.[zid];
+    }
+
+    function bossMaxTier(item){
+      return item?.chroma&&!bossShinyCaught(item)?6:5;
+    }
+
+    function leagueBestTier(regKey){
+      return Number(cleared.league?.[regKey])||0;
+    }
+
+    function fillGroupedBosses(select,items,shinyOnly=false){
+      const prev=select.value;
+      const base=items||[];
+      const filtered=hideCleared.checked
+        ?base.filter(item=>shinyOnly?!bossShinyCaught(item):bossBestTier(item)<bossMaxTier(item))
+        :base;
+      select.replaceChildren();
+      if(!filtered.length){
+        const opt=new Option(shinyOnly?'已全部拥有闪光':'已全部通关','');
+        opt.disabled=true;
+        select.append(opt);
+        return;
+      }
+      for(const reg of new Set(filtered.map(item=>item.region))){
+        const group=document.createElement('optgroup');
+        group.label=regions[reg]||reg;
+        for(const item of filtered.filter(entry=>entry.region===reg))group.append(new Option(item.name,item.key));
+        select.append(group);
+      }
+      if(prev&&[...select.options].some(o=>o.value===prev))select.value=prev;
+    }
+
+    function fillLeagueRegions(items){
+      const prev=leagueRegion.value;
+      const filtered=hideCleared.checked
+        ?(items||[]).filter(item=>leagueBestTier(item.key)<5)
+        :(items||[]);
+      leagueRegion.replaceChildren();
+      if(!filtered.length){
+        const opt=new Option('已全部通关','');
+        opt.disabled=true;
+        leagueRegion.append(opt);
+        return;
+      }
+      leagueRegion.append(...filtered.map(item=>new Option(item.name+'（'+item.rooms+'连战）',item.key)));
+      if(prev&&[...leagueRegion.options].some(o=>o.value===prev))leagueRegion.value=prev;
+      else if(leagueRegion.querySelector('[value="sinnoh"]'))leagueRegion.value='sinnoh';
+    }
+
+    function updateChromaTier(selectBoss,selectTier,items,shinyOnly=true){
+      const selected=(items||[]).find(item=>item.key===selectBoss.value);
+      const isLegend=selectBoss===boss;
+      const hidePassedTiers=isLegend?!!hideTiers?.checked:(!shinyOnly&&hideCleared.checked);
+      const best=hidePassedTiers&&selected?bossBestTier(selected):0;
+      const shinyDone=!isLegend&&hideCleared.checked&&selected?bossShinyCaught(selected):false;
+      let firstAvail=null;
+      for(const opt of selectTier.options){
+        const v=Number(opt.value);
+        const noChroma=v===6&&!selected?.chroma;
+        const unavailable=v>0&&!!selected?.noElite&&v<=5;
+        const alreadyCleared=(v>=1&&v<=5&&hidePassedTiers&&v<=best)||(v===6&&shinyDone);
+        opt.disabled=!selected||unavailable||noChroma||alreadyCleared;
+        opt.hidden=unavailable||alreadyCleared;
+        if(!opt.disabled&&(!firstAvail||firstAvail.value==='0'&&!selected?.noElite))firstAvail=opt;
+      }
+      const curOpt=selectTier.selectedOptions[0];
+      if((!curOpt||curOpt.disabled)&&firstAvail)selectTier.value=firstAvail.value;
+    }
+
+    function updateLeagueTier(){
+      const reg=leagueRegion.value;
+      const best=hideCleared.checked&&reg?leagueBestTier(reg):0;
+      let firstAvail=null;
+      for(const opt of leagueTier.options){
+        const v=Number(opt.value);
+        const alreadyCleared=hideCleared.checked&&v<=best;
+        opt.disabled=!reg||alreadyCleared;
+        opt.hidden=alreadyCleared;
+        if(!opt.disabled&&!firstAvail)firstAvail=opt;
+      }
+      const curOpt=leagueTier.selectedOptions[0];
+      if((!curOpt||curOpt.disabled)&&firstAvail)leagueTier.value=firstAvail.value;
+    }
+
+    function updateSweepHint(){
+      if(!sweepShinyHint||!sweepCatchShiny)return;
+      if(pad.method()==='pad'){sweepShinyHint.textContent='抛球的事交给垫球抓。下面勾上的，再把精英 1–5 阶、第 6 阶闪光挑战和联盟打上去。';sweepShinyHint.classList.add('is-on');return;}
+      const normalOn=!!sweepCatchNormal?.checked;
+      const shinyOn=sweepCatchShiny.checked;
+      const steps=[normalOn&&'抓还没抓过的',"打精英 1–5 阶和第 6 阶闪光挑战",shinyOn&&'继续抓异色，抓到为止'].filter(Boolean);
+      sweepShinyHint.textContent='顺序：'+steps.join(' → ')+'。'+(isFloating?'收起面板后继续在后台运行。':'请在游戏网页的悬浮窗里开始，这个小窗关掉就会停。');
+      sweepShinyHint.classList.toggle('is-on',shinyOn||normalOn);
+    }
+
+    function getSweepLegendEntries(){
+      if(!catalog?.legendBosses)return [];
+      const byZone=new Map();
+      const hasOpen=Object.keys(cleared.openElite||{}).length>0;
+      const hasNormal=Object.keys(cleared.normalState||{}).length>0;
+      const catchNormalOn=!!sweepCatchNormal?.checked;
+      for(const item of [...catalog.legendBosses,...(catalog.megaZoneBosses||[]).map(x=>({...x,mega:true,region:'mega'}))]){
+        const [zid,fid]=String(item.key||'').split(':');
+        if(!zid)continue;
+        const activeFoe=cleared.openElite?.[zid];
+        if(activeFoe&&Number(fid||zid)!==Number(activeFoe))continue;
+        if(bossShinyCaught(item)&&(!item.mega||cleared.normalState?.[zid]==='done'))continue;
+        const eliteOpen=item.mega?!!activeFoe:hasOpen?!!activeFoe:true;
+        const normSt=hasNormal?(cleared.normalState?.[zid]||'locked'):'done';
+        const normalOpen=normSt==='open'||normSt==='roam_open';
+        const isOpen=catchNormalOn?(normSt==='done'?eliteOpen:normalOpen):eliteOpen;
+        const matchesActive=activeFoe&&(fid?Number(fid)===Number(activeFoe):Number(zid)===Number(activeFoe));
+        const prev=byZone.get(zid);
+        if(!prev||(matchesActive&&!prev.matchesActive)){
+          byZone.set(zid,{zid,item,isOpen,eliteOpen,normSt,normalOpen,isRoam:!!cleared.isRoam?.[zid],matchesActive});
+        }
+      }
+      return [...byZone.values()].sort((a,b)=>Number(b.isOpen)-Number(a.isOpen));
+    }
+
+    function getSweepLeagueEntries(){
+      if(!catalog?.leagueRegions)return [];
+      const hasOpen=Object.keys(cleared.openLeague||{}).length>0;
+      return catalog.leagueRegions
+        .filter(reg=>leagueBestTier(reg.key)<5)
+        .map(reg=>({reg,key:reg.key,isOpen:hasOpen?!!cleared.openLeague?.[reg.key]:true}))
+        .sort((a,b)=>Number(b.isOpen)-Number(a.isOpen));
+    }
+
+    function updateSweepStartLabel(){
+      if(!autoGoBtn||autoGoRunning)return;
+      const lEntries=getSweepLegendEntries();
+      const gEntries=getSweepLeagueEntries();
+      const nL=lEntries.filter(e=>sweepSelectedLegends.has(e.zid)).length;
+      const nG=gEntries.filter(e=>sweepSelectedLeagues.has(e.key)).length;
+      const total=nL+nG+(sweepRaid.checked?1:0);
+      if(pad.method()==='pad'){
+        const many=pad.wanted().length,extra=nL+nG;
+        autoGoBtn.textContent=pad.usable()||extra?'开始'+(many?`（要抓 ${many} 只${extra?`，再打 ${extra} 项`:''}）`:`（打 ${extra} 项）`):'现在没有要抓的';
+        autoGoBtn.disabled=!pad.usable()&&!extra;
+        return;
+      }
+      autoGoBtn.textContent=total
+        ?`开始一键扫荡（已选 ${total} 项 · ${autoGoThreshold?`胜率 ≥ ${minRate}%`:'不看胜率'}）`
+        :'请先勾选至少一个扫荡目标';
+      autoGoBtn.disabled=!total;
+    }
+
+    function renderSweepLists(){
+      if(!sweepLegendList||!sweepLeagueList)return;
+      const lEntries=getSweepLegendEntries();
+      const gEntries=getSweepLeagueEntries();
+      const lFrag=document.createDocumentFragment();
+      const regOrder=['kanto','johto','hoenn','sinnoh','unova','kalos'];
+      const byReg=new Map();
+      for(const entry of lEntries){
+        const r=entry.item.region||'other';
+        if(!byReg.has(r))byReg.set(r,[]);
+        byReg.get(r).push(entry);
+      }
+      const sortedRegs=[...byReg.keys()].sort((a,b)=>{
+        const ia=regOrder.indexOf(a), ib=regOrder.indexOf(b);
+        return (ia<0?99:ia)-(ib<0?99:ib);
+      });
+      for(const regKey of sortedRegs){
+        const listInReg=byReg.get(regKey);
+        const box=node('div','','elite-sweep-reg-box');
+        const head=node('div','','elite-sweep-reg-head');
+        const allChecked=listInReg.every(e=>sweepSelectedLegends.has(e.zid));
+        const toggleBtn=node('button',allChecked?'取消本区':'全选本区');
+        toggleBtn.type='button';
+        toggleBtn.onclick=()=>{
+          for(const e of listInReg){
+            if(allChecked)sweepSelectedLegends.delete(e.zid);
+            else sweepSelectedLegends.add(e.zid);
+          }
+          void chrome.storage.local.set({[sweepLegendsKey]:[...sweepSelectedLegends]}).catch(()=>{});
+          renderSweepLists();
+        };
+        head.append(node('span',(regKey==='mega'?'传说超级团体战':regions[regKey]||regKey)+'（'+listInReg.length+'）'),toggleBtn);
+        const chips=node('div','','elite-sweep-chips');
+        for(const entry of listInReg){
+          const checked=sweepSelectedLegends.has(entry.zid);
+          const label=document.createElement('label');
+          label.className='elite-sweep-chip'+(checked?' is-checked':'')+(entry.isOpen?'':' is-locked');
+          const cb=document.createElement('input');
+          cb.type='checkbox';
+          cb.checked=checked;
+          cb.onchange=()=>{
+            if(cb.checked)sweepSelectedLegends.add(entry.zid);
+            else sweepSelectedLegends.delete(entry.zid);
+            void chrome.storage.local.set({[sweepLegendsKey]:[...sweepSelectedLegends]}).catch(()=>{});
+            renderSweepLists();
+          };
+          const shortName=entry.item.name.replace(/\s*\(Lv\.\d+\).*$/,'').trim();
+          const best=bossBestTier(entry.item);
+          const stg=Number(cleared.chromaStage?.[entry.zid])||0;
+          const maxTier=entry.item.chroma?6:5;
+          let badge;
+          if(sweepCatchNormal?.checked&&entry.normSt&&entry.normSt!=='done'){
+            if(entry.normalOpen)badge='没抓过';
+            else if(entry.normSt==='closed'||entry.normSt==='wait')badge='没到时段';
+            else if(entry.normSt==='sealed')badge='需解谜';
+            else badge='未解锁';
+          }else if(entry.item.noElite){
+            badge=entry.isOpen&&stg>=2?'可捉异色':'暂不可打';
+          }else{
+            badge=!entry.isOpen
+              ?'暂不可打'
+              :(best<5?(best?`已过精英 ${best}`:''):(stg===2?'异色团体战':stg===1?'闪光挑战':'已通关'));
+          }
+          label.append(cb,node('span',shortName.replace('游走神兽 ','')));
+          if(entry.item.mega)badge=cleared.eliteLock?.[entry.zid]?.text || (entry.normSt==='open'?'普通捕捉':badge||'精英挑战');
+          if(cleared.isRoam?.[entry.zid])badge=['游走',badge].filter(Boolean).join(' · ');
+          if(badge)label.append(node('small',badge));
+          window.SpiderSprite?.(label,cleared.openElite?.[entry.zid]||entry.zid);
+          chips.append(label);
+        }
+        box.append(head,chips);
+        lFrag.append(box);
+      }
+      if(!lEntries.length)lFrag.append(node('span','所有神兽均已捕获异色','elite-sweep-hint'));
+      sweepLegendList.replaceChildren(lFrag);
+
+      const gFrag=document.createDocumentFragment();
+      for(const entry of gEntries){
+        const checked=sweepSelectedLeagues.has(entry.key);
+        const label=document.createElement('label');
+        label.className='elite-sweep-chip'+(checked?' is-checked':'')+(entry.isOpen?'':' is-locked');
+        const cb=document.createElement('input');
+        cb.type='checkbox';
+        cb.checked=checked;
+        cb.onchange=()=>{
+          if(cb.checked)sweepSelectedLeagues.add(entry.key);
+          else sweepSelectedLeagues.delete(entry.key);
+          void chrome.storage.local.set({[sweepLeaguesKey]:[...sweepSelectedLeagues]}).catch(()=>{});
+          renderSweepLists();
+        };
+        const best=leagueBestTier(entry.key);
+        const badge=!entry.isOpen?'未开放':best?`已过精英 ${best}`:'';
+        label.append(cb,node('span',entry.reg.name));
+        if(badge)label.append(node('small',badge));
+        gFrag.append(label);
+      }
+      if(!gEntries.length)gFrag.append(node('span','所有精英联盟均已通关 5 阶','elite-sweep-hint'));
+      sweepLeagueList.replaceChildren(gFrag);
+      updateSweepStartLabel();
+    }
+
+    function rebuildClearedDropdowns(){
+      if(!catalog)return;
+      fillGroupedBosses(boss,catalog.legendBosses,true);
+      updateChromaTier(boss,tier,catalog.legendBosses,true);
+      fillLeagueRegions(catalog.leagueRegions||[]);
+      updateLeagueTier();
+      fillGroupedBosses(megaBoss,catalog.megaZoneBosses||[],true);
+      updateChromaTier(megaBoss,megaTier,catalog.megaZoneBosses||[],true);
+      renderSweepLists();
+    }
+
+    function renderDailyInfo(){
+      if(activeMode==='candy'){
+        const c=daily.candy;
+        if(c?.type){
+          const typeZh=catalog?.typeNames?.[c.type]||c.type;
+          dailyInfo.replaceChildren(
+            node('strong','今日糖果工厂 · '+typeZh+'属性日'),
+            node('span',(c.day?'日期 '+c.day+' · ':'')+'按当天的属性和对手计算')
+          );
+        }else{
+          dailyInfo.replaceChildren(
+            node('strong','今日糖果工厂'),
+            node('span','正在读取游戏今日属性日…（如长期未显示，请在游戏中打开一次活动页）')
+          );
+        }
+        dailyInfo.hidden=false;
+        return;
+      }
+      if(activeMode==='bloc'){
+        const b=daily.bloc;
+        if(b?.boss&&b?.taste){
+          const bossName=catalog?.blocNames?.[b.boss]||b.name||('#'+b.boss);
+          const tasteZh=catalog?.tasteNames?.[b.taste]||b.taste;
+          dailyInfo.replaceChildren(
+            node('strong','今日宝可方块首领 · #'+b.boss+' '+bossName),
+            node('span',(b.day?'日期 '+b.day+' · ':'')+'今日口味：'+tasteZh+'（10 只实时输出队）')
+          );
+        }else{
+          dailyInfo.replaceChildren(
+            node('strong','今日宝可方块首领'),
+            node('span','正在读取游戏今日首领与口味…（如长期未显示，请在游戏中打开一次活动页）')
+          );
+        }
+        dailyInfo.hidden=false;
+        return;
+      }
+      if(activeMode==='world_boss'){
+        dailyInfo.replaceChildren(
+          node('strong','世界首领 · 阿尔宙斯 #493 正式战'),
+          node('span','6 只主力捕获战模拟（起始之间 · Lv.100）')
+        );
+        dailyInfo.hidden=false;
+        return;
+      }
+      dailyInfo.hidden=true;
+    }
+
+    function syncVisibility(){
+      const isSimple=activeMode==='candy'||activeMode==='bloc';
+      for(const field of modeFields){
+        const modes=field.dataset.modes.split(/\s+/);
+        field.hidden=!modes.includes(activeMode);
+      }
+      const skipBox=byId('elite-sweep-skips');
+      if(skipBox&&!skipBox.querySelector('li'))skipBox.hidden=true;
+      const isTower=activeMode==='tower';
+      grid.hidden=isSimple||isTower||activeMode==='world_boss'||activeMode==='sweep';
+      // 对战塔里全部宝可梦都会进塔，挖矿中的也算，没有可以挑的
+      form.querySelector('.elite-config-card').hidden=isTower;
+      exclusionsWrap.hidden=isSimple;
+      actionRow.classList.toggle('is-simple',isSimple);
+      runsLabel.hidden=isSimple;
+      const leftHidden=runsLabel.hidden&&hideClearedWrap.hidden&&activeMode!=='sweep';
+      leftCol.hidden=leftHidden;
+      actionRow.classList.toggle('is-single-col',leftHidden);
+      const isSweep=activeMode==='sweep';
+      byId('elite-mining-wrap').hidden=isSweep;
+      submitRow.hidden=isSweep;
+      applyBtn.hidden=isTower;
+      submitRow.classList.toggle('is-single',isTower);
+      if(isSweep)renderSweepLists();
+      drawCard();
+      renderDailyInfo();
+    }
+
+    function setMode(mode){
+      activeMode=mode;
+      void chrome.storage.local.set({[activeModeKey]:mode}).catch(()=>{});
+      for(const tab of modeTabs)tab.setAttribute('aria-pressed',String(tab.dataset.mode===mode));
+      const hideLabel=byId('elite-hide-cleared-label');
+      if(hideLabel)hideLabel.textContent=mode==='league_elite'?'隐藏已挑战过的精英':'隐藏已有闪光';
+      syncVisibility();
+      result.replaceChildren();
+      resetApplyBtn();
+      if((mode==='candy'&&!daily.candy?.type)||(mode==='bloc'&&(!daily.bloc?.boss||!daily.bloc?.taste))){
+        void refreshChoices();
+      }
+    }
+
+    function renderChoices(focusKey){
+      const query=search.value.trim().toLowerCase();
+      const selected=choices.filter(choice=>excluded.has(choice.key));
+      const allAvail=choices.filter(choice=>!excluded.has(choice.key)&&choice.searchText.includes(query));
+      const MAX_SHOW=60;
+      const available=allAvail.slice(0,MAX_SHOW);
+      count.textContent='已禁用 '+selected.length+' 只';
+      const rows=document.createDocumentFragment();
+      let focus;
+      for(const choice of [...selected,...available]){
+        const label=document.createElement('label');
+        const input=document.createElement('input');
+        input.type='checkbox';
+        input.checked=excluded.has(choice.key);
+        input.dataset.key=choice.key;
+        if(choice.key===focusKey)focus=input;
+        const caption=node('span',choice.title);
+        caption.append(node('small',choice.details));
+        label.append(input,caption);
+        rows.append(label);
+      }
+      if(allAvail.length>MAX_SHOW){
+        rows.append(node('span','还有 '+(allAvail.length-MAX_SHOW)+' 只未展开，请输入关键字筛选。'));
+      }
+      if(!selected.length&&!available.length)rows.append(node('span',query?'没有匹配的宝可梦。':'暂无可选宝可梦。'));
+      list.replaceChildren(rows);
+      if(focus){
+        if(excluded.has(focusKey))list.scrollTop=0;
+        try{focus.focus({preventScroll:true});}catch{}
+      }
+    }
+
+    // 「借助战」选了胜率门槛时，要为哪个目标去读能借的好友精灵；不能借的模式返回空
+    function lendTargetOf({mode,boss:bossKey,region}){
+      if(!Number(lendSelect.value))return null;
+      if(mode==='league_elite')return {mode,region};
+      const zoneId=Number(String(bossKey||'').split(':')[0])||0;
+      if(mode==='mega_raid')return {mode,zoneId};
+      return mode==='legend_elite'||mode==='legend_capture'?{mode:'legend_elite',zoneId}:null;
+    }
+
+    // 扫荡时游戏没有及时回应（电脑刚唤醒、页面卡住）就原地再问，回应了接着扫；点了停止就不再等
+    async function untilAnswered(ask){
+      let before=null;
+      for(let miss=1;;miss++){
+        try{
+          const answer=await ask();
+          if(before){
+            status.textContent=before[0];
+            setApplyMsg(before[1],before[2]);
+            setLive({stuck:''});
+          }
+          return answer;
+        }catch(error){
+          if(!error.retryable||!autoGoRunning||autoGoStop)throw error;
+          if(miss===2){
+            before=[status.textContent,applyMsg?.textContent,applyMsg?.dataset.tone];
+            status.textContent='游戏暂时没有回应，恢复后会自动接着扫…';
+            setApplyMsg(status.textContent);
+            setLive({stuck:status.textContent});
+          }
+          await new Promise(resolve=>setTimeout(resolve,miss<4?700:3000));
+        }
+      }
+    }
+    async function askBox(options){
+      const box=await send('mega-elite-box',{options});
+      if(!Array.isArray(box?.mons)||(!autoGoRunning&&!box.mons.length)){
+        const error=Error(box?.error||'请打开游戏页，确认队伍或仓库有宝可梦。');
+        error.retryable=!box||/暂未读到游戏数据|等待游戏载入仓库|游戏仓库暂不可用/.test(box.error||'');
+        throw error;
+      }
+      return box;
+    }
+    async function readBox(sweepTarget,lendTarget,task){
+      await saved;
+      const options={includeMining:!task&&(activeMode==='tower'||activeMode!=='sweep'&&!autoGoRunning&&withMining),
+        sweepTarget,...(lendTarget?{lent:true,lendTarget}:{})};
+      if(task?.mode==='mega_raid')options.taskRaidId=task.zoneId;
+      const box=await untilAnswered(()=>askBox(options));
+      if(box.daily){
+        if(box.daily.candy?.type)daily.candy=box.daily.candy;
+        if(box.daily.bloc?.boss&&box.daily.bloc?.taste)daily.bloc=box.daily.bloc;
+        renderDailyInfo();
+      }
+      if(box.cleared){
+        cleared={
+          elite:box.cleared.elite||{},
+          league:box.cleared.league||{},
+          shinyCaught:box.cleared.shinyCaught||{},
+          shinyFoes:box.cleared.shinyFoes||null,
+          openElite:box.cleared.openElite||{},
+          openChroma:box.cleared.openChroma||{},
+          chromaStage:box.cleared.chromaStage||{},
+          normalState:box.cleared.normalState||{},
+          normalFoe:box.cleared.normalFoe||{},
+          isRoam:box.cleared.isRoam||{},
+          eliteLock:box.cleared.eliteLock||{},
+          opensAt:box.cleared.opensAt||{},
+          openLeague:box.cleared.openLeague||{}
+        };
+        rebuildClearedDropdowns();
+      }
+      if(sweepTarget||task)return box;
+      const seen=new Set();
+      choices=(box.choices||[]).flatMap(({key,name,mining},index)=>{
+        const mon=box.mons[index];
+        if(typeof key!=='string'||!mon||mon.lent||seen.has(key))return [];
+        seen.add(key);
+        const title=(mon.shiny?'异色 ':'')+name;
+        const details='Lv.'+mon.level+' · '+(mon.rank||0)+' 阶'+(mining?' · 挖矿中':'');
+        const label=title+' · '+details;
+        return [{key,label,title,details,searchText:(label+' #'+mon.id).toLowerCase()}];
+      });
+      renderChoices();
+      return box;
+    }
+
+    async function refreshChoices(allowRetry=true){
+      if(rosterBusy||simulating||(!allowRetry&&pendingApply))return;
+      rosterBusy=true;
+      exclusions.disabled=true;
+      result.replaceChildren();
+      resetApplyBtn();
+      count.textContent='正在读取仓库…';
+      try{
+        await readBox();
+        if(allowRetry&&(!daily.candy?.type||!daily.bloc?.boss)){
+          clearTimeout(dailyRetryTimer);
+          dailyRetryTimer=setTimeout(()=>{void refreshChoices(false);},1600);
+        }
+      }
+      catch(error){count.textContent=error.message;}
+      finally{rosterBusy=false;exclusions.disabled=false;}
+    }
+
+    refresh.onclick=()=>void refreshChoices();
+    for(const button of miningBtns){
+      button.onclick=()=>{
+        const value=button.dataset.mining==='1';
+        if(value===withMining)return;
+        setMining(value);
+        void chrome.storage.local.set({[withMiningKey]:value}).catch(()=>{});
+        void refreshChoices();
+      };
+    }
+    hideCleared.onchange=()=>{
+      void chrome.storage.local.set({[hideClearedKey]:hideCleared.checked}).catch(()=>{});
+      rebuildClearedDropdowns();
+    };
+    if(hideTiers){
+      hideTiers.onchange=()=>{
+        void chrome.storage.local.set({[hideTiersKey]:hideTiers.checked}).catch(()=>{});
+        rebuildClearedDropdowns();
+      };
+    }
+    applyBtn.onclick=async()=>{
+      if(!pendingApply||simulating)return;
+      const job=pendingApply;
+      applyBtn.disabled=true;
+      applyBtn.textContent='应用中…';
+      setApplyMsg('正在写入游戏队伍…');
+      try{
+        const useAutoBan=!!autoBanToggle?.checked&&(job.mode==='legend_elite'||job.mode==='league_elite');
+        const applied=await send('mega-elite-apply',{options:{...job,autoBan:useAutoBan,manualRestore:false}});
+        if(!applied?.applied)throw Error(applied?.error||'应用队伍失败，请重试。');
+        applyBtn.textContent='已应用';
+        const banNote=applied.autoBanCount?'已自动同步 '+applied.autoBanCount+' 只宝可梦的推荐禁招，挑战结束后自动复原。':'';
+        const okText='已将 '+applied.count+' 只宝可梦按推荐顺序放入'+(applied.label||'专属队伍')+'。'+banNote+
+          (applied.opened?'':'可在游戏对应界面查看已应用的配队。');
+        status.textContent=okText;
+        setApplyMsg(okText,'ok');
+      }catch(error){
+        status.textContent=error.message;
+        setApplyMsg(error.message,'err');
+        applyBtn.textContent='一键应用';
+        applyBtn.disabled=false;
+      }
+    };
+    search.oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{list.scrollTop=0;renderChoices();},120);};
+    list.addEventListener('change',event=>{
+      const {key}=event.target.dataset;
+      if(!key)return;
+      if(event.target.checked)excluded.add(key);
+      else excluded.delete(key);
+      void chrome.storage.local.set({[exclusionKey]:[...excluded]}).catch(()=>{});
+      renderChoices(key);
+    });
+    for(const tab of modeTabs){
+      tab.onclick=()=>{if(!simulating)setMode(tab.dataset.mode);};
+    }
+
+    function request(op,options){
+      if(!window.SpiderEliteLocalEngine?.call)return Promise.reject(Error('本地模拟引擎未就绪，请刷新重试。'));
+      return window.SpiderEliteLocalEngine.call(op,options,msg=>{status.textContent=msg;});
+    }
+
+    function buildTeamTable(team,box,indices){
+      const table=document.createElement('table');
+      table.className='completed-table block-table elite-team-table';
+      const head=table.createTHead().insertRow();
+      for(const name of ['宝可梦','等级/阶数','禁用招式'])head.append(node('th',name));
+      const body=table.createTBody();
+      for(const mon of team){
+        const rawIdx=Number.isInteger(mon.boxIndex)?indices?.[mon.boxIndex]:undefined;
+        const isMining=Number.isInteger(rawIdx)&&!!box?.mons?.[rawIdx]?.mining;
+        const lentBy=Number.isInteger(rawIdx)?box?.choices?.[rawIdx]?.lent:'';
+        const row=body.insertRow();
+        const tdName=node('td',(mon.shiny?'异色 ':'')+mon.name+(isMining?'（挖矿中）':'')+(lentBy?'（借助战·'+lentBy+'）':''),'elite-col-name');
+        const dex=mon.id||box?.mons?.[rawIdx]?.id;
+        if(dex)window.SpiderSprite?.(tdName,dex,!!mon.shiny);
+        const tdLv=node('td','Lv.'+mon.level+'·'+mon.rank+'阶','elite-col-lv');
+        const hasBan=Array.isArray(mon.ban)&&mon.ban.length>0;
+        const tdBan=node('td',hasBan?mon.ban.join('、'):'—',hasBan?'elite-col-ban is-ban':'elite-col-ban');
+        row.append(tdName,tdLv,tdBan);
+      }
+      return table;
+    }
+
+    // 游戏里关了「自动替换」：连着打好几场的会差很多，说清楚差多少
+    function switchText(box,{mode,summary}){
+      if(box?.autoSwitch!==false)return '';
+      const off='您关着游戏设置里的「自动替换」', on='请到游戏设置里打开。';
+      if(mode==='tower')return summary.switchOnFloor-summary.avgFloor>=1?off+'，打开后平均约能到 F'+Math.round(summary.switchOnFloor)+'。'+on:'';
+      if(mode==='candy')return off+'，实际会比上面少几层。'+on;
+      const {switchOnRate,avgRounds,switchOnRounds}=summary, winRate=summary.guess??summary.winRate;
+      if(switchOnRate-winRate>=.02)return off+(summary.guess==null?'，打开后胜率约 '+pctFmt.format(switchOnRate):'，打开后胜率约能高 '+pctFmt.format(switchOnRate-winRate))+'。'+on;
+      return switchOnRate>=winRate-.01&&avgRounds-switchOnRounds>=avgRounds*.08?off+'，打开后约少打 '+Math.round(avgRounds-switchOnRounds)+' 回合。'+on:'';
+    }
+
+    function renderResult({value,box,indices,lentNote}){
+      const card=node('div','','elite-result-card');
+      card.append(node('h3',value.title));
+      const metrics=node('div','','elite-metrics');
+      const s=value.summary||{};
+      const isTower=value.mode==='tower', floor=n=>'F'+Number(n||0).toFixed(1).replace(/\.0$/,'');
+      if(value.mode==='candy'||isTower){
+        metrics.append(node('span','平均打到 '+floor(s.avgFloor),'elite-metric is-accent'));
+        if(s.lowFloor&&s.highFloor)metrics.append(node('span','十次有八次在 '+(s.lowFloor===s.highFloor?floor(s.lowFloor)+' 上下':floor(s.lowFloor)+'–'+floor(s.highFloor)),'elite-metric'));
+        for(const [key,rate] of Object.entries(s.milestones||{})){
+          if(rate>.005&&rate<.995)metrics.append(node('span','到 '+key+' 的机会 '+pctFmt.format(rate),'elite-metric'));
+        }
+        metrics.append(node('span','模拟 '+(s.runs||0)+' 次','elite-metric'));
+      }else if(value.mode==='bloc'){
+        metrics.append(
+          node('span','平均进度 '+Number(s.avgProgressSteps||0).toFixed(2)+' 档','elite-metric is-accent'),
+          node('span','平均总伤 '+numFmt.format(s.avgTotalDamage||0),'elite-metric'),
+          node('span',s.trueRuns?'用游戏程序打了 '+s.trueRuns+' 场':'模拟 '+(s.runs||0)+' 场','elite-metric')
+        );
+      }else{
+        metrics.append(
+          node('span',(s.trueRuns?'胜率 ':'估算胜率 ')+pctFmt.format(s.winRate||0),'elite-metric is-accent'),
+          node('span',s.trueRuns?'用游戏程序实打 '+s.trueRuns+' 场':'模拟 '+(s.runs||0)+' 场','elite-metric')
+        );
+        if(typeof s.avgSurvivors==='number'){
+          metrics.append(node('span','平均存活 '+s.avgSurvivors.toFixed(1)+' 只','elite-metric'));
+        }
+        if(s.avgRounds)metrics.append(node('span','平均 '+s.avgRounds.toFixed(0)+' 回合','elite-metric'));
+      }
+      card.append(metrics);
+      const alertInfo=value.banOptAlert;
+      // 对战塔的表里是现在已有的禁招，不算建议
+      const bannedMons=isTower?[]:(value.team||[]).filter(m=>Array.isArray(m.ban)&&m.ban.length>0);
+      if(alertInfo||bannedMons.length){
+        const boxEl=node('div','','elite-ban-alert');
+        const gainText=alertInfo&&alertInfo.beforeText&&alertInfo.afterText
+          ?s.trueRuns?(alertInfo.deltaText?`（${alertInfo.deltaText}）`:''):`（${alertInfo.comparedLabel||'不禁招'} ${alertInfo.beforeText} → ${alertInfo.afterText}${alertInfo.deltaText?'，'+alertInfo.deltaText:''}）`
+          :'';
+        boxEl.append(node('div','建议禁用的招式'+gainText,'elite-ban-alert-title'));
+        const list=alertInfo?.items?.length
+          ?alertInfo.items.map(it=>it.text).filter(Boolean)
+          :bannedMons.map(m=>`${m.name} 禁用 ${m.ban.join('、')}`);
+        if(list.length)boxEl.append(node('div',list.join('；'),'elite-ban-alert-body'));
+        card.append(boxEl);
+      }
+      const switchNote=switchText(box,value);
+      if(switchNote){
+        const line=node('p',switchNote,'elite-result-note');
+        line.dataset.tone='warn';
+        card.append(line);
+      }
+      if(isTower){
+        card.append(node('p','按这一周固定的对手和您现在的禁招计算，共 '+s.fullBoxCount+' 只入塔，挖矿中的也算。成绩取这一周最高的一次，多冲几次能接近 '+floor(s.highFloor)+'。最先上场的 12 只：','elite-result-note'));
+      }
+      card.append(buildTeamTable(value.team,box,indices));
+
+      if(s.fellBack)card.append(node('p','胜率到不了 95%，这次按稳定选队。','elite-result-note'));
+      if(!isTower)card.append(node('p','搜索候选 '+value.count+' 项'+(value.omitted?' · 模拟站暂未收录 '+value.omitted+' 项':'')+(withMining?' · 已算上挖矿中的':'')+'。','elite-result-note'));
+
+      if(value.banReview&&!value.banReview.kept)card.append(node('p','禁招另打 300 场复核过，没有明显提升，不用禁。','elite-result-note'));
+      if(lentNote)card.append(node('p',lentNote,'elite-result-note'));
+      if(s.trueRuns&&value.mode!=='bloc')card.append(node('p','胜率是用游戏自己的程序、按现在的天气'+(s.sky?'（'+s.sky+'）':'')+'实打出来的。'+(s.swapped?'几支接近的队伍都实打过，这支最高。':''),'elite-result-note'));
+      else if(s.trueNote){
+        const line=node('p','这次没能用游戏程序实打，胜率是估算的，胜负难料的首领可能偏高。原因：'+s.trueNote,'elite-result-note');
+        line.dataset.tone='warn';
+        card.append(line);
+      }
+
+      if(value.mode!=='tower'){
+        const maxSlots=value.mode==='bloc'?10:6;
+        const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny,banKeys:Array.isArray(mon.banKeys)?mon.banKeys:[]}));
+        const matched=slots.length>0&&slots.length<=maxSlots&&new Set(slots.map(slot=>box.choices?.[slot.index]?.key??slot.index)).size===slots.length
+          &&slots.every(slot=>Number.isInteger(slot.index)&&box.mons[slot.index]?.id===slot.id&&box.mons[slot.index].shiny===slot.shiny);
+        if(matched){
+          pendingApply={rosterId:box.rosterId,slots,mode:value.mode==='legend_capture'?'legend_elite':value.mode,zoneId:value.zoneId,region:value.region,
+            ...(slots.some(slot=>box.mons[slot.index].lent)?{lent:true}:{})};
+          applyBtn.textContent='一键应用';
+          applyBtn.disabled=false;
+          applyBtn.title='用推荐阵容替换该模式的专属队伍';
+        }else{
+          resetApplyBtn();
+          applyBtn.title='无法定位推荐个体，请重新模拟。';
+        }
+      }else{
+        resetApplyBtn();
+      }
+
+      result.replaceChildren(card);
+      if(isTower)void window.SpiderTowerPen(card,{value,box,send});
+    }
+
+    load.onclick=async()=>{
+      load.disabled=true;
+      status.textContent='正在初始化本地引擎…';
+      try{
+        const data=await request('list');
+        if(!data?.legendBosses?.length)throw Error('本地引擎没有提供有效的配队数据。');
+        catalog=data;
+
+        rebuildClearedDropdowns();
+
+        setMode(activeMode);
+        form.hidden=false;
+        launch.hidden=true;
+        status.textContent='';
+        void refreshChoices();
+      }catch(error){
+        frame?.remove();
+        status.textContent=error.message;
+      }finally{
+        load.disabled=false;
+      }
+    };
+
+    boss.onchange=()=>updateChromaTier(boss,tier,catalog?.legendBosses);
+    leagueRegion.onchange=()=>updateLeagueTier();
+    megaBoss.onchange=()=>updateChromaTier(megaBoss,megaTier,catalog?.megaZoneBosses);
+    form.addEventListener('change',event=>{
+      if(event.target===autoBanToggle||event.target===skipGemToggle||event.target===berryToggle||event.target===form||event.target===sweepCatchNormal||event.target===sweepCatchShiny||event.target===sweepRaid)return;
+      result.replaceChildren();resetApplyBtn();
+    });
+
+    function collectOptions(){
+      const base={mode:activeMode,runs:Number(runs.value)||300};
+      if(activeMode==='legend_elite'){
+        if(!tier.value||tier.selectedOptions[0]?.disabled)throw Error('请选择有效的传说挑战难度。');
+        return {...base,mode:tier.value==='0'?'legend_capture':'legend_elite',boss:boss.value,tier:Number(tier.value)};
+      }
+      if(activeMode==='league_elite')return {...base,region:leagueRegion.value,tier:Number(leagueTier.value)};
+      if(activeMode==='mega_raid')return {...base,boss:megaBoss.value,tier:Number(megaTier.value)};
+      if(activeMode==='world_boss')return {mode:'world_boss',runs:Number(runs.value)||300};
+      if(activeMode==='candy')return {mode:'candy',candyType:daily.candy?.type||'',candyDay:daily.candy?.day||'',candyMaxDex:daily.candy?.maxDex||0};
+      if(activeMode==='bloc')return {mode:'bloc',blocBossId:daily.bloc?.boss||0,blocTaste:daily.bloc?.taste||''};
+      if(activeMode==='tower')return {mode:'tower'};
+      return base;
+    }
+
+    /* ---------- 实打复核 ---------- */
+    // 模拟核心挑好队伍后，用游戏自己的程序把它打几百场，显示和比较都以实打的为准；没打成就保留估算的
+    function trueTarget({mode,boss,tier,region,blocBossId,blocTaste}){
+      if(mode==='league_elite')return {region,tier};
+      if(mode==='world_boss')return {zoneId:493,tier:0};
+      if(mode==='bloc')return {bloc:{day:daily.bloc?.day||'',boss:blocBossId,taste:blocTaste}};
+      const zoneId=Number(String(boss||'').split(':')[0])||0;
+      if(!zoneId||!['legend_elite','legend_capture','mega_raid'].includes(mode)||mode==='legend_capture'&&cleared.isRoam?.[zoneId])return null;
+      return {zoneId,tier:mode==='legend_capture'?0:Number(tier)||(mode==='mega_raid'?1:0)};
+    }
+    // teams：几支队伍，每只写 {index,ban?,level?,rank?}，index 是仓库里的序号。扫荡时少打一些
+    const askTrue=(box,target,teams)=>send('mega-elite-true',{options:{rosterId:box.rosterId,target,teams,runs:autoGoRunning?200:400,ms:autoGoRunning?3000:6000}});
+    async function trueRate(found,options){
+      const {box,indices,value}=found, target=trueTarget(options);
+      if(!target)return found;
+      const teams=[value.team,...target.bloc?[]:value.others||[]].filter(team=>team.length&&team.every(mon=>Number.isInteger(mon.boxIndex)));
+      if(teams[0]!==value.team)return found;
+      // 没开自动禁招、又没推荐禁招的，按它现在的禁招打
+      const banned=mon=>!options.keepBans&&options.mode!=='mega_raid'&&options.mode!=='bloc'&&!box.mons[indices[mon.boxIndex]]?.lent
+        &&(autoBanToggle?.checked||!autoGoRunning&&mon.banKeys?.length);
+      status.textContent='正在用游戏程序实打，核对胜率…';
+      const reply=await askTrue(box,target,teams.map(team=>team.map(mon=>({index:indices[mon.boxIndex],...banned(mon)?{ban:mon.banKeys||[]}:{}}))));
+      const {summary}=value;
+      if(!reply?.runs){summary.trueNote=(reply?.error||(reply?.blocked?'游戏不让这支队伍进场':'游戏页没有回应'))+'。';return found;}
+      summary.trueRuns=reply.runs;
+      summary.sky=reply.sky||'';
+      if(target.bloc){summary.avgProgressSteps=reply.steps;summary.avgTotalDamage=reply.damage;return found;}
+      summary.guess=summary.winRate;
+      summary.winRate=reply.win/reply.runs;
+      if(reply.index){
+        value.team=teams[reply.index];
+        value.banOptAlert=value.banReview=null;
+        summary.swapped=true;
+        delete summary.avgSurvivors;delete summary.avgRounds;
+      }
+      return {...found,winRate:summary.winRate};
+    }
+
+    async function runTeam(options,box,{useExclusions=true,onReady}={}){
+      const indices=box.mons.flatMap((_,index)=>useExclusions&&excluded.has(box.choices?.[index]?.key)?[]:[index]);
+      if(!indices.length)return {box,indices};
+      onReady?.(indices.length);
+      const groupMap=new Map();
+      const groups=indices.map(index=>{
+        const key=box.choices?.[index]?.key??index;
+        if(!groupMap.has(key))groupMap.set(key,groupMap.size);
+        return groupMap.get(key);
+      });
+      const value=await request('run',{...options,strategy,autoSwitch:box.autoSwitch,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
+      return trueRate({box,indices,value,winRate:Number(value?.summary?.winRate)||0},options);
+    }
+
+    // 自己的队伍胜率低于所选门槛时，才读取好友助战再算一次；胜率更高才换成带助战的结果
+    async function considerLent(own,options,lendTarget,{sweepTarget,stopped,onStage}={}){
+      const rate=Number(lendSelect.value);
+      if(!lendTarget||!rate||!own.value)return own;
+      const ownText='只用自己的宝可梦胜率 '+pctFmt.format(own.winRate);
+      if(own.winRate>=rate/100)return {...own,lentNote:ownText+'，不低于 '+rate+'%，没有借助战。'};
+      onStage?.(ownText+'，低于 '+rate+'%，正在加入好友助战再算一次…');
+      const low=ownText+'，低于 '+rate+'%';
+      let box;
+      try{box=await readBox(sweepTarget,lendTarget);}
+      catch(error){
+        if(error.retryable)throw error;
+        return {...own,lentNote:low+'；'+error.message.replace(/。$/,'')+'，本次没有借助战。'};
+      }
+      // 重读仓库后旧的序号作废，把自己的阵容换算到新序号上
+      const moved=new Map(box.mons.flatMap((mon,index)=>mon.lent?[]:[[box.choices?.[index]?.key,index]]));
+      const kept={...own,box,indices:own.indices.map(index=>moved.get(own.box.choices?.[index]?.key))};
+      const tail=box.lent?.note||'';
+      if(!box.lent?.count)return {...kept,lentNote:low+'；'+(box.lent?.reason||'没有可借的好友助战')+'，本次没有借助战。'+tail};
+      if(stopped?.())return kept;
+      const lent=await runTeam(options,box);
+      const borrowed=lent.value?.team.some(mon=>Number.isInteger(mon.boxIndex)&&box.mons[lent.indices[mon.boxIndex]]?.lent);
+      if(!borrowed||lent.winRate<=own.winRate)
+        return {...kept,lentNote:low+'；加入 '+box.lent.count+' 只可借的好友助战后没有提高，仍用自己的队伍。'+tail};
+      return {...lent,lentNote:low+'；借助战后提高到 '+pctFmt.format(lent.winRate)+'。借来的打赢这一关后归还，当天不能再借同一只。'+tail};
+    }
+
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if(rosterBusy||simulating)return;
+      clearTimeout(dailyRetryTimer);
+      simulating=true;
+      const controls=[...form.querySelectorAll('button,select,input,fieldset')];
+      controls.forEach(el=>{el.disabled=true;});
+      status.textContent='正在读取当前游戏仓库…';
+      result.replaceChildren();
+      resetApplyBtn();
+      try{
+        const box=await readBox();
+        // 读完仓库后，隐藏已通关的目标可能换了首领，所以这时才取选项
+        const options=collectOptions();
+        const useExclusions=!['candy','bloc','tower'].includes(activeMode);
+        const own=await runTeam(options,box,{useExclusions,onReady:count=>{status.textContent='正在搜索 '+count+' 只宝可梦的最优阵容…';}});
+        if(!own.indices.length)throw Error('当前仓库的宝可梦已全部禁用，请取消一部分勾选。');
+        renderResult(await considerLent(own,options,lendTargetOf(options),{onStage:text=>{status.textContent=text;}}));
+        status.textContent='';
+      }catch(error){
+        status.textContent=error.message;
+        if(error.message.startsWith('模拟超时')){
+          form.hidden=true;
+          launch.hidden=false;
+        }
+      }finally{
+        simulating=false;
+        controls.forEach(el=>{el.disabled=false;});
+        if(!pendingApply)applyBtn.disabled=true;
+        updateChromaTier(boss,tier,catalog?.legendBosses);
+        updateLeagueTier();
+        updateChromaTier(megaBoss,megaTier,catalog?.megaZoneBosses);
+      }
+    };
+
+    // ---------- 最低养成 ----------
+    const raiseBtn=byId('elite-raise-btn'), raiseStatus=byId('elite-raise-status'), raiseResult=byId('elite-raise-result');
+    const raiseRates=[...document.querySelectorAll('[data-raise-rate]')];
+    let raising=false, raiseStop=false;
+    for(const button of raiseRates)button.onclick=()=>{
+      if(!raising)for(const other of raiseRates)other.setAttribute('aria-pressed',String(other===button));
+    };
+    const sayRaise=text=>{raiseStatus.textContent=text;raiseStatus.hidden=!text;};
+    const bigNumber=value=>value>=1e8?(value/1e8).toFixed(1)+' 亿':value>=1e4?Math.round(value/1e4)+' 万':String(Math.round(value));
+    function renderRaise(plan,info,title){
+      const {costTable}=window.SpiderEliteRaise, cost=costTable(info.xp), list=node('ul','','elite-raise-list');
+      const candy=info.candies[0], candies=xp=>Math.ceil(xp/candy.xp);
+      for(const mon of plan.team){
+        const {src}=mon, one=cost(src,mon.level,mon.rank), row=node('li'), name=node('span','','elite-raise-name');
+        window.SpiderSprite?.(name,src.id,src.shiny);
+        name.append(node('strong',(src.shiny?'异色 ':'')+src.name));
+        const changed=one.xp>0||one.gems>0;
+        const step=node('span','','elite-raise-step');
+        step.append(node('span','Lv.'+src.level+(src.rank?'·'+src.rank+' 阶':'')));
+        if(changed)step.append(node('b','→ Lv.'+mon.level+(mon.rank?'·'+mon.rank+' 阶':'')));
+        const gems=info.gems[src.uid]||[];
+        row.append(name,step,node('small',!changed?'不用练':[
+          one.xp&&'超大经验糖果约 '+candies(one.xp)+' 个',
+          one.gems&&gems.map(gem=>gem.name).join('或')+' '+one.gems+' 颗（有 '+gems.reduce((sum,gem)=>sum+gem.have,0)+'）'
+        ].filter(Boolean).join('，')));
+        row.dataset.changed=String(changed);
+        list.append(row);
+      }
+      raiseResult.replaceChildren(node('p',title,'elite-raise-title'),list,node('p',
+        '一共要 '+bigNumber(plan.total.xp)+' 经验，约 '+candies(plan.total.xp)+' 个超大经验糖果（有 '+candy.have+' 个）'+
+        (plan.total.gems?'，宝石 '+plan.total.gems+' 颗。每升一阶，等级会回到 5 级重新练，这部分经验已经算进去':'')+'。','quiet'));
+    }
+    raiseBtn.onclick=async()=>{
+      if(raising){raiseStop=true;raiseBtn.disabled=true;return;}
+      if(simulating||rosterBusy||autoGoRunning){sayRaise('正在模拟或扫荡，等它结束再算。');return;}
+      const target=Number(raiseRates.find(button=>button.getAttribute('aria-pressed')==='true').dataset.raiseRate)/100;
+      raising=simulating=true;
+      raiseStop=false;
+      raiseBtn.textContent='停止计算';
+      raiseBtn.classList.replace('primary','danger');
+      raiseResult.replaceChildren();
+      sayRaise('正在读取仓库…');
+      const others=[...form.querySelectorAll('button,select,input')].filter(el=>el!==raiseBtn&&!el.disabled);
+      others.forEach(el=>{el.disabled=true;});
+      try{
+        const box=await readBox(), options=collectOptions(), info=await send('mega-elite-box',{options:{raiseInfo:[]}});
+        if(!info?.xp)throw Error('读不到升级需要的经验，请刷新游戏页再试。');
+        const mons=box.mons.flatMap((mon,index)=>{
+          const choice=box.choices[index];
+          return mon.lent||excluded.has(choice.key)?[]:[{...mon,uid:choice.key,name:choice.name}];
+        });
+        if(!mons.length)throw Error('仓库里没有可以用的宝可梦。');
+        let steps=0;
+        const ask=(op,extra,list)=>{
+          const groups=new Map(), group=list.map(mon=>{
+            if(!groups.has(mon.uid))groups.set(mon.uid,groups.size);
+            return groups.get(mon.uid);
+          });
+          return window.SpiderEliteLocalEngine.call(op,{...options,...extra,autoSwitch:box.autoSwitch,groups:group,bonus:box.bonus,
+            mons:list.map(({id,level,rank,shiny,taste})=>({id,level,rank,shiny,taste}))});
+        };
+        // 试的时候用模拟核心，下结论前用游戏程序实打
+        const target1=trueTarget(options), place=new Map(box.choices.map((choice,index)=>[choice.key,index]));
+        const real=async team=>{
+          if(!target1)return null;
+          const reply=await askTrue(box,target1,[team.map(({uid,level,rank})=>({index:place.get(uid),level,rank}))]);
+          return reply?.runs?reply.win/reply.runs:null;
+        };
+        const planFor=goal=>window.SpiderEliteRaise.plan({
+          mons,target:goal,xp:info.xp,stopped:()=>raiseStop,
+          progress:text=>sayRaise(text+'…（已试 '+steps+' 种）'),
+          search:async list=>{
+            steps++;
+            const value=await ask('run',{runs:100,quick:true},list);
+            return {win:value.summary.winRate,picks:value.team.map(mon=>mon.boxIndex)};
+          },
+          measure:async(team,final)=>{
+            steps++;
+            const win=final?await real(team):null;
+            return win!=null?win+goal-target:(await ask('measure',{runs:final?1000:300,seed:final?8123:5003},team)).winRate;
+          }
+        });
+        // 估的说现在就能打，实打却不够：差多少就把目标提高多少，重新算
+        let goal=target, plan;
+        for(let round=0;round<3;round++){
+          plan=await planFor(goal);
+          if(plan.state!=='ready'){if(plan.win!=null)plan.win-=goal-target;break;}
+          const win=await real(plan.team);
+          if(win==null)break;
+          const guess=plan.win;
+          plan.win=win;
+          if(win>=target-.01)break;
+          goal=Math.min(.995,guess+target-win);
+        }
+        if(plan.state==='plan'&&plan.nowTeam)plan.now=await real(plan.nowTeam)??plan.now;
+        const want=pctFmt.format(target);
+        if(plan.state==='ready')sayRaise((plan.win>=target-.01?'现在的仓库就能打，胜率约 ':'现在最好的队伍胜率约 ')+pctFmt.format(plan.win)+'。点上面的「开始模拟」看阵容。');
+        else if(plan.state==='impossible')sayRaise('现有的宝可梦全部练到 100 级、5 阶，胜率也只有约 '+pctFmt.format(plan.win)+'，到不了 '+want+'。');
+        else{
+          const cost=await send('mega-elite-box',{options:{raiseInfo:plan.team.map(mon=>mon.src.uid)}});
+          renderRaise(plan,cost?.xp?cost:info,'胜率 '+pctFmt.format(plan.now)+' → 约 '+pctFmt.format(plan.win));
+          sayRaise('');
+        }
+      }catch(error){
+        sayRaise(error.stopped?'已停止计算。':error.message);
+      }finally{
+        raising=simulating=false;
+        others.forEach(el=>{el.disabled=false;});
+        raiseBtn.disabled=false;
+        raiseBtn.textContent='算最低养成';
+        raiseBtn.classList.replace('danger','primary');
+        if(!pendingApply)applyBtn.disabled=true;
+        updateChromaTier(boss,tier,catalog?.legendBosses);
+        updateLeagueTier();
+        updateChromaTier(megaBoss,megaTier,catalog?.megaZoneBosses);
+        updateSweepStartLabel();
+      }
+    };
+
+    // 由战斗任务在出发前调用，一次只处理当前的首领或日常。
+    const taskSlots=found=>found.value?.team?.map(mon=>({
+      index:found.indices[mon.boxIndex],id:mon.id,shiny:!!mon.shiny,banKeys:[]
+    }));
+    async function teamForRaid(target,box){
+      const {mode,zoneId,foe,tier}=target;
+      const options={mode,boss:zoneId+':'+foe,tier,runs:300,keepBans:true};
+      if(!catalog?.megaZoneBosses?.some(item=>item.key===options.boss))return {error:'模拟里还没有这个首领'};
+      const found=await runTeam(options,box),slots=taskSlots(found);
+      if(!slots?.length)return {error:'没有可以用的宝可梦'};
+      const byUid=new Map(box.choices.map((item,index)=>[item.key,index]));
+      const now=(box.currentTeam||[]).map(uid=>byUid.get(uid)).filter(index=>index!=null);
+      const measure=indices=>request('measure',{...options,runs:1000,seed:8123,strategy,autoSwitch:box.autoSwitch,
+        mons:indices.map(index=>box.mons[index]),groups:indices.map((_,i)=>i),bonus:box.bonus});
+      const best=await measure(slots.map(slot=>slot.index)),old=now.length?await measure(now):null;
+      // 要不要换掉现在的队伍，用游戏程序各打一批来定
+      const truth=async indices=>{
+        const reply=await askTrue(box,{zoneId,tier:tier||1},[indices.map(index=>({index}))]);
+        return reply?.runs?reply.win/reply.runs:null;
+      };
+      const bestTrue=await truth(slots.map(slot=>slot.index)),oldTrue=old&&bestTrue!=null?await truth(now):null;
+      if(bestTrue!=null&&(!old||oldTrue!=null)){best.winRate=bestTrue;if(old)old.winRate=oldTrue;}
+      const quicker=strategy==='fast'&&old?.winRate>=.95&&best.rounds<old.rounds*.95;
+      const keep=!!old&&!quicker&&old.winRate>=best.winRate-.02;
+      const win=keep?old.winRate:best.winRate;
+      const lend=lendTargetOf(options);
+      let rosterId=box.rosterId;
+      if(lend){
+        const scope={mode,zoneId},own=await runTeam(options,await readBox(scope));
+        const result=await considerLent(own,options,lend,{sweepTarget:scope});
+        const borrowed=taskSlots(result);
+        if(borrowed?.some(slot=>result.box.mons[slot.index]?.lent)&&result.winRate>win){
+          const reply=await send('mega-elite-apply',{options:{rosterId:result.box.rosterId,slots:borrowed,lent:true,mode,zoneId,silent:true,autoBan:false}});
+          if(reply?.applied)return {win:result.winRate,applied:true,borrowed:true};
+        }
+        if(!keep&&win){
+          // 读取助战后旧快照已失效，按原队员重新定位。
+          const fresh=await readBox(null,null,target);
+          const indexes=new Map(fresh.choices.map((item,index)=>[item.key,index]));
+          rosterId=fresh.rosterId;
+          for(const slot of slots)slot.index=indexes.get(box.choices[slot.index].key);
+          if(slots.some(slot=>slot.index==null))return {error:'队员已变化，请重试'};
+        }
+      }
+      if(keep||!win)return {win,kept:keep};
+      const reply=await send('mega-elite-apply',{options:{rosterId,slots,mode,zoneId,silent:true,autoBan:false}});
+      return reply?.applied?{win,applied:true}:{win,error:reply?.error||'没有回应'};
+    }
+    window.SpiderElitePanel.teamForTask=async target=>{
+      const busy=()=>simulating||rosterBusy||autoGoRunning||raising;
+      for(let i=0;i<40&&busy();i++)await new Promise(resolve=>setTimeout(resolve,500));
+      if(busy())return {error:'面板正忙'};
+      const {mode}=target;
+      if(!['mega_raid','world_boss','candy','bloc'].includes(mode))return {error:'不支持的战斗任务'};
+      simulating=true;
+      try{
+        if(!catalog&&!load.disabled)await load.onclick();
+        const box=await readBox(null,null,target);
+        if(mode==='mega_raid')return await teamForRaid(target,box);
+        const options={mode,keepBans:true};
+        if(mode==='candy')Object.assign(options,{candyType:daily.candy?.type||'',candyDay:daily.candy?.day||'',candyMaxDex:daily.candy?.maxDex||0});
+        if(mode==='bloc')Object.assign(options,{blocBossId:daily.bloc?.boss||0,blocTaste:daily.bloc?.taste||''});
+        if(mode==='world_boss')options.runs=300;
+        const slots=taskSlots(await runTeam(options,box,{useExclusions:mode==='world_boss'}));
+        if(!slots?.length)return {error:'没有可以用的宝可梦'};
+        const reply=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,mode,silent:true,autoBan:false}});
+        return reply?.applied?{applied:true,count:slots.length}:{error:reply?.error||'没有回应'};
+      }finally{
+        simulating=false;
+        if(!pendingApply)applyBtn.disabled=true;
+        updateChromaTier(boss,tier,catalog?.legendBosses);
+        updateLeagueTier();
+        updateChromaTier(megaBoss,megaTier,catalog?.megaZoneBosses);
+        updateSweepStartLabel();
+      }
+    };
+
+    // 扫荡中也能改，从下一次配队起生效
+    const changeRate=(pct,any)=>{
+      setRate(pct,any);
+      void chrome.storage.local.set({[sweepRateKey]:minRate,[anyRateKey]:any}).catch(()=>{});
+      if(!autoGoRunning)updateSweepStartLabel();
+    };
+    rateInput.onchange=()=>changeRate(rateInput.value===''?minRate:rateInput.value,false);
+    rateAny.onclick=()=>changeRate(minRate,autoGoThreshold>0);
+    runs.onchange=()=>{
+      void chrome.storage.local.set({[runsKey]:runs.value}).catch(()=>{});
+    };
+
+    if(sweepCatchNormal){
+      sweepCatchNormal.onchange=()=>{
+        updateSweepHint();
+        void chrome.storage.local.set({[sweepCatchNormalKey]:sweepCatchNormal.checked}).catch(()=>{});
+        renderSweepLists();
+      };
+    }
+    if(sweepCatchShiny){
+      sweepCatchShiny.onchange=()=>{
+        updateSweepHint();
+        void chrome.storage.local.set({[sweepCatchShinyKey]:sweepCatchShiny.checked}).catch(()=>{});
+      };
+    }
+    if(autoBanToggle){
+      autoBanToggle.onchange=()=>{
+        void chrome.storage.local.set({[autoBanKey]:autoBanToggle.checked}).catch(()=>{});
+      };
+    }
+    berryToggle.onchange=()=>{
+      void chrome.storage.local.set({[berryKey]:berryToggle.checked}).catch(()=>{});
+    };
+    sweepRaid.onchange=()=>{
+      sweepDone='';
+      updateSweepStartLabel();
+      void chrome.storage.local.set({[raidKey]:sweepRaid.checked}).catch(()=>{});
+    };
+    for(const button of strategyBtns){
+      button.onclick=()=>{
+        setStrategy(button.dataset.strategy);
+        void chrome.storage.local.set({[strategyKey]:strategy}).catch(()=>{});
+        form.dispatchEvent(new Event('change'));
+      };
+    }
+    for(const button of streakBtns){
+      button.onclick=()=>{
+        setStreakLimit(button.dataset.streak);
+        void chrome.storage.local.set({[streakKey]:streakLimit}).catch(()=>{});
+        form.dispatchEvent(new Event('change'));
+      };
+    }
+    lendSelect.onchange=()=>{
+      void chrome.storage.local.set({[lendRateKey]:Number(lendSelect.value)}).catch(()=>{});
+    };
+    if(skipGemToggle){
+      skipGemToggle.onchange=()=>{
+        void chrome.storage.local.set({[skipGemKey]:skipGemToggle.checked}).catch(()=>{});
+      };
+    }
+    if(sweepLegendAll){
+      sweepLegendAll.onclick=()=>{
+        for(const e of getSweepLegendEntries())sweepSelectedLegends.add(e.zid);
+        void chrome.storage.local.set({[sweepLegendsKey]:[...sweepSelectedLegends]}).catch(()=>{});
+        renderSweepLists();
+      };
+    }
+    if(sweepLegendClear){
+      sweepLegendClear.onclick=()=>{
+        sweepSelectedLegends.clear();
+        void chrome.storage.local.set({[sweepLegendsKey]:[]}).catch(()=>{});
+        renderSweepLists();
+      };
+    }
+    if(sweepLeagueAll){
+      sweepLeagueAll.onclick=()=>{
+        for(const e of getSweepLeagueEntries())sweepSelectedLeagues.add(e.key);
+        void chrome.storage.local.set({[sweepLeaguesKey]:[...sweepSelectedLeagues]}).catch(()=>{});
+        renderSweepLists();
+      };
+    }
+    if(sweepLeagueClear){
+      sweepLeagueClear.onclick=()=>{
+        sweepSelectedLeagues.clear();
+        void chrome.storage.local.set({[sweepLeaguesKey]:[]}).catch(()=>{});
+        renderSweepLists();
+      };
+    }
+
+    let sweepLease=null;
+    let startingSweep=false;
+
+    const checkpoint=(op,data={})=>send('mega-sweep-resume',{op,...data});
+    function currentSweepPlan(){
+      return {
+        legends:[...sweepSelectedLegends],leagues:[...sweepSelectedLeagues],
+        runs:runs.value,threshold:autoGoThreshold,excluded:[...excluded],
+        catchNormal:!!sweepCatchNormal?.checked,catchShiny:!!sweepCatchShiny?.checked,
+        autoBan:!!autoBanToggle?.checked,skipGem:!!skipGemToggle?.checked,lendRate:Number(lendSelect.value),
+        berry:berryToggle.checked,streak:streakLimit,raid:sweepRaid.checked,method:pad.method()
+      };
+    }
+    async function startSweep(restored){
+        if(startingSweep||autoGoRunning||simulating||!catalog){
+          // 正忙着算别的：把接续让出来，过几秒再接
+          if(restored?.lease&&!autoGoRunning){await checkpoint('release',{lease:restored.lease});queueSweepResume(3000);}
+          return;
+        }
+        if(!restored&&rosterBusy){setApplyMsg('正在读取仓库，请稍等一秒再点。');return;}
+        if(!restored&&activeMode!=='sweep')return;
+        startingSweep=true;
+        let checkpointState;
+        try{
+          checkpointState=restored||await checkpoint('start',{plan:currentSweepPlan()});
+        }finally{startingSweep=false;}
+        if(!checkpointState?.lease){
+          setApplyMsg(checkpointState?.error||'等待游戏载入后再启动扫荡','err');
+          return;
+        }
+        sweepLease=checkpointState.lease;
+        const plan=checkpointState.plan;
+        const held=hold?.(sweepLease);
+        const sweepSend=(type,data={})=>untilAnswered(async()=>{
+          const state=await send(type,{...data,sweepLease:checkpointState.lease});
+          if(state?.error==='原扫荡已停止或页面已刷新')throw Error('游戏页面刷新过或任务已中止，扫荡已停止。');
+          if(!state||/暂未读到游戏数据|游戏冒险界面尚未就绪/.test(state.error||'')){
+            const error=Error('扫荡暂时断开，等待游戏恢复');
+            error.retryable=true;
+            throw error;
+          }
+          return state;
+        });
+        const runCount=Number(plan.runs)||300;
+        // 垫球抓：抛球的都归它管，下面勾的只用来打精英档和联盟
+        const padMode=plan.method==='pad';
+        const isCatchShinyOn=()=>!padMode&&!!sweepCatchShiny?.checked;
+        const initialLegends=getSweepLegendEntries().filter(e=>plan.legends.includes(e.zid));
+        const initialLeagues=getSweepLeagueEntries().filter(e=>plan.leagues.includes(e.key));
+        if(!initialLegends.length&&!initialLeagues.length&&!sweepRaid.checked&&!(padMode&&pad.wanted().length)){
+          await checkpoint('finish',{lease:sweepLease});
+          held?.disconnect();
+          sweepLease=null;
+          setApplyMsg('没有剩余的扫荡目标。','ok');
+          return;
+        }
+        autoGoRunning=true;
+        autoGoStop=false;
+        simulating=true;
+        autoGoBtn.textContent='停止扫荡';
+        autoGoBtn.disabled=false;
+        autoGoBtn.classList.add('is-running');
+        live={startAt:Date.now(),endAt:0,foe:0,shiny:false,name:'一键扫荡',step:'正在准备…',stuck:'',winRate:null,losses:null,limit:streakLimit,
+          balls:null,rate:0,won:0,caught:[],queue:[],log:[]};
+        clearInterval(liveTimer);
+        liveTimer=setInterval(drawTime,1000);
+        card.open=true;
+        drawCard();
+        let clearedCount=0, skippedCount=0;
+        let keepDone=()=>[];
+        sweepDone='';
+        // 跳过的目标和原因一直列在下方；failure 是当前目标刚才没打成的原因，temp 表示临时情况，稍后会再试
+        const skips=new Map(), padSkips=new Set();
+        let failure=null;
+        renderSkips(skips);
+        function skip(prefix,reason,{temp=false,tone=''}={}){
+          skippedCount++;
+          failure={temp,reason:prefix.replace(/^\[[^\]]*\]\s*/,'')+'：'+reason};
+          setApplyMsg(prefix+' · '+reason,tone);
+          logLive(failure.reason,temp?'warn':'err');
+          return {skip:true};
+        }
+        const wonStep=text=>{live.won++;logLive(text+' 过关','ok');};
+        const gotOne=(foe,shiny,name)=>{
+          live.caught.push({foe:Number(foe),shiny,name:(shiny?'异色 ':'')+name});
+          logLive('抓到 '+(shiny?'异色 ':'')+name,'ok');
+        };
+        // 盯着这一场：打完返回 done，连输太多先离开再返回 lost，玩家停止返回 stopped，关掉捕捉异色返回 off
+        async function watchFight({zid=null,region='',shiny=false,streak,onProgress}){
+          let fights=null;
+          while(!autoGoStop){
+            if(shiny&&!isCatchShinyOn())return 'off';
+            await new Promise(r=>setTimeout(r,2000));
+            if(autoGoStop)break;
+            const state=await sweepSend('mega-elite-battle-state',{options:{captureBerry:!shiny&&berryToggle.checked}});
+            if(state.error)continue;
+            if(zid!=null?Number(state.zoneId)!==Number(zid):state.leagueReg!==region)return 'done';
+            streak.feed(state);
+            onProgress?.(state);
+            // 战斗任务要插队：打完手上这一场就离开
+            if(pauseWanted&&fights!=null&&(!state.busy||state.fights!==fights)){
+              autoGoStop=true;
+              await send('mega-elite-leave-catch',{options:zid!=null?{zoneId:Number(zid)}:{region},sweepLease});
+              return 'stopped';
+            }
+            fights=state.fights;
+            if(streak.over){
+              await sweepSend('mega-elite-leave-catch',{options:zid!=null?{zoneId:Number(zid)}:{region}}).catch(()=>{});
+              return 'lost';
+            }
+          }
+          return 'stopped';
+        }
+        const lostText=(streak,balls)=>`连输 ${streak.count} 场${balls?'，一个球都没扔出去':''}，先跳过`;
+        function noteSkip(key,reason){
+          skips.set(key,reason);
+          renderSkips(skips);
+        }
+
+        async function simulateAndApply(reqPayload,progressPrefix,opts={}){
+          setLive({step:(live.step||'').replace(/ · 正在算配队$/,'')+' · 正在算配队',winRate:null});
+          if(pauseWanted){autoGoStop=true;return {stopped:true};}
+          status.textContent=progressPrefix+' · 正在模拟配队…';
+          setApplyMsg(progressPrefix+' · 计算胜率中…');
+          const mode=opts.applyMode||reqPayload.mode;
+          const zoneId=Number(reqPayload.boss?.split(':')[0])||null;
+          const sweepTarget={mode,zoneId,region:reqPayload.region}, runOptions={...reqPayload,runs:runCount};
+          const ownBox=await readBox(sweepTarget);
+          if(autoGoStop)return {stopped:true};
+          const own=await runTeam(runOptions,ownBox);
+          if(!own.indices.length){
+            return skip(progressPrefix,'没有可上阵的宝可梦',{tone:'err'});
+          }
+          if(autoGoStop)return {stopped:true};
+          const {box,indices,value,winRate}=await considerLent(own,runOptions,mode==='roam_team'?null:lendTargetOf(reqPayload),{
+            sweepTarget,stopped:()=>autoGoStop,onStage:text=>setApplyMsg(`${progressPrefix} · ${text}`)
+          });
+          if(autoGoStop)return {stopped:true};
+          setLive({step:live.step.replace(/ · 正在算配队$/,''),winRate});
+          // 普通战不看胜率门槛，输了会自己重来；一场都赢不了才跳过。玩家选了不看胜率就都打
+          if(opts.ignoreWinRate&&winRate<=0&&autoGoThreshold>0){
+            return skip(progressPrefix,'模拟一场都赢不了，先练级或升阶再来');
+          }
+          if(!opts.ignoreWinRate&&winRate<autoGoThreshold){
+            return skip(progressPrefix,`胜率 ${pctFmt.format(winRate)}，低于设定的 ${minRate}%`);
+          }
+          const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny,banKeys:Array.isArray(mon.banKeys)?mon.banKeys:[]}));
+          const borrowed=slots.some(slot=>box.mons[slot.index]?.lent);
+          const applied=await sweepSend('mega-elite-apply',{options:{rosterId:box.rosterId,slots,...(borrowed?{lent:true}:{}),mode:opts.applyMode||value.mode,zoneId:value.zoneId,region:value.region,silent:true,autoBan:!opts.plain&&!!autoBanToggle?.checked,manualRestore:true}});
+          if(!applied?.applied){
+            return skip(progressPrefix,`配队失败，${applied?.error||'游戏没有回应'}`,{temp:true,tone:'err'});
+          }
+          return {ok:true,value,winRate};
+        }
+
+        async function runOneNormalLegend(entry,posText){
+          const zid=entry.zid;
+          const shortName=entry.item.name.replace(/\s*\(Lv\.\d+\).*$/,'').trim();
+          await readBox();
+          const st=cleared.normalState?.[zid];
+          if(st==='done')return;
+          if(cleared.isRoam?.[zid]){
+            const prepPrefix=`${posText} ${shortName} · 游走配队`;
+            liveTarget(zid,false,shortName.replace('游走神兽 ',''),'抓普通的（游走）');
+            const prep=await simulateAndApply({mode:'legend_capture',boss:entry.item.key},prepPrefix,{ignoreWinRate:true,applyMode:'roam_team'});
+            if(!prep.ok||autoGoStop)return;
+            const streak=countStreak();
+            let lastCh=null;
+            while(!autoGoStop){
+              if(pauseWanted){autoGoStop=true;return;}
+              const res=await sweepSend('mega-elite-start-battle',{options:{mode:'roam_normal',zoneId:Number(zid)}});
+              if(res?.caught){
+                setApplyMsg(`${shortName}（游走）已成功捕获！`,'ok');
+                gotOne(zid,false,shortName.replace('游走神兽 ',''));
+                await readBox();
+                return;
+              }
+              if(!res?.started){
+                skip(`${posText} ${shortName}`,res?.error||'游走位置暂时读不到',{temp:true});
+                return;
+              }
+              const movedNote=lastCh!==null&&lastCh!==res.chapter?'（已追踪切换章节）':'';
+              lastCh=res.chapter;
+              const berryNote=res.ateBerry?' · 已自动补吃游走果子':'';
+              const minLeft=res.berryLeftMs?`（游走果剩 ${Math.ceil(res.berryLeftMs/60000)} 分钟）`:'';
+              const place=window.MegaSources.placeName(res.chapterName);
+              status.textContent=`${posText} ${shortName} · 追踪游走捕捉中 · ${place}${movedNote}`;
+              setApplyMsg(`${posText} ${shortName} · 在「${place}」自动遇敌捕捉中${berryNote}${minLeft}…`,'ok');
+              setLive({step:'抓普通的 · 在「'+place+'」等它出现'});
+              const state=await sweepSend('mega-elite-battle-state',{options:{roam:Number(zid)}});
+              streak.feed(state);
+              if(streak.over){
+                skip(`${posText} ${shortName}`,lostText(streak,true));
+                return;
+              }
+              for(let i=0;i<5&&!autoGoStop;i++){
+                await new Promise(r=>setTimeout(r,500));
+              }
+            }
+            return;
+          }
+
+          // Static normal legendary zone
+          if(st!=='open'){
+            return;
+          }
+          const prefix=`${posText} ${shortName} · 捕捉普通传说`;
+          // 普通战的血量、威力和精英不同，代欧奇希斯还可能是另一种形态，按普通战自己的数据算
+          const foe=cleared.normalFoe?.[zid]||Number(entry.item.key.split(':')[1]);
+          const simPayload=entry.item.mega?{mode:'mega_raid',boss:entry.item.key,tier:0}:{mode:'legend_capture',boss:zid+':'+foe};
+          const plainName=(catalog.legendBosses.find(item=>item.key===zid+':'+foe)||entry.item).name.replace(/\s*\(Lv\.\d+\).*$/,'').trim();
+          liveTarget(foe,false,plainName,'抓普通的');
+          const streak=countStreak();
+          const prepare=()=>simulateAndApply(simPayload,prefix,{ignoreWinRate:true,applyMode:entry.item.mega?'mega_raid':'legend_elite'});
+          const prep=await prepare();
+          if(!prep.ok||autoGoStop)return;
+          let tries=0;
+          while(!autoGoStop){
+            tries++;
+            const trySuffix=tries>1?`（第 ${tries} 次）`:'';
+            const launched=await sweepSend('mega-elite-start-battle',{options:{mode:'legend_normal',zoneId:Number(zid)}});
+            if(launched?.caught){
+              setApplyMsg(`${shortName}（普通）已成功捕获！`,'ok');
+              gotOne(foe,false,plainName);
+              await readBox();
+              return;
+            }
+            if(launched?.lentGone){
+              if(!(await prepare()).ok||autoGoStop)return;
+              tries--;
+              continue;
+            }
+            if(!launched?.started){
+              // 抓到一半时段过了，不算失败，等下次开放再来
+              await readBox();
+              if(cleared.normalState?.[zid]==='closed')return;
+              skip(prefix+trySuffix,`未能进入普通捕捉，${launched?.error||'游戏没有回应'}`,{temp:true});
+              return;
+            }
+            status.textContent=`${prefix}${trySuffix} · 战斗捕捉中…`;
+            setApplyMsg(`${prefix}${trySuffix} · 正在挑战捕捉普通传说，等待结算…`,'ok');
+            const end=await watchFight({zid,streak});
+            if(end==='stopped')return;
+            if(end==='lost'){skip(prefix,lostText(streak,true));return;}
+            clearedCount++;
+            await new Promise(r=>setTimeout(r,800));
+            await readBox();
+            if(cleared.normalState?.[zid]==='done'){
+              setApplyMsg(`${shortName}（普通）已成功捕获！`,'ok');
+              gotOne(foe,false,plainName);
+              return;
+            }
+            setApplyMsg(`${prefix} · 第 ${tries} 次未捕获，继续自动重试…`);
+          }
+        }
+
+        async function runOneLegend(entry,posText){
+          const zid=entry.zid;
+          const shortName=entry.item.name.replace(/\s*\(Lv\.\d+\).*$/,'').trim();
+          const activeFoe=cleared.openElite?.[zid];
+          // Pick catalog item matching active form if available
+          const activeItem=(catalog.legendBosses||[]).find(it=>{
+            const [z,f]=String(it.key||'').split(':');
+            return z===zid&&(f?Number(f)===Number(activeFoe):Number(z)===Number(activeFoe));
+          })||entry.item;
+
+          const foeId=Number(activeItem.key.split(':')[1]), battleMode=entry.item.mega?'mega_raid':'legend_elite';
+          // Phase 1: Elites 1..5 (retry indefinitely until cleared; skip for noElite Drive forms)
+          let curBest=bossBestTier(activeItem);
+          if(!activeItem.noElite){
+            for(let tierNum=curBest+1;tierNum<=5;tierNum++){
+              if(autoGoStop)return;
+              const prefix=`${posText} ${shortName} · 精英 ${tierNum}`;
+              liveTarget(foeId,false,shortName,'精英 '+tierNum);
+              const streak=countStreak();
+              const prepare=()=>simulateAndApply({mode:battleMode,boss:activeItem.key,tier:tierNum},prefix);
+              let prep=await prepare();
+              if(!prep.ok)return;
+              let tries=0;
+              while(!autoGoStop){
+                tries++;
+                const trySuffix=tries>1?`（第 ${tries} 次）`:'';
+                const launched=await sweepSend('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,foeId,tier:tierNum}});
+                if(launched?.lentGone){
+                  prep=await prepare();
+                  if(!prep.ok)return;
+                  tries--;
+                  continue;
+                }
+                if(!launched?.started){
+                  skip(prefix+trySuffix,`未能进入战斗，${launched?.error||'游戏没有回应'}`,{temp:true});
+                  return;
+                }
+                status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
+                setApplyMsg(`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战，等待结算…`,'ok');
+                const end=await watchFight({zid,streak});
+                if(end==='stopped')return;
+                if(end==='lost'){skip(prefix,lostText(streak));return;}
+                clearedCount++;
+                await new Promise(r=>setTimeout(r,800));
+                await readBox();
+                if(bossBestTier(activeItem)>=tierNum){wonStep(shortName+' 精英 '+tierNum);break;}
+                setApplyMsg(`${prefix} · 第 ${tries} 次未通关，继续自动重打…`);
+              }
+            }
+          }
+
+          // Older game builds can report a separate stage 1 challenge.
+          if(autoGoStop)return;
+          await readBox();
+          let stg=Number(cleared.chromaStage?.[zid])||0;
+          let cachedChromaPrep=null;
+          if(stg===1&&!bossShinyCaught(activeItem)){
+            const prefix=`${posText} ${shortName} · ✦ 闪光挑战`;
+            liveTarget(foeId,true,shortName,'第 6 阶闪光挑战');
+            const streak=countStreak();
+            const prepare=()=>simulateAndApply({mode:battleMode,boss:activeItem.key,tier:6},prefix);
+            let prep=await prepare();
+            if(!prep.ok)return;
+            cachedChromaPrep=prep;
+            let tries=0;
+            while(!autoGoStop){
+              tries++;
+              const trySuffix=tries>1?`（第 ${tries} 次）`:'';
+              const launched=await sweepSend('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,foeId,tier:6,allowCatch:false}});
+              if(launched?.caught){await readBox();return;}
+              if(launched?.raidReady){stg=2;break;}
+              if(launched?.lentGone){
+                prep=await prepare();
+                if(!prep.ok)return;
+                cachedChromaPrep=prep;
+                tries--;
+                continue;
+              }
+              if(!launched?.started){
+                skip(prefix+trySuffix,`未能进入闪光挑战，${launched?.error||'游戏没有回应'}`,{temp:true});
+                return;
+              }
+              status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
+              setApplyMsg(`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战第 6 阶闪光，等待结算…`,'ok');
+              const end=await watchFight({zid,streak});
+              if(end==='stopped')return;
+              if(end==='lost'){skip(prefix,lostText(streak));return;}
+              clearedCount++;
+              await new Promise(r=>setTimeout(r,800));
+              await readBox();
+              stg=Number(cleared.chromaStage?.[zid])||0;
+              if(stg!==1||bossShinyCaught(activeItem))break;
+              setApplyMsg(`${prefix} · 第 ${tries} 次未通关，继续自动重打…`);
+            }
+          }
+
+          // The game handles repeated wins and throws within the shiny raid.
+          if(isCatchShinyOn()&&!autoGoStop&&stg===2&&!bossShinyCaught(activeItem)){
+            liveTarget(foeId,true,shortName,'抓异色');
+            const streak=countStreak();
+            let attempt=0;
+            while(!autoGoStop&&isCatchShinyOn()&&!bossShinyCaught(activeItem)){
+              attempt++;
+              const prefix=`${posText} ${shortName} · ✦ 异色团体战 #${attempt}`;
+              let prep=cachedChromaPrep;
+              if(!prep){
+                prep=await simulateAndApply({mode:battleMode,boss:activeItem.key,tier:6},prefix);
+                if(!prep.ok)return;
+                cachedChromaPrep=prep;
+              }
+              if(autoGoStop||!isCatchShinyOn())break;
+              const launched=await sweepSend('mega-elite-start-battle',{options:{mode:'legend_elite',zoneId:prep.value.zoneId,foeId,tier:6,allowCatch:true}});
+              if(launched?.caught){await readBox();return;}
+              if(launched?.lentGone){cachedChromaPrep=null;attempt--;continue;}
+              if(!launched?.started){
+                skip(prefix,`未能进入捕捉战，${launched?.error||'游戏没有回应'}`,{temp:true});
+                return;
+              }
+              const winRateText=`胜率 ${pctFmt.format(prep.winRate)}`;
+              status.textContent=`${prefix} · 捕捉中… · ${winRateText}`;
+              setApplyMsg(`${prefix} · 每场胜利后由游戏自动投球，等待结算…`,'ok');
+              const end=await watchFight({zid,shiny:true,streak,onProgress:st=>{
+                if(st.chroma===2&&st.throws>0)status.textContent=`${prefix} · 累计已投 ${st.throws} 球 · ${winRateText}`;
+              }});
+              if(end==='lost'){skip(prefix,lostText(streak,true));return;}
+              if(end!=='done'){
+                await sweepSend('mega-elite-leave-catch',{options:{zoneId:Number(zid)}}).catch(()=>{});
+                break;
+              }
+              clearedCount++;
+              await new Promise(r=>setTimeout(r,800));
+              await readBox();
+              stg=Number(cleared.chromaStage?.[zid])||0;
+              if(bossShinyCaught(activeItem)||(stg===3&&Number(cleared.openElite?.[zid])===Number(activeFoe))){
+                setApplyMsg(`${shortName} 异色已成功捕获！`,'ok');
+                gotOne(foeId,true,shortName);
+                break;
+              }
+              if(stg!==2)break;
+            }
+          }
+        }
+
+        async function runOneLeague(entry,posText){
+          let curBest=leagueBestTier(entry.key);
+          for(let tierNum=curBest+1;tierNum<=5;tierNum++){
+            if(autoGoStop)return;
+            const prefix=`${posText} ${entry.reg.name} · 精英 ${tierNum}`;
+            liveTarget(0,false,entry.reg.name+' 精英联盟','精英 '+tierNum);
+            const streak=countStreak();
+            const prepare=()=>simulateAndApply({mode:'league_elite',region:entry.key,tier:tierNum},prefix);
+            let prep=await prepare();
+            if(!prep.ok)return;
+            let tries=0;
+            while(!autoGoStop){
+              tries++;
+              const trySuffix=tries>1?`（第 ${tries} 次）`:'';
+              const launched=await sweepSend('mega-elite-start-battle',{options:{mode:'league_elite',region:entry.key,tier:tierNum}});
+              if(launched?.lentGone){
+                prep=await prepare();
+                if(!prep.ok)return;
+                tries--;
+                continue;
+              }
+              if(!launched?.started){
+                skip(prefix+trySuffix,`未能进入联盟战，${launched?.error||'游戏没有回应'}`,{temp:true});
+                return;
+              }
+              status.textContent=`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 战斗进行中…`;
+              setApplyMsg(`${prefix}${trySuffix} · 胜率 ${pctFmt.format(prep.winRate)} · 正在挑战，等待结算…`,'ok');
+              const end=await watchFight({region:entry.key,streak});
+              if(end==='stopped')return;
+              if(end==='lost'){skip(prefix,lostText(streak));return;}
+              clearedCount++;
+              await new Promise(r=>setTimeout(r,800));
+              await readBox();
+              if(leagueBestTier(entry.key)>=tierNum){wonStep(entry.reg.name+'联盟 精英 '+tierNum);break;}
+              setApplyMsg(`${prefix} · 第 ${tries} 次未通关，继续自动重打…`);
+            }
+          }
+        }
+
+        try{
+          await readBox();
+          const nameOf=t=>t.kind==='legend'?t.entry.item.name.replace(/\s*\(Lv\.\d+\).*$/,'').trim():t.entry.reg.name+' 精英联盟';
+          // 状态卡上「后面」那一排
+          function showQueue(list){
+            setLive({queue:list.map(t=>({foe:t.kind==='legend'?foeOf(t.zid):0,shiny:false,name:nameOf(t).replace('游走神兽 ','')}))});
+          }
+          // 先抓勾选里还没抓到的普通传说。限时段的、正在游走的，每轮都重新看一次，开放了就去抓
+          const normalTries=new Map(), normalGivenUp=new Set();
+          // 每日团闪：开始时先抓。配队、连输就走、保底都由一键日常那边管，这里只负责开始和看着
+          let raidOver=false;
+          async function catchRaid(){
+            if(padMode||!sweepRaid.checked||raidOver)return;
+            const ask=op=>sweepSend('mega-daily-raid',{op});
+            let state=await ask('state');
+            for(let i=0;i<20&&/^正在读取|还没读到/.test(state.note||'')&&!autoGoStop;i++){await new Promise(r=>setTimeout(r,1500));state=await ask('state');}
+            const giveUp=reason=>{raidOver=true;noteSkip('raid','每日团闪：'+reason);};
+            if(state.done){raidOver=true;await ask('free');return;}
+            if(!state.running&&!state.ready){giveUp(state.note||'现在不能打');return;}
+            liveTarget(state.foe,true,state.name,'每日团闪');
+            setApplyMsg('每日团闪 · 正在配队，配好就开打');
+            const begun=await ask('start');
+            if(begun.error){giveUp(begun.error);return;}
+            state={...state,...begun};
+            while(!autoGoStop&&!pauseWanted){
+              await new Promise(r=>setTimeout(r,2500));
+              const next=await ask('state');
+              if(next.error)continue;
+              if(next.running){status.textContent='每日团闪 · '+next.note;setLive({step:next.note});continue;}
+              if(next.done){clearedCount++;gotOne(state.foe,true,state.name);raidOver=true;}else giveUp(next.note||'没有抓到');
+              break;
+            }
+            if(pauseWanted)autoGoStop=true;
+            await ask('leave');
+          }
+          async function catchNormals(){
+            if(padMode||!sweepCatchNormal?.checked)return;
+            const targets=initialLegends.filter(e=>['open','roam_open'].includes(cleared.normalState?.[e.zid])&&!normalGivenUp.has(e.zid));
+            for(let i=0;i<targets.length&&!autoGoStop;i++){
+              if(pauseWanted){autoGoStop=true;break;}
+              const entry=targets[i], key='legend:'+entry.zid;
+              failure=null;
+              const later=targets.slice(i+1).map(e=>e.zid);
+              showQueue([...pendingPool.filter(t=>later.includes(t.zid)),
+                ...pendingPool.filter(t=>!later.includes(t.zid)&&t.zid!==entry.zid&&!doneKeys.has(t.kind+':'+(t.zid||t.key)))]);
+              try{
+                await runOneNormalLegend(entry,`[普通 ${i+1}/${targets.length}]`);
+              }finally{
+                await sweepSend('mega-elite-restore-bans').catch(()=>{});
+                if(cleared.isRoam?.[entry.zid])await sweepSend('mega-elite-restore-team').catch(()=>{});
+              }
+              if(autoGoStop||!failure)continue;
+              const tries=(normalTries.get(entry.zid)||0)+1;
+              normalTries.set(entry.zid,tries);
+              if(!failure.temp||tries>=3){normalGivenUp.add(entry.zid);noteSkip(key,failure.reason);}
+            }
+            if(targets.length&&!autoGoStop)await readBox();
+          }
+          /* ---------- 垫球抓 ----------
+           * 首领共用一个抛球次数，第几球会中早就定好。每一步都重新看：下一颗会中的球留给谁、现在用谁垫、垫到第几球 */
+          async function padCatch(){
+            const ask=(op,more={})=>sweepSend('mega-pad',{op,...more}), teams=new Set(), entered=new Set();
+            let shown='';
+            try{
+              while(!autoGoStop){
+                if(pauseWanted){autoGoStop=true;break;}
+                const view=await ask('read',{skip:[...padSkips]});
+                if(view.error||view.stop){setLive({step:view.error||view.stop});await new Promise(r=>setTimeout(r,2500));continue;}
+                if(!view.capture){noteSkip('pad','垫球抓：游戏的「自动捕捉」关着，打赢了也不会抛球');return;}
+                if(!view.room){noteSkip('pad','垫球抓：电脑满了，抓到也放不下');return;}
+                const {now,hits}=view.plan, one=now&&view.targets.find(x=>x.key===now.key), next=hits[0]&&view.targets.find(x=>x.key===hits[0].key);
+                if(!one||!view.wanted.length)return;
+                const name=(one.shiny&&one.type!=='raid'?'异色 ':'')+one.name, goal=next?`第 ${hits[0].i} 球抓${next.name}`:'后面还没有会中的球';
+                const doing=now.kind==='hit'?`这一球会中，去抓${name}`:`用${name}垫 ${now.until-view.n} 球 · ${goal}`;
+                if(shown!==now.kind+one.key+(hits[0]?.k||0)){shown=now.kind+one.key+(hits[0]?.k||0);logLive(doing,'');}
+                pad.now({key:one.key,name,kind:now.kind});
+                liveTarget(one.foe,one.shiny,name,doing);
+                showQueue([]);
+                setLive({queue:hits.slice(now.kind==='hit'?1:0,6).map(hit=>{const x=view.targets.find(t=>t.key===hit.key);return {foe:x.foe,shiny:x.shiny,name:'第 '+hit.i+' 球 '+x.name};})});
+                status.textContent='垫球抓 · '+doing;
+                setApplyMsg('垫球抓 · '+doing,'ok');
+                failure=null;
+                const end=await padFight(ask,one,now,{teams,entered});
+                if(end==='stopped')break;
+                if(end==='skip'){padSkips.add(one.key);noteSkip('pad:'+one.key,failure?.reason||name+'：打不过');continue;}
+                // 这只不在名单里了，就是抓到了
+                await readBox();
+                const after=await ask('read');
+                if(!after.error&&!after.targets.some(x=>x.key===one.key)&&after.n>view.n){clearedCount++;gotOne(one.foe,one.shiny,one.name);entered.delete(one.key);}
+              }
+            }finally{
+              pad.now(null);
+              await ask('guard',{}).catch(()=>{});
+              if([...entered].some(key=>key.startsWith('raid:')))await sweepSend('mega-daily-raid',{op:'free'}).catch(()=>{});
+              await sweepSend('mega-elite-restore-team').catch(()=>{});
+            }
+          }
+          // 进去打到指定的那一球为止。出来的时候返回 done；打不过返回 skip
+          async function padFight(ask,one,now,{teams,entered}){
+            const prefix='垫球抓 · '+one.name, streak=countStreak(), zid=one.zone, key=one.key, boss=zid+':'+one.foe;
+            // 队伍配一次就够，之后再进来用的还是放好的那一支
+            const prepare=()=>one.type==='legend'?simulateAndApply({mode:'legend_capture',boss},prefix,{ignoreWinRate:true,applyMode:'legend_elite',plain:true})
+              :one.type==='roam'?simulateAndApply({mode:'legend_capture',boss:(getSweepLegendEntries().find(e=>e.zid===String(zid))?.item.key)||boss},prefix,{ignoreWinRate:true,applyMode:'roam_team',plain:true})
+              :one.type==='mega'?simulateAndApply({mode:'mega_raid',boss,tier:one.tier===7?0:6},prefix,{ignoreWinRate:one.tier===7,applyMode:'mega_raid',plain:true})
+              :one.type==='chroma'?simulateAndApply({mode:'legend_elite',boss,tier:6},prefix,{plain:true}):{ok:true};
+            if(!teams.has(key)){
+              const prep=await prepare();
+              if(prep.stopped||autoGoStop)return 'stopped';
+              if(!prep.ok)return 'skip';
+              teams.add(key);
+            }
+            await ask('guard',{key,until:now.until});
+            for(let tries=0;tries<3&&!autoGoStop;tries++){
+              const reply=one.type==='raid'?entered.has(key)?await ask('go',{kind:'raid'}):await sweepSend('mega-daily-raid',{op:'start'})
+                :one.type==='arceus'&&one.tier!==6?await ask('go',{kind:'arceus'})
+                :await sweepSend('mega-elite-start-battle',{options:one.type==='roam'?{mode:'roam_normal',zoneId:zid}:one.tier===6?{mode:'legend_elite',zoneId:zid,foeId:one.foe,tier:6,allowCatch:true}:{mode:'legend_normal',zoneId:zid}});
+              if(reply?.caught)return 'done';
+              if(reply?.lentGone){const prep=await prepare();if(!prep.ok)return prep.stopped?'stopped':'skip';continue;}
+              if(reply?.error&&!reply.started){failure={temp:true,reason:one.name+'：'+reply.error};if(tries<2){await new Promise(r=>setTimeout(r,1500));continue;}return 'skip';}
+              break;
+            }
+            entered.add(key);
+            const begun=Date.now();
+            while(!autoGoStop){
+              await new Promise(r=>setTimeout(r,700));
+              if(pauseWanted){await ask('leave');autoGoStop=true;return 'stopped';}
+              if(one.type==='roam'){
+                // 游走的要跟着换地图；抛出那一球就算完
+                const at=await ask('here');
+                if(at.n>=now.until)return 'done';
+                const reply=await sweepSend('mega-elite-start-battle',{options:{mode:'roam_normal',zoneId:zid}});
+                if(reply?.caught)return 'done';
+                const state=await sweepSend('mega-elite-battle-state',{options:{roam:zid}});
+                streak.feed(state);
+                if(streak.over||!reply?.started){failure={temp:true,reason:one.name+'：'+(streak.over?lostText(streak,true):reply?.error||'暂时找不到它')};return 'skip';}
+                await new Promise(r=>setTimeout(r,2000));
+                continue;
+              }
+              const at=await ask('here');
+              if(at.error)continue;
+              if(at.guard?.away){
+                setLive({step:'页面切走了，先退出来等您回来，免得把要中的球抛过头'});
+                while(document.hidden&&!autoGoStop&&!pauseWanted)await new Promise(r=>setTimeout(r,1000));
+                return 'done';
+              }
+              if(at.guard?.hit||at.here!==key&&Date.now()-begun>2500)return 'done';
+              const left=now.until-at.n;
+              status.textContent=now.kind==='hit'?`垫球抓 · 这一球会中，正在打${one.name}`:`垫球抓 · 用${one.name}垫，还差 ${left} 球`;
+              setLive({step:now.kind==='hit'?'这一球会中，等打赢':`垫球，还差 ${left} 球`});
+              const state=await sweepSend('mega-elite-battle-state',{options:{}});
+              if(!state.error&&(one.zone?Number(state.zoneId)===Number(one.zone):false)){
+                streak.feed(state);
+                if(streak.over){failure={temp:false,reason:one.name+'：'+lostText(streak,true)};await ask('leave');return 'skip';}
+              }
+            }
+            await ask('leave').catch(()=>{});
+            return 'stopped';
+          }
+          // 等多久都不会开放的目标，返回原因；只是时段没到的返回空，继续等
+          function neverOpens(t,remaining){
+            if(t.kind==='league')return '该地区的联盟还没通关，精英联盟没有开放';
+            const state=cleared.normalState?.[t.zid], lock=cleared.eliteLock?.[t.zid];
+            // 要先抓到另一只的异色，而那只这次也在扫，就先等它
+            if(lock?.pending)return '';
+            if(lock)return isCatchShinyOn()&&remaining.some(other=>other.zid===lock.after)?'':lock.text;
+            if(!state||state==='done')return '';
+            if(padMode)return ['open','roam_open'].includes(state)&&pad.wanted().some(key=>key===`zone:${t.zid}:0`||key===`roam:${t.zid}`)&&!padSkips.has(`zone:${t.zid}:0`)?'':'还没抓到普通的，抓到以后才能打精英档';
+            if(!sweepCatchNormal?.checked)return '还没抓到普通的。打开「捕捉普通传说」后才会去抓';
+            if(normalGivenUp.has(t.zid))return skips.get('legend:'+t.zid)||'普通的没有抓到';
+            if(state==='sealed')return '需要先在游戏里解谜';
+            if(state==='locked')return cleared.isRoam?.[t.zid]?'还没解锁，或者抓到后已不在仓库里，游戏不会再让它出现':'还没解锁';
+            return '';
+          }
+
+          const openNow=t=>t.kind==='legend'
+            ?!Object.keys(cleared.normalState).length||!!cleared.openElite[t.zid]
+            :!Object.keys(cleared.openLeague).length||!!cleared.openLeague[t.key];
+          const pendingPool=[
+            ...initialLegends.map(e=>({kind:'legend',zid:e.zid,entry:e})),
+            ...initialLeagues.map(e=>({kind:'league',key:e.key,entry:e}))
+          ];
+          const doneKeys=new Set([...checkpointState.done||[],...pausedDone||[]]);
+          pausedDone=null;
+          const retries=new Map();
+          keepDone=()=>[...doneKeys];
+          while(!autoGoStop){
+            if(padMode)await padCatch();
+            if(autoGoStop)break;
+            await catchRaid();
+            if(autoGoStop)break;
+            await readBox();
+            await catchNormals();
+            if(pauseWanted)autoGoStop=true;
+            if(autoGoStop)break;
+            const remaining=pendingPool.filter(t=>!doneKeys.has(t.kind+':'+(t.zid||t.key)));
+            if(!remaining.length)break;
+
+            const readyNow=[];
+            const deferred=[];
+            for(const t of remaining){
+              if(openNow(t)){readyNow.push(t);continue;}
+              const reason=neverOpens(t,remaining), key=t.kind+':'+(t.zid||t.key);
+              if(!reason){deferred.push(t);continue;}
+              doneKeys.add(key);
+              noteSkip(key,skips.has(key)?reason:nameOf(t)+'：'+reason);
+            }
+
+            if(!readyNow.length&&!deferred.length)break;
+
+            if(readyNow.length){
+              let progressed=false;
+              for(let i=0;i<readyNow.length;i++){
+                if(pauseWanted)autoGoStop=true;
+                if(autoGoStop)break;
+                failure=null;
+                const t=readyNow[i];
+                const posText=`[${doneKeys.size+1}/${pendingPool.length}]`;
+                showQueue([...readyNow.slice(i+1),...deferred]);
+                try{
+                  if(t.kind==='legend')await runOneLegend(t.entry,posText);
+                  else await runOneLeague(t.entry,posText);
+                }finally{
+                  await sweepSend('mega-elite-restore-bans').catch(()=>{});
+                }
+                if(autoGoStop)break;
+                const completed=t.kind+':'+(t.zid||t.key);
+                // 临时没打成的先放一放，打完别的再回来，最多试 3 次
+                if(failure?.temp){
+                  await readBox();
+                  if(!openNow(t))continue;
+                  const tries=(retries.get(completed)||0)+1;
+                  retries.set(completed,tries);
+                  if(tries<3)continue;
+                }
+                if(failure)noteSkip(completed,failure.reason);
+                progressed=true;
+                doneKeys.add(completed);
+                await checkpoint('progress',{lease:sweepLease,key:completed});
+              }
+              for(let s=0;!progressed&&s<10&&!autoGoStop;s++)await new Promise(r=>setTimeout(r,1000));
+              continue;
+            }
+
+            // All remaining selected targets are currently unavailable -> wait & re-check every 10s
+            const waiting=deferred.slice(0,3).map(t=>{
+              if(cleared.eliteLock?.[t.zid]?.pending)return '正在读取本周首领';
+              const when=cleared.opensAt?.[t.zid];
+              return nameOf(t)+(when?`（${when}开放）`:'');
+            }).join('、')+(deferred.length>3?' 等':'');
+            status.textContent=`能打的都打完了，还在等 ${deferred.length} 个目标开放：${waiting}`;
+            showQueue(deferred.slice(1));
+            liveTarget(deferred[0].kind==='legend'?foeOf(deferred[0].zid):0,false,nameOf(deferred[0]),
+              '在等它开放'+(cleared.opensAt?.[deferred[0].zid]?'（'+cleared.opensAt[deferred[0].zid]+'）':'')+'，每 10 秒看一次');
+            setApplyMsg(`等待 ${deferred.length} 个目标开放（每 10 秒自动检测，可随时点「停止扫荡」）`);
+            idleWait=true;
+            for(let s=0;s<10&&!autoGoStop&&!pauseWanted;s++){
+              await new Promise(r=>setTimeout(r,1000));
+            }
+            // 干等的时候让给了别的任务，过十分钟再回来看开没开
+            if(pauseWanted)restUntil=Date.now()+600000;
+            idleWait=false;
+          }
+          if(!autoGoStop)sweepDone=chosenKey();
+          const doneMsg=pauseWanted?'先让别的任务做，做完再接着扫。':autoGoStop
+            ?`已手动停止一键扫荡（已挑战 ${clearedCount} 场，跳过 ${skippedCount} 项）。`
+            :`一键扫荡全部完成！共挑战 ${clearedCount} 场${skips.size?`，跳过 ${skips.size} 个目标，原因见下方`:''}。`;
+          status.textContent=doneMsg;
+          setApplyMsg(doneMsg,'ok');
+          setLive({name:pauseWanted?'先停一下':autoGoStop?'已停止':'扫荡完成',step:doneMsg});
+        }catch(err){
+          // 出错停下的，战斗任务过十分钟再来试，先做别的
+          if(!autoGoStop)restUntil=Date.now()+600000;
+          const text=autoGoStop?`已手动停止一键扫荡（已挑战 ${clearedCount} 场，跳过 ${skippedCount} 项）。`:err.message;
+          status.textContent=text;
+          setApplyMsg(text,autoGoStop?'ok':'err');
+          setLive({name:'已停止',step:text});
+        }finally{
+          await sweepSend('mega-elite-restore-bans').catch(()=>{});
+          autoGoRunning=false;
+          autoGoStop=false;
+          simulating=false;
+          if(pauseWanted)pausedDone=keepDone();
+          pauseWanted=idleWait=false;
+          clearInterval(liveTimer);
+          setLive({endAt:Date.now(),stuck:'',queue:[],winRate:null,losses:null,balls:null,rate:0});
+          autoGoBtn.disabled=false;
+          autoGoBtn.classList.remove('is-running');
+          updateSweepStartLabel();
+          void refreshChoices(false);
+          await checkpoint('finish',{lease:sweepLease}).catch(()=>{});
+          held?.disconnect();
+          sweepLease=null;
+        }
+    }
+
+    if(autoGoBtn){
+      autoGoBtn.onclick=()=>{
+        if(autoGoRunning){
+          autoGoStop=true;
+          haltedAt=Date.now();
+          autoGoBtn.textContent='正在停止…';
+          autoGoBtn.disabled=true;
+          void checkpoint('stop',{lease:sweepLease});
+        }else{
+          pausedDone=null;restUntil=0;
+          // 正在刷别的：排在一起，等它打完手上这一场，会自己开始扫
+          void send('mega-tasks',{op:'join',key:'sweep'}).then(reply=>{if(reply?.wait)setApplyMsg(reply.wait,'ok');else void startSweep();},()=>void startSweep());
+        }
+      };
+    }
+    // 给任务优先级列表用：能不能扫、开始、打完手上这场就停、接着扫
+    const sweepIdle=()=>new Promise(resolve=>{
+      const timer=setInterval(()=>{if(!autoGoRunning&&!sweepLease){clearInterval(timer);resolve();}},300);
+    });
+    const chosenKey=()=>[...pad.wanted(),...sweepSelectedLegends,...sweepSelectedLeagues,...sweepRaid.checked?['raid'+new Date().toDateString()]:[]].sort().join();
+    const chosen=()=>pad.wanted().length+(pad.method()!=='pad'&&sweepRaid.checked?1:0)+getSweepLegendEntries().filter(e=>sweepSelectedLegends.has(e.zid)).length+getSweepLeagueEntries().filter(e=>sweepSelectedLeagues.has(e.key)).length;
+    async function beginSweep(){
+      if(!catalog&&!load.disabled)await load.onclick();
+      if(activeMode!=='sweep')setMode('sweep');
+      for(let i=0;i<20&&rosterBusy;i++)await new Promise(r=>setTimeout(r,300));
+      void startSweep();
+    }
+    // 没在扫的时候，状态栏写的可能是别的模拟，不能当成扫荡的进度
+    const sweepNote=()=>autoGoRunning||idleWait||Date.now()<restUntil||Date.now()-haltedAt<5000?status.textContent:!catalog?'还没读到关卡'
+      :!chosen()?'没有勾选关卡':sweepDone===chosenKey()?'勾选的都扫完了':'勾选了 '+chosen()+' 个';
+    (window.SpiderTaskHooks||={}).sweep={
+      name:'一键扫荡',
+      state:()=>({ready:!!catalog&&!simulating&&chosen()>0&&Date.now()>restUntil,running:autoGoRunning,waiting:idleWait,halted:Date.now()-haltedAt<5000,done:!!catalog&&(chosen()===0||sweepDone===chosenKey()),note:sweepNote()}),
+      start:()=>{pausedDone=null;restUntil=0;return beginSweep();},
+      pause:()=>{if(autoGoRunning)pauseWanted=true;return sweepIdle();},
+      resume:beginSweep
+    };
+    let resumeTimer;
+    let resumingSweep=false;
+    function queueSweepResume(delay=1000){
+      if(resumeTimer||!resume)return;
+      resumeTimer=setTimeout(()=>{
+        resumeTimer=null;
+        void resumeSweep().catch(error=>setApplyMsg(error.message,'err'));
+      },delay);
+    }
+    async function resumeSweep(){
+      if(resumingSweep||startingSweep||autoGoRunning)return;
+      resumingSweep=true;
+      try{await resumeSavedSweep();}
+      finally{resumingSweep=false;}
+    }
+    async function resumeSavedSweep(){
+      const state=await checkpoint('state');
+      if(!state||(state.ready===false&&state.pending!==false)){queueSweepResume();return;}
+      if(!state.plan)return;
+      setApplyMsg('正在接续上次扫荡…');
+      await saved;
+      if(!catalog&&!load.disabled)await load.onclick();
+      if(!catalog){queueSweepResume(2000);return;}
+      if(simulating||rosterBusy){queueSweepResume(3000);return;}
+      const restored=await checkpoint('claim');
+      if(!restored?.lease){
+        if(!restored||restored.ready===false)queueSweepResume();
+        return;
+      }
+      const {plan}=restored;
+      sweepSelectedLegends.clear();
+      sweepSelectedLeagues.clear();
+      for(const key of plan.legends)sweepSelectedLegends.add(key);
+      for(const key of plan.leagues)sweepSelectedLeagues.add(key);
+      excluded.clear();
+      for(const key of plan.excluded)excluded.add(key);
+      if(sweepCatchNormal)sweepCatchNormal.checked=plan.catchNormal;
+      if(sweepCatchShiny)sweepCatchShiny.checked=plan.catchShiny;
+      sweepRaid.checked=plan.raid===true;
+      if(autoBanToggle)autoBanToggle.checked=plan.autoBan;
+      if(skipGemToggle)skipGemToggle.checked=plan.skipGem;
+      lendSelect.value=String(lendRateOf(plan.lendRate,plan.lend));
+      berryToggle.checked=plan.berry===true;
+      setStreakLimit(plan.streak);
+      runs.value=plan.runs;
+      setRate(plan.threshold>0?plan.threshold*100:minRate,!(plan.threshold>0));
+      setMode('sweep');
+      try{await readBox();}catch{
+        await checkpoint('release',{lease:restored.lease});
+        queueSweepResume(2000);
+        return;
+      }
+      await startSweep(restored);
+    }
+    form.addEventListener('change',()=>{
+      if(autoGoRunning&&!autoGoStop&&sweepLease)void checkpoint('settings',{lease:sweepLease,plan:currentSweepPlan()});
+    });
+    chrome.storage.onChanged.addListener((changes,area)=>{
+      if(area==='local'&&changes.spiderStopAllTasksAt?.newValue&&autoGoRunning){
+        autoGoStop=true;
+        autoGoBtn.textContent='正在停止…';
+        autoGoBtn.disabled=true;
+      }
+    });
+    if(resume&&autoGoBtn)queueSweepResume(0);
+
+    async function onOpen(){
+      if(!catalog&&!load.disabled){
+        await load.onclick();
+      }
+      if(resume)queueSweepResume(0);
+      const ended=autoGoRunning?'':(await checkpoint('ended'))?.ended;
+      if(ended){
+        status.textContent=ended==='closed'
+          ?'上次的扫荡在小弹窗关闭时停止了。用网页上的「蛛」悬浮窗开始，收起后也会继续扫。'
+          :'游戏页面刷新过，上次的扫荡已停止。想刷新后自动接着扫，请打开「刷新接续」。';
+        setApplyMsg(status.textContent);
+      }
+    }
+    return { onOpen, resumeSweep:()=>queueSweepResume(0) };
+  }
+
+  window.SpiderElitePanel={setup};
+})();

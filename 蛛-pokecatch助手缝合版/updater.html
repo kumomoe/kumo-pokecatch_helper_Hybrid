@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>蛛 · 安装更新</title>
+<style>
+  :root{color-scheme:dark;--bg:#0f121b;--surf:#171b26;--ctl:#262c3a;--well:#0b0d14;--line:#2f3646;--ink:#f1f3f8;--ink2:#a9b2c6;--acc:#e3ee4e;--acc-ink:#1a1d08;--ok:#5fd57c;--warn:#ffcf4d;--err:#ff8f8f}
+  @media (prefers-color-scheme:light){:root{color-scheme:light;--bg:#eef0f5;--surf:#fff;--ctl:#eef0f4;--well:#f3f5f9;--line:#dfe3ea;--ink:#16181d;--ink2:#5c6473;--acc:#1c1f26;--acc-ink:#fff;--ok:#157a41;--warn:#8f5a00;--err:#b3261e}}
+  *{box-sizing:border-box}[hidden]{display:none!important}
+  body{margin:0;padding:32px 16px 60px;min-height:100dvh;background:radial-gradient(900px 420px at 50% -120px,color-mix(in srgb,var(--acc) 14%,transparent),transparent),var(--bg);color:var(--ink);font:14px/1.6 system-ui,"Microsoft YaHei UI","PingFang SC",sans-serif}
+  main{max-width:600px;margin:0 auto;display:grid;gap:14px}
+  p{margin:0;color:var(--ink2)}code{padding:1px 5px;border-radius:5px;background:var(--well)}
+  .top{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px}.top img{width:30px;height:30px;border-radius:8px}
+  .hero{text-align:center;padding:26px 18px 20px;border:1px solid var(--line);border-radius:18px;background:var(--surf)}
+  .jump{display:flex;align-items:center;justify-content:center;gap:18px;font-variant-numeric:tabular-nums}
+  .jump small{display:block;font-size:12.5px;color:var(--ink2)}.jump b{font-size:24px;font-weight:700;color:var(--ink2)}.jump .to b{font-size:42px;line-height:1.15;font-weight:800;color:var(--ink)}
+  .jump i{font-style:normal;font-size:26px;color:var(--acc)}
+  #say{min-height:22px;margin-top:10px}#say.ok{color:var(--ok)}#say.warn{color:var(--warn)}#say.err{color:var(--err)}
+  button,.file{font:inherit;min-height:38px;padding:6px 16px;border:1px solid var(--line);border-radius:10px;background:var(--ctl);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+  button:disabled{opacity:.5;cursor:default}button:focus-visible,.file:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+  #go{min-width:min(320px,100%);min-height:54px;margin-top:14px;border:0;border-radius:14px;background:var(--acc);color:var(--acc-ink);font-size:18px;font-weight:800}
+  .bar{height:10px;margin:16px auto 0;max-width:420px;border-radius:99px;background:var(--well);overflow:hidden}.bar i{display:block;width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--acc),var(--ok));transition:width .16s}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);margin:18px 0 0;padding:0;list-style:none;font-size:12.5px;color:var(--ink2)}
+  .steps li{position:relative;padding-top:22px}.steps li::before{content:"";position:absolute;z-index:1;top:3px;left:50%;width:13px;height:13px;margin-left:-7px;border-radius:50%;background:var(--ctl);box-shadow:0 0 0 2px var(--line)}
+  .steps li+li::after{content:"";position:absolute;top:9px;right:50%;width:100%;height:2px;background:var(--line)}
+  .steps .done::before{background:var(--ok);box-shadow:0 0 0 2px var(--ok)}.steps .done+li::after{background:var(--ok)}.steps .now{color:var(--ink);font-weight:700}.steps .now::before{background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 30%,transparent)}
+  section.box{padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surf)}
+  h2{margin:0 0 6px;font-size:15px}.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px}.row>.grow{flex:1;min-width:0}
+  #notes{margin:0;padding-left:20px;color:var(--ink2)}#notes li+li{margin-top:4px}
+  ol.guide{margin:8px 0 0;padding-left:20px;color:var(--ink2)}
+  .file input{position:absolute;opacity:0;width:1px;height:1px}
+  details summary{cursor:pointer;color:var(--ink2);font-size:13px}#log{margin:8px 0 0;padding:0;list-style:none;max-height:180px;overflow:auto;font:12px/1.6 ui-monospace,Consolas,monospace;color:var(--ink2);word-break:break-all}#log .ok{color:var(--ok)}#log .err{color:var(--err)}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><img src="icons/spider-128.png" alt=""><span id="head">安装更新</span></div>
+  <div class="hero">
+    <div class="jump"><span><small>现在</small><b id="cur-ver">—</b></span><i aria-hidden="true">→</i><span class="to"><small id="to-name">正在查</small><b id="new-ver">…</b></span></div>
+    <p id="say" role="status"></p>
+    <button id="go" type="button" disabled>请稍等</button>
+    <div class="bar" id="bar-box" hidden><i id="bar"></i></div>
+    <ol class="steps" id="steps"><li>查版本</li><li>认文件夹</li><li>写入并重启</li></ol>
+  </div>
+  <section class="box" id="folder-box">
+    <div class="row"><div class="grow"><h2>插件文件夹</h2><p id="dir-name">还没选。选您在扩展管理里加载的那个文件夹，里面有 <code>manifest.json</code>。选过一次就会记住。</p></div><button id="btn-pick" type="button">换一个</button></div>
+  </section>
+  <section class="box" id="file-box" hidden>
+    <div class="row"><div class="grow"><h2>电脑里的安装包</h2><p id="file-name">也可以不联网，直接选一个 ZIP。</p></div><label class="file">选 ZIP<input id="zip" type="file" accept=".zip,application/zip"></label></div>
+  </section>
+  <section class="box" id="notes-box" hidden><h2>改了什么</h2><ol id="notes"></ol></section>
+  <section class="box" id="manual-box">
+    <div class="row"><div class="grow"><h2>手机，或不想让网页写文件夹</h2><p>先下载安装包，再到扩展管理里导入。</p></div><button id="btn-download-zip" type="button">下载安装包</button><button id="btn-open-ext" type="button">打开扩展管理</button></div>
+    <ol class="guide" id="phone-guide" hidden><li>点「下载安装包」。</li><li>点「打开扩展管理」，直接导入刚下载的 ZIP，不用解压。</li><li>回到游戏刷新一次。</li></ol>
+  </section>
+  <details><summary>详细记录</summary><ul id="log"></ul></details>
+</main>
+<script src="update-mirrors.js"></script>
+<script src="installer-core.js"></script>
+<script src="updater.js"></script>
+</body>
+</html>

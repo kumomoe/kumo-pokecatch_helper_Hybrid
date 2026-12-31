@@ -1,0 +1,258 @@
+{
+  "manifest_version": 3,
+  "name": "蛛-重构版-v1.0.17",
+  "version": "101.0.17",
+  "version_name": "1.0.17",
+  "description": "查看超级石收集进度、章节活动天气与时间，并一键挑战开放的章节 Mega 战。",
+  "host_permissions": [
+    "https://pokecatch-online.app/*",
+    "https://pokecatch-online.pages.dev/*",
+    "https://pokecatch-online.netlify.app/*",
+    "https://fastly.jsdelivr.net/*",
+    "https://testingcf.jsdelivr.net/*",
+    "https://cdn.jsdelivr.net/*",
+    "https://raw.githubusercontent.com/*",
+    "https://github.chenc.dev/*",
+    "https://g.z321.cc.cd/*",
+    "https://ghp.keleyaa.com/*",
+    "https://xsadwsd.kdns.fr/*",
+    "https://777.z321.cc.cd/*",
+    "https://gh-proxy.com/*",
+    "https://git.yylx.win/*",
+    "https://gh.acmsz.top/*",
+    "https://gh.jjj.gv.uy/*",
+    "https://g.blfrp.cn/*",
+    "https://ghfast.top/*"
+  ],
+  "permissions": [
+    "storage",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icons/spider-16.png",
+    "32": "icons/spider-32.png",
+    "48": "icons/spider-48.png",
+    "128": "icons/spider-128.png"
+  },
+  "action": {
+    "default_title": "蛛-重构版-v1.0.17",
+    "default_popup": "panel.html",
+    "default_icon": {
+      "16": "icons/spider-16.png",
+      "32": "icons/spider-32.png"
+    }
+  },
+  "sandbox": {
+    "pages": [
+      "sandbox/engine.html",
+      "ug-sandbox.html",
+      "compat-probe.html",
+      "elite-engine/raid-sim.html",
+      "elite-engine/battle-sim.html",
+      "elite-engine/story-sim.html"
+    ]
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+    "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-eval'; worker-src blob: 'self'"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "panel.html",
+        "pcc-under.html",
+        "ug-sandbox.html",
+        "ug-sandbox.js",
+        "ug-swift.js",
+        "compat-probe.html",
+        "compat-probe.js",
+        "updater.html",
+        "elite-engine/*",
+        "data/priors.json",
+        "data/old-sprites.bin",
+        "sandbox/*",
+        "road-shiny/*"
+      ],
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.pages.dev/*",
+        "https://pokecatch-online.netlify.app/*"
+      ]
+    }
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://pokecatch-online.app/*"
+      ],
+      "js": [
+        "compat-main.js",
+        "pokeblock-model.js",
+        "santa-pikachu.js",
+        "sprite-swap.js",
+        "pc-base-sort.js",
+        "game-opt-main.js",
+        "battle-rules.js",
+        "mine-engine.js",
+        "raid-today.js",
+        "tower-egg.js",
+        "predict-check.js",
+        "road-shiny/tracking/road-live.js",
+        "predict-core.js", "shiny-dex.js",
+        "timeline-sprites.js",
+        "family-jump.js",
+        "trade-keep.js", "geode-next.js", "friend-gift.js", "friend-fold.js",
+        "trade-auto-main.js",
+        "daily-main.js",
+        "gem-plan.js",
+        "main-ops.js",
+        "page-quiet.js",
+        "raid-plan.js",
+        "raid-team.js",
+        "boss-main.js",
+        "pad-main.js",
+        "gem-main.js",
+        "candy-main.js",
+        "keep-main.js",
+        "fast-main.js",
+        "home-main.js",
+        "bag-main.js",
+        "tower-pen.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://pokecatch-online.netlify.app/*",
+        "https://pokecatch-online.pages.dev/*"
+      ],
+      "js": [
+        "compat-main.js",
+        "road-shiny/tracking/namespace.js",
+        "santa-pikachu.js",
+        "sprite-swap.js",
+        "pc-base-sort.js",
+        "game-opt-main.js",
+        "raid-today.js",
+        "tower-egg.js",
+        "predict-check.js",
+        "road-shiny/tracking/road-live.js",
+        "predict-core.js", "shiny-dex.js",
+        "timeline-sprites.js",
+        "family-jump.js",
+        "trade-keep.js", "geode-next.js", "friend-gift.js", "friend-fold.js",
+        "trade-auto-main.js",
+        "daily-main.js",
+        "gem-plan.js",
+        "main-ops.js",
+        "page-quiet.js",
+        "raid-plan.js",
+        "raid-team.js",
+        "boss-main.js",
+        "pad-main.js",
+        "gem-main.js",
+        "candy-main.js",
+        "keep-main.js",
+        "fast-main.js",
+        "home-main.js",
+        "bag-main.js",
+        "tower-pen.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.pages.dev/*",
+        "https://pokecatch-online.netlify.app/*"
+      ],
+      "js": [
+        "save-reader.js",
+        "page-turn.js",
+        "activity-log.js",
+        "mega.js",
+        "source-data.js",
+        "acorn.js",
+        "mega-rules-data.js",
+        "static-mega.js",
+        "mega-guide.js",
+        "rules.js",
+        "model.js",
+        "casino-model.js",
+        "casino-run.js",
+        "mine-bridge.js",
+        "mine-cores.js",
+        "mine-settings.js",
+        "mine-auto.js",
+        "species.js",
+        "pcc/data.js",
+        "trade-filter.js",
+        "trade-auto-model.js",
+        "trade-auto-link.js",
+        "trade-auto-list.js",
+        "trade-auto.js",
+        "trade-auto-estimate.js",
+        "friend-pin.js",
+        "friend-borrow.js",
+        "wishlist.js",
+        "egg-overlay.js",
+        "predict-check.js",
+        "pad-plan.js",
+        "pad-tasks.js",
+        "boss-tasks.js",
+        "task-queue.js",
+        "egg-combos.js",
+        "egg-keeper.js", "team-train.js", "page-data.js",
+        "true-rate.js",
+        "gem-plan.js",
+        "home-tasks.js",
+        "friend-raid.js",
+        "story-scout.js",
+        "save-backup.js",
+        "income.js",
+        "berry-keep.js",
+        "fast-page.js",
+        "skip-fx.js",
+        "farm.js",
+        "farm-strip.js",
+        "festival.js",
+        "road-shiny/loader.js",
+        "float-lens.js",
+        "floating.js"
+      ],
+      "css": [
+        "trade-filter.css",
+        "raid-today.css",
+        "friend-pin.css",
+        "friend-borrow.css",
+        "egg-overlay.css",
+        "shiny-star.css",
+        "farm-strip.css",
+        "festival.css",
+        "mine-page.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.pages.dev/*",
+        "https://pokecatch-online.netlify.app/*"
+      ],
+      "js": [
+        "compat.js",
+        "keep-alive.js",
+        "pc-base-sort-bridge.js",
+        "game-opt-bridge.js",
+        "old-sprite-bounds.js",
+        "old-sprites.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

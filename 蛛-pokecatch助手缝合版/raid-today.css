@@ -1,0 +1,64 @@
+.spider-raid-today{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.spider-raid-today .srt-mon{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;
+  width:78px;min-height:86px;padding:4px 3px;box-sizing:border-box;border-radius:8px;
+  background:#0c0e1699;border:2px solid color-mix(in srgb,var(--c) 60%,transparent)}
+.spider-raid-today .srt-mon img{display:block;width:auto;height:auto;max-width:68px;max-height:58px;object-fit:contain;
+  image-rendering:pixelated;filter:drop-shadow(0 0 5px rgba(255,224,102,.45))}
+.spider-raid-today .srt-mon small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:12px;line-height:1.2;color:#fff;text-shadow:1px 1px 0 #0c0e16}
+.spider-raid-today .srt-mon.is-done{opacity:.6}
+.spider-raid-today .srt-mon{position:relative}
+.spider-raid-today .srt-mon.is-next{border-color:#ffe066;box-shadow:0 0 0 1px #ffe06699}
+.spider-raid-today .srt-mark{position:absolute;top:-1px;left:-1px;padding:1px 6px;border-radius:7px 0 7px 0;background:#ffe066;color:#1b1a10;font-size:12px;font-style:normal;font-weight:600;line-height:1.35}
+/* 紧挨着「重新抽取」按钮右边的提醒 */
+.spider-reroll-tip{padding:3px 10px;border-radius:999px;background:#0b0d13d9;color:#ffe066;font-size:13px;line-height:1.4;white-space:nowrap}
+.rh-hbw>.spider-reroll-tip{position:absolute;z-index:3;transform:translateY(-50%);pointer-events:none;max-width:calc(100% - 170px);overflow:hidden;text-overflow:ellipsis}
+.rd-again>.spider-reroll-tip{display:inline-block;margin:6px auto 0}
+/* 卡片左上角有「重新抽取」时，文字往下让，不被按钮盖住 */
+.rh-hbw:has([data-raid-reroll]) .rh-hb:has(.spider-raid-today)>.in{padding-top:58px}
+@media(max-width:600px){
+  .spider-raid-today{gap:4px;margin-right:-48px}
+  .spider-raid-today .srt-mon{width:calc((100% - 20px)/6);min-width:44px;min-height:66px;padding:3px 1px;border-width:1px}
+  /* 右下角的箭头上移一行，不压住最后一只 */
+  .rh-hb:has(.spider-raid-today) .go{bottom:84px}
+  .spider-raid-today .srt-mon img{max-width:100%;max-height:42px}
+  .spider-raid-today .srt-mon small{font-size:10px}
+  .spider-raid-today .srt-mark{padding:0 4px;font-size:10px}
+  .spider-reroll-tip{padding:2px 8px;font-size:12px}
+}
+@media(max-width:430px){
+  .spider-raid-today .srt-mon{width:calc((100% - 8px)/3)}
+  .rh-hb:has(.spider-raid-today) .go{bottom:156px}
+}
+
+/* 对战塔页面：奖励蛋会孵出的闪光立绘，放在「开始挑战」上面的图片里 */
+.spider-tower-eggs{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;gap:2px;padding:0 16px 6px;pointer-events:none}
+.spider-tower-eggs p{position:absolute;top:12px;right:14px;margin:0;padding:3px 10px;border-radius:999px;background:#0b0d13cc;color:#fff;font-size:13px;line-height:1.4}
+.spider-tower-eggs .ste-list{display:flex;justify-content:flex-end;gap:10px;max-width:100%}
+.spider-tower-eggs .ste-mon{display:flex;flex:0 1 132px;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0;margin:0;text-align:center}
+.spider-tower-eggs .ste-mon img{display:block;width:auto;max-width:100%;height:84px;object-fit:contain;object-position:50% 100%;image-rendering:pixelated;filter:drop-shadow(0 0 5px rgba(255,224,102,.55))}
+.spider-tower-eggs small,.spider-tower-eggs b{max-width:100%;overflow:hidden;color:#fff;font-size:13px;font-weight:400;line-height:1.25;text-overflow:ellipsis;text-shadow:1px 1px 0 #0c0e16,-1px 0 0 #0c0e16,0 -1px 0 #0c0e16;white-space:nowrap}
+.spider-tower-eggs b{font-size:14px}
+.spider-tower-eggs b .shiny-ico{margin-right:3px}
+.spider-tower-eggs .is-opened{opacity:.6}
+.spider-tower-eggs .is-waiting small{color:#ffe066}
+@media(max-width:600px){
+  .spider-tower-eggs{padding:0 6px 4px}
+  .spider-tower-eggs p{top:8px;right:8px;font-size:12px}
+  .spider-tower-eggs .ste-list{gap:4px;width:100%;justify-content:space-evenly}
+  .spider-tower-eggs .ste-mon{flex:1 1 0}
+  .spider-tower-eggs .ste-mon img{height:76px}
+  .spider-tower-eggs small{font-size:12px}
+  .spider-tower-eggs b{font-size:13px}
+}
+/* 开塔前提醒培育屋里的强将：排在「开始挑战」按钮上面 */
+.tw-in:has(>.spider-tower-pen)>.tw-act{order:2}
+.spider-tower-pen{order:1;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:8px 12px;border:1px solid var(--line,#39415c);border-radius:10px;background:#0003}
+.spider-tower-pen .stp-mons{display:flex;flex-wrap:wrap;gap:2px}
+.spider-tower-pen .stp-mons img{display:block;width:44px;height:36px;object-fit:contain;image-rendering:pixelated}
+.spider-tower-pen p{flex:1 1 200px;min-width:0;margin:0;line-height:1.4}
+.spider-tower-pen b,.spider-tower-pen small{display:block}
+.spider-tower-pen b{font-weight:600}
+.spider-tower-pen small{opacity:.75;font-size:13px}
+.spider-tower-pen .btn{flex:none;padding:6px 14px;font-size:14px}
+@media(max-width:640px){.spider-tower-pen{padding:8px 10px}.spider-tower-pen .stp-mons{flex:1 1 100%}.spider-tower-pen .stp-mons img{width:40px;height:32px}.spider-tower-pen p{flex-basis:150px}}
