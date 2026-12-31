@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const { GOALS, names } = globalThis.SpiderPadPlan;
-  const { make, num, span, row: padRow, counter } = window.SpiderPadKit;
+  const { make, num, span, row: padRow, counter } = window.SpiderPadKit, { faster } = globalThis.SpiderPadPlan;
 
   function setup(send, host) {
     const $ = id => document.getElementById(id), section = $('pad-module');
@@ -21,6 +21,8 @@
     }));
     $('pp-eat').onchange = event => void set({ eat: event.target.checked, k: 0, there: 0 });
     $('pp-ding').onchange = event => { void set({ ding: event.target.checked }); if (event.target.checked) void send('mega-pad', { op: 'ding' }); };
+    $('pp-raid').onchange = event => void set({ raid: event.target.checked });
+    $('pp-swap').onchange = event => void set({ swap: event.target.checked });
     const count = counter({ button: $('pp-calc'), note: $('pp-calc-note'), send, measure: host.measure, view: () => view, draw, done: async text => { message = text; drawn = {}; await refresh(); } });
 
     function drawTable() {
@@ -46,21 +48,27 @@
       if (before !== String(k)) { const row = list.querySelector('[aria-pressed=true]'); if (row) list.scrollTop = Math.max(0, row.offsetTop - list.offsetTop - 34); list.dataset.k = k; }
     }
     function drawPads() {
-      const { pads, prefs, pad, here } = view, busy = !!running();
+      $('pp-raid').checked = view.prefs.raid; $('pp-raid').disabled = !!running(); $('pp-swap').checked = view.prefs.swap;
+      const { prefs, pad, away, here } = view, pads = away ? [away, ...view.pads] : view.pads, busy = !!running();
       count.show(busy);
-      if (!changed('pads', [pads.map(one => [one.key, one.secs, one.known, one.bad, Math.round(one.lost * 100)]), prefs.pick?.key, busy, count.busy, here])) return;
+      if (!changed('pads', [pads.map(one => [one.key, one.secs, one.known, one.bad, Math.round(one.lost * 100)]), prefs.pick?.key, busy, count.busy, here, view.lead?.key])) return;
       $('pp-pads').replaceChildren(...pads.map(one => {
-        const mine = pad?.key === one.key, ok = one.cost > 0, row = padRow(one, { tag: 'button', dim: !ok, end: mine ? '🔒 用它垫' : ok ? '用它垫' : '' });
+        const mine = prefs.pick?.key === one.key, ok = one.cost > 0, row = padRow(one, { tag: 'button', dim: !ok, end: mine ? one === away ? '🔒 锁着' : '🔒 用它垫' : one.key === view.lead?.key ? '先用它垫' : ok ? '用它垫' : '' });
         row.type = 'button'; row.disabled = busy || count.busy || !ok && !mine; row.setAttribute('aria-pressed', String(mine));
-        row.onclick = () => void set({ pick: mine ? null : { key: one.key, foe: one.foe, name: one.name }, there: 0 });
+        row.onclick = async () => {
+          // 自己选了一只不是最快的：以您选的为准，不然马上又被换掉
+          const stay = !mine && prefs.swap && !!faster(view.pads.filter(x => x.key !== one.key), one.secs);
+          await set({ pick: mine ? null : { key: one.key, foe: one.foe, name: one.name }, ...mine && { keep: false }, ...stay && { swap: false }, there: 0 });
+          if (stay) { message = '您选的不是最快的，已经把「自动换成更快的」关掉，一直锁着' + one.name + '。'; draw(); }
+        };
         return row;
       }));
       if (!pads.length) $('pp-pads').append(make('p', 'quiet', '现在没有能拿来垫的。要有还没抓到的神兽、今天的团闪，或者开着的第 6 阶。'));
-      $('pp-lock').hidden = !pad;
-      if (pad) text('pp-lock', '🔒 ' + pad.name + '在一键扫荡、限时首领、一键日常里都锁住了，因为抓到它就没法再垫。您自己去打也会先弹窗问。再点一下它就解锁。');
+      $('pp-lock').hidden = !pad && !away;
+      if (pad || away) text('pp-lock', '🔒 ' + (pad || away).name + (away ? '现在没开放，锁一直留着。' : '') + '一键扫荡只拿它来垫，不会抓；限时首领、一键日常也不打它。您自己去打会先弹窗问。再点一下它就解锁。');
     }
     function drawGo() {
-      const { pad, way, k, n, prefs, pads, room, capture } = view, busy = running(), go = $('pp-go'), goal = names(view.fit.types) + (view.fit.fruit.length ? prefs.eat ? '，到时候自动吃果' : '，要先吃果再去打' : '');
+      const { pad, lead, way, k, n, prefs, pads, room, capture } = view, busy = running(), go = $('pp-go'), goal = names(view.fit.types) + (view.fit.fruit.length ? prefs.eat ? '，到时候自动吃果' : '，要先吃果再去打' : '');
       let say = message || host.said(), ready = false;
       if (busy) say = busy;
       else if (host.busy()) say = host.busy();
@@ -69,11 +77,12 @@
       else if (!prefs.goals.length) say = '先在上面选大师球留给谁。';
       else if (!k) say = '后面 2000 球里，选的几类都不会中。';
       else if (n === k - 1) say = '下一球 K ' + num(k) + ' 必中，留给' + goal + '。';
-      else if (!pad) say = say || '在上面选一只来垫。';
+      else if (!pad && !lead) say = say || (view.leadNew ? '先点「开始计算」，算出今天的团闪打一球要多久。' : '') || (view.away ? view.away.name + '现在没开放，等它开了再垫，或者换一只。' : '在上面选一只来垫。');
       else {
         const swaps = way.breaks.filter(x => x.key).map(x => 'K ' + num(x.k) + ' 换' + (pads.find(one => one.key === x.key)?.name || '别的') + '代垫一球'), halt = way.breaks.find(x => !x.key), balls = (halt ? halt.k : k) - 1 - n;
         ready = balls > 0;
-        say = say || '用' + pad.name + '垫 ' + num(balls) + ' 球，停在 K ' + num(n + balls) + (pad.secs ? '，约 ' + span(balls * pad.secs) : '') + '。' + (swaps.length ? '途中会抓到' + pad.name + '的球：' + swaps.slice(0, 3).join('，') + (swaps.length > 3 ? ' 等 ' + swaps.length + ' 处' : '') + '。' : '')
+        const main = pad || lead, who = !way.led ? '用' + main.name + '垫 ' + num(balls) + ' 球' : way.led >= balls ? '用团闪' + lead.name + '垫 ' + num(balls) + ' 球' : '先用团闪' + lead.name + '，会抓到它的球换' + (pad ? pad.name : '别的') + '，一共垫 ' + num(balls) + ' 球';
+        say = say || who + '，停在 K ' + num(n + balls) + (way.time ? '，约 ' + span(way.time) : '') + '。' + (swaps.length ? '途中会抓到' + main.name + '的球：' + swaps.slice(0, 3).join('，') + (swaps.length > 3 ? ' 等 ' + swaps.length + ' 处' : '') + '。' : '')
           + (halt ? (ready ? '' : '现在垫不了：') + 'K ' + num(halt.k) + ' 谁抛都会中，只能垫到它前面。' : '');
       }
       text('pp-say', say); go.textContent = busy ? '停止' : '开始垫步'; go.className = busy ? 'danger' : 'primary'; go.disabled = !busy && (!ready || !!host.busy() || count.busy);

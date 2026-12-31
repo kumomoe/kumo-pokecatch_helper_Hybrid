@@ -1474,7 +1474,7 @@
         // 垫球抓：勾选的挑战照打，抛球的都放在一起排，由它来抓
         const padMode=plan.method==='pad';
         const isCatchShinyOn=()=>!padMode&&!!sweepCatchShiny?.checked;
-        const solo=plan.method==='solo', heldZone=()=>solo?'':String(pad.lock()?.zone||'');
+        const solo=plan.method==='solo', heldZone=()=>solo||padMode?'':String(pad.lock()?.zone||'');
         const initialLegends=getSweepLegendEntries().filter(e=>plan.legends.includes(e.zid)&&e.zid!==heldZone());
         const initialLeagues=getSweepLeagueEntries().filter(e=>plan.leagues.includes(e.key));
         if(!solo&&!initialLegends.length&&!initialLeagues.length&&!sweepRaid.checked){
@@ -1963,6 +1963,12 @@
                 if(pauseWanted){autoGoStop=true;break;}
                 const view=await ask('plan',goals());
                 if(view.error||view.stop){setLive({step:view.error||view.stop});await new Promise(r=>setTimeout(r,2500));continue;}
+                // 刚算出最快的、锁住了：列表和下面的流程都要知道
+                if((view.lock?.key||'')!==(pad.lock()?.key||'')){
+                  if(view.lock)logLive('锁住'+view.lock.name+'来垫','');
+                  for(let i=0;i<6&&(view.lock?.key||'')!==(pad.lock()?.key||'');i++){await pad.refresh();await new Promise(r=>setTimeout(r,300));}
+                }
+                syncLock(view.lock);
                 if(view.hold){noteSkip('pad','垫球抓：'+view.hold);return 'none';}
                 if(!view.wanted.length)return 'none';
                 if(!view.capture){noteSkip('pad','垫球抓：游戏的「自动捕捉」关着，打赢了也不会抛球');return 'none';}
@@ -2016,7 +2022,7 @@
               if(!prep.ok)return 'skip';
               teams.add(key);
             }
-            await ask('guard',{key,until:now.until});
+            await ask('guard',{key,until:now.until,kind:now.kind});
             for(let tries=0;tries<3&&!autoGoStop;tries++){
               const reply=one.type==='raid'?entered.has(key)?await ask('go',{kind:'raid'}):await sweepSend('mega-daily-raid',{op:'start'})
                 :one.type==='arceus'&&one.tier!==6?await ask('go',{kind:'arceus'})
@@ -2067,6 +2073,7 @@
           async function padSolo(){
             const ask=(op,more={})=>sweepSend('mega-pad',{op,...more}), teams=new Set(), entered=new Set();
             let k=0, lastKey='';
+            const skipped=[], timed=new Set();
             // 用测时挑出来的那支；里面有的不在了，就重新配一次
             const fit=async one=>{
               // 团闪开打时自己会配队
@@ -2084,23 +2091,33 @@
             try{
               while(!autoGoStop){
                 if(pauseWanted){autoGoStop=true;break;}
-                const view=await ask('solo');
+                const view=await ask('solo',{skip:skipped});
                 if(view.error||view.stop){setLive({step:view.error||view.stop});await new Promise(r=>setTimeout(r,2500));continue;}
                 if(!k){k=view.k;await ask('solo-on',{k});if(k!==view.prefs.k)continue;}
-                const {way,fit:gets}=view, goal=window.SpiderPadPlan.names(gets.types)+(gets.fruit.length?view.prefs.eat?'，到时候自动吃果':'，要先吃果再去打':'');
+                // 优先用团闪垫，可今天这只还没算过：先算，顺便知道打不打得过
+                if(view.leadNew&&!timed.has(view.leadNew)){
+                  const one=view.pads.find(x=>x.key===view.leadNew);
+                  timed.add(one.key);setLive({step:'正在算打一球要多久：'+one.name});
+                  let row;
+                  try{row=await measureOne(one);}catch(error){row={foe:one.foe,bad:error.message};}
+                  await ask('pace-save',{rows:{[one.key]:row},account:view.account});continue;
+                }
+                const main=view.pad||view.lead, {way,fit:gets}=view, goal=window.SpiderPadPlan.names(gets.types)+(gets.fruit.length?view.prefs.eat?'，到时候自动吃果':'，要先吃果再去打':'');
                 if(!view.capture)return stopAt('游戏的「自动捕捉」关着，打赢了也不会抛球，没有垫。');
                 if(!view.room)return stopAt('电脑满了，游戏不会抛球，垫不了。');
                 if(view.n>=k)return stopAt('K '+k+' 已经过了，现在是 K '+view.n+'。');
                 if(view.n===k-1){const text='到了：下一球 K '+k+' 必中，留给'+goal;logLive(text,'ok');await ask('arrive',{text,k,fit:gets.types,eats:view.prefs.eat?gets.eats:{}});return text;}
-                if(!view.pad)return stopAt('选来垫球的那只不在了，请重新选一只。现在 K '+view.n+'。');
-                if(way.kind==='stop')return stopAt('先停在 K '+view.n+'：下一球谁抛都会中，再垫就抓到'+view.pad.name+'了。');
+                if(!main)return stopAt('选来垫球的那只不在了，请重新选一只。现在 K '+view.n+'。');
+                if(way.kind==='stop')return stopAt('先停在 K '+view.n+'：下一球谁抛都会中，再垫就抓到'+main.name+'了。');
                 const one=view.pads.find(x=>x.key===way.key), sub=way.kind==='sub';
                 if(!one)return stopAt('没有能垫的了，停在 K '+view.n+'。');
-                if(lastKey!==one.key){lastKey=one.key;logLive(sub?'K '+way.until+' 会抓到'+view.pad.name+'，换'+one.name+'代垫这一球':'用'+one.name+'垫到 K '+(k-1),'');}
+                if(lastKey!==one.key){lastKey=one.key;logLive(sub?'K '+way.until+' 会抓到'+main.name+'，换'+one.name+'代垫这一球':'用'+one.name+'垫到 K '+(k-1),'');}
                 liveTarget(one.foe,one.shiny,one.name,sub?'代垫一球':'垫到 K '+(k-1));
                 failure=null;
                 const end=await padFight(ask,one,{kind:'pad',key:one.key,until:way.until,goal:k},{teams,entered,fit});
                 if(end==='stopped')break;
+                // 团闪打不过：换选的那只接着垫
+                if(end==='skip'&&one.key===view.lead?.key&&view.pad){skipped.push(one.key);logLive((failure?.reason||one.name+'：打不过')+'，换'+view.pad.name+'垫','');continue;}
                 if(end==='skip')return stopAt((failure?.reason||one.name+'：打不过').replace(/。$/,'')+'。停在 K '+view.n+'。');
               }
               return autoGoStop&&!pauseWanted?'已停止垫球。':'';
@@ -2137,17 +2154,23 @@
           const doneKeys=new Set([...checkpointState.done||[],...pausedDone||[]]);
           pausedDone=null;
           const retries=new Map();
-          keepDone=()=>[...doneKeys];
+          // 锁着垫球的那只不抓，它后面的档也就打不了。中途换了锁、或者解锁了，放开的那只重新排进来
+          let lockedZid='';
+          const syncLock=(lock=pad.lock())=>{
+            const zid=lock?String(lock.zone):'';
+            if(lockedZid&&lockedZid!==zid){doneKeys.delete('legend:'+lockedZid);skips.delete('lock');renderSkips(skips);lockedZid='';}
+            if(zid&&pendingPool.some(t=>t.zid===zid)&&!doneKeys.has('legend:'+zid)){lockedZid=zid;doneKeys.add('legend:'+zid);noteSkip('lock',lock.name+'：锁住了，'+lock.text);}
+          };
+          keepDone=()=>[...doneKeys].filter(key=>key!=='legend:'+lockedZid);
           while(!autoGoStop){
             if(solo){soloEnd=await padSolo();break;}
-            const lock=pad.lock();
-            if(lock&&!skips.has('lock'))noteSkip('lock',lock.name+'：锁住了，'+lock.text);
             await catchRaid();
             if(autoGoStop)break;
             await readBox();
             await catchNormals();
             if(pauseWanted)autoGoStop=true;
             if(autoGoStop)break;
+            syncLock();
             const remaining=pendingPool.filter(t=>!doneKeys.has(t.kind+':'+(t.zid||t.key)));
             if(!remaining.length&&!padMode)break;
 
@@ -2163,9 +2186,10 @@
 
             // 勾选的挑战都打过一圈了，再把要抓的放在一起排
             if(padMode&&!readyNow.length){
-              const end=await padCatch();
+              const was=lockedZid, end=await padCatch();
               if(autoGoStop)break;
-              if(end==='again')continue;
+              // 中途换了锁：放开的那只要重新排
+              if(end==='again'||lockedZid!==was)continue;
             }
             if(!readyNow.length&&!deferred.length)break;
 

@@ -125,6 +125,17 @@
     for (const z of L.ROAM_ZONES || []) if (L.state(z) !== 'done' && Roaming?.free?.(Number(z.id)) && throwsAt(Number(z.id))) put({ key: 'roam:' + z.id, type: 'roam', zone: Number(z.id), step: 0, foe: Number(z.id), shiny: false, p: CONFIG.ROAMING.CATCH, boost, pad: false });
     return out;
   }
+  // 锁着的那只是不是真没了：抓到了，或者换天、换周了。只是没到开放的时段不算
+  function pickGone(ns, key, targets) {
+    if (!key || targets.some(one => one.key === key)) return false;
+    const { Game: g, LegendZones: L, MegaRaid: M, Raids, WorldBoss } = ns, [kind, id, step] = key.split(':'), zone = Number(id);
+    if (kind === 'raid') return !!Raids?.ready?.();
+    if (zone === ARCEUS) { const world = WorldBoss?.state?.(); return !!world && (step === '6' ? !!g.S.dex?.[Number(WorldBoss.shinyId?.()) || ARCEUS]?.shiny : world.phase !== 'capture' || !!WorldBoss.caught?.(world)); }
+    const z = L.get(zone);
+    if (!z) return true;
+    if (z.mega) return !!M?.unlocked?.() && !M.closed?.() && !(M.bosses?.() || [M.boss?.()]).includes(zone) || Number(M?.nextStep?.(zone)) !== Number(step) && !M?.why?.(zone);
+    return step === '6' ? !!g.S.dex?.[Number(L.eliteFoe?.(z)) || Number(L.foe?.(z)) || zone]?.shiny : L.state(z) === 'done';
+  }
   function state(_, ns) {
     if (!ns) return { error: '等待游戏载入。' };
     const { Game: g } = ns, n = Number(g.S.bossN) || 0;
@@ -148,12 +159,12 @@
     return Raids.regions().filter(({ key }) => Raids.bossOn(key) && !Raids.done(key) && !g.isDup?.({ id: Raids.bossOn(key), shiny: true }, key)).slice(1)
       .map(({ key }) => { const foe = Raids.formOf?.(Raids.bossOn(key), key) || Raids.bossOn(key); return { reg: key, foe, name: g.DEX[foe]?.name || '' }; });
   }
-  function soloState(_, ns) {
+  function soloState({ pick = '' }, ns) {
     if (!ns) return { error: '等待游戏载入。' };
     const { Game: g, CONFIG: C } = ns, n = Number(g.S.bossN) || 0, boost = g.buffMult?.('capture') || 1, one = C.ELITE?.CHROMA?.CATCH || .01;
     const kinds = { raid: { p: C.RAID.CATCH, boost }, mega: { p: one }, arceus: { p: C.WORLDBOSS.CATCH }, chroma: { p: one }, legend: { p: C.LEGENDARY_CAPTURE_RATE / 255, boost }, roam: { p: C.ROAMING.CATCH, boost } };
     const targets = targetsOf(ns).map(({ step, grow, ...row }) => ({ ...row, tier: step, step: grow || 0 }));
-    return { account: [g.S.trainer.id, g.S.trainer.since].join(':'), n, lows: lowsOf(g, n), kinds, boost, fruits: fruitsOf(ns), later: laterRaids(ns), now: g.time?.() || Date.now(), targets, here: hereKey(ns), guard, capture: ns.Adventure.state.capture?.on !== false, room: g.hasRoom?.() !== false, stop: blocked(ns) || '' };
+    return { account: [g.S.trainer.id, g.S.trainer.since].join(':'), n, lows: lowsOf(g, n), kinds, boost, fruits: fruitsOf(ns), later: laterRaids(ns), gone: pickGone(ns, pick, targets), now: g.time?.() || Date.now(), targets, here: hereKey(ns), guard, capture: ns.Adventure.state.capture?.on !== false, room: g.hasRoom?.() !== false, stop: blocked(ns) || '' };
   }
   add({
     'pad-state': state,

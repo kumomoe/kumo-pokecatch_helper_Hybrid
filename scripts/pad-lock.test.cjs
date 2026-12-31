@@ -1,0 +1,120 @@
+'use strict';
+// 锁住来垫球的那只：扫荡只拿它垫、绝不抓；不到时段锁也留着；「锁住最快的来垫」锁对了、不换掉玩家自己锁的
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const DIR = path.join(__dirname, '..', '蛛-pokecatch助手缝合版');
+const LEGEND = 3 / 255;
+
+function world(prefs = {}, rows = {}) {
+  const saved = {spiderPadV1: prefs, spiderPadPaceV1: {account: 'a', at: 1, rows}}, calls = [], local = {};
+  const game = {n: 100, lows: [[110, .005], [120, .005], [130, .005]], gone: false, targets: []};
+  const c = {console, setTimeout, clearTimeout, Date, CustomEvent, location: {origin: ''}, localStorage: {getItem: k => local[k] ?? null, setItem: (k, v) => { local[k] = v; }, removeItem: k => { delete local[k]; }},
+    document: Object.assign(new EventTarget(), {hidden: false, getElementById: () => null}), SpiderSave: {read: () => ({bossN: game.n})},
+    chrome: {storage: {local: {get: async () => saved, set: async value => { Object.assign(saved, value); }}, onChanged: {addListener() {}}}},
+    SpiderMain: async (op, options = {}) => {
+      calls.push([op, options]);
+      if (op === 'pad-solo') return {account: 'a', n: game.n, lows: game.lows, kinds: Object.fromEntries(['raid', 'mega', 'arceus', 'chroma', 'legend', 'roam'].map(type => [type, {p: type === 'legend' ? LEGEND : type === 'roam' ? .04 : .01}])), boost: 1, fruits: [], later: [], now: 0, targets: structuredClone(game.targets), here: '', capture: true, room: true, stop: '', gone: !!options.pick && game.gone};
+      return {ok: true};
+    }};
+  c.globalThis = c.window = c; vm.createContext(c);
+  for (const file of ['pad-plan.js', 'pad-tasks.js']) vm.runInContext(fs.readFileSync(path.join(DIR, file), 'utf8'), c);
+  return {c, game, calls, saved, local, ask: (op, more = {}) => c.SpiderPad.handle({op, ...more}).then(value => JSON.parse(JSON.stringify(value)))};
+}
+const boss = (id, type, more) => ({key: type === 'raid' ? 'raid:' + id : 'zone:' + id + ':' + ({legend: 0, chroma: 6, mega: 7}[type]), type, zone: type === 'raid' ? 0 : id, foe: id, name: '第' + id, shiny: type === 'chroma', p: type === 'legend' ? LEGEND : .01, tries: 0, from: 250, step: type === 'legend' ? .001 : 0, ...more});
+const row = (foe, cost) => ({foe, cost});
+const FOUR = [boss(1, 'legend'), boss(2, 'chroma'), boss(3, 'raid', {sure: 100}), boss(4, 'legend')];
+const TIMES = {'zone:1:0': row(1, 60), 'zone:2:6': row(2, 40), 'raid:3': row(3, 20), 'zone:4:0': row(4, 80)};
+const all = {wanted: ['zone:1:0', 'zone:2:6', 'zone:4:0'], raid: true};
+
+test('自己锁的那只：勾选了也不抓，也不会被解锁；最快的时候拿它垫', async () => {
+  const w = world({pick: {key: 'zone:2:6', foe: 2, name: '第2'}}, {...TIMES, 'raid:3': row(3, 90)}); w.game.targets = FOUR;
+  const view = await w.ask('plan', all);
+  assert.ok(!view.plan.hits.some(hit => hit.key === 'zone:2:6')); assert.ok(!view.wanted.includes('zone:2:6')); assert.equal(view.plan.hits.length, 3);
+  assert.equal(view.plan.now.kind, 'pad'); assert.equal(view.plan.now.key, 'zone:2:6'); assert.equal(view.lock.key, 'zone:2:6'); assert.equal(view.lock.zone, 2);
+  assert.equal(w.saved.spiderPadV1.pick.key, 'zone:2:6');
+});
+test('自己锁的不是最快：照样不抓、不换锁，垫的时候用更快的', async () => {
+  const w = world({keep: true, pick: {key: 'zone:4:0', foe: 4, name: '第4'}}, TIMES); w.game.targets = FOUR;
+  const view = await w.ask('plan', {wanted: ['zone:1:0', 'zone:4:0'], raid: false});
+  assert.deepEqual(view.plan.hits.map(hit => hit.key), ['zone:1:0']); assert.equal(view.plan.now.key, 'raid:3'); assert.equal(view.lock.key, 'zone:4:0');
+});
+test('别的都抓完了，锁着的还在', async () => {
+  const w = world({pick: {key: 'zone:2:6', foe: 2, name: '第2'}}, TIMES); w.game.targets = [FOUR[1]];
+  const view = await w.ask('plan', all);
+  assert.deepEqual(view.wanted, []); assert.equal(view.plan.now, null); assert.equal(w.c.SpiderPad.prefs.pick.key, 'zone:2:6');
+});
+test('现在没开放：锁留着，扫荡列表照样锁；真抓到了才放开', async () => {
+  const w = world({pick: {key: 'zone:1:0', foe: 1, name: '第1'}}, TIMES); w.game.targets = FOUR.slice(1);
+  const solo = await w.ask('solo'), view = await w.ask('plan', all);
+  assert.equal(solo.gone, null); assert.equal(solo.away.key, 'zone:1:0'); assert.equal(solo.away.type, 'legend'); assert.equal(view.lock.zone, 1); assert.equal(view.lock.away, true);
+  assert.equal(w.c.SpiderPad.prefs.pick.key, 'zone:1:0'); assert.match(w.c.SpiderPad.denies('zone:1:0'), /锁住/);
+  w.game.gone = true;
+  assert.equal((await w.ask('solo')).gone.key, 'zone:1:0'); await w.ask('plan', all); assert.equal(w.c.SpiderPad.prefs.pick, null);
+});
+test('锁住最快的来垫：每只都算过才锁，锁能一直留着的，不锁团闪；锁上以后更快的来了也不换', async () => {
+  const {'zone:4:0': late, ...some} = TIMES, w = world({keep: true}, some); w.game.targets = FOUR;
+  assert.equal((await w.ask('plan', all)).lock, null);
+  await w.ask('pace-save', {account: 'a', rows: {'zone:4:0': late}});
+  const view = await w.ask('plan', all);
+  assert.equal(view.lock.key, 'zone:2:6'); assert.equal(view.prefs.pick.key, 'zone:2:6'); assert.equal(w.local.spiderPadLock, 'zone:2:6'); assert.ok(!view.wanted.includes('zone:2:6'));
+  await w.ask('pace-save', {account: 'a', rows: {'zone:1:0': row(1, 5)}});
+  assert.equal((await w.ask('plan', all)).lock.key, 'zone:2:6');
+  // 关掉就解锁，重新排进要抓的里面
+  await w.ask('set', {patch: {keep: false, pick: null}});
+  const free = await w.ask('plan', all); assert.equal(free.lock, null); assert.ok(free.wanted.includes('zone:2:6')); assert.equal(w.local.spiderPadLock, undefined);
+  // 再打开：重新挑现在最快的
+  await w.ask('set', {patch: {keep: true}}); assert.equal((await w.ask('plan', all)).lock.key, 'zone:1:0');
+});
+test('没开这个开关、或者选的是反复打，就不自动锁', async () => {
+  for (const prefs of [{}, {keep: true, method: 'direct'}]) { const w = world(prefs, TIMES); w.game.targets = FOUR; assert.equal((await w.ask('plan', all)).lock, null); }
+});
+test('自动换成更快的：两页都会换，原来那只放开；关着不换，快一点点不换，没开放的按上次算的比', async () => {
+  const slow = {key: 'zone:4:0', foe: 4, name: '第4'}, make = (more, times = TIMES, list = FOUR) => { const w = world({pick: slow, swap: true, ...more}, times); w.game.targets = list; return w; };
+  for (const [op, options] of [['plan', all], ['solo', {}]]) {
+    const w = make(), view = await w.ask(op, options); assert.equal(view.prefs.pick.key, 'zone:2:6', op); assert.equal(w.local.spiderPadLock, 'zone:2:6');
+    const next = await w.ask('plan', all); assert.ok(next.wanted.includes('zone:4:0')); assert.ok(!next.wanted.includes('zone:2:6'));
+  }
+  assert.equal((await make({swap: false}).ask('plan', all)).lock.key, 'zone:4:0');
+  const near = {...TIMES, 'zone:1:0': row(1, 90), 'zone:2:6': row(2, 78)}; assert.equal((await make({}, near).ask('plan', all)).lock.key, 'zone:4:0');
+  assert.equal((await make({}, TIMES, FOUR.slice(0, 3)).ask('solo')).prefs.pick.key, 'zone:2:6');
+  // 锁着的没算过时间，不知道谁快，不换
+  const {'zone:4:0': none, ...some} = TIMES; assert.equal((await make({}, some).ask('plan', all)).lock.key, 'zone:4:0');
+});
+test('自动换成更快的：正在垫步时不换，停了再换；正要抓的那只不会被换成锁着', async () => {
+  const w = world({pick: {key: 'zone:4:0', foe: 4, name: '第4'}, swap: true}, TIMES); w.game.targets = FOUR; await w.ask('solo-on', {k: 110});
+  assert.equal((await w.ask('solo')).prefs.pick.key, 'zone:4:0'); assert.equal((await w.ask('plan', all)).lock.key, 'zone:4:0');
+  await w.ask('solo-off'); await w.ask('guard', {key: 'zone:2:6', until: 110, kind: 'hit'}); assert.equal((await w.ask('plan', all)).lock.key, 'zone:1:0');
+});
+test('优先用团闪垫：哪怕不是最快也先用它，锁着的不解开；会抓到团闪的那一球换锁着的来', async () => {
+  const slow = {...TIMES, 'raid:3': row(3, 95)}, pick = {key: 'zone:2:6', foe: 2, name: '第2'}, w = world({raid: true, pick}, slow); w.game.targets = FOUR;
+  const view = await w.ask('plan', {...all, raid: false}); assert.equal(view.plan.now.key, 'raid:3'); assert.equal(view.lead, 'raid:3'); assert.equal(view.lock.key, 'zone:2:6'); assert.ok(!view.wanted.includes('raid:3'));
+  const solo = await w.ask('solo'); assert.equal(solo.lead.key, 'raid:3'); assert.equal(solo.way.key, 'raid:3'); assert.equal(solo.pad.key, 'zone:2:6'); assert.equal(solo.prefs.pick.key, 'zone:2:6');
+  // 关着就照最快的来
+  const off = world({pick}, slow); off.game.targets = FOUR; assert.equal((await off.ask('plan', {...all, raid: false})).plan.now.key, 'zone:2:6'); assert.equal((await off.ask('solo')).lead, null);
+});
+test('优先用团闪垫：团闪抓完了、打不过、还没算过，都换回锁着的；没选别的也能只用团闪垫', async () => {
+  const pick = {key: 'zone:2:6', foe: 2, name: '第2'}, first = async (rows, list = FOUR, more = {}) => { const w = world({raid: true, pick, ...more}, rows); w.game.targets = list; return w.ask('solo'); };
+  assert.equal((await first(TIMES, FOUR.filter(one => one.type !== 'raid'))).way.key, 'zone:2:6');
+  assert.equal((await first({...TIMES, 'raid:3': {foe: 3, bad: '打不过'}})).way.key, 'zone:2:6');
+  const {'raid:3': none, ...rest} = TIMES, fresh = await first(rest); assert.equal(fresh.leadNew, 'raid:3'); assert.equal(fresh.lead, null); assert.equal(fresh.way.key, 'zone:2:6');
+  const alone = await first(TIMES, FOUR, {pick: null}); assert.equal(alone.pad, null); assert.equal(alone.way.key, 'raid:3');
+});
+test('抛得太多、每球机会涨过 5% 的不拿来锁', async () => {
+  const w = world({keep: true}, {...TIMES, 'zone:1:0': row(1, 10)}); w.game.targets = [boss(1, 'legend', {tries: 400}), ...FOUR.slice(1)];
+  assert.equal((await w.ask('plan', all)).lock.key, 'zone:2:6');
+});
+test('锁着的只有扫荡在垫、还没到那一球时能打，别的时候一律拦下', async () => {
+  const w = world({pick: {key: 'zone:2:6', foe: 2, name: '第2'}}, TIMES); w.game.targets = FOUR; await w.ask('plan', all);
+  const {denies, lending} = w.c.SpiderPad;
+  assert.match(denies('zone:2:6'), /锁住/);
+  await w.ask('guard', {key: 'zone:2:6', until: 109, kind: 'pad'}); assert.equal(denies('zone:2:6'), ''); assert.equal(lending('zone:1:0'), false);
+  w.game.n = 109; assert.match(denies('zone:2:6'), /锁住/); w.game.n = 100;
+  await w.ask('guard', {key: 'zone:2:6', until: 110, kind: 'hit'}); assert.match(denies('zone:2:6'), /锁住/);
+  await w.ask('guard', {}); assert.match(denies('zone:2:6'), /锁住/);
+});
+test('页面在后台时闯进锁着的那场：没人能答弹窗，直接退出来', async () => {
+  const w = world({pick: {key: 'zone:2:6', foe: 2, name: '第2'}}, TIMES); await w.ask('read'); w.c.document.hidden = true;
+  const enter = async key => { w.calls.length = 0; w.c.document.dispatchEvent(new CustomEvent('spider-pad-enter', {detail: JSON.stringify({key})})); await new Promise(r => setTimeout(r, 5)); return w.calls.map(x => x[0]); };
+  assert.deepEqual(await enter('zone:2:6'), ['pad-leave']); assert.deepEqual(await enter('zone:1:0'), []);
+});

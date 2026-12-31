@@ -34,7 +34,7 @@ test('大师球可以留给几类；自动吃果开着时，要吃果的那一�
 test('垫到前一球就停，途中会抓到自己的那一球换别的代垫', () => {
   const pad = one('fast', 'legend', legend, 1), subs = [one('mega', 'mega', .01, 1), one('mid', 'legend', legend, 1)], lows = [[105, .011], [110, .005]];
   const at = n => plain(route({n, lows, pad, subs, k: 110}));
-  assert.deepEqual(at(100), {breaks: [{k: 105, key: 'mega'}], balls: 9, kind: 'pad', key: 'fast', until: 104});
+  assert.deepEqual(at(100), {breaks: [{k: 105, key: 'mega'}], balls: 9, led: 0, time: 9, kind: 'pad', key: 'fast', until: 104});
   assert.equal(at(104).kind, 'sub'); assert.equal(at(104).key, 'mega'); assert.equal(at(105).until, 109); assert.equal(at(109).kind, 'there'); assert.equal(at(110).kind, 'past');
   const far = plain(route({n: 100, lows: [[105, .005], [110, .005]], pad, subs, k: 110}));
   assert.equal(far.until, 104); assert.deepEqual(far.breaks, [{k: 105, key: ''}]);
@@ -45,6 +45,14 @@ test('团闪快到保底时不会垫过头：保底那一球当作会中', () =>
   assert.equal(way.until, 102); assert.equal(way.breaks[0].k, 103); assert.equal(chance(raid, 3), 1);
 });
 
+test('优先用团闪垫：会抓到团闪的球换锁着的，快到保底也换；一共多久按各自的时间加', () => {
+  const lead = one('团闪', 'raid', .01, 20000, {sure: 6}), pad = one('锁着', 'legend', legend, 40000), sub = one('替', 'mega', .005, 60000), at = n => plain(route({n, lows: [[103, .009], [120, .005]], pad, lead: {...lead, sure: 6 - (n - 100)}, subs: [sub], k: 120}));
+  const way = at(100); assert.deepEqual([way.key, way.until, way.kind], ['团闪', 102, 'pad']);
+  // 103 球团闪和锁着的都会中，换第三只；第 6 次对团闪抛必中，之前就换锁着的
+  assert.deepEqual(way.breaks, [{k: 103, key: '替'}]); assert.equal(way.led, 5); assert.equal(way.time, 5 * 20000 + 60000 + 13 * 40000);
+  const only = plain(route({n: 100, lows: [[105, .011], [110, .005]], pad, lead: {...lead, sure: 90}, subs: [], k: 110})); assert.equal(only.led, 9); assert.deepEqual(only.breaks, []);
+  const turn = plain(route({n: 104, lows: [[105, .009], [110, .005]], pad: one('锁着', 'legend', .001, 40000), lead: {...lead, sure: 90}, subs: [], k: 110})); assert.deepEqual([turn.key, turn.until, turn.kind], ['锁着', 105, 'pad']);
+});
 test('只有游走能中的那一球先给游走，什么都能中的留给别的', () => {
   // 玩家举的例子：第 100 球只能抓游走，第 200 球什么都能中
   const targets = [one('鸟', 'legend', legend, 60000), roam('雷公'), one('垫', 'legend', legend, 40000)], lows = [[100, .03], [200, .005]];
@@ -95,7 +103,7 @@ test('随机局面和把所有次序都试一遍的结果一样短', () => {
 });
 
 test('坏掉的设置读成默认的；早一版存的一类接得上；开关默认开', () => {
-  const base = {method: 'pad', raid: false, goals: ['raid'], k: 0, pick: null, there: 0, fit: [], eats: {}, ding: true, eat: true};
+  const base = {method: 'pad', raid: false, goals: ['raid'], k: 0, pick: null, keep: false, swap: false, there: 0, fit: [], eats: {}, ding: true, eat: true};
   const sort = value => Object.fromEntries(Object.entries(plain(value)).sort()); assert.deepEqual(sort(clean()), sort(base)); assert.deepEqual(sort(clean({method: 'x', goals: '乱', eats: {乱: 2, raid: 9}, pick: {key: 5}})), sort(base));
   const value = clean({method: 'direct', goals: ['roam', 'raid', '乱'], k: 4956.7, pick: {key: 'zone:382:0', foe: 382, name: '盖欧卡'}, eats: {raid: 1.2}, ding: false, eat: false});
   assert.deepEqual(plain(value.goals), ['raid', 'roam']); assert.equal(value.k, 4956); assert.equal(value.pick.key, 'zone:382:0'); assert.equal(value.eats.raid, 1.2); assert.equal(value.ding, false); assert.equal(value.eat, false); assert.equal(value.method, 'direct');

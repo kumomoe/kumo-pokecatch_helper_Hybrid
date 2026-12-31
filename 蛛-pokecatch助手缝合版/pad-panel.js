@@ -46,13 +46,17 @@
   window.SpiderPadKit = { make, num, label, span, secs, row, counter };
 
   function setup(send, { onChange, goals, measure, busy }) {
-    const $ = id => document.getElementById(id), box = $('pad-box'), methods = [...document.querySelectorAll('[data-pad-method]')], eat = $('pad-eat');
+    const $ = id => document.getElementById(id), box = $('pad-box'), methods = [...document.querySelectorAll('[data-pad-method]')], eat = $('pad-eat'), keep = $('pad-keep'), swap = $('pad-swap'), first = $('pad-raid');
     let view = null, running = null, drawn = {}, message = '';
     const changed = (name, value) => { const key = JSON.stringify(value); if (drawn[name] === key) return false; drawn[name] = key; return true; };
     const method = () => view?.prefs?.method || 'pad';
     const set = async patch => { if (view?.prefs) view.prefs = { ...view.prefs, ...patch }; await send('mega-pad', { op: 'set', patch }); drawn = {}; await refresh(); onChange(); };
     for (const node of methods) node.onclick = () => void set({ method: node.dataset.padMethod });
     eat.onchange = () => void set({ eat: eat.checked });
+    // 锁和「垫球」页是同一把：开着就一直锁，关掉就解锁
+    keep.onchange = () => void set(keep.checked ? { keep: true } : { keep: false, pick: null });
+    first.onchange = () => void set({ raid: first.checked });
+    swap.onchange = () => void set({ swap: swap.checked });
     const count = counter({ button: $('pad-calc'), note: $('pad-note'), send, measure, view: () => view, draw, done: async text => { message = text; drawn = {}; await refresh(); } });
 
     function say() {
@@ -72,14 +76,18 @@
       for (const node of methods) node.setAttribute('aria-pressed', String(node.dataset.padMethod === method()));
       box.hidden = method() !== 'pad';
       if (!view?.prefs) return;
-      eat.checked = view.prefs.eat;
+      eat.checked = view.prefs.eat; keep.checked = view.prefs.keep || !!view.prefs.pick;
+      first.checked = view.prefs.raid; swap.checked = view.prefs.swap; swap.closest('label').hidden = !keep.checked;
+      const { lock } = view, note = lock ? '锁着' + label({ ...lock, type: '' }) + '，' + (lock.away ? '现在没开放，开了就用它垫。' : '只拿来垫，不会抓它。') + '关掉就解锁' + (lock.grown ? '。已经抛过 ' + num(lock.tries) + ' 球，每球 ' + (lock.p * 100).toFixed(1) + '% 会抓到它，会越来越常换别的代垫' : '')
+        : view.prefs.keep ? '算完时间就锁住最快的那只。团闪和 Mega 团会换，不锁' : '锁住以后只拿来垫、不抓，您关掉才解锁';
+      if ($('pad-keep-note').textContent !== note) $('pad-keep-note').textContent = note;
       if (!view.all) { $('pad-say').textContent = view.error || ''; return; }
       count.show(busy());
       const at = new Map(view.plan.hits.map(hit => [hit.key, hit.k])), list = view.all.filter(one => one.pad !== false || view.wanted.includes(one.key));
-      if (changed('pads', [list.map(one => [one.key, one.secs, one.bad, Math.round(one.lost * 100)]), view.wanted, [...at], running?.key, view.lock?.key])) {
+      if (changed('pads', [list.map(one => [one.key, one.secs, one.bad, Math.round(one.lost * 100)]), view.wanted, [...at], running?.key, view.lock?.key, view.lead])) {
         const top = $('pad-pads').scrollTop;
         $('pad-pads').replaceChildren(...list.map(one => {
-          const mine = view.wanted.includes(one.key), locked = view.lock?.key === one.key, el = row(one, { on: running?.key === one.key, dim: locked || !mine && !(one.cost > 0), end: locked ? '🔒 锁住了' : running?.key === one.key ? running.kind === 'hit' ? '正在抓' : '正在垫' : at.has(one.key) ? '抓 K ' + num(at.get(one.key)) : mine ? '要抓' : '只垫' });
+          const mine = view.wanted.includes(one.key), locked = view.lock?.key === one.key, el = row(one, { on: running?.key === one.key, dim: !mine && !(one.cost > 0), end: running?.key === one.key ? (locked ? '🔒 ' : '') + (running.kind === 'hit' ? '正在抓' : '正在垫') : locked ? '🔒 只垫' : at.has(one.key) ? '抓 K ' + num(at.get(one.key)) : mine ? '要抓' : one.key === view.lead ? '先用它垫' : '只垫' });
           if (locked) el.title = view.lock.text;
           return el;
         }));

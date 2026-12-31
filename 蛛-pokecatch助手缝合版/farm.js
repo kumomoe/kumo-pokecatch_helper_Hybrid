@@ -2948,7 +2948,7 @@
     if((request.type==='mega-elite-start-battle'||request.type==='mega-daily-raid'&&request.op==='start')&&sweepRun?.plan?.method!=='solo'){
       const {mode='',zoneId=0,tier=0,allowCatch}=request.options||{},raid=request.type==='mega-daily-raid';
       const keys=raid?['raid:']:mode==='legend_normal'?[0,7].map(step=>'zone:'+Number(zoneId)+':'+step):mode==='legend_elite'&&Number(tier)===6&&allowCatch!==false?['zone:'+Number(zoneId)+':6']:mode==='roam_normal'?['roam:'+Number(zoneId)]:[];
-      const why=raid&&globalThis.SpiderPad?.pickedRaid()?globalThis.SpiderPad.holds('raid'):keys.map(key=>globalThis.SpiderPad?.denies(key)).find(Boolean);
+      const why=raid&&globalThis.SpiderPad?.pickedRaid()&&!globalThis.SpiderPad.lending('raid:')?globalThis.SpiderPad.holds('raid'):keys.map(key=>globalThis.SpiderPad?.denies(key)).find(Boolean);
       if(why)return {error:why,locked:true};
     }
     if(request.type==='mega-pad')return globalThis.SpiderPad?.handle(request)||{error:'请刷新游戏页再试。'};

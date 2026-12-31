@@ -290,6 +290,9 @@
             <div id="pad-pads" class="pp-pads pad-pads"></div>
             <p id="pad-say" class="quiet" role="status"></p>
             <label class="pp-switch"><input id="pad-eat" type="checkbox" class="filter-toggle" role="switch" checked><span>自动吃果</span><small class="quiet">有的球吃了蔓莓果才会中，轮到它时先吃一颗再打</small></label>
+            <label class="pp-switch"><input id="pad-raid" type="checkbox" class="filter-toggle" role="switch"><span>优先用团闪垫</span><small class="quiet">有团闪就先用它，锁着的不解开；和一键日常同步</small></label>
+            <label class="pp-switch"><input id="pad-keep" type="checkbox" class="filter-toggle" role="switch"><span>锁住最快的来垫</span><small id="pad-keep-note" class="quiet"></small></label>
+            <label class="pp-switch" hidden><input id="pad-swap" type="checkbox" class="filter-toggle" role="switch"><span>自动换成更快的</span><small class="quiet">算出更快的就改锁它；原来那只放开，勾选了会去抓</small></label>
           </div>
           <p id="elite-sweep-shiny-hint" class="elite-sweep-hint">关闭捕捉异色：仅扫荡精英 1–5 阶与第 6 阶闪光挑战，不继续抓异色精灵。</p>
           <div class="elite-sweep-group">
@@ -1126,7 +1129,9 @@
       <div id="pp-table" class="pp-table" role="group" aria-label="K 值表，点一行就垫到它的前一球"></div>
       <div class="pp-switches"><label class="pp-switch"><input id="pp-eat" type="checkbox" class="filter-toggle" role="switch" checked><span>自动吃果</span></label><label class="pp-switch"><input id="pp-ding" type="checkbox" class="filter-toggle" role="switch" checked><span>到了叮一声</span></label></div></section>
     <section class="set-group"><header><h3>用谁垫</h3><span id="pp-calc-note" class="quiet" role="status"></span><button id="pp-calc" type="button" class="primary">开始计算</button></header>
-      <div id="pp-pads" class="pp-pads"></div><p id="pp-lock" class="quiet" hidden></p></section>
+      <div id="pp-pads" class="pp-pads"></div><p id="pp-lock" class="quiet" hidden></p>
+      <label class="pp-switch"><input id="pp-raid" type="checkbox" class="filter-toggle" role="switch"><span>优先用团闪垫</span><small class="quiet">有团闪就先用它，锁着的不解开；和一键日常同步</small></label>
+      <label class="pp-switch"><input id="pp-swap" type="checkbox" class="filter-toggle" role="switch"><span>自动换成更快的</span><small class="quiet">算出更快的就改锁它，原来那只放开</small></label></section>
     <div class="pp-foot"><p id="pp-say" role="status"></p><button id="pp-go" type="button" class="primary">开始垫步</button></div>
   </div>
 </section>
@@ -1258,7 +1263,7 @@
     </section>
     <section class="set-group"><header><h3>一键日常</h3><button id="daily-go" type="button" class="primary" disabled>现在就打</button></header>
       <div id="daily-parts" class="chips"></div>
-      <div id="daily-pad" class="daily-pad"><span id="daily-pad-pic"></span><div><b>团闪留着垫球</b><small id="daily-pad-note">日常不打今天的团闪，留给「一键扫荡」的垫球抓。离换下一只不到 1 小时还没抓到，就直接打。</small></div><input id="daily-pad-on" type="checkbox" class="filter-toggle" role="switch" aria-label="团闪留着垫球"></div>
+      <div id="daily-pad" class="daily-pad"><span id="daily-pad-pic"></span><div><b>团闪留着垫球</b><small id="daily-pad-note">日常不打今天的团闪，「垫球」页和「一键扫荡」优先用它垫。离换下一只不到 1 小时还没抓到，就直接打。</small></div><input id="daily-pad-on" type="checkbox" class="filter-toggle" role="switch" aria-label="团闪留着垫球"></div>
       <div id="daily-borrow" class="daily-borrow" hidden>
         <div class="line"><span>团闪借好友</span><div id="daily-borrow-pick" class="seg" role="group" aria-label="团闪借谁的"></div></div>
         <p id="daily-borrow-note" class="quiet"></p>
@@ -1395,7 +1400,9 @@
           <li><strong>垫球：用谁垫</strong> 点「开始计算」，插件用您现在的宝可梦给每只配一支打得最快的队伍，在副本里真打几轮，算出多久抛一球，快的排上面。选一只来垫；打过几球以后，时间会按您这台的实际速度重新换算。选中的那只会锁住：一键扫荡、限时首领、一键日常都不去打它，您自己去打也会先停住战斗弹窗问一声。再点一下就解锁。</li>
           <li><strong>垫球：开始垫步</strong> 只用选的那只一直打，到选好的 K 的前一球停下来，退回原来的地图，叮一声（可以关掉），页面上方写明下一球留给谁，由您自己去抓。垫之前在做的任务会接着做，但不会去碰那一球。途中有一球会抓到垫的那只时，换另一只代垫那一球；谁抛都会中的那一球，会先停在它前面。停下以后，路上碰到没抓过的卡比兽、洛托姆这类定点，打赢也会用掉那一球，所以会先把战斗停住。</li>
           <li><strong>垫球抓</strong> 在「战斗 → 一键扫荡」的「抓捕方式」里选。先把勾选的精英 1–5 阶、第 6 阶闪光挑战和联盟打一圈，这些不抛球；再把勾选里要抓的放在一起排：每个会中的球给谁、前面用谁垫，各种次序都算一遍，取总用时最短的。比如只有游走能中的那一球先抓游走的，什么都能中的留给别的。抓到一只、解开了新的挑战，就先去打完，再回来接着抓。</li>
-          <li><strong>垫球抓：用谁垫</strong> 点「开始计算」，给每只配一支打得最快的队伍，在副本里真打几轮，算出多久抛一球；不点也行，开始扫荡时会先算。没勾选的只拿来垫，不会去抓。每一行右边写着排在第几个 K 抓，下面写着先后和大概要多久。在「垫球」页锁住的那只，这里不碰。</li>
+          <li><strong>垫球抓：用谁垫</strong> 点「开始计算」，给每只配一支打得最快的队伍，在副本里真打几轮，算出多久抛一球；不点也行，开始扫荡时会先算。没勾选的只拿来垫，不会去抓。每一行右边写着排在第几个 K 抓，下面写着先后和大概要多久。</li>
+          <li><strong>垫球抓：锁住一只一直垫</strong> 打开「锁住最快的来垫」，算完时间就锁住最快的那只：只拿来垫，不会抓它，直到您自己解锁。和「垫球」页是同一把锁，那边已经锁了一只的，就算不是最快也不换；后面解锁了更快的也不换。打开「自动换成更快的」（两页都有，是同一个开关），算出更快的就改锁它，原来那只放开，在扫荡里勾选了就会去抓；快不到 5% 的不换，正在垫步时不换，新解锁的要先算过时间。自己在「垫球」页选了一只不是最快的，这个开关会关掉，以您选的为准。垫的时候仍是哪只最快就用哪只。每日团闪和 Mega 团会换，抛了很多球、每球机会涨过 5% 的留不久，这几种都不锁。会抓到它的那一球，自动换别的代垫。普通神兽对同一只抛满 250 球后，每多抛一球机会涨 0.1%，会越来越常换；精英异色一直是 1%。</li>
+          <li><strong>垫球：优先用团闪垫</strong> 「垫球」页、「一键扫荡」和一键日常的「团闪留着垫球」是同一个开关，在哪边开都一样。打开后，只要今天还有没抓到的团闪，就先用它垫，不管它是不是最快；一键日常不去打它。锁着的神兽不会因此解开：会抓到团闪的那一球、团闪快到 150 球保底时，换锁着的那只来垫，今天的团闪都抓完了也接着用它。团闪离换下一只不到 1 小时还没抓到，一键日常照旧直接去打。</li>
           <li><strong>垫球抓：要注意的</strong> 切走页面或最小化时会先退出那场，免得游戏回来一口气补打、把会中的球抛过头；一直挂着请打开「最小化保持在线」。游戏的「自动捕捉」要开着。想对着一只一直打到抓到为止，把「抓捕方式」换成「反复打」。</li>
           <li><strong>盖诺赛克特卡带</strong> 在「传说精英」的合众列表选水流、闪电、火焰或冰冻卡带，可单独模拟普通捕捉和异色捕捉。</li>
           <li><strong>状态卡和连输就跳过</strong> 扫荡时最上面显示正在打谁、胜率、连输几场、每个球抓到的机会。同一个目标连输您设的场数、一个球都没扔出，就换下一个，原因列在下面。</li>
