@@ -526,6 +526,8 @@
     });
   }
   // An item's price in the game (sell value, else Exp. Candy or shop price), only to show the dearest loot first
+  // 一件奖励在这个深度的权重。v0.6.40 起守卫另有一张表（g），没有时和普通层一样
+  const ugWeight = (x, band, guard) => ((guard && x.g) || x.w)[band] || 0;
   // The loot each floor brings on average from a start floor, by the game's own odds, added up by floor: geodes by
   // tier, their worth (ugGeodeW) and the legendary and Mega ones. Each roll draws once, and again by the loot multiplier's
   // chance (the game checks it before every pass: 1 + (multiplier − 1) draws on average); a plate, while one is left to
@@ -540,12 +542,12 @@
     const sum = [0, 0, 0, 0, 0], tiers = [], geodes = [], legend = [];
     let worth = 0, best = 0;
     const roll = (band, guard, count) => {
-      const pool = items.filter((x) => x.w[band] > 0 && (!guard || x.guard)), all = pool.reduce((s, x) => s + x.w[band], 0);
+      const w = (x) => ugWeight(x, band, guard), pool = items.filter((x) => w(x) > 0 && (!guard || x.guard)), all = pool.reduce((s, x) => s + w(x), 0);
       if (!all) return;
-      const geo = pool.filter((x) => x.kind === 'geode'), geoAll = geo.reduce((s, x) => s + x.w[band], 0);
-      const plate = plates.length ? pool.filter((x) => x.kind === 'plate').reduce((s, x) => s + x.w[band], 0) / all : 0;
+      const geo = pool.filter((x) => x.kind === 'geode'), geoAll = geo.reduce((s, x) => s + w(x), 0);
+      const plate = plates.length ? pool.filter((x) => x.kind === 'plate').reduce((s, x) => s + w(x), 0) / all : 0;
       for (const x of geo) {
-        const p = count * passes * (x.w[band] / all + (geoAll ? (plate * x.w[band]) / geoAll : 0));
+        const p = count * passes * (w(x) / all + (geoAll ? (plate * w(x)) / geoAll : 0));
         sum[x.tier] += p; worth += p * (W[x.tier] || 0); if (x.tier >= 3) best += p;
       }
     };
@@ -590,13 +592,26 @@
   }
   // 现在能派的精灵。界面每次刷新都要这份名单，所以不在这里算能力值
   function ugFree(st) {
-    const G = NS.Game, candy = ugCandy();
+    const G = NS.Game, candy = ugCandy(), away = ugGodAway(st);
     return ((st.save || G.S).mons || []).filter((mon) => {
-      if (!mon?.uid || st.used[mon.uid] || candy.has(mon.uid)) return false;
+      if (!mon?.uid || st.used[mon.uid] || candy.has(mon.uid) || away(mon)) return false;
       try { return !G.can(mon, 'region', 'sinnoh'); } catch { return false; }
     });
   }
-  const ugPool = (st) => ugFree(st).map((mon) => ugEntry(st, mon));
+  // 阿尔宙斯（v0.6.40 起）：同色的各个形态算同一只，每天只能去一次；路上每场会自己换成克制的形态，所以只留最强的一只参加排班
+  const ugIsGod = (mon) => !!mon && !!NS.Game.godFaces && NS.Game.isArceus(mon.id);
+  const ugGodColor = (mon) => (mon.shiny ? 'shiny' : 'plain');
+  function ugGodAway(st) {
+    if (!NS.Game.godFaces) return () => false;
+    const out = (st.slots || []).flatMap((slot) => slot?.mons || []);
+    const gone = new Set([...out, ...Object.keys(st.used).filter((uid) => st.used[uid]).map((uid) => NS.Game.getMon(uid))].filter((mon) => ugIsGod(mon) && !mon.lent).map(ugGodColor));
+    return (mon) => !mon.lent && ugIsGod(mon) && gone.has(ugGodColor(mon));
+  }
+  function ugPool(st) {
+    const list = ugFree(st).map((mon) => ugEntry(st, mon)), top = {};
+    for (const p of list) if (ugIsGod(p.mon) && !(top[ugGodColor(p.mon)]?.power >= p.power)) top[ugGodColor(p.mon)] = p;
+    return list.filter((p) => !ugIsGod(p.mon) || top[ugGodColor(p.mon)] === p);
+  }
   // 上一个游戏日派出、现在还没领取的精灵：领取后今天就能再派。backAt 是归来的时刻，已经归来的为 0
   function ugAwayPool(st) {
     const G = NS.Game, home = new Set(((st.save || G.S).mons || []).map((m) => m?.uid));
@@ -691,6 +706,7 @@
   // 两只能不能同队，规则同 Game.holdsOne。它按 uid 找人，借来的和还在外面的都查不到，所以直接比较记录
   function ugClash(q, p) {
     const G = NS.Game;
+    if (ugIsGod(q) && ugIsGod(p)) return true;
     return G.beingOf && G.teamApart ? G.beingOf(q) === G.beingOf(p) || G.teamApart(q, p) : G.holdsOne([q.uid], p);
   }
   // 助战每队只能有一只，不能用它淘汰自己的同种精灵
@@ -996,7 +1012,13 @@
     return new Set([S.team, S.road, S.link?.stash?.team, ugRaiders(), ...swapped, [S.buddy?.uid].filter(Boolean)].flatMap((team) => (Array.isArray(team) ? team : [])));
   };
   // 这次排班不能用的精灵：保留的，加上全自动时冒险队伍里的
-  const ugBarred = (scope) => new Set([...(scope.excludedUids || []).map(String), ...(scope.skipTeam ? ugParty() : ugRaiders())]);
+  // 保留了一只阿尔宙斯，同色的其他形态也不能派：派走一只，游戏会把整组都带走
+  const ugBarred = (scope) => {
+    const uids = new Set([...(scope.excludedUids || []).map(String), ...(scope.skipTeam ? ugParty() : ugRaiders())]);
+    const gods = (NS.Game.S.mons || []).filter(ugIsGod), kept = new Set(gods.filter((mon) => uids.has(String(mon.uid))).map(ugGodColor));
+    for (const mon of gods) if (kept.has(ugGodColor(mon))) uids.add(String(mon.uid));
+    return uids;
+  };
   function ugPlanAvoids(result, uids) {
     const st = ugState(), from = st?.day === result.day ? st.U.n || 0 : 0;
     return !(result.plan?.schedules?.scenarios || []).some((s) => s.actions.some((a) => a.kind === 'send' && a.runN >= from && a.teamKey.split('|').some((uid) => uids.has(uid))));
@@ -1087,9 +1109,9 @@
       const doRolls = (isGuard, count) => {
         for (let i = 0; i < count; i++) {
           for (let rep = 0; rep < (rng() < bonus - 1 ? 2 : 1); rep++) {
-            const avail = items.filter((x) => x.w[band] > 0 && (!isGuard || x.guard) && (x.tier !== 4 || megaOpen));
+            const weight = (x) => ugWeight(x, band, isGuard), avail = items.filter((x) => weight(x) > 0 && (!isGuard || x.guard) && (x.tier !== 4 || megaOpen));
             if (!avail.length) continue;
-            const picked = pickW(avail, (x) => x.w[band]);
+            const picked = pickW(avail, weight);
             if (picked.kind === 'item' || picked.kind === 'fossil') {
               const one = picked.of[Math.floor(rng() * picked.of.length)];
               if (picked.kind === 'item' && picked.id === 'rare-candy') rareCandy++;
@@ -1108,7 +1130,7 @@
               plates.splice(plates.indexOf(pType), 1);
               see?.(fl, { k: 'plate', n: 1 });
               const geoAvail = avail.filter((x) => x.kind === 'geode');
-              if (geoAvail.length) pickW(geoAvail, (x) => x.w[band]);
+              if (geoAvail.length) pickW(geoAvail, weight);
             }
           }
         }
@@ -1176,7 +1198,7 @@
   // 第一样最重，第二、三样依次减轻；至尊、传说只占很小一份，所以要的东西差不多时才看它们。
   // 排完再换回原来的写法，界面上仍是一颗颗的至尊、传说，另外写明要的东西各有多少
   const UG_WANT_WEIGHTS = [1, .3, .1], UG_WANT_FULL = 1e6;
-  const ugWantGroup = (id) => id === 'rare-candy' ? 'candy' : id.startsWith('exp-candy') ? 'exp' : id.endsWith('-berry') ? 'berry' : 'evo';
+  const ugWantGroup = (id) => id === 'rare-candy' ? 'candy' : id.startsWith('exp-candy') ? 'exp' : 'evo';
   // key 是什么，一件掉落算多少。经验糖果大小不同，按经验算
   function ugWantOf(key) {
     const [kind, id] = key.split(':');
@@ -1185,7 +1207,7 @@
     if (kind === 'item') return (d) => d.k === 'item' && d.id === id ? d.n : 0;
     if (kind === 'exp') return (d) => d.k === 'item' && ugWantGroup(d.id) === 'exp' ? d.n * xp(d.id) : 0;
     if (kind === 'fossil') return (d) => d.k === 'fossil' && (!id || d.id === +id) ? d.n : 0;
-    if (kind === 'evo' || kind === 'berry') return (d) => d.k === 'item' && ugWantGroup(d.id) === kind ? d.n : 0;
+    if (kind === 'evo') return (d) => d.k === 'item' && ugWantGroup(d.id) === 'evo' ? d.n : 0;
     return (d) => d.k === kind ? d.n : 0;
   }
   // 一趟的结果里各有多少
@@ -1200,16 +1222,14 @@
   const UG_FOSSIL_ICONS = { 138: 'helix-fossil', 140: 'dome-fossil', 142: 'old-amber', 345: 'root-fossil', 347: 'claw-fossil', 408: 'skull-fossil', 410: 'armor-fossil', 564: 'cover-fossil', 566: 'plume-fossil', 696: 'jaw-fossil', 698: 'sail-fossil' };
   // 界面上可选的种类，只列现在真能挖到的
   function ugWantKinds() {
-    const { items, plates } = ugLootPool(), ids = { evo: [], berry: [] }, name = (id) => itemInfo(id);
-    for (const x of items) if (x.kind === 'item') for (const id of x.of) ids[ugWantGroup(id)]?.push(id);
-    const picks = (kind) => ids[kind].map((id) => ({ key: 'item:' + id, name: name(id), item: id }));
+    const { items, plates } = ugLootPool(), evo = [], name = (id) => itemInfo(id);
+    for (const x of items) if (x.kind === 'item') evo.push(...x.of.filter((id) => ugWantGroup(id) === 'evo'));
     const fossils = items.find((x) => x.kind === 'fossil')?.of || [];
     return [
       { name: '晶洞', list: [['geode:2', '罕见晶洞', 'rare'], ['geode:1', '少见晶洞', 'uncommon'], ['geode:0', '常见晶洞', 'common']].map(([key, text, ui]) => ({ key, name: text, ui })) },
       { name: '糖果', list: [{ key: 'item:rare-candy', name: name('rare-candy'), item: 'rare-candy' }, { key: 'exp', name: '经验糖果', item: 'exp-candy-xl' }] },
-      ids.evo.length && { name: '进化道具', list: [{ key: 'evo', name: '各种进化道具', short: '进化道具' }, ...picks('evo')] },
+      evo.length && { name: '进化道具', list: [{ key: 'evo', name: '各种进化道具', short: '进化道具' }, ...evo.map((id) => ({ key: 'item:' + id, name: name(id), item: id }))] },
       fossils.length && { name: '化石', list: [{ key: 'fossil', name: '各种化石', short: '化石' }, ...fossils.map(({ id }) => ({ key: 'fossil:' + id, name: monInfo({ id }).name + '化石', item: UG_FOSSIL_ICONS[id] }))] },
-      ids.berry.length && { name: '树果', list: [{ key: 'berry', name: '各种树果', short: '树果' }, ...picks('berry')] },
       plates.length && items.some((x) => x.kind === 'plate') && { name: '石板', list: [{ key: 'plate', name: '石板' }] },
       { name: '碎片', list: [{ key: 'shards', name: '活动碎片' }] }, { name: '钱', list: [{ key: 'money', name: '钱' }] },
     ].filter(Boolean);
@@ -2241,12 +2261,12 @@
   // showLent: 只用于界面，借来的队员先按计划里的记录算可用，点应用时再核对
   function ugStepOk(st, x, showLent = false) {
     if (!x.mons) return true;
-    const G = NS.Game, candy = ugCandy(), mons = x.mons.map((m) => (m.lent && showLent ? m : G.getMon(m.uid)));
+    const G = NS.Game, candy = ugCandy(), away = ugGodAway(st), mons = x.mons.map((m) => (m.lent && showLent ? m : G.getMon(m.uid)));
     const allowed = (m) => {
       if (m.lent) return showLent || !ugLentWhy(st, m);
       try { return G.can(m, 'region', 'sinnoh') == null; } catch { return false; }
     };
-    return !mons.some((m) => !m || (!m.lent && st.used[m.uid]) || candy.has(m.uid) || !allowed(m)) && ugCanGo(mons.map((mon) => ({ mon })));
+    return !mons.some((m) => !m || (!m.lent && st.used[m.uid]) || candy.has(m.uid) || away(m) || !allowed(m)) && ugCanGo(mons.map((mon) => ({ mon })));
   }
   // The plan's bays that send now: each free now (or back) whose three can still go, whatever the others do
   const ugGoNow = (st, bays, live, showLent = false) => live.steps.filter((x) => {
@@ -5093,10 +5113,10 @@
     const G=NS.Game, st=ugState();
     if(!st||!Array.isArray(uids)||uids.length!==3)return false;
     const b=ugBays(st).find(y=>y.bay===bay);
-    const candy=ugCandy();
+    const candy=ugCandy(),away=ugGodAway(st);
     const mons=uids.map(u=>G.getMon(u));
     const effStart=ugStarts(st).includes(Number(start))?Number(start):1;
-    if(!b||(b.slot&&!b.prog?.done)||mons.some(m=>!m||st.used[m.uid]||candy.has(m.uid)||m.lent&&ugLentWhy(st,m)))return false;
+    if(!b||(b.slot&&!b.prog?.done)||mons.some(m=>!m||st.used[m.uid]||candy.has(m.uid)||away(m)||m.lent&&ugLentWhy(st,m)))return false;
     if(!ugCanGo(mons.map(mon=>({mon}))))return false;
     for(const y of ugBays(st)){
       const team=y.bay===bay?null:G.S.eventTeams?.[ugTeamKey(y.bay)];
@@ -5479,10 +5499,10 @@
       const runN=Number.isInteger(st.U.n)&&st.U.n>=0?st.U.n:0;
       if(runN!==expected.runN||b?.slot||b?.next!==expected.theme||!ugStarts(st).includes(Number(start)))return false;
     }
-    const candy=ugCandy();
+    const candy=ugCandy(),away=ugGodAway(st);
     const mons=uids.map(u=>G.getMon(u));
     const effStart=ugStarts(st).includes(Number(start))?Number(start):1;
-    if(mons.some(m=>!m||st.used[m.uid]||candy.has(m.uid)||G.can(m,'region','sinnoh')||m.lent&&ugLentWhy(st,m)))return false;
+    if(mons.some(m=>!m||st.used[m.uid]||candy.has(m.uid)||away(m)||G.can(m,'region','sinnoh')||m.lent&&ugLentWhy(st,m)))return false;
     if(!ugCanGo(mons.map(mon=>({mon}))))return false;
     for(const y of ugBays(st)){
       const team=y.bay===bay?null:G.S.eventTeams?.[ugTeamKey(y.bay)];
@@ -5706,7 +5726,7 @@
     // 远古、幽暗的栏位空着，其余栏位就要多跑几轮。要赶时间时也用上，除非玩家选了始终排除
     const deepMode=picked==='fill'&&pace!=='best'?'allow':picked;
     const excludedUids=Array.isArray(msg.excludedUids)?msg.excludedUids.map(String):[];
-    const want=[...new Set(Array.isArray(msg.want)?msg.want:[])].filter(key=>typeof key==='string'&&/^(geode:[0-2]|item:[a-z0-9-]+|exp|evo|berry|fossil(:\d+)?|plate|shards|money)$/.test(key)).slice(0,3);
+    const want=[...new Set(Array.isArray(msg.want)?msg.want:[])].filter(key=>typeof key==='string'&&/^(geode:[0-2]|item:[a-z0-9-]+|exp|evo|fossil(:\d+)?|plate|shards|money)$/.test(key)&&!key.endsWith('-berry')).slice(0,3);
     return {deepMode,excludeDeep:deepMode==='exclude',from,pace,hours,want,corePct,
       scanDepth:ugScanDepthOf(msg.scanDepth),capDepth:msg.capDepth===true,lend:msg.lend===true,bans:msg.bans===true,excludedUids,skipTeam:msg.skipTeam===true,
       ten:msg.ten===true||op==='plan-ten'||op==='plan-next'||op==='verify-ten'};

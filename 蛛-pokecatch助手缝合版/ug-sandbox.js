@@ -254,7 +254,13 @@
         wrap(weather, 'damageMult', (native) => function (node, type) {
           return fast.on && inCave() ? recall(scene.mult, type, () => native.call(this, node, type)) : native.call(this, node, type);
         });
-        slot.best = (native, a, b) => (fast.on && !Array.isArray(b) && inCave()
+        // 威力看血量的招式（v0.6.40 起），每次出手都可能换一招，不能记住
+        const lives = new Map();
+        const live = (m) => {
+          const key = m.id + '|' + m.level + '|' + (m.ban ? JSON.stringify(m.ban) : ''), C = ns.CONFIG;
+          return recall(lives, key, () => !!(C.POWER_HP || C.POWER_IF) && ns.Game.learnOf(m).some(([level, move]) => level <= m.level && (C.POWER_HP?.[move] || C.POWER_IF?.[move]?.half)));
+        };
+        slot.best = (native, a, b) => (fast.on && !Array.isArray(b) && !live(a) && inCave()
           ? recall(scene.best, (pairOf(a, b) * 16 + ailment(a)) * 16 + ailment(b), () => Object.freeze(native(a, b))) : native(a, b));
         slot.match = (native, a, b) => (fast.on && inCave() ? recall(scene.match, pairOf(a, b), () => native(a, b)) : native(a, b));
         // 存档整理做过几遍后不会再有变化
@@ -391,7 +397,7 @@
       for (let k = from; level() && k < from + count; k++) {
         const team = [0, 1, 2].map((i) => own[(k * 3 + i) % Math.min(own.length, 30)]);
         if (lent.length && k % 2) team[2] = lent[k % lent.length];
-        if (new Set(team).size < 3) continue;
+        if (new Set(team).size < 3 || G.isArceus && team.filter((uid) => G.isArceus(G.getMon(uid)?.id ?? lentMons.get(uid)?.id)).length > 1) continue;
         if (k > from && Date.now() - startedAt > 1500) break;
         const args = [team, themes[k % themes.length].key, k % 3 ? 1 : 100, 'check:' + k, 'detail', 0, k % 4 < 2 ? 'night' : 'day'];
         for (let round = 0, same = false; level() && !same;) {

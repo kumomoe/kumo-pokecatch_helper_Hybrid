@@ -52,6 +52,20 @@
   // 方块首领自己一条线：出了错只停它，不耽误糖果和团闪
   const BLOC_MS = 300000;
   let blocBusy = false, blocStop = '', blocStopAt = 0, blocRetryAt = 0, blocWaitAt = 0;
+  // blocWhy：开不了打在等什么，从什么时候开始等。等满十分钟，页面看不见也照样开打
+  let blocWhy = '', blocSince = 0, blocSeen = 0;
+  const LATE_MS = 600000;
+  const blocWaits = why => {
+    const now = Date.now();
+    // 隔了三分钟以上没再等过，就是另一回事了，重新计时
+    if (now - blocSeen > 180000) { blocSince = now; blocWhy = ''; }
+    blocSeen = now;
+    // 获得卡片一两秒就点掉了，等满半分钟才值得写
+    if (why && why !== blocWhy && now - blocSince >= 30000) { blocWhy = why; log('方块首领等着打第 ' + ((dailyState?.bloc.runs || 0) + 1) + ' 次：' + why); }
+  };
+  const blocFree = () => { if (blocWhy) log('方块首领不用等了，等了 ' + Math.max(1, Math.round((Date.now() - blocSince) / 60000)) + ' 分钟'); blocWhy = ''; blocSince = blocSeen = 0; };
+  // 开着窗口就开不了打，先别去配队：以前每 80 秒白算一支
+  const openWindow = () => { const box = document.querySelector('#modal-root.open'); return box ? '游戏里开着窗口' + (box.querySelector('h2,h3')?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24).replace(/^(.+)$/, '「$1」') : ''; };
   const dailyAllowed = () => dailyAuto || uses('daily') && !(failed.get('daily') > Date.now());
   const blocReady = () => {
     if (!config.daily.bloc || Date.now() < blocRetryAt || blocStop || !dailyState?.ready || !fightable(dailyState.bloc)) return false;
@@ -61,12 +75,12 @@
     return Date.now() - blocWaitAt > 120000;
   };
   async function simTeam(key) { dailyNote = '正在给' + DAILY[key] + '配队'; try { await globalThis.SpiderSimTeam(key); await readDaily(); } finally { dailyNote = ''; } }
-  const ask = op => new Promise(resolve => {
+  const ask = (op, more) => new Promise(resolve => {
     const id = ++seq, done = event => { const reply = JSON.parse(event.detail); if (reply.id === id) { finish(reply); } };
     const finish = reply => { clearTimeout(timer); document.removeEventListener('spider-daily-result', done); resolve(reply); };
     const timer = setTimeout(() => finish({ error: '游戏没有回应' }), 4000);
     document.addEventListener('spider-daily-result', done);
-    document.dispatchEvent(new CustomEvent('spider-daily-request', { detail: JSON.stringify({ id, op }) }));
+    document.dispatchEvent(new CustomEvent('spider-daily-request', { detail: JSON.stringify({ ...more, id, op }) }));
   });
   const leftOf = part => part && !part.why;
   // 没选队伍、有队员在外面都不要紧：开打前会先模拟一支现在能上的队伍放进去
@@ -86,7 +100,7 @@
       const wants = lit.candy && fightable(s.candy) || lit.raid && raid.ready, bloc = lit.bloc && fightable(s.bloc), none = !Object.values(lit).some(Boolean);
       return {
         running, ready: !dailyStop && !!(running || (s.ready && wants)), pending, done: !pending && !none && !running && !wants && !bloc && !blocBusy, quick: blocBusy || blocReady(),
-        note: candy ? '糖果工厂第 ' + s.candy.floor + ' 层' : raid.running ? '每日团闪 ' + raid.note : dailyStop || (Date.now() - hintAt < 15000 ? hint : '') || (none ? '先点亮要打的' : dailyNote || blocStop),
+        note: candy ? '糖果工厂第 ' + s.candy.floor + ' 层' : raid.running ? '每日团闪 ' + raid.note : dailyStop || (Date.now() - hintAt < 15000 ? hint : '') || (none ? '先点亮要打的' : dailyNote || blocStop || (blocWhy && '方块首领等着：' + blocWhy)),
       };
     },
     async start() {
@@ -114,6 +128,8 @@
     // 方块使用游戏原生战斗动画。次数变化且动画播完，才允许下一次。
     async quick() {
       if (blocBusy || !dailyAllowed() || !blocReady()) return;
+      const shut = openWindow();
+      if (shut) { blocWaits(shut); blocRetryAt = Date.now() + 5000; return; }
       blocBusy = true;
       const page = globalThis.SpiderPage, who = 'daily-bloc';
       const fail = text => { blocStop = text; blocStopAt = Date.now(); log(text); };
@@ -126,13 +142,15 @@
           for (let i = 0; i < 30; i++) {
             if (!config.daily.bloc || !dailyAllowed()) return;
             if (page && (page.inUse(who) || !page.borrow('raid',who))) {
+              if (i === 29) blocWaits(page.inUse(who) ? '别的任务正用着游戏页面' : openWindow() || '您正在操作游戏页面');
               page.want(who);
               await new Promise(resolve => setTimeout(resolve,600));
               continue;
             }
             page?.lock(who,6000);
-            result = await ask('bloc');
+            result = await ask('bloc', { late: Date.now() - blocSeen < 180000 && Date.now() - blocSince > LATE_MS });
             if (!result.busy) break;
+            if (i === 29) blocWaits(result.why);
             await new Promise(resolve => setTimeout(resolve, 600));
           }
           if (!result || result.busy) {
@@ -142,6 +160,7 @@
             return;
           }
           if (!result.ok) return fail(result.error || '方块首领：未能确认开战');
+          blocFree();
           log('方块首领开始第 ' + (before + 1) + ' 次');
           // 一场动画固定两分半，网页卡时更久。玩家中途走开，动画就结束，次数开打时已经记上
           for (const until = Date.now() + BLOC_MS; Date.now() < until;) {

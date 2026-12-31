@@ -9,6 +9,8 @@
 
   const slotId = (slot) => String(slot.id == null ? slot.start : slot.id);
   const cfg = () => PCC.data.under;
+  // 守卫另有一张掉落表（g）；没有时和普通层一样
+  const weightOf = (x, band, guard) => ((guard && x.g) || x.w)[band] || 0;
   const fossilCache = new WeakMap();
 
   /* Underground.bandOf：楼层所在的奖励档 */
@@ -440,12 +442,13 @@
     let money = 0, shards = 0, fossils = 0, plates = 0, itemsTotal = 0;
     const GTC = gemTierCount(), geodes = Array(GTC).fill(0), items = {};
     const addRoll = (b, isGuard, rolls) => {
-      const active = pool.filter((x) => (x.w[b] || 0) > 0 && (!isGuard || x.guard));
-      const sumW = active.reduce((a, x) => a + (x.w[b] || 0), 0);
+      const weight = (x) => weightOf(x, b, isGuard);
+      const active = pool.filter((x) => weight(x) > 0 && (!isGuard || x.guard));
+      const sumW = active.reduce((a, x) => a + weight(x), 0);
       if (!(sumW > 0)) return;
       const gMult = isGuard ? (L.guardMult || 3) : 1;
       for (const x of active) {
-        const p = rolls * (x.w[b] / sumW);
+        const p = rolls * (weight(x) / sumW);
         if (x.kind === 'money') money += p * (L.money[b] || 0) * gMult;
         else if (x.kind === 'shards') shards += p * (L.shards[b] || 0) * gMult;
         else if (x.kind === 'geode' && x.tier >= 0 && x.tier < GTC) geodes[x.tier] += p;
@@ -593,9 +596,10 @@
       return Math.floor(t) + (fa() < t % 1 ? 1 : 0);
     };
     const rollOne = (b, isGuard, fa, floor) => {
-      const active = pool.filter((x) => (x.w[b] || 0) > 0 && (!isGuard || x.guard));
+      const weight = (x) => weightOf(x, b, isGuard);
+      const active = pool.filter((x) => weight(x) > 0 && (!isGuard || x.guard));
       if (!active.length) return;
-      const picked = pickW(active, (x) => x.w[b], fa);
+      const picked = pickW(active, weight, fa);
       const gMult = isGuard ? (L.guardMult || 3) : 1;
       if (picked.kind === 'money') {
         sum.money += (L.money[b] || 0) * gMult;
@@ -637,7 +641,7 @@
         const pType = pickW(platesLeft, (p) => (theme.types.indexOf(p) >= 0 ? plateTheme : 1), fa);
         platesLeft.splice(platesLeft.indexOf(pType), 1);
         const geoAct = active.filter((x) => x.kind === 'geode');
-        const gt = geoAct.length ? pickW(geoAct, (x) => x.w[b], fa).tier : 0;
+        const gt = geoAct.length ? pickW(geoAct, weight, fa).tier : 0;
         if(opts?.highOnly82)return; // 石板的备用晶洞档位不计作直接掉落。
         const entry = { floor, guard: isGuard, k: 'plate', type: pType, name: (PCC.data.plateNames && PCC.data.plateNames[pType]) || pType, t: gt };
         sum.plates.push(entry);

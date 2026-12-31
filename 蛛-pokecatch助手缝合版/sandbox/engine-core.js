@@ -311,7 +311,7 @@
       stones: ((ns.Mega && ns.Mega.GEMS) || []).map(g => [g.key, g.mega, forms.base[g.mega], g.region || 'kalos']),
     };
     const data = {
-      v: 9, mega,
+      v: 10, mega,
       giftEggIds:Array.from(new Set(S.CHAPTERS.flatMap(ch=>ch.steps).flatMap(x=>x.kind==='egg'?[].concat(x.id):Object.keys(x.loot||{}).filter(k=>k.startsWith('egg:')).map(k=>parseInt(k.slice(4),10))))),
       solo: C.SOLO===true, build: Object.assign({ bundle: '', version: String(C.VERSION || '?') }, info || {}),
       seeds: seeds.seeds, seedsOk: seeds.ok,
@@ -341,7 +341,7 @@
         loot: {
           money: loot.MONEY || [], fight: loot.FIGHT || [], shards: loot.SHARDS || [], guardShards: loot.GUARD_SHARDS || [],
           guardMult: loot.GUARD_MULT || 3, wallRolls: loot.WALL_ROLLS || 2, guardRolls: loot.GUARD_ROLLS || 2, plateTheme: loot.PLATE_THEME || 4,
-          items: (loot.ITEMS || []).map((x) => ({ id: x.id, kind: x.kind, guard: !!x.guard, tier: x.tier == null ? null : x.tier, of: x.of || null, w: x.w })),
+          items: (loot.ITEMS || []).map((x) => ({ id: x.id, kind: x.kind, guard: !!x.guard, tier: x.tier == null ? null : x.tier, of: x.of || null, w: x.w, ...(x.g ? { g: x.g } : {}) })),
           itemRegs: (() => {
             const out = {}, evos = Object.values(ns.EVOLUTIONS || {}).reduce((a, l) => a.concat(l || []), []);
             const ids = new Set();
@@ -729,12 +729,13 @@
       let money = 0, items = 0, shards = 0, fossils = 0, candy = 0;
       const GTC = geodeTierCount(), geodes = Array(GTC).fill(0);
       const addRoll = (b, isGuard, rolls) => {
-        const active = pool.filter((x) => (x.w[b] || 0) > 0 && (!isGuard || x.guard) && (x.tier !== 4 || ns.Mega?.open?.()));
-        const sumW = active.reduce((a, x) => a + (x.w[b] || 0), 0);
+        const weight = (x) => ((isGuard && x.g) || x.w)[b] || 0;
+        const active = pool.filter((x) => weight(x) > 0 && (!isGuard || x.guard) && (x.tier !== 4 || ns.Mega?.open?.()));
+        const sumW = active.reduce((a, x) => a + weight(x), 0);
         if (!(sumW > 0)) return;
         const gMult = isGuard ? (L.GUARD_MULT || 3) : 1;
         for (const x of active) {
-          const p = rolls * (x.w[b] / sumW);
+          const p = rolls * (weight(x) / sumW);
           if (x.kind === 'money') money += p * (L.MONEY[b] || 0) * gMult;
           else if (x.kind === 'shards') shards += p * (L.SHARDS[b] || 0) * gMult;
           else if (x.kind === 'geode' && x.tier >= 0 && x.tier < GTC) geodes[x.tier] += p;

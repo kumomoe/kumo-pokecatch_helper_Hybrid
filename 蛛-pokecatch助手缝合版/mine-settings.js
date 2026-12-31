@@ -26,7 +26,7 @@
   };
   // 想要的奖励，按重要程度排；空着就是照旧以至尊、传说为先
   const wantMax=3;
-  const wantsOf=value=>(Array.isArray(value)?value:[]).filter((key,i,list)=>typeof key==='string'&&/^[a-z]+(:[a-z0-9-]+)?$/.test(key)&&list.indexOf(key)===i).slice(0,wantMax);
+  const wantsOf=value=>(Array.isArray(value)?value:[]).filter((key,i,list)=>typeof key==='string'&&/^[a-z]+(:[a-z0-9-]+)?$/.test(key)&&!/(^|-)berry$/.test(key)&&list.indexOf(key)===i).slice(0,wantMax);
   // 不参与排班的精灵：单独点亮保留的，加上「保留配队」里的
   const reservedUids=value=>(Array.isArray(value)?value:value?[value]:[]).flatMap(team=>team?.uids||[]);
   const keptUids=data=>[...new Set([...(Array.isArray(data[keys.excluded])?data[keys.excluded]:[]),...reservedUids(data[keys.reserved])]

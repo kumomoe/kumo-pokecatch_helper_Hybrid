@@ -54,7 +54,7 @@
       bloc: { playing: !!ns().Screens.bloc?.playing?.(), why: blocWhy, text: WHY[blocWhy] || '', boss: BlocBoss.today()?.boss || 0, taste: BlocBoss.today()?.taste || '', runs: BlocBoss.runsToday(), perDay: BlocBoss.perDay(), team: team(BlocBoss.picked()) },
     };
   }
-  function act(op) {
+  function act(op, late) {
     const { CandyRun, BlocBoss } = ns();
     const now = state();
     if (!now?.ready) return { error: '游戏还没准备好，或者存档在别的标签页里' };
@@ -65,13 +65,18 @@
       if (card) { card.click(); return { busy: true }; }
       if (now.bloc.why) return { error: '方块首领：' + now.bloc.text };
       const { Screens, App } = ns();
-      if (document.hidden || Screens.bloc.playing() || document.querySelector('#modal-root.open')) return { busy:true };
+      // 说清楚在等什么：以前只回「忙」，挡了一夜也看不出是哪个窗口
+      const box = document.querySelector('#modal-root.open');
+      if (box) return { busy: true, why: '游戏里开着窗口' + ((box.querySelector('h2,h3')?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24).replace(/^(.+)$/, '「$1」')) };
+      if (Screens.bloc.playing()) return { busy: true, why: '上一场的动画还没放完' };
+      // 看不见时放不了动画，先等；等太久就照样开打，免得当天这一次作废
+      if (document.hidden && !late) return { busy: true, why: '游戏页面没有显示在屏幕上' };
       if (App.current !== 'raid' || Screens.raid.page() !== 'bloc') {
         Screens.raid.open('bloc');
-        return { busy:true };
+        return { busy: true, why: '正在打开方块首领的页面' };
       }
       const go = document.querySelector('#screen-raid.active [data-bb-go]');
-      if (!go || go.disabled || !go.getClientRects().length) return { busy:true };
+      if (!go || go.disabled || !go.getClientRects().length) return { busy: true, why: '「攻击」按钮还不能点' };
       go.click();
       return BlocBoss.runsToday() === now.bloc.runs + 1 || Screens.bloc.playing() ? {ok:true} : { error:'方块首领：没有确认开战，请查看游戏页面' };
     }
@@ -88,9 +93,9 @@
     if (game?.S?.trainer && ns().CandyRun) factorySwitch(game, !!game.S.candy?.run || ns().Adventure?.state?.tower?.kind === 'candy');
   }, 1000);
   document.addEventListener('spider-daily-request', event => {
-    const { id, op } = JSON.parse(event.detail);
+    const { id, op, late } = JSON.parse(event.detail);
     let reply;
-    try { reply = { id, ...(op === 'state' ? { state: state() } : act(op)) }; }
+    try { reply = { id, ...(op === 'state' ? { state: state() } : act(op, late)) }; }
     catch (error) { reply = { id, error: String(error?.message || error) }; }
     document.dispatchEvent(new CustomEvent('spider-daily-result', { detail: JSON.stringify(reply) }));
   });

@@ -65,9 +65,26 @@
       const multi = typeless ? null : C.MULTI_HIT[key], effect = ns.STATUS.MOVES[key];
       return {
         type, phys: cat === 'phys', power, acc, min, typeless: !!typeless, fire: type === 'fire',
-        multi: multi == null ? 0 : multi === '2-5' ? -1 : multi, each: ns.MOVES[key]?.power || 0,
+        multi: multi == null ? 0 : multi === '2-5' ? -1 : multi, each: ns.MOVES[key]?.power || 0, vary: typeless ? null : varyOf(key),
         tri: effect?.[0] === 'tri', status: effect ? CODE[effect[0]] || 0 : 0, chance: effect ? Math.min(effect[1], ns.STATUS.capOf(key)) : 0, drain: C.DRAIN?.[key] || 0,
       };
+    }
+    // 威力会变的招式（v0.6.40 起）：byStatus 看双方的异常状态，byHp 看血量。都没有就是固定威力
+    function varyOf(key) {
+      const hp = C.POWER_HP?.[key], when = C.POWER_IF?.[key];
+      if (!hp && !when) return null;
+      const list = (names) => names && NAMES.map((name) => names.includes(name));
+      return { base: G.movePower(key), hp, byHp: !!(hp || when.half), foe: list(when?.foe), self: list(when?.self), fullAtk: !!when?.fullAtk, cure: !!when?.cure };
+    }
+    const part = (hp, max) => Math.min(1, Math.max(0, hp / Math.max(1, max)));
+    // 现在的威力是平时的几倍。a、b 是场上的双方，要用到血量；sa、sb 是异常状态
+    function powerNow(vary, a, b, sa, sb) {
+      const { hp } = vary;
+      if (hp) {
+        if (hp.low) { const left = Math.floor(48 * part(a.hp, a.max)); return hp.low.find(([top]) => left <= top)[1] / vary.base; }
+        return Math.max(1 / vary.base, hp.foe ? part(b.hp, b.max) : part(a.hp, a.max));
+      }
+      return !(vary.foe ? vary.foe[sb] : vary.self ? vary.self[sa] : b.hp * 2 <= b.max) ? 1 : vary.fullAtk ? 2 / ATK[sa] : 2;
     }
     // 招式表对某种属性的对手：克制、本系和天气加成都是固定的
     function listOf(a, b) {
@@ -82,6 +99,8 @@
         moves,
         // 能稳定打倒对手时的挑选顺序：命中高的先，再看威力
         finish: moves.filter((x) => x.worth !== 0).sort((x, y) => y.move.acc - x.move.acc || y.move.power - x.move.power || x.order - y.order),
+        // 有看血量的招式时，每次出手都要重新挑
+        live: moves.some((x) => x.worth !== 0 && x.move.vary?.byHp),
         tricks: a.book.tricks.filter((x) => eff(x.type, b.types, true) !== 0 && !b.immune[x.status]).reverse(),
       };
     }
@@ -104,37 +123,37 @@
     const gapOf = (a, b) => (gaps[a.level - b.level + 200] ??= C.LEVEL_GAP ** (a.level - b.level));
 
     // 一招打出去的固定部分；之后只差会心和浮动
-    function hitOf(a, b, sa, sb, move, bonus, worth) {
+    function hitOf(a, b, sa, sb, move, bonus, worth, times = 1) {
       const force = move.phys ? a.stats.atk * ATK[sa] : a.stats.spa * SPA[sa], guard = move.phys ? b.stats.def * DEF[sb] : b.stats.spd * SPD[sb], gap = gapOf(a, b);
       const baseOf = (power) => ((2 * a.level / 5 + 2) * power * force / guard / 50 + 2) * bonus * worth * gap;
       const { multi } = move;
-      return { move, nothing: !(move.power > 0), acc: move.acc, worth, base: baseOf(move.power), hits: Array.isArray(multi) ? multi.map(baseOf) : multi, each: multi && !Array.isArray(multi) ? baseOf(move.each) : 0 };
+      return { move, nothing: !(move.power > 0), acc: move.acc, worth, base: baseOf(move.power * times), hits: Array.isArray(multi) ? multi.map(baseOf) : multi, each: multi && !Array.isArray(multi) ? baseOf(move.each) : 0 };
     }
     // 甲打乙时平时选哪一招：期望伤害最高的
-    function bestOf(a, b, sa, sb) {
+    function bestOf(a, b, sa, sb, me, you) {
       const { moves } = listOf(a, b), base = 2 * a.level / 5 + 2;
       const atk = a.stats.atk * ATK[sa], spa = a.stats.spa * SPA[sa], def = Math.max(1, b.stats.def * DEF[sb]), spd = Math.max(1, b.stats.spd * SPD[sb]);
       let top = 0, best = null;
       for (let i = 0; i < moves.length; i++) {
-        const x = moves[i], { move } = x;
-        const value = (base * move.power * (move.phys ? atk : spa) / (move.phys ? def : spd) / 50 + 2) * x.aim * x.worth;
+        const x = moves[i], { move } = x, { vary } = move;
+        const value = (base * (vary && !vary.cure ? move.power * powerNow(vary, me, you, sa, sb) : move.power) * (move.phys ? atk : spa) / (move.phys ? def : spd) / 50 + 2) * x.aim * x.worth;
         if (value > top) { top = value; best = x; }
       }
-      if (best) return hitOf(a, b, sa, sb, best.move, best.bonus, best.worth);
+      if (best) return hitOf(a, b, sa, sb, best.move, best.bonus, best.worth, best.move.vary ? powerNow(best.move.vary, me, you, sa, sb) : 1);
       if (moves.length) return hitOf(a, b, sa, sb, moveOf('struggle', ns.MOVES.struggle, G.movePower('struggle'), G.moveAcc('struggle'), 0, true), 1, 1);
       const { key, power, acc, typeless } = G.bestMoveAgainst(a.mon, b.types), move = ns.MOVES[key] || {};
       return hitOf(a, b, sa, sb, moveOf(key, move, power, acc, 0, typeless), typeless ? 1 : (a.types.includes(move.type) ? 1.5 : 1) * weather(move.type), typeless ? 1 : eff(move.type, b.types));
     }
     // 能稳定打倒对手时改用命中最高的一招。按挑选顺序留下「伤害比前面都高」的几招，用时取第一个够的
-    function killsOf(a, b, sa, sb) {
+    function killsOf(a, b, sa, sb, me, you) {
       const { finish } = listOf(a, b), base = 2 * a.level / 5 + 2, gap = gapOf(a, b), list = [];
       const atk = a.stats.atk * ATK[sa], spa = a.stats.spa * SPA[sa], def = b.stats.def * DEF[sb], spd = b.stats.spd * SPD[sb];
       let reach = 0;
       for (let i = 0; i < finish.length; i++) {
-        const x = finish[i], { move } = x;
-        let least = Math.max(1, Math.floor((base * move.min * (move.phys ? atk : spa) / (move.phys ? def : spd) / 50 + 2) * x.bonus * x.worth * gap * .85));
+        const x = finish[i], { move } = x, more = move.vary ? powerNow(move.vary, me, you, sa, sb) : 1;
+        let least = Math.max(1, Math.floor((base * (move.min * more) * (move.phys ? atk : spa) / (move.phys ? def : spd) / 50 + 2) * x.bonus * x.worth * gap * .85));
         if (a.foe) least = Math.max(1, Math.round(least * FOE_CUT));
-        if (least > reach) { reach = least; list.push({ least, hit: hitOf(a, b, sa, sb, move, x.bonus, x.worth) }); }
+        if (least > reach) { reach = least; list.push({ least, hit: hitOf(a, b, sa, sb, move, x.bonus, x.worth, more) }); }
       }
       return { reach, list };
     }
@@ -148,8 +167,11 @@
       }
       return pair;
     }
-    const bestIn = (pair, b, s) => (pair.best[s] ??= bestOf(pair.as, b, s >> 3, s & 7));
-    const killsIn = (pair, b, s) => (pair.kills[s] ??= killsOf(pair.as, b, s >> 3, s & 7));
+    // me、you 是场上的双方；只看对阵分时按满血算
+    const full = (p) => ({ hp: p.max, max: p.max });
+    const now = (m, p) => (m.p === p ? m : { hp: m.hp, max: p.max });
+    const bestIn = (pair, b, s, me, you) => (me && listOf(pair.as, b).live ? bestOf(pair.as, b, s >> 3, s & 7, now(me, pair.as), you) : pair.best[s] ??= bestOf(pair.as, b, s >> 3, s & 7, full(pair.as), full(b)));
+    const killsIn = (pair, b, s, me, you) => (me && listOf(pair.as, b).live ? killsOf(pair.as, b, s >> 3, s & 7, now(me, pair.as), you) : pair.kills[s] ??= killsOf(pair.as, b, s >> 3, s & 7, full(pair.as), full(b)));
     // 换人看的对阵分：双方各要几下打倒对手
     const turnsOf = (a, b) => {
       const hit = bestIn(pairOf(a, b), b, 0);
@@ -190,9 +212,15 @@
         road = Array.isArray(base.road);
       }
       // 游戏按「是不是同一份存档」记住哪些精灵属于玩家（影响异色加成），所以每趟都换一个新的外壳
-      const own = mons.map(({ hp, status, ...mon }) => JSON.parse(JSON.stringify(mon))), uids = own.map((m) => m.uid);
+      const fresh = ({ hp, status, ...mon }) => JSON.parse(JSON.stringify(mon));
+      const own = mons.map(fresh), uids = own.map((m) => m.uid);
+      // v0.6.40 起，队里的阿尔宙斯每场会换成仓库里同色的、最克制对手的那个形态
+      const god = typeof G.godFaces === 'function' && mons.find((m) => G.isArceus(m.id));
+      if (god && mons.filter((m) => G.isArceus(m.id)).length > 1) throw new Error('一队只能有一只阿尔宙斯');
+      const others = god ? G.S.mons.filter((m) => G.isArceus(m.id) && !m.shiny === !god.shiny && !uids.includes(m.uid)).map(fresh) : [];
       base.adv.node = 0;
-      return { ...base, mons: own, team: uids, road: [...uids] };
+      delete base.adv.face;
+      return { ...base, mons: [...own, ...others], team: uids, road: [...uids] };
     }
 
     // full 为真时连同逐层记录、对手名单一起给出，字段和游戏自己的结果同名
@@ -231,8 +259,22 @@
       const team = G.S.team.map((uid) => {
         const mon = { ...G.getMon(uid) }, profile = profileOf(mon, nameOf(mon));
         delete mon.hp;
-        return { mon, p: profile, max: profile.max, hp: profile.max, status: 0, sleep: 0, bit: 0, confused: 0, missed: false, sr: 0, lent: !!mon.lent, open: !G.capped(mon), gained: 0 };
+        const member = { mon, p: profile, max: profile.max, hp: profile.max, status: 0, sleep: 0, bit: 0, confused: 0, missed: false, sr: 0, lent: !!mon.lent, open: !G.capped(mon), gained: 0 };
+        const faces = road && !mon.lent && G.godFaces ? G.godFaces(G.getMon(uid)) : [];
+        // 第一个是它自己，其余按仓库里的顺序；own 记着自己排在第几
+        if (faces.length > 1) { member.faces = faces.map((f) => ({ p: f.uid === uid ? null : profileOf({ ...f }, nameOf(f)), missed: false })); member.own = member.face = faces.findIndex((f) => f.uid === uid); }
+        return member;
       });
+      const faceOf = (m, i) => m.faces[i].p || m.self || m.p;
+      const wear = (m, i) => {
+        if (i === m.face) return;
+        if (m.face === m.own) m.self = m.p;
+        m.faces[m.face].missed = m.missed;
+        m.p = faceOf(m, i); m.missed = m.faces[i].missed; m.face = i;
+        const left = m.hp / m.max;
+        m.max = m.p.max;
+        m.hp = Math.max(1, Math.round(m.max * left));
+      };
       let order = [...team], line = road ? [...team] : null;
       const shuffle = (list) => {
         const out = [...list];
@@ -275,6 +317,12 @@
         const kind = route.kinds[node] ||= foeOf(spot);
         const foe = { p: kind, max: kind.max, hp: kind.max, status: 0, sleep: 0, bit: 0, confused: 0, missed: false, sr: 0 };
         for (const m of team) { m.confused = 0; m.sr = 0; }
+        for (const m of team) {
+          if (!m.faces || !(m.hp > 0)) continue;
+          let top = m.face, score = matchOf(m.p, kind) + .05;
+          m.faces.forEach((f, i) => { if (i !== m.face) { const value = matchOf(faceOf(m, i), kind); if (value > score) { top = i; score = value; } } });
+          wear(m, top);
+        }
         // 出场顺序：对阵分高的先上，同分照原来的先后
         const ready = [];
         for (const m of line) {
@@ -296,6 +344,12 @@
             const amount = kind.xp * (m === ally ? C.XP_ACTIVE_BONUS : 1) * xpBuff;
             m.gained += Math.round(amount);
             if (m.lent) continue;
+            // 换了形态时，经验仍记在原来那只身上，场上这只不变
+            if (m.faces && m.face !== m.own) {
+              delete m.mon.hp;
+              if (G.gainXp(m.mon, amount).levels) { m.self = profileOf(m.mon, nameOf(m.mon)); m.open = !G.capped(m.mon); }
+              continue;
+            }
             m.mon.hp = m.hp;
             if (G.gainXp(m.mon, amount).levels) {
               m.p = profileOf(m.mon, nameOf(m.mon)); m.max = m.p.max; m.hp = Math.min(m.mon.hp, m.max); m.open = !G.capped(m.mon);
@@ -341,14 +395,14 @@
           }
           if (!skip) {
             rng();   // 选目标
-            const pair = pairOf(me.p, you.p), s = me.status * 8 + you.status, kills = killsIn(pair, you.p, s);
+            const pair = pairOf(me.p, you.p), s = me.status * 8 + you.status, kills = killsIn(pair, you.p, s, me, you);
             let hit = null, trick = null;
             if (kills.reach >= you.hp) hit = kills.list.find((k) => k.least >= you.hp).hit;
             else for (const x of listOf(me.p, you.p).tricks) if (canGet(you, x.status)) { trick = x; break; }
-            if (trick && (rng() < C.STATUS_MOVE_CHANCE || bestIn(pair, you.p, s).move.typeless)) {
+            if (trick && (rng() < C.STATUS_MOVE_CHANCE || bestIn(pair, you.p, s, me, you).move.typeless)) {
               if (!(rng() * 100 >= trick.chance * (hard[trick.status] ? resist(you) : 1))) { inflict(you, trick.status); calm = 0; }
             } else {
-              hit ||= bestIn(pair, you.p, s);
+              hit ||= bestIn(pair, you.p, s, me, you);
               let damage = 0;
               if (!hit.nothing) {
                 if (me.missed) me.missed = false;
@@ -373,6 +427,8 @@
                 you.hp = Math.max(0, before - damage);
                 if (hit.move.drain) me.hp += Math.min(me.max - me.hp, Math.max(1, Math.ceil(me.max * hit.move.drain)));
                 if (you.hp > 0) {
+                  // 唤醒巴掌、清醒：打中后顺带治好对方的异常状态
+                  if (hit.move.vary?.cure && hit.move.vary.foe[you.status]) { you.status = you.sleep = you.bit = 0; }
                   if (you.status === FREEZE && hit.move.fire) you.status = 0;
                   const { status, tri, chance } = hit.move;
                   if (status || tri) {
@@ -405,7 +461,7 @@
         steps++;
         const spot = nodes[node];
         if (spot.type === 'heal') {
-          for (const m of team) { m.hp = m.max; m.status = m.sleep = m.confused = m.bit = 0; }
+          for (const m of team) { if (m.faces) wear(m, m.own); m.hp = m.max; m.status = m.sleep = m.confused = m.bit = 0; }
           line = [...order];
           node++;
         } else {

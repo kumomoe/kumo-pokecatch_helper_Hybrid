@@ -191,7 +191,7 @@ test('原生方块按钮仅在动画空闲时点击，菜单没打开先正常�
   let playing=false, clicked=0, opened=false;
   c.__SPIDER_ROAD_NS__={Game:{S:{mons:[]}},BlocBoss:base,CandyRun:{...base,run:()=>null,best:()=>0},App:{current:'raid'},Screens:{bloc:{playing:()=>playing},raid:{page:()=>opened?'bloc':'home',open(){opened=true}}}};
   c.document.querySelector=s=>s.includes('data-bb-go')?{getClientRects:()=>[1],click(){clicked++;playing=true}}:null;
-  vm.runInContext(read('daily-main.js').replace('  function act(op)', '  window.act=act;function act(op)'),c);
+  vm.runInContext(read('daily-main.js').replace('  function act(op, late)', '  window.act=act;function act(op, late)'),c);
   assert.equal(c.act('bloc').busy,true);assert.equal(clicked,0);
   assert.equal(c.act('bloc').ok,true);assert.equal(c.act('bloc').busy,true);assert.equal(clicked,1);
 });

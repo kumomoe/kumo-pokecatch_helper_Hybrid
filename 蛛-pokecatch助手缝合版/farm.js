@@ -121,8 +121,11 @@
   const gate = save => (save?.adv?.badges||[]).includes('Maître Kalos') || Number(save?.adv?.unlocked)>100;
   const pusher = () => visible('#screen-casino.active .cs-uauto');
   const weekly = () => visible('#screen-raid.active [data-mr-go], #screen-raid.active [data-mr-hb-go]');
-  const acknowledgedRewards=new WeakSet();
-  const captureContinueLabels=new Set(['continuer','continue','continuar','fortfahren','weiter','继续','繼續','계속','続ける','続行']);
+  // 点过的按钮记下时间和次数：一次没点掉隔几秒再点，不会点一次就不管了
+  const rewardClicks=new WeakMap();
+  // 游戏八种语言里的「继续」和「太棒了！」
+  const obtainedLabels=new Set(['continuer','continue','continuar','fortfahren','weiter','继续','繼續','계속','つづける','続ける','続行',
+    'super','awesome','great','¡genial','太棒了','좋아','やった']);
   let autoConfirmReward=false;
   let autoOptimizeRaid=true;
   let autoEatBerry=false;
@@ -145,11 +148,18 @@
     const r=(Math.random()+Math.random())/2;
     return Math.round(base*(minRatio+(maxRatio-minRatio)*r));
   }
-  function shinyCaptureConfirm(){
-    // 刷取时玩家可能停在任何一页，刚捕到的异色、第一次抓到的新精灵会在那里弹出确认
-    if(!on('adventure')&&!job&&queueTimer===null&&!loopRun)return null;
-    const button=visible('#modal-root.open .dexcard-modal:has(.dc-head h2 .shiny-mk, .dc-head .dc-new):has(.dc-hero.caught) .modal-actions > button.gold:only-child');
-    return button&&captureContinueLabels.has(button.textContent.trim().toLowerCase())?button:null;
+  // 抓到、孵出、换到、领到、兑换到精灵，游戏都用同一张图鉴卡收尾，下面只有一个金色按钮。停在哪一页都算。
+  // 精灵详情（mon-card）和交换窗口也可能只有一个金色按钮，那是给玩家选的，不碰
+  function obtainedCard(){
+    const button=visible('#modal-root.open .dexcard-modal:not(.mon-modal,.ot-dlg):has(.dexcard.v2:not(.mon-card) .dc-hero.caught) .modal-actions > button.gold:only-child');
+    return button&&obtainedLabels.has(button.textContent.trim().toLowerCase().replace(/\s*[!！]+$/,''))?button:null;
+  }
+  // 返回真表示这次不用点：刚点过，或者点了好几次都没反应
+  function clickedReward(button){
+    const seen=rewardClicks.get(button);
+    if(seen&&(Date.now()-seen.at<3000||seen.count>=5))return true;
+    rewardClicks.set(button,{at:Date.now(),count:(seen?.count||0)+1});
+    return false;
   }
   // 选宝石的窗口：扫荡打完联盟自动弹出的才跳过，玩家自己点开的不碰
   let skipLeagueGem=false, sweepSeenAt=0, gemOpenedAt=0;
@@ -163,22 +173,31 @@
   }
   function rewardPending(){
     const skipGemBtn=skipLeagueGem?visible('#modal-root.open .lgp-modal .modal-actions > button.ghost, #modal-root.open .lgp-modal button.ghost'):null;
-    if(skipGemBtn&&!acknowledgedRewards.has(skipGemBtn)&&gemPopped(skipGemBtn)&&gameLoaded()){
-      acknowledgedRewards.add(skipGemBtn);
+    if(skipGemBtn&&gemPopped(skipGemBtn)&&gameLoaded()&&!clickedReward(skipGemBtn)){
       setTimeout(()=>{
         if(skipLeagueGem&&skipGemBtn.isConnected&&gameLoaded())skipGemBtn.click();
       },jitter(350,0.8,1.3));
       return true;
     }
-    const button=visible('#modal-root.open .gf-modal .modal-actions > button')||shinyCaptureConfirm();
-    if(button&&autoConfirmReward&&!document.hidden&&!acknowledgedRewards.has(button)&&gameLoaded()){
-      acknowledgedRewards.add(button);
+    const button=visible('#modal-root.open .gf-modal .modal-actions > button')||obtainedCard();
+    if(button&&autoConfirmReward&&gameLoaded()&&!clickedReward(button)){
       setTimeout(()=>{
-        if(autoConfirmReward&&!document.hidden&&button.isConnected&&gameLoaded())button.click();
+        if(autoConfirmReward&&button.isConnected&&gameLoaded())button.click();
       },jitter(850,0.75,1.55));
       return true;
     }
     return !!button||!!visible('#modal-root.open .gf-modal');
+  }
+  // 离线结算、进化汇总、新手提示、「有什么新内容」开着时，自动任务用不了页面。开了一分钟、也一分钟没人动过，才替玩家关
+  const idleWindows=new WeakMap();
+  function closeIdleWindow(){
+    const box=visible('#modal-root.open .dexcard-modal');
+    if(!box||!autoConfirmReward||!gameLoaded())return;
+    const known=box.matches('.gd-tip-modal,.nw-modal')?box.querySelector('.dc-head .dc-x'):box.matches('.oc-modal,.gift-dlg')?box.querySelector('.modal-actions > button.gold:only-child'):null;
+    if(!known||known.disabled||known.matches('.gold')&&!obtainedLabels.has(known.textContent.trim().toLowerCase().replace(/\s*[!！]+$/,'')))return;
+    if(!idleWindows.has(box))idleWindows.set(box,Date.now());
+    if(Date.now()-idleWindows.get(box)<60000||(globalThis.SpiderPage?.idle()??0)<60000||clickedReward(known))return;
+    known.click();
   }
   function watchRewards(){
     const root=q('#modal-root');
@@ -187,6 +206,7 @@
       childList:true,subtree:true,attributes:true,attributeFilter:['class','disabled','hidden','style']
     });
     rewardPending();
+    setInterval(()=>{if(!rewardPending())closeIdleWindow();},1500);
     return true;
   }
   if(!watchRewards()){

@@ -14,7 +14,7 @@
       const boss = raids.bossOn(region.key, day);
       if (!boss) return [];
       const id = raids.formOf?.(boss, region.key, day) || boss;
-      return ns.Game.DEX[id] ? [{ id, name: ns.Game.DEX[id].name, color: region.color, done: !!raids.done?.(region.key) }] : [];
+      return ns.Game.DEX[id] ? [{ id, reg: region.key, name: ns.Game.DEX[id].name, color: region.color, done: !!raids.done?.(region.key) }] : [];
     });
   }
 
@@ -50,31 +50,54 @@
     row.className = ROW;
     row.dataset.sig = signature;
     row.append(...bosses.map(boss => {
-      const item = document.createElement('span');
-      item.className = 'srt-mon' + (boss.done ? ' is-done' : '');
+      const item = document.createElement('span'), coming = boss.reg === next?.reg;
+      item.className = 'srt-mon' + (boss.done ? ' is-done' : '') + (coming ? ' is-next' : '');
       item.style.setProperty('--c', boss.color || 'var(--raid)');
       const label = document.createElement('small');
       label.textContent = (boss.done ? '✓ ' : '') + boss.name;
       item.append(picture(ns, boss), label);
+      if (coming) {
+        const mark = document.createElement('em');
+        mark.className = 'srt-mark';
+        mark.textContent = '下一个';
+        item.append(mark);
+      }
       return item;
     }));
-    if (next) {
-      const line = document.createElement('small');
-      line.className = 'srt-next';
-      line.textContent = '重新抽取的话，会换成 ' + next.name + (next.region ? '（' + next.region + '）' : '') + (next.dup ? '，这只的异色您已经有了' : '');
-      row.append(line);
-    }
     return row;
+  }
+  // 「重新抽取」按钮旁边写明会换成谁：活动页的卡片上有一个，每天第一次抽签的画面里也有一个
+  function tips(next) {
+    for (const button of document.querySelectorAll('#screen-raid [data-raid-reroll], .rd-again button')) {
+      const text = next ? '会换成 ' + next.name + (next.dup ? '（异色您已经有了）' : '') : '';
+      let tip = button.nextElementSibling?.matches('.spider-reroll-tip') ? button.nextElementSibling : null;
+      if (!text) { tip?.remove(); continue; }
+      if (!tip) {
+        tip = document.createElement('span');
+        tip.className = 'spider-reroll-tip';
+        button.after(tip);
+      }
+      if (tip.textContent !== text) tip.textContent = text;
+      // 按钮的宽度跟着语言变，提醒紧挨着它右边
+      if (button.matches('.rh-reroll')) {
+        const left = Math.round(button.offsetLeft + button.offsetWidth + 8) + 'px', top = Math.round(button.offsetTop + button.offsetHeight / 2) + 'px';
+        if (tip.style.left !== left) tip.style.left = left;
+        if (tip.style.top !== top) tip.style.top = top;
+      }
+    }
   }
 
   function render() {
+    if (document.querySelector('.rd-again button')) tips(window.SpiderRaidReroll(names()));
     const card = document.querySelector(CARD);
     const body = card?.querySelector(':scope > .in');
     if (!body) return;
     const ns = names();
     let bosses = [];
     try { bosses = todayBosses(ns); } catch {}
-    const next = bosses.length ? window.SpiderRaidReroll(ns) : null, signature = JSON.stringify([bosses, next]);
+    const next = bosses.length ? window.SpiderRaidReroll(ns) : null;
+    tips(next);
+    const signature = JSON.stringify([bosses, next]);
     const old = body.querySelector(':scope > .' + ROW);
     if (old?.dataset.sig === signature || !old && !bosses.length) return;
     old?.remove();
@@ -96,6 +119,8 @@
     // 游戏刷新卡片时会清掉这一行，跟着补上
     new MutationObserver(schedule).observe(screen, { childList: true, subtree: true });
     window.addEventListener('dayfile', schedule);
+    // 抽签的画面直接加在网页最外层
+    new MutationObserver(records => { if (records.some(({ addedNodes }) => [...addedNodes].some(node => node.querySelector?.('.rd-again')))) schedule(); }).observe(document.body, { childList: true });
     schedule();
     return true;
   }

@@ -161,7 +161,7 @@
       setTimeout(() => { if (prep === mine && !mine.taken) mine.resolve({ error: '模拟页正忙' }); }, 30000);
     });
     prep = null;
-    globalThis.SpiderLog?.note('home', '战斗任务：给' + (LABELS[target.mode] || target.mode) + '配队' + (reply.applied ? '，换上了算好的' : reply.kept ? '，现在的已经够好' : '没成功：' + (reply.error || '没有回应')));
+    globalThis.SpiderLog?.note('home', '战斗任务：给' + (LABELS[target.mode] || target.mode) + '配队' + (reply.applied ? '，换上了算好的' + (reply.count ? ' ' + reply.count + ' 只' : '') : reply.kept ? '，现在的已经够好' : '没成功：' + (reply.error || '没有回应')));
     return reply;
   }
   const LABELS = { mega_raid: '传说超级团体战', world_boss: '阿尔宙斯', candy: '糖果工厂', bloc: '方块首领' };
