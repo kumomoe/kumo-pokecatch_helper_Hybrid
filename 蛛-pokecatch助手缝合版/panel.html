@@ -1104,6 +1104,21 @@
 <section id="egg-module" class="module-content casino-module" hidden aria-labelledby="egg-title">
   <h2 id="egg-title" class="vh">异色</h2>
   <div class="casino-scroll filter-scroll">
+    <section id="boss-page" class="elite-card" aria-label="神兽预测">
+      <div class="bp-head"><strong>神兽预测</strong><span id="bp-total"></span><button id="bp-refresh" type="button">刷新</button></div>
+      <div id="bp-status" role="status">等待游戏数据…</div>
+      <div class="seg" id="bp-mode"><button type="button" aria-pressed="true">捕获序列</button><button type="button" aria-pressed="false">可挑战目标</button></div>
+      <div class="bp-tools">
+        <input id="bp-search" type="search" placeholder="查名字或地区" aria-label="查名字或地区">
+        <select id="bp-type" aria-label="玩法"><option value="">全部玩法</option></select>
+        <select id="bp-span" aria-label="预览球数"><option value="100">100 球</option><option value="500" selected>500 球</option><option value="1000">1000 球</option></select>
+      </div>
+      <label id="bp-all"><input type="checkbox"> 显示未命中的球位</label>
+      <p id="bp-guide"></p>
+      <div id="bp-list" class="road-points"></div>
+      <button id="bp-more" type="button" hidden>再看 30 条</button>
+      <p class="bp-foot">仅预测实际投球，含下一球。未计算增益到期、战斗失败或活动结束。游戏禁止提前读取随机结果，有封号风险。</p>
+    </section>
     <details id="spiky-predict-details" class="elite-card shiny-section">
       <summary>特殊预测</summary>
       <h3 class="special-title">刺刺耳预测</h3>
@@ -1639,5 +1654,5 @@
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
 <script src="compat.js"></script><script src="compat-panel.js"></script>
-<script src="elite-site.js"></script><script src="elite-raise.js"></script><script src="elite-story.js"></script><script src="tower-pen-panel.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="home-panel.js"></script><script src="settings-panel.js"></script><script src="predict-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="gem-plan.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-plan.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="wishlist.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="dex-panel.js"></script><script src="train-panel.js"></script><script src="settings-file.js"></script><script src="task-panel.js"></script><script src="panel.js"></script><script src="shell.js"></script>
+<script src="elite-site.js"></script><script src="elite-raise.js"></script><script src="elite-story.js"></script><script src="tower-pen-panel.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="home-panel.js"></script><script src="settings-panel.js"></script><script src="predict-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="gem-plan.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-plan.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="wishlist.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="dex-panel.js"></script><script src="train-panel.js"></script><script src="settings-file.js"></script><script src="task-panel.js"></script><script src="boss-page.js"></script><script src="panel.js"></script><script src="shell.js"></script>
 </body></html>

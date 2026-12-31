@@ -56,7 +56,7 @@
     ['farm', '刷取', 'ui/mega-symbol', [['mega', 'Mega 石', 'mega'], ['loop', '定点循环', 'loop', '[data-loop-tab=custom]'], ['quest', '任务道具', 'loop', '[data-loop-tab=quest]'], ['rotom', '洛托姆', 'loop', '[data-loop-tab=rotom]']]],
     ['mine', '地下', 'ui/explorer-kit', [['ten', '十次排班', 'mine'], ['slots', '空闲排班', 'mine'], ['manual', '手动排班', 'mine']]],
     ['battle', '战斗', 'ui/vs-recorder', [['elite', '配队模拟', 'elite', '.elite-mode-tab:not(.elite-mode-sweep)'], ['sweep', '一键扫荡', 'elite', '.elite-mode-sweep'], ['story', '主线', 'story'], ['ban', '禁用技能', 'ban']]],
-    ['shiny', '异色', 'ui/shiny-charm', [['egg', '蛋闪', 'egg'], ['road', '路闪', 'egg'], ['dex', '闪光图鉴', 'dex'], ['special', '特殊预测', 'egg']]],
+    ['shiny', '异色', 'ui/shiny-charm', [['egg', '蛋闪', 'egg'], ['road', '路闪', 'egg'], ['beasts', '神兽预测', 'egg'], ['dex', '闪光图鉴', 'dex'], ['special', '特殊预测', 'egg']]],
     ['raise', '培养', 'items/rare-candy', [['candy', '喂糖', 'candy'], ['train', '自动练级', 'train'], ['craft', '宝石', 'craft'], ['pokeblock', '方块口味', 'pokeblock']]],
     ['bag', '背包', 'ui/coin-case', [['sell', '卖道具', 'sell'], ['casino', '游戏城', 'casino']]],
     ['page', '页面', 'items/up-grade', [['filter', '页面优化', 'filter']]],
