@@ -13,6 +13,7 @@
     const ok = one.cost > 0, el = make(tag, 'pp-pad' + (dim ? ' is-dim' : '') + (on ? ' is-on' : '')), who = make('span', 'pp-who'), face = make('span', 'house-face');
     window.SpiderSprite?.(face, one.foe, one.shiny);
     who.append(make('b', '', label(one)), make('i', 'pp-tag is-' + one.type, GOALS[one.type]));
+    if (one.own) who.append(make('small', 'pp-own', '已有，只拿来垫'));
     if (one.lost >= .01) who.append(make('small', '', '会输 ' + Math.round(one.lost * 100) + '%'));
     el.append(face, who, make('span', 'pp-secs', ok ? secs(one.secs) : one.pad === false ? '不能垫' : one.bad || '还没算'), make('span', 'pp-pick', end));
     return el;
@@ -85,19 +86,21 @@
       keep.closest('label').title = note;
       if (!view.all) { $('pad-say').textContent = view.error || ''; return; }
       count.show(busy());
-      const at = new Map(view.plan.hits.map(hit => [hit.key, hit.k])), row0 = one => running?.key === one.key ? 0 : view.lock?.key === one.key ? 1 : 2,
+      const at = new Map(view.plan.hits.map(hit => [hit.key, hit.k])), auto = view.auto || [], row0 = one => running?.key === one.key ? 0 : auto.includes(one.key) ? 1 + auto.indexOf(one.key) : view.lock?.key === one.key ? 5 : 6,
         // 只露三排：正在打的、锁着的放最上面，其余快的在前
         list = view.all.filter(one => !one.idle && (one.pad !== false || view.wanted.includes(one.key))).sort((x, y) => row0(x) - row0(y));
-      if (changed('pads', [list.map(one => [one.key, one.secs, one.bad, Math.round(one.lost * 100)]), view.wanted, [...at], running?.key, view.lock?.key, view.leads])) {
+      if (changed('pads', [list.map(one => [one.key, one.secs, one.bad, Math.round(one.lost * 100)]), view.wanted, [...at], running?.key, view.lock?.key, auto])) {
         const top = $('pad-pads').scrollTop;
         $('pad-pads').replaceChildren(...list.map(one => {
-          const mine = view.wanted.includes(one.key), locked = view.lock?.key === one.key, el = row(one, { on: running?.key === one.key, dim: !mine && !(one.cost > 0), end: running?.key === one.key ? (locked ? '🔒 ' : '') + (running.kind === 'hit' ? '正在抓' : '正在垫') : locked ? '🔒 只垫' : at.has(one.key) ? '抓 K ' + num(at.get(one.key)) : mine ? '要抓' : view.leads.includes(one.key) ? '先用它垫' : '只垫' });
+          const mine = view.wanted.includes(one.key), locked = view.lock?.key === one.key, el = row(one, { on: running?.key === one.key, dim: !mine && !(one.cost > 0) && !auto.includes(one.key), end: running?.key === one.key ? (locked ? '🔒 ' : '') + (running.kind === 'hit' ? '正在抓' : '正在垫') : locked ? '🔒 只垫' : auto.includes(one.key) && !mine ? '🔒 自动' : at.has(one.key) ? '抓 K ' + num(at.get(one.key)) : mine ? '要抓' : '只垫' });
           if (locked) el.title = view.lock.text;
           return el;
         }));
         if (!list.length) $('pad-pads').append(make('p', 'quiet', '现在没有能打的首领。'));
         $('pad-pads').scrollTop = top;
       }
+      const says = (view.says || []).join('　');
+      $('pad-auto').hidden = !says; if ($('pad-auto').textContent !== says) $('pad-auto').textContent = says;
       const text = say();
       if ($('pad-say').textContent !== text) $('pad-say').textContent = text;
       if (changed('outside', [method(), view.lock?.key])) onChange();

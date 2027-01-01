@@ -19,6 +19,7 @@
       button.onclick = () => { const on = view?.prefs?.goals || []; void set({ goals: on.includes(type) ? on.filter(x => x !== type) : [...on, type], k: 0, there: 0 }); };
       return button;
     }));
+    $('pp-noroam').onchange = event => void set({ noRoam: event.target.checked });
     $('pp-eat').onchange = event => void set({ eat: event.target.checked, k: 0, there: 0 });
     $('pp-ding').onchange = event => { void set({ ding: event.target.checked }); if (event.target.checked) void send('mega-pad', { op: 'ding' }); };
     $('pp-raid').onchange = event => void set({ raid: event.target.checked });
@@ -34,6 +35,7 @@
       for (const button of $('pp-goals').children) { button.setAttribute('aria-pressed', String(goals.includes(button.dataset.goal))); button.disabled = busy; }
       $('pp-eat').checked = prefs.eat; $('pp-eat').disabled = busy; $('pp-ding').checked = prefs.ding;
       if (!changed('table', [rows.map(row => [row.k, row.types.length, row.fruit.length]), goals, k, n, busy])) return;
+      $('pp-noroam').checked = prefs.noRoam;
       const list = $('pp-table'), top = list.scrollTop, before = list.dataset.k;
       list.replaceChildren(...rows.map(row => {
         const mine = type => goals.includes(type), on = row.types.some(mine) || row.fruit.some(mine), el = make('button', 'pp-row' + (on || !goals.length ? '' : ' is-dim')), tags = make('span', 'pp-tags');
@@ -51,13 +53,17 @@
     }
     function drawPads() {
       $('pp-raid').checked = raidFirst(view.prefs); $('pp-lend').checked = view.prefs.lend; $('pp-raid').disabled = $('pp-lend').disabled = $('pp-arceus').disabled = !!running(); $('pp-arceus').checked = view.prefs.arceus; $('pp-swap').checked = view.prefs.swap;
-      const { prefs, pad, away, here } = view, pads = away ? [away, ...view.pads] : view.pads, busy = !!running();
+      // 优先用的团闪、阿尔宙斯自动放在最上面，不用选
+      const { prefs, pad, away, here } = view, auto = view.auto || [], at = one => auto.indexOf(one.key) >= 0 ? auto.indexOf(one.key) : one === away ? 8 : 9, pads = (away ? [away, ...view.pads] : [...view.pads]).sort((x, y) => at(x) - at(y)), busy = !!running();
       count.show(busy);
-      if (!changed('pads', [pads.map(one => [one.key, one.secs, one.known, one.bad, Math.round(one.lost * 100)]), prefs.pick?.key, busy, count.busy, here, view.leads.map(one => one.key)])) return;
+      const says = (view.says || []).join('　');
+      $('pp-auto').hidden = !says; text('pp-auto', says);
+      if (!changed('pads', [pads.map(one => [one.key, one.secs, one.known, one.bad, Math.round(one.lost * 100)]), prefs.pick?.key, busy, count.busy, here, auto])) return;
       $('pp-pads').replaceChildren(...pads.map(one => {
-        const mine = prefs.pick?.key === one.key, ok = one.cost > 0, row = padRow(one, { tag: 'button', dim: !ok, end: mine ? one === away ? '🔒 锁着' : '🔒 用它垫' : view.leads.some(x => x.key === one.key) ? '先用它垫' : ok ? '用它垫' : '' });
-        row.type = 'button'; row.disabled = busy || count.busy || !ok && !mine; row.setAttribute('aria-pressed', String(mine));
+        const mine = prefs.pick?.key === one.key, self = !mine && auto.includes(one.key), ok = one.cost > 0, row = padRow(one, { tag: 'button', on: self, dim: !ok && !self, end: mine ? one === away ? '🔒 锁着' : '🔒 用它垫' : self ? '🔒 自动' : ok ? '用它垫' : '' });
+        row.type = 'button'; row.disabled = busy || count.busy || !ok && !mine && !self; row.setAttribute('aria-pressed', String(mine));
         row.onclick = async () => {
+          if (self) { message = one.name + '是「' + (one.type === 'raid' ? '优先用团闪垫' : '优先用阿尔宙斯垫') + '」自动放上的，关掉那个开关就不用它。'; draw(); return; }
           // 自己选了一只不是最快的：以您选的为准，不然马上又被换掉
           const stay = !mine && prefs.swap && !!faster(view.pads.filter(x => x.key !== one.key), one.secs);
           await set({ pick: mine ? null : { key: one.key, foe: one.foe, name: one.name }, ...mine && { keep: false }, ...stay && { swap: false }, there: 0 });
@@ -78,8 +84,9 @@
       else if (!room) say = '电脑满了，游戏不会抛球。';
       else if (!prefs.goals.length) say = '先在上面选大师球留给谁。';
       else if (!k) say = '后面 2000 球里，选的几类都不会中。';
-      else if (n === k - 1) say = '下一球 K ' + num(k) + ' 必中，留给' + goal + '。';
-      else if (!pad && !leads.length) say = say || (view.leadNew ? '先点「开始计算」，算出' + (pads.find(one => one.key === view.leadNew)?.name || '它') + '打一球要多久。' : '') || (view.away ? view.away.name + '现在没开放，等它开了再垫，或者换一只。' : '在上面选一只来垫。');
+      else if (n === k - 1) say = '下一球 K ' + num(k) + ' 必中，留给' + goal + '。' + (view.fit.types.includes('raid') && pads.some(one => one.own) ? '今天的团闪您已经有了，要等换下一只再抓。' : '');
+      else if (!pad && !leads.length && view.leadNew) { ready = true; say = say || '用' + (pads.find(one => one.key === view.leadNew)?.name || '它') + '垫 ' + num(k - 1 - n) + ' 球，停在 K ' + num(k - 1) + '。开始后先算打一球要多久。'; }
+      else if (!pad && !leads.length) say = say || (view.away ? view.away.name + '现在没开放，等它开了再垫，或者换一只。' : '在上面选一只来垫。');
       else {
         const swaps = way.breaks.filter(x => x.key).map(x => 'K ' + num(x.k) + ' 换' + (pads.find(one => one.key === x.key)?.name || '别的') + '代垫一球'), halt = way.breaks.find(x => !x.key), balls = (halt ? halt.k : k) - 1 - n;
         ready = balls > 0;

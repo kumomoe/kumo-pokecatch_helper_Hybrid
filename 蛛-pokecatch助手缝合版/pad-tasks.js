@@ -52,13 +52,21 @@
   }
   // 会抓到阿尔宙斯的那一球：战斗任务里开着它、或者错过就赶不上下一次了，就让它抓到；不然换别的代垫，接着用它
   const freeGod = data => one => one.type === 'arceus' && prefs.arceus && one.key !== prefs.pick?.key && (globalThis.SpiderTasks?.uses?.('arceus') || Plan.lastChance(one, data)) ? { ...one, take: true } : one;
-  // 没打算抓团闪、也没锁它：对它抛满 150 球保底那一下照抛，白得一只，再接着用下一个地区的垫
-  const freeRaid = one => one.type === 'raid' && one.key !== prefs.pick?.key ? { ...one, sure: 0 } : one;
+  // 没打算抓团闪、也没锁它：对它抛满 150 球保底那一下照抛，白得一只，再接着用下一个地区的垫。已经有的那只更不用让
+  const freeRaid = one => one.type === 'raid' && (one.own || one.key !== prefs.pick?.key) ? { ...one, sure: 0 } : one;
+  // 自动放在最上面的：优先用的团闪、阿尔宙斯，还没算过时间的也算。开关开着却没有的，写明为什么
+  function autoOf(data, leads, fresh) {
+    const auto = [...leads.map(one => one.key), fresh].filter(Boolean), has = type => data.pads.find(one => one.type === type), says = [];
+    const why = (type, one) => one.bad || (one.lost > .5 ? '打不过' : '打一球比锁着的慢，先不用');
+    if (Plan.raidFirst(prefs) && !auto.some(key => key.startsWith('raid:'))) { const one = has('raid'); says.push('团闪：' + (one ? one.name + why('raid', one) : data.why?.raid || '现在没有') + (!one && prefs.raid === null && /抓到/.test(data.why?.raid || '') ? '。一键日常会先打它，想留着垫球，就在总览打开「团闪留着垫球」' : '')); }
+    if (prefs.arceus && !auto.some(key => key.startsWith('zone:493:'))) { const one = has('arceus'); says.push('阿尔宙斯：' + (one ? why('arceus', one) : data.why?.arceus || '现在没有')); }
+    return { auto, says };
+  }
   async function solo({ skip = [] } = {}) {
     const data = await look();
     if (data.error) return { prefs, error: data.error };
     if (!data.stop) await swapLock(data);
-    const { lows, kinds: odds, targets, n, fruit } = data, pads = (prefs.goals.includes('raid') ? data.pads : data.pads.map(freeRaid)).map(freeGod(data)), base = { ...data.base, prefs };
+    const { lows, kinds: odds, targets, n, fruit } = data, pads = data.pads.map(one => one.own || !prefs.goals.includes('raid') ? freeRaid(one) : one).map(freeGod(data)), base = { ...data.base, prefs };
     // 抛得多了机会会涨、团闪到了保底必中：按现在能打的那只算
     for (const one of targets) odds[one.type].p = Math.max(odds[one.type].p, Plan.chance(one, 1));
     for (const kind of Object.values(odds)) kind.fruit = kind.boost ? fruit : 1;
@@ -69,7 +77,7 @@
     // 每一类到时候至少要乘多少才中
     fit.eats = Object.fromEntries(fit.fruit.map(type => [type, low / odds[type].p + 1e-6]));
     if (going && (n >= k || !k)) going = false;
-    return { ...base, k, fit, rows: list.slice(0, 90), pads, pad, gone, away: !pad && !gone ? awayPick() : null, leads, leadNew: fresh, way, at: data.at };
+    return { ...base, k, fit, rows: Plan.shown(list, prefs, k).slice(0, 90), pads, pad, gone, ...autoOf(data, leads, fresh), away: !pad && !gone ? awayPick() : null, leads, leadNew: fresh, way, at: data.at };
   }
   /* ---------- 「一键扫荡 → 垫球抓」：勾选的怎么排最快 ---------- */
   // 锁着、但现在不开放的那只：也要列出来，才点得到解锁
@@ -112,13 +120,13 @@
       if (!mine.length) hold = '下一球 K ' + prefs.there + ' 必中，在「垫球」页留给了' + Plan.names(kept()) + '。先抓了它，或者到那一页重新选';
       want = mine;
     }
-    const raid = raidLead(data.pads, skip), leads = leadsOf(data.pads, locked, skip).list;
+    const raid = raidLead(data.pads, skip), { list: leads, fresh } = leadsOf(data.pads, locked, skip);
     // 团闪不管快慢都先用；阿尔宙斯比团闪还快的，排它前面
     for (const [at, one] of usable.entries()) if (one.key === raid?.key || raid && one.type === 'arceus' && one.secs > 0 && one.secs < raid.secs) usable[at] = { ...one, first: true };
     const fruit = prefs.eat && !fruitOff ? data.fruit : 1, input = { n, lows, targets: usable, wanted: new Set(want), fruit };
     const key = JSON.stringify([n, fruit, want, prefs.pick?.key, usable.map(one => [one.key, one.secs, one.p, one.tries, one.sure, one.boost, one.first, one.take])]);
     if (memo.key !== key) memo = { key, value: Plan.best(input) };
-    return { ...base, all: all.map(one => idle(one) ? { ...one, idle: true } : one), leads: leads.filter(one => one.secs > 0).map(one => one.key), wanted: want, hold, plan: memo.value, at: data.at, missing: data.pads.filter(one => !one.known && !idle(one) && !skip.includes(one.key)).map(one => one.key),
+    return { ...base, all: all.map(one => idle(one) ? { ...one, idle: true } : one), leads: leads.filter(one => one.secs > 0).map(one => one.key), ...autoOf(data, leads, fresh), wanted: want, hold, plan: memo.value, at: data.at, missing: data.pads.filter(one => !one.known && !idle(one) && !skip.includes(one.key)).map(one => one.key),
       lock: locked ? { key: locked.key, zone: zoneOf(locked.key), name: locked.name, foe: locked.foe, shiny: locked.shiny, text: WHY, away: !!locked.bad && !locked.cost, tries: locked.tries || 0, p: locked.p ? Plan.chance(locked) : 0, grown: !!locked.step && Plan.chance(locked) > locked.p } : null };
   }
   const bossN = () => Number(globalThis.SpiderSave?.read()?.bossN) || 0;
@@ -230,11 +238,18 @@
     if (op === 'leave') return main('pad-leave');
     if (op === 'here') { const data = await main('pad-here'); return data || { error: '请打开并刷新游戏页。' }; }
     // 团闪第二次以后进去、阿尔宙斯：用已经放好的队伍
-    if (op === 'go') return main('boss-go', { kind: request.kind, borrow: true });
+    if (op === 'go') return main('boss-go', { kind: request.kind, borrow: true, own: true });
     if (op === 'solo') return solo(request);
     if (op === 'pace') return globalThis.SpiderTrueRate.handle({ options: { rosterId: request.rosterId, target: request.target, teams: request.teams, ms: request.ms, pace: true } });
     if (op === 'pace-save') { await ready; pace = { account: request.account, at: Date.now(), rows: { ...pace?.account === request.account ? pace.rows : {}, ...request.rows } }; await chrome.storage.local.set({ [PACE]: pace }); return { ok: true }; }
-    if (op === 'solo-on') { await ready; going = true; await save({ k: request.k, there: 0 }); void main('pad-park', { k: 0 }); return { ok: true }; }
+    if (op === 'solo-on') {
+      await ready; going = true;
+      // 开关一直没动过的人，第一次来垫球才算真的打开：一键日常从这时起把团闪留着
+      const first = prefs.raid === null && !!request.raid;
+      await save({ k: request.k, there: 0, ...first ? { raid: true } : {} });
+      if (first) { const text = '用团闪垫球，已经替您打开「团闪留着垫球」，一键日常先不打它。不想留就在总览关掉'; toast(text); globalThis.SpiderLog?.note?.('pad', text); }
+      void main('pad-park', { k: 0 }); return { ok: true };
+    }
     if (op === 'solo-off') { going = false; return { ok: true }; }
     // 停在必中的前一球：叮一声，并记着这一球留给谁、哪几类要吃果
     if (op === 'arrive') { going = false; await save({ there: request.k || 0, fit: request.fit || [], eats: request.eats || {} }); void main('pad-park', { k: request.k || 0, eats: prefs.eats }); toast(request.text); globalThis.SpiderLog?.note?.('pad', request.text); return { ok: true, sound: prefs.ding ? ding() : 'off' }; }

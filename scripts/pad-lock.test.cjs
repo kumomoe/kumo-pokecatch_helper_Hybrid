@@ -142,3 +142,16 @@ test('团闪借助战分成两个开关以后：以前在总览选了「不借�
   const start = async (pad, borrow) => { const w = world(); w.saved.spiderPadV1 = pad; w.saved.spiderTaskQueueV1 = {borrow}; await new Promise(resolve => setTimeout(resolve, 5)); const {lend, sweepLend} = (await w.ask('read')).prefs; return [lend, sweepLend]; };
   assert.deepEqual(await start({v: 2}, 'none'), [false, false]); assert.deepEqual(await start({v: 2}, 'hearts'), [true, true]); assert.deepEqual(await start({v: 2, lend: true, sweepLend: false}, 'none'), [true, false]);
 });
+test('优先用的团闪、阿尔宙斯自动排最上面：没算过时间的也算；没有的写明为什么', async () => {
+  const w = world({raid: true, arceus: true}); w.game.targets = FOUR; let view = await w.ask('solo'); assert.deepEqual(view.auto, ['raid:3']); assert.equal(view.leadNew, 'raid:3'); assert.ok(view.says.length === 1 && /^阿尔宙斯：/.test(view.says[0]));
+  w.game.targets = FOUR.filter(one => one.type !== 'raid'); view = await w.ask('solo'); assert.deepEqual(view.auto, []); assert.equal(view.says.length, 2);
+  const off = world({raid: false}); off.game.targets = FOUR; view = await off.ask('solo'); assert.deepEqual(view.auto, []); assert.deepEqual(view.says, []);
+  const sweep = world({raid: true}, TIMES); sweep.game.targets = FOUR; assert.deepEqual((await sweep.ask('plan', all)).auto, ['raid:3']);
+});
+test('已经有的团闪：对它抛到保底也照抛，不用让；勾了「每日团闪」也一样', async () => {
+  const mine = {...boss(3, 'raid', {sure: 5}), own: true}, w = world({raid: true, goals: ['raid']}, TIMES); w.game.targets = [mine, boss(1, 'legend')]; const view = await w.ask('solo'); assert.equal(view.pads.find(one => one.key === 'raid:3').sure, 0);
+});
+test('团闪开关没动过的人：第一次用团闪来垫球才打开，一键日常从这时起留着它', async () => {
+  const w = world({raid: null}); w.c.setTimeout = () => 0; w.c.document.createElement = () => ({style: {}, setAttribute() {}, remove() {}}); await w.ask('solo-on', {k: 110, raid: false}); assert.equal(w.saved.spiderPadV1.raid, null); await w.ask('solo-on', {k: 110, raid: true}); assert.equal(w.saved.spiderPadV1.raid, true);
+  const off = world({raid: false}); await off.ask('solo-on', {k: 110, raid: true}); assert.equal(off.saved.spiderPadV1.raid, false);
+});

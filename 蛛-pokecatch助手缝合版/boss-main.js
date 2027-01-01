@@ -90,7 +90,8 @@
   }
   // 今天这一只已经带着好友的精灵进去过：看正在打的那场里有没有好友的，有就记下来
   const LENT = 'spiderRaidLent', lentKey = (ns, reg, id, date) => [ns.Game.S.trainer.id, ns.Game.S.trainer.since, date, reg, id].join('|');
-  function raidState(ns) {
+  // own：拿来垫球的，已经有这只异色也算能打
+  function raidState(ns, _tired, own = false) {
     const { Raids, Game, CONFIG } = ns, now = current(ns);
     if (!Raids?.regions) return { why: '当前游戏版本没有每日团体战' };
     if (now?.kind === 'raid') {
@@ -102,17 +103,17 @@
     if (!Raids.unlocked()) return { why: '还没解锁' };
     if (!Raids.ready()) { void Raids.sync(); return { why: '今天的首领还没读到', wait: true }; }
     // 已经有这只异色的地区不打：抓到只换成经验，不值得占几个小时
-    const list = Raids.regions(), left = list.filter(({ key }) => Raids.bossOn(key) && !Raids.done(key)), open = left.find(({ key }) => !Game.isDup?.({ id: Raids.bossOn(key), shiny: true }, key));
+    const list = Raids.regions(), left = list.filter(({ key }) => Raids.bossOn(key) && !Raids.done(key)), open = left.find(({ key }) => !Game.isDup?.({ id: Raids.bossOn(key), shiny: true }, key)) || own && left[0];
     if (!list.length) return { why: '还没有能打的地区' };
-    if (!open) return { done: true, why: left.length ? '今天是' + left.map(({ key }) => Game.DEX[Raids.bossOn(key)]?.name || '').join('、') + '，异色您已经有了，不打' : '今天的抓到了' };
+    if (!open) return { done: true, why: left.length ? '今天是' + left.map(({ key }) => Game.DEX[Raids.bossOn(key)]?.name || '').join('、') + '，异色您已经有了，不打。可以拿来垫球' : '今天的抓到了' };
     const reg = open.key, id = Raids.formOf?.(Raids.bossOn(reg), reg) || Raids.bossOn(reg), block = Raids.block(reg);
     return { reg, id, end, now: clock, byHand: byHand(ns, reg), lent: stored(LENT, '') === lentKey(ns, reg, id, Raids.dateKey()), name: Game.DEX[id]?.name || '', tried: Raids.tried(reg), pity: Math.max(0, CONFIG.RAID.PITY - Raids.pity(reg)), rate: CONFIG.RAID.CATCH, next: window.SpiderRaidReroll?.(ns)?.name || '',
       // 队伍空着不算，开打前会自动放
       why: block && Raids.mine(reg).length ? block : '' };
   }
   // borrow 为假：不借好友，以前借在队伍里的也拿掉，免得开打时用掉次数
-  function goRaid(ns, borrow = true) {
-    const { Raids, Game, CONFIG } = ns, now = raidState(ns);
+  function goRaid(ns, borrow = true, had = false) {
+    const { Raids, Game, CONFIG } = ns, now = raidState(ns, [], had);
     if (now.running) return { ok: true };
     if (now.why || !now.reg) return { error: now.why || '没有能打的' };
     const slot = Raids.teamKey(now.reg), team = Game.eventTeam(slot);
@@ -208,14 +209,14 @@
   }
 
   /* ---------- 对外 ---------- */
-  const STATES = { raid: raidState, arceus: arceusState, titan: titanState };
+  const STATES = { raid: raidState, raidPad: ns => raidState(ns, [], true), arceus: arceusState, titan: titanState };
   const safe = (read, ns, tired) => { try { return read(ns, tired); } catch (error) { return { why: '暂时读不到：' + (error?.message || error) }; } };
   add({
     'boss-state': ({ tired } = {}, ns) => ns ? { now: ns.Game.time(), ...Object.fromEntries(Object.entries(STATES).map(([kind, read]) => [kind, safe(read, ns, tired)])) } : null,
-    'boss-go'({ kind, borrow, tired }, ns) {
+    'boss-go'({ kind, borrow, tired, own }, ns) {
       if (ns?.CandyRun?.run?.() || ns?.Screens?.bloc?.playing?.()) return {error:'等待日常战斗结算'};
       const stop = blocked(ns);
-      return stop ? { error: stop } : kind === 'raid' ? goRaid(ns, borrow) : goZone(ns, kind, tired);
+      return stop ? { error: stop } : kind === 'raid' ? goRaid(ns, borrow, own) : goZone(ns, kind, tired);
     },
     'boss-hit': hit,
     'boss-gems': takeGems,

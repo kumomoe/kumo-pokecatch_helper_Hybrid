@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>蛛-重构版-v1.1.1</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="shiny-star.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>蛛-重构版-v1.1.2</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="shiny-star.css"></head>
 <body>
 <div class="panel-bar"><strong id="panel-name"></strong></div>
 <div class="module-workspace">
@@ -273,6 +273,7 @@
           </div>
           <div id="pad-box" class="pad-box">
             <div class="pad-head"><strong>用谁垫</strong><span id="pad-note" class="quiet" role="status"></span><button id="pad-calc" type="button" class="primary">开始计算</button></div>
+            <p id="pad-auto" class="quiet pp-auto" role="status" hidden></p>
             <div id="pad-pads" class="pp-pads pad-pads"></div>
             <p id="pad-say" class="quiet" role="status"></p>
             <div class="pad-switches">
@@ -1127,10 +1128,12 @@
     <p id="pp-error" class="quiet is-warn" role="status" hidden></p>
     <section class="set-group"><header><h3>大师球留给谁</h3><span id="pp-now" class="quiet"></span></header>
       <div id="pp-goals" class="pp-goals" role="group" aria-label="大师球留给谁，点哪个选哪个，可以选几类"></div>
+      <div class="pp-switches pp-only"><label class="pp-switch"><input id="pp-noroam" type="checkbox" class="filter-toggle" role="switch" checked><span>不显示只有游走会中的</span></label></div>
       <div id="pp-table" class="pp-table" role="group" aria-label="K 值表，点一行就垫到它的前一球"></div>
       <div class="pp-switches"><label class="pp-switch"><input id="pp-eat" type="checkbox" class="filter-toggle" role="switch" checked><span>自动吃果</span></label><label class="pp-switch"><input id="pp-ding" type="checkbox" class="filter-toggle" role="switch" checked><span>到了叮一声</span></label></div></section>
     <section class="set-group"><header><h3>用谁垫</h3><span id="pp-calc-note" class="quiet" role="status"></span><button id="pp-calc" type="button" class="primary">开始计算</button></header>
-      <div class="pp-switches is-top"><label class="pp-switch"><input id="pp-raid" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">优先用团闪垫 <span class="info-tip" aria-hidden="true" data-tip="今天还有没抓到的团闪，就先用它垫，锁着的神兽不解开。和一键日常的「团闪留着垫球」同步。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-lend" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">团闪借助战 <span class="info-tip" aria-hidden="true" data-tip="用团闪垫时借 4 只好友的精灵，先借点了绿心的。借一次能一直用到停下，同一只团闪一天只借一次，中途退出来再进去由训练家补位。关掉就只用训练家。这里只管「垫球」页。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-arceus" type="checkbox" class="filter-toggle" role="switch"><span class="btn-has-tip">优先用阿尔宙斯垫 <span class="info-tip" aria-hidden="true" data-tip="到了能抓阿尔宙斯的那一两天才用得上。它打一球比锁着的快，就先用它垫；会抓到它的那一球换别的代垫。战斗任务里开着阿尔宙斯，或者错过就赶不上下一次时，那一球就让它抓到。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-swap" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">自动换成更快的 <span class="info-tip" aria-hidden="true" data-tip="算出更快的就改锁它，原来那只放开，在一键扫荡里勾选了就会去抓。">ⓘ</span></span></label></div>
+      <div class="pp-switches is-top"><label class="pp-switch"><input id="pp-raid" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">优先用团闪垫 <span class="info-tip" aria-hidden="true" data-tip="今天的团闪自动放在最上面，先用它垫，已经有异色的也行，锁着的神兽不解开。和一键日常的「团闪留着垫球」同步。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-lend" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">团闪借助战 <span class="info-tip" aria-hidden="true" data-tip="用团闪垫时借 4 只好友的精灵，先借点了绿心的。借一次能一直用到停下，同一只团闪一天只借一次，中途退出来再进去由训练家补位。关掉就只用训练家。这里只管「垫球」页。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-arceus" type="checkbox" class="filter-toggle" role="switch"><span class="btn-has-tip">优先用阿尔宙斯垫 <span class="info-tip" aria-hidden="true" data-tip="到了能抓阿尔宙斯的那一两天才用得上。它打一球比锁着的快，就先用它垫；会抓到它的那一球换别的代垫。战斗任务里开着阿尔宙斯，或者错过就赶不上下一次时，那一球就让它抓到。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-swap" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">自动换成更快的 <span class="info-tip" aria-hidden="true" data-tip="算出更快的就改锁它，原来那只放开，在一键扫荡里勾选了就会去抓。">ⓘ</span></span></label></div>
+      <p id="pp-auto" class="quiet pp-auto" role="status" hidden></p>
       <div id="pp-pads" class="pp-pads"></div><p id="pp-lock" class="quiet" hidden></p></section>
     <div class="pp-foot"><p id="pp-say" role="status"></p><button id="pp-go" type="button" class="primary">开始垫步</button></div>
   </div>
@@ -1392,17 +1395,17 @@
           <li><strong>自动禁技能 ⓘ</strong> 在传说精英、精英联盟、一键扫荡中开启后，一键应用或扫荡出发时自动按推荐方案禁用变化技；击败、中途退出、切换其他战斗或刷新页面后自动原样复原初始技能状态。</li>
           <li><strong>借助战 ⓘ</strong> 用于传说精英、精英联盟、传说团体战和一键扫荡，默认「不借」。可以选择胜率低于 30%、50%、70% 或 100% 时借：先只用自己的宝可梦模拟，胜率低于所选数值才把好友助战加进来再算一次，胜率更高才借；达到所选数值就不借。扫荡时想靠助战达到胜率要求，请选不低于扫荡胜率的数值。一支队伍最多带一只，借来的不能禁招；打赢后归还，当天不能再借同一只。每位好友每天最多借 3 只，与地下通道、每日团闪共用次数。</li>
           <li><strong>一键扫荡与后台运行</strong> 传说神兽按 6 大地区分类多选（严格按精确形态独立判定，含合众<strong>盖诺赛克特 4 个卡带关卡</strong>），「胜率至少」自己填 1～100，低于它的先跳过；点亮「不看胜率，直接打」就多低都去打，输够「连输就跳过」的场数再换下一个。支持失败无限自动重打且无时间上限、<strong>「捕捉普通传说」</strong>（默认开启。先捉未捉的普通神兽，关闭后没捉过的神兽会跳过；游走队伍写入 5 号位，游走果不足 1 小时自动补吃。扫荡配队会排除正在挖矿和当前无法上阵的宝可梦，配队失败时跳过捕捉）、<strong>「捕捉异色」</strong>与<strong>「跳过宝石选择」</strong>；临时没能打成的目标会在打完别的之后再试，最多 3 次；跳过了哪些目标、为什么跳过，会列在开始按钮附近。所有选项自动记忆，收起悬浮窗后后台持续扫荡。</li>
-          <li><strong>垫球：看 K 值</strong> 在「战斗 → 垫球」。神兽、团闪、Mega 团、精英异色、阿尔宙斯共用一个抛球编号 K，每抛一球走一格，哪一格会中早就定好。表里写着后面每个会中的 K，和那一球哪几类能中。「大师球留给谁」点哪个选哪个，可以选几类，哪一类先会中就停在哪一球前面；想停在别的球，点表里那一行。</li>
+          <li><strong>垫球：看 K 值</strong> 在「战斗 → 垫球」。神兽、团闪、Mega 团、精英异色、阿尔宙斯共用一个抛球编号 K，每抛一球走一格，哪一格会中早就定好。表里写着后面每个会中的 K，和那一球哪几类能中。「大师球留给谁」点哪个选哪个，可以选几类，哪一类先会中就停在哪一球前面；想停在别的球，点表里那一行。「不显示只有游走会中的」默认打开，把只有游走神兽会中的行收起来；目标里选了「游走神兽」时照列。</li>
           <li><strong>垫球：要吃果</strong> 写着「要吃果」的球，只有吃着蔓莓果（机会 ×1.25）或金蔓莓果（×1.5）去打才会中。果子只对每日团闪、普通神兽、游走神兽有用。开着「自动吃果」时，这些球也会被选上，等您进去打那一球，插件先替您吃一颗够用的；关掉就只在您正吃着果时才列出来，也不会自动选。</li>
           <li><strong>垫球：用谁垫</strong> 点「开始计算」，插件用您现在的宝可梦给每只配一支打得最快的队伍，在副本里真打几轮，算出多久抛一球，快的排上面。选一只来垫；打过几球以后，时间会按您这台的实际速度重新换算。选中的那只会锁住：一键扫荡、限时首领、一键日常都不去打它，您自己去打也会先停住战斗弹窗问一声。再点一下就解锁。</li>
           <li><strong>垫球：开始垫步</strong> 只用选的那只一直打，到选好的 K 的前一球停下来，退回原来的地图，叮一声（可以关掉），页面上方写明下一球留给谁，由您自己去抓。垫之前在做的任务会接着做，但不会去碰那一球。途中有一球会抓到垫的那只时，换另一只代垫那一球；谁抛都会中的那一球，会先停在它前面。停下以后，路上碰到没抓过的卡比兽、洛托姆这类定点，打赢也会用掉那一球，所以会先把战斗停住。</li>
           <li><strong>垫球抓</strong> 在「战斗 → 一键扫荡」的「抓捕方式」里选。先把勾选的精英 1–5 阶、第 6 阶闪光挑战和联盟打一圈，这些不抛球；再把勾选里要抓的放在一起排：每个会中的球给谁、前面用谁垫，各种次序都算一遍，取总用时最短的。比如只有游走能中的那一球先抓游走的，什么都能中的留给别的。抓到一只、解开了新的挑战，就先去打完，再回来接着抓。</li>
           <li><strong>垫球抓：用谁垫</strong> 点「开始计算」，给每只配一支打得最快的队伍，在副本里真打几轮，算出多久抛一球；不点也行，开始扫荡时会先算。没勾选的只拿来垫，不会去抓。每一行右边写着排在第几个 K 抓，下面写着先后和大概要多久。</li>
           <li><strong>垫球抓：锁住一只一直垫</strong> 打开「锁住最快的来垫」，算完时间就锁住最快的那只：只拿来垫，不会抓它，直到您自己解锁。和「垫球」页是同一把锁。「自动换成更快的」默认打开（两页都有，是同一个开关），后面算出更快的就改锁它，关掉就一直锁着原来那只；换锁时原来那只放开，在扫荡里勾选了就会去抓；快不到 5% 的不换，正在垫步时不换，新解锁的要先算过时间。自己在「垫球」页选了一只不是最快的，这个开关会关掉，以您选的为准。垫的时候仍是哪只最快就用哪只。每日团闪和 Mega 团会换，抛了很多球、每球机会涨过 5% 的留不久，这几种都不锁。会抓到它的那一球，自动换别的代垫。普通神兽对同一只抛满 250 球后，每多抛一球机会涨 0.1%，会越来越常换；精英异色一直是 1%。</li>
-          <li><strong>垫球：优先用团闪垫</strong> 默认打开。「垫球」页、「一键扫荡」和一键日常的「团闪留着垫球」同步，改一处都变。只要今天还有没抓到的团闪，就先用它垫，不管它是不是最快；锁着的神兽不会因此解开，会抓到团闪的那一球换锁着的来垫。没打算抓团闪时，对它抛满 150 球保底的那一下照抛，白得一只，再用下一个地区的接着垫。一键日常：您锁了一只来垫以后才把团闪留着，没锁就照常每天去打；自己动过开关的按您选的。离换下一只不到 1 小时还没抓到，日常照旧直接去打。</li>
+          <li><strong>垫球：优先用团闪垫</strong> 默认打开。今天的团闪会自动放在最上面，写着「🔒 自动」，不用选、不用先算，直接就能开始。异色您已经有了的那只也能拿来垫，抓到只换成经验；一键日常不打它。没有能用的时候会写明为什么。「垫球」页、「一键扫荡」和一键日常的「团闪留着垫球」同步，改一处都变。只要今天还有没抓到的团闪，就先用它垫，不管它是不是最快；锁着的神兽不会因此解开，会抓到团闪的那一球换锁着的来垫。没打算抓团闪时，对它抛满 150 球保底的那一下照抛，白得一只，再用下一个地区的接着垫。一键日常：您锁了一只来垫，或者第一次用团闪垫步以后，才把团闪留着，不然照常每天去打；自己动过开关的按您选的。离换下一只不到 1 小时还没抓到，日常照旧直接去打。</li>
           <li><strong>垫球：团闪借助战</strong> 用团闪垫时借不借好友的精灵，「垫球」页和「一键扫荡」各有一个开关，默认都开；总览里的「团闪借好友」只管一键日常。借来的 4 只只要不离开那一场就一直在，输了重打也不用再借。同一只团闪一天只借一次：中途退出来、刷新过再进去，由游戏的训练家补位，不会把好友的次数用光。</li>
           <li><strong>垫球：刷新过网页</strong> 「抛到第几球停」会存起来。网页中途刷新、崩溃过，垫球没有接上，只要您还在打那一只或者又进去打，到了那一球照样先退出来，叮一声。存 6 小时，重新开始垫步就换成新的。</li>
-          <li><strong>垫球：优先用阿尔宙斯垫</strong> 默认关着，「垫球」页和「一键扫荡」是同一个开关。阿尔宙斯每期只有护盾破了以后的一两天能抓，那时每打赢一次也抛一球，和别的首领共用 K。打开后，它打一球比锁着的快就先用它垫，会抓到它的那一球换别的代垫。「战斗任务」里开着阿尔宙斯，或者错过这一次就赶不上下一次时，那一球就让它抓到。关着时扫荡不拿它垫；您在「垫球」页自己点它，照样用它。</li>
+          <li><strong>垫球：优先用阿尔宙斯垫</strong> 默认关着，「垫球」页和「一键扫荡」是同一个开关。阿尔宙斯每期只有护盾破了以后的一两天能抓，那时每打赢一次也抛一球，和别的首领共用 K。打开后会自动放在最上面；它打一球比锁着的快就先用它垫，会抓到它的那一球换别的代垫。「战斗任务」里开着阿尔宙斯，或者错过这一次就赶不上下一次时，那一球就让它抓到。关着时扫荡不拿它垫；您在「垫球」页自己点它，照样用它。</li>
           <li><strong>垫球抓：要注意的</strong> 切走页面或最小化时会先退出那场，免得游戏回来一口气补打、把会中的球抛过头；一直挂着请打开「最小化保持在线」。游戏的「自动捕捉」要开着。想对着一只一直打到抓到为止，把「抓捕方式」换成「反复打」。</li>
           <li><strong>盖诺赛克特卡带</strong> 在「传说精英」的合众列表选水流、闪电、火焰或冰冻卡带，可单独模拟普通捕捉和异色捕捉。</li>
           <li><strong>状态卡和连输就跳过</strong> 扫荡时最上面显示正在打谁、胜率、连输几场、每个球抓到的机会。同一个目标连输您设的场数、一个球都没扔出，就换下一个，原因列在下面。</li>
@@ -1621,14 +1624,13 @@
   </div>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">1.1.1 更新公告</h2>
+  <h2 id="release-notes-title">1.1.2 更新公告</h2>
   <ol>
-    <li>修复：垫球到了 K 值不停、必中的那一球被用掉。「抛到第几球停」现在会存起来，网页刷新、崩溃过，照样在前一球退出来。</li>
-    <li>修复：开着路闪或别的任务时，用团闪、阿尔宙斯垫球会反复退出重来。</li>
-    <li>修复：好友助战被借光。同一只团闪一天只借一次，中途退出来再进去，由训练家补位。</li>
-    <li>「垫球」页和「一键扫荡」各加一个「团闪借助战」开关，关了就用训练家。总览里的「团闪借好友」只管一键日常。</li>
-    <li>「垫球」页：您在打首领、但没在垫时，会写明到了 K 不会停。</li>
-    <li>修复：地下通道「一键应用」以后，起始层可能没选上，从旧的起始层出发，掉落和方案对不上。现在点「出发」时会再核对一次；「探险结果」写明从第几层出发，和方案不同会标出来。</li>
+    <li>修复：「一键扫荡 → 垫球抓」不抓三狗等游走神兽的异色。雷公、炎帝、水君、拉帝亚斯、拉帝欧斯、艾姆利多、龙卷云、雷电云现在都会抓，也能拿来垫。</li>
+    <li>异色已经有了的团闪也能拿来垫球，抓到只换成经验。一键日常照旧不打它。</li>
+    <li>打开「优先用团闪垫」「优先用阿尔宙斯垫」后，它们自动放在最上面并锁定，不用选、不用先算就能开始。没有能用的时候会写明为什么。</li>
+    <li>「垫球」页的 K 值表多了开关「不显示只有游走会中的」，默认打开。</li>
+    <li>一键扫荡有没扫成的，总览和扫荡页会写出来，不再写「都扫完了」。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>

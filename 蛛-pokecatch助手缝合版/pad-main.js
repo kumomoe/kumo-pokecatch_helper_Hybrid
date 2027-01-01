@@ -142,14 +142,17 @@
       }
       if (stage === 2 && !s.dex?.[elite]?.shiny) put({ key: zoneKey(id, 6), type: 'chroma', zone: id, step: 6, foe: elite, shiny: true, p: cx });
     }
+    // 游走的那几只（三狗、拉帝兄妹这些）另有一张表。普通的要满地图找，抓异色的第 6 阶和别的神兽一样，随时能进去打
+    for (const z of L.ROAM_ZONES || []) { const id = Number(z.id), elite = Number(L.eliteFoe?.(z)) || id; if (Number(L.chromaStage?.(id)) === 2 && !s.dex?.[elite]?.shiny) put({ key: zoneKey(id, 6), type: 'chroma', zone: id, step: 6, foe: elite, shiny: true, p: cx }); }
     if (M?.on?.() && M.unlocked?.() && !M.closed?.()) for (const id of M.bosses?.() || [M.boss?.()].filter(Boolean)) {
       const step = M.why?.(id) ? 0 : Number(M.nextStep?.(id)) || 0, zone = L.get(id), foe = Number(L.eliteFoe?.(zone)) || id;
       if (step === 7) put({ key: zoneKey(id, 7), type: 'mega', zone: id, step: 7, foe, shiny: false, p: M.odds?.(id, false) ?? cx, tries: Number(s.elite?.[id]?.mc?.tries) || 0 });
       else if (step === 6 && !s.dex?.[foe]?.shiny) put({ key: zoneKey(id, 6), type: 'mega', zone: id, step: 6, foe, shiny: true, p: M.odds?.(id, true) ?? cx });
     }
     if (Raids?.regions && Raids.unlocked?.() && Raids.ready?.()) {
-      const open = Raids.regions().find(({ key }) => Raids.bossOn(key) && !Raids.done(key) && !g.isDup?.({ id: Raids.bossOn(key), shiny: true }, key));
-      if (open) { const reg = open.key, foe = Raids.formOf?.(Raids.bossOn(reg), reg) || Raids.bossOn(reg), left = Math.max(0, CONFIG.RAID.PITY - Raids.pity(reg)); put({ key: 'raid:' + (s.adv.event?.raid ? s.adv.event.id : foe), type: 'raid', reg, step: 6, foe, shiny: true, p: CONFIG.RAID.CATCH, boost, sure: left || 1, end: Raids.nextDay?.() || 0 }); }
+      // own：这只异色已经有了。照样能打、照样抛球，抓到只换成经验，最适合拿来垫；还没有的排前面
+      const left = Raids.regions().filter(({ key }) => Raids.bossOn(key) && !Raids.done(key)), owned = ({ key }) => !!g.isDup?.({ id: Raids.bossOn(key), shiny: true }, key), open = left.find(one => !owned(one)) || left[0];
+      if (open) { const reg = open.key, foe = Raids.formOf?.(Raids.bossOn(reg), reg) || Raids.bossOn(reg), rest = Math.max(0, CONFIG.RAID.PITY - Raids.pity(reg)); put({ key: 'raid:' + (s.adv.event?.raid ? s.adv.event.id : foe), type: 'raid', reg, step: 6, foe, shiny: true, p: CONFIG.RAID.CATCH, boost, sure: rest || 1, end: Raids.nextDay?.() || 0, ...owned(open) ? { own: true } : {} }); }
     }
     const world = WorldBoss?.state?.();
     if (world && WorldBoss.open?.() && world.phase === 'capture' && WorldBoss.catchable?.(world) && !WorldBoss.caught?.(world)) put({ key: zoneKey(ARCEUS, 0), type: 'arceus', zone: ARCEUS, step: 0, foe: ARCEUS, shiny: false, p: CONFIG.WORLDBOSS.CATCH, end: world.captureEnd || 0 });
@@ -157,6 +160,15 @@
     // 游走的要满地图找，只能当目标，不能拿来垫
     for (const z of L.ROAM_ZONES || []) if (L.state(z) !== 'done' && Roaming?.free?.(Number(z.id)) && throwsAt(Number(z.id))) put({ key: 'roam:' + z.id, type: 'roam', zone: Number(z.id), step: 0, foe: Number(z.id), shiny: false, p: CONFIG.ROAMING.CATCH, boost, pad: false });
     return out;
+  }
+  // 现在没有团闪、阿尔宙斯可以拿来垫，是因为什么
+  const when = at => new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  function leadWhy(ns) {
+    const { Raids, WorldBoss } = ns, world = WorldBoss?.state?.(), list = Raids?.ready?.() ? Raids.regions() : [];
+    return {
+      raid: !Raids?.regions || !Raids.unlocked?.() ? '还没解锁' : !Raids.ready?.() ? '今天的首领还没读到' : list.some(({ key }) => Raids.bossOn(key) && Raids.done(key)) ? '今天的已经抓到了' : '今天没有能打的',
+      arceus: !world ? '现在没有' : !WorldBoss.open?.() ? '先赢下神奥联盟' : world.phase === 'capture' ? '这一期的已经抓到了' : world.phase === 'shield' ? '还在打护盾，破了才能抓' : world.next ? when(world.next) + ' 开放' : '还没公布时间',
+    };
   }
   // 锁着的那只是不是真没了：抓到了，或者换天、换周了。只是没到开放的时段不算
   function pickGone(ns, key, targets) {
@@ -191,7 +203,7 @@
     const { Game: g, CONFIG: C } = ns, n = Number(g.S.bossN) || 0, boost = g.buffMult?.('capture') || 1, one = C.ELITE?.CHROMA?.CATCH || .01;
     const kinds = { raid: { p: C.RAID.CATCH, boost }, mega: { p: one }, arceus: { p: C.WORLDBOSS.CATCH }, chroma: { p: one }, legend: { p: C.LEGENDARY_CAPTURE_RATE / 255, boost }, roam: { p: C.ROAMING.CATCH, boost } };
     const targets = targetsOf(ns).map(({ step, grow, ...row }) => ({ ...row, tier: step, step: grow || 0 }));
-    return { account: [g.S.trainer.id, g.S.trainer.since].join(':'), n, lows: lowsOf(g, n), kinds, boost, fruits: fruitsOf(ns), gone: pickGone(ns, pick, targets), now: g.time?.() || Date.now(), targets, here: hereKey(ns), guard, capture: ns.Adventure.state.capture?.on !== false, room: g.hasRoom?.() !== false, stop: blocked(ns) || '' };
+    return { account: [g.S.trainer.id, g.S.trainer.since].join(':'), n, lows: lowsOf(g, n), kinds, boost, fruits: fruitsOf(ns), why: leadWhy(ns), gone: pickGone(ns, pick, targets), now: g.time?.() || Date.now(), targets, here: hereKey(ns), guard, capture: ns.Adventure.state.capture?.on !== false, room: g.hasRoom?.() !== false, stop: blocked(ns) || '' };
   }
   add({
     'pad-state': state,

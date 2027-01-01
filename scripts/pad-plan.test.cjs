@@ -98,7 +98,7 @@ test('随机局面和把所有次序都试一遍的结果一样短', () => {
 });
 
 test('坏掉的设置读成默认的；早一版存的一类接得上；开关默认开', () => {
-  const base = {method: 'pad', v: 2, raid: null, goals: ['raid'], k: 0, pick: null, keep: false, swap: true, there: 0, fit: [], eats: {}, ding: true, eat: true, arceus: false, lend: true, sweepLend: true};
+  const base = {method: 'pad', v: 2, raid: null, goals: ['raid'], k: 0, pick: null, keep: false, swap: true, there: 0, fit: [], eats: {}, ding: true, eat: true, arceus: false, lend: true, sweepLend: true, noRoam: true};
   const sort = value => Object.fromEntries(Object.entries(plain(value)).sort()); assert.deepEqual(sort(clean()), sort(base)); assert.deepEqual(sort(clean({method: 'x', goals: '乱', eats: {乱: 2, raid: 9}, pick: {key: 5}})), sort(base));
   const value = clean({method: 'direct', goals: ['roam', 'raid', '乱'], k: 4956.7, pick: {key: 'zone:382:0', foe: 382, name: '盖欧卡'}, eats: {raid: 1.2}, ding: false, eat: false});
   assert.deepEqual(plain(value.goals), ['raid', 'roam']); assert.equal(value.k, 4956); assert.equal(value.pick.key, 'zone:382:0'); assert.equal(value.eats.raid, 1.2); assert.equal(value.ding, false); assert.equal(value.eat, false); assert.equal(value.method, 'direct');
@@ -129,4 +129,8 @@ test('用阿尔宙斯垫：会抓到它的那一球换别的代垫；错过就�
   // 扫荡：快的先垫，标了一定要用的团闪仍排在前
   const raid = one('团闪', 'raid', .01, 50000, {first: true}), hit = one('要抓', 'legend', legend, 90000), go = targets => plain(best({n: 100, lows: [[200, .005]], targets, wanted: new Set(['要抓'])})).now.key;
   assert.equal(go([god, raid, hit]), '团闪'); assert.equal(go([{...god, first: true}, raid, hit]), '阿尔宙斯'); assert.equal(go([god, pad, hit]), '阿尔宙斯');
+});
+test('K 值表收起只有游走会中的行：别的也会中的照列；目标里选了游走、或者自己点中的那一行照列', () => {
+  const {shown} = c.SpiderPadPlan, rows = [{k: 1, types: ['roam'], fruit: []}, {k: 2, types: [], fruit: ['roam']}, {k: 3, types: ['roam'], fruit: ['legend']}, {k: 4, types: ['raid', 'roam'], fruit: []}], ks = (prefs, k) => shown(rows, clean(prefs), k).map(row => row.k);
+  assert.deepEqual(ks({}), [3, 4]); assert.deepEqual(ks({noRoam: false}), [1, 2, 3, 4]); assert.deepEqual(ks({goals: ['roam']}), [1, 2, 3, 4]); assert.deepEqual(ks({}, 1), [1, 3, 4]);
 });

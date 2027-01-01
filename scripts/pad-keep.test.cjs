@@ -44,14 +44,14 @@ test('正在垫的时候还是老样子：到了就走，不另外提示；正�
 });
 
 // 内容脚本：团闪开打前向谁借
-function bosses({lent = false, prefs = {lend: true, sweepLend: true}} = {}) {
-  const asked = [], went = [], session = {};
+function bosses({had = false, lent = false, prefs = {lend: true, sweepLend: true}} = {}) {
+  const asked = [], went = [], own = [], session = {};
   const raid = {reg: 'kanto', id: 59, name: '风速狗', lent, pity: 100, tried: 0};
   const c = {console, Date, Intl, setTimeout, clearTimeout, setInterval() {}, sessionStorage: {getItem: k => session[k] ?? null, setItem: (k, v) => { session[k] = v; }, removeItem: k => { delete session[k]; }},
     chrome: {storage: {local: {get: async () => ({})}}}, SpiderPad: {prefs, holds: () => '', keepsRaid: () => false}, SpiderFriendRaid: {auto: async options => { asked.push(options.borrow); return {ok: true, friends: 4}; }},
-    SpiderMain: async (op, options) => { if (op === 'boss-state') return {raid, now: Date.now()}; if (op === 'boss-go') { went.push(options.borrow); return {ok: true}; } return {left: true}; }};
+    SpiderMain: async (op, options) => { if (op === 'boss-state') return {raid: had ? {done: true, why: '异色您已经有了'} : raid, raidPad: raid, now: Date.now()}; if (op === 'boss-go') { went.push(options.borrow); own.push(!!options.own); return {ok: true}; } return {left: true}; }};
   c.globalThis = c; vm.createContext(c); vm.runInContext(read('boss-tasks.js'), c);
-  return {raid, asked, went, session, ask: async request => { await c.SpiderDailyRaid.refresh(); return c.SpiderDailyRaid.handle(request); }, daily: async options => { await c.SpiderDailyRaid.refresh(); return c.SpiderDailyRaid.start(options); }, state: who => c.SpiderDailyRaid.state(who)};
+  return {raid, asked, went, own, session, ask: async request => { await c.SpiderDailyRaid.refresh(); return c.SpiderDailyRaid.handle(request); }, daily: async options => { await c.SpiderDailyRaid.refresh(); return c.SpiderDailyRaid.start(options); }, state: who => c.SpiderDailyRaid.state(who)};
 }
 test('同一只团闪一天只借一次：借过了再进去，日常、垫球、扫荡都用训练家补', async () => {
   const fresh = bosses(); await fresh.ask({op: 'start', solo: true}); await fresh.ask({op: 'start'}); await fresh.daily({borrow: 'best'}); assert.deepEqual(fresh.asked, ['hearts', 'hearts', 'best']);
@@ -96,4 +96,31 @@ test('起始层没选上就不说选上了；刷新后还记着，点出发的�
 test('画面开着就当场选上；队伍换了、派出去了、主题变了、玩家自己改过的就不再动', () => {
   const on = floors({screen: true}); on.ugWantFrom({}, on.bay, 75, on.team); assert.equal(on.from(), 75); assert.match(on.ugApplied(0), /已应用队伍和起始层/);
   for (const spoil of [w => { w.team[0] = 'x'; }, w => { w.bay.slot = {}; }, w => { w.bay.next = 'lush'; }, w => w.change()]) { const w = floors(); w.ugWantFrom({}, w.bay, 75, w.team); spoil(w); w.page.screen = true; w.ugFromSync(); assert.equal(w.from(), 150); assert.equal(w.ugWants().size, 0); }
+});
+test('已经有的团闪：垫球、扫荡照样拿来打；一键日常不打', async () => {
+  const b = bosses({had: true}); await b.ask({op: 'start', solo: true}); await b.ask({op: 'start'}); assert.deepEqual(b.own, [true, true]); assert.equal(b.asked.length, 2);
+  assert.equal(b.state('daily').done, true); await b.daily({borrow: 'best'}); assert.deepEqual(b.own, [true, true, false]); assert.equal(b.asked.length, 2);
+});
+
+// 游戏侧的名单：哪些能拿来垫、能去抓
+function pool({shiny = {}, stage = {}, raids = [], dup = [], phase = 'rest'} = {}) {
+  const ops = {}, zones = {150: {id: 150}, 243: {id: 243}, 641: {id: 641}}, now = Date.now();
+  const S = {trainer: {id: 1, since: 2}, mons: [], bossN: 100, lastTick: now, buffs: {}, adv: {}, dex: shiny, legTries: {}};
+  const L = {ZONES: [zones[150]], ROAM_ZONES: [zones[243], zones[641]], get: id => zones[id], state: () => 'done', chromaStage: id => stage[id] || 0, eliteFoe: z => z.id === 641 ? 64101 : z.id, foe: z => z.id, histOf: () => []};
+  const Raids = {regions: () => raids.map(([key]) => ({key})), unlocked: () => true, ready: () => true, bossOn: key => raids.find(one => one[0] === key)?.[1], done: key => !!raids.find(one => one[0] === key)?.[2], pity: () => 0, nextDay: () => now + 1e7};
+  const WorldBoss = {state: () => ({phase, next: Date.parse('2027-01-02T01:00:00+08:00')}), open: () => true, catchable: () => phase === 'capture', caught: () => false};
+  const ns = {Game: {S, DEX: new Proxy({}, {get: (_, id) => ({name: '第' + String(id)})}), time: () => now, isDup: ({id}) => dup.includes(id), fixedRoll: () => 1}, Adventure: {state: {capture: {}}}, LegendZones: L, Raids, WorldBoss, Roaming: {free: () => false}, MegaRaid: null, TabLock: {mine: () => true}, CatchUp: {held: false},
+    CONFIG: {LEGEND_PITY: {}, LEGENDARY_CAPTURE_RATE: 3, RAID: {CATCH: .01, PITY: 150}, WORLDBOSS: {CATCH: .01}, ROAMING: {CATCH: .04}}};
+  const c = {console, Date, CustomEvent, document: Object.assign(new EventTarget(), {hidden: false}), setInterval() {}, localStorage: {getItem: () => null, setItem() {}, removeItem() {}}};
+  c.window = c; c.SpiderMainOps = {add: list => Object.assign(ops, list), ready: () => ns, blocked: () => ''}; vm.createContext(c); vm.runInContext(read('pad-main.js'), c);
+  return JSON.parse(JSON.stringify(ops['pad-solo']({}, ns)));
+}
+test('游走神兽的第 6 阶也在名单里；有了异色的、还没打到的不在', () => {
+  const keys = pool({stage: {150: 2, 243: 2, 641: 2}, shiny: {64101: {shiny: true}}}).targets.map(one => one.key); assert.deepEqual(keys, ['zone:150:6', 'zone:243:6']);
+  assert.deepEqual(pool({stage: {243: 1}}).targets, []); assert.equal(pool({stage: {641: 2}}).targets[0].foe, 64101);
+});
+test('团闪：已经有的也能拿来垫，还没有的优先；今天抓过的不算，并说明原因', () => {
+  const only = pool({raids: [['kanto', 101]], dup: [101]}).targets[0]; assert.equal(only.key, 'raid:101'); assert.equal(only.own, true);
+  const both = pool({raids: [['kanto', 101], ['johto', 102]], dup: [101]}).targets[0]; assert.equal(both.key, 'raid:102'); assert.equal(both.own, undefined);
+  const gone = pool({raids: [['kanto', 101, true]]}); assert.equal(gone.targets.length, 0); assert.equal(gone.why.raid, '今天的已经抓到了'); assert.match(gone.why.arceus, /开放/);
 });

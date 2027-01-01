@@ -87,8 +87,9 @@
       return { pending:!!s.wait, running: !!s.running, ready: !s.running && !s.why && !s.done && !stop, done: !!s.done, reg: s.reg, foe: s.id, name: s.name, note: s.running ? ball : stop || (s.done || s.why ? s.why : s.tried ? ball : s.name + '，约 1% 一球' + (s.next ? '。重抽会换成 ' + s.next : '')) };
     },
     // 开打前先配队：自己最强的，加上借好友的。玩家今天自己在窗口里定过的就照用
-    async start({ borrow = 'hearts' } = {}) {
-      const s = state('raid');
+    // own：拿来垫球的，已经有这只异色也打
+    async start({ borrow = 'hearts', own = false } = {}) {
+      const s = state(own ? 'raidPad' : 'raid');
       // 借来的四只离开这一场就没了。同一只团闪一天只借一次：中途被打断、刷新过再进去，用训练家补位，不把好友的次数用光
       if (s?.lent && borrow !== 'none') { borrow = 'none'; globalThis.SpiderLog?.note('raid', s.name + '今天已经借过好友，这次用训练家补位'); }
       if (s?.reg && !s.running && (!s.byHand || borrow === 'none')) {
@@ -99,7 +100,7 @@
         } catch (error) { globalThis.SpiderLog?.note('raid', '每日团闪配队没成功：' + error.message); }
         finally { preparing = ''; }
       }
-      return enter('raid', { borrow: borrow !== 'none' });
+      return enter('raid', { borrow: borrow !== 'none', own });
     },
     leave: () => { ours.delete('raid'); return leave('raid'); },
     // 一键扫荡用：先占住，一键日常就不会来抢；打完或不打了再放开
@@ -110,7 +111,7 @@
         bySweep(true);
         // 「垫球」页和一键扫荡各有各的开关；总览里那个只管一键日常
         const { lend, sweepLend } = globalThis.SpiderPad?.prefs || {};
-        const reply = await this.start({ borrow: (solo ? lend : sweepLend) === false ? 'none' : 'hearts' });
+        const reply = await this.start({ borrow: (solo ? lend : sweepLend) === false ? 'none' : 'hearts', own: true });
         if (reply.error) bySweep(false);
         return { ...reply, ...this.state('sweep') };
       }

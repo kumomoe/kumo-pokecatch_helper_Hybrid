@@ -79,7 +79,7 @@
     let daily={candy:null,bloc:null};
     let dailyRetryTimer=null;
     let choices=[], rosterBusy=false, simulating=false;
-    let pauseWanted=false, pausedDone=null, sweepDone='', idleWait=false, restUntil=0, haltedAt=0;
+    let pauseWanted=false, pausedDone=null, sweepDone='',sweepSkipped=0, idleWait=false, restUntil=0, haltedAt=0;
     // 胜率门槛：minRate 是玩家填的百分数；不看胜率时门槛当成 0
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75, minRate=75;
     function setRate(pct,any){
@@ -1939,7 +1939,14 @@
                 }
                 syncLock(view.lock);
                 if(view.hold){noteSkip('pad','垫球抓：'+view.hold);return 'none';}
-                if(!view.wanted.length)return 'none';
+                if(!view.wanted.length){
+                  // 勾了、第 6 阶开着、异色还没有，可名单里没有它：不能当成扫完了，说清楚
+                  if(sweepCatchShiny?.checked)for(const e of initialLegends){
+                    const key=`zone:${e.zid}:6`;
+                    if(cleared.openChroma?.[e.zid]&&!cleared.eliteLock?.[e.zid]&&view.lock?.key!==key&&!padSkips.has(key)&&!view.all.some(x=>x.key===key))noteSkip('pad:'+key,nameOf({kind:'legend',zid:e.zid,entry:e})+'：异色还没抓到，可垫球的名单里没有它。把「抓捕方式」换成「反复打」可以接着抓');
+                  }
+                  return 'none';
+                }
                 if(!view.capture){noteSkip('pad','垫球抓：游戏的「自动捕捉」关着，打赢了也不会抛球');return 'none';}
                 if(!view.room){noteSkip('pad','垫球抓：电脑满了，抓到也放不下');return 'none';}
                 const fresh=!padTimedAt&&Date.now()-(view.at||0)>600000?view.all.filter(one=>one.pad!==false&&!one.idle).map(one=>one.key):view.missing.filter(key=>!padTried.has(key));
@@ -2067,7 +2074,7 @@
                 if(pauseWanted){autoGoStop=true;break;}
                 const view=await ask('solo',{skip:skipped});
                 if(view.error||view.stop){setLive({step:view.error||view.stop});await new Promise(r=>setTimeout(r,2500));continue;}
-                if(!k){k=view.k;await ask('solo-on',{k});if(k!==view.prefs.k)continue;}
+                if(!k){k=view.k;await ask('solo-on',{k,raid:(view.auto||[]).some(key=>key.startsWith('raid:'))});if(k!==view.prefs.k)continue;}
                 // 优先用团闪、阿尔宙斯垫，可这只还没算过：先算，顺便知道打不打得过
                 if(view.leadNew&&!timed.has(view.leadNew)){
                   const one=view.pads.find(x=>x.key===view.leadNew);
@@ -2219,7 +2226,7 @@
             if(pauseWanted)restUntil=Date.now()+600000;
             idleWait=false;
           }
-          if(!autoGoStop&&!solo)sweepDone=chosenKey();
+          if(!autoGoStop&&!solo){sweepDone=chosenKey();sweepSkipped=skips.size;}
           const doneMsg=solo?pauseWanted?'先让别的任务做，做完再接着垫。':soloEnd||'垫球已停止。':pauseWanted?'先让别的任务做，做完再接着扫。':autoGoStop
             ?`已手动停止一键扫荡（已挑战 ${clearedCount} 场，跳过 ${skippedCount} 项）。`
             :`一键扫荡全部完成！共挑战 ${clearedCount} 场${skips.size?`，跳过 ${skips.size} 个目标，原因见下方`:''}。`;
@@ -2301,7 +2308,7 @@
     }
     // 没在扫的时候，状态栏写的可能是别的模拟，不能当成扫荡的进度
     const sweepNote=()=>autoGoRunning||idleWait||Date.now()<restUntil||Date.now()-haltedAt<5000?status.textContent:!catalog?'还没读到关卡'
-      :!chosen()?'没有勾选关卡':sweepDone===chosenKey()?'勾选的都扫完了':'勾选了 '+chosen()+' 个';
+      :!chosen()?'没有勾选关卡':sweepDone===chosenKey()?sweepSkipped?'扫完了，有 '+sweepSkipped+' 个没扫成，原因在「一键扫荡」下方':'勾选的都扫完了':'勾选了 '+chosen()+' 个';
     (window.SpiderTaskHooks||={}).sweep={
       name:'一键扫荡',
       state:()=>({ready:!simulating&&Date.now()>restUntil&&(padJob||!!catalog&&chosen()>0),running:autoGoRunning,pad:padJob||soloOn,waiting:idleWait,halted:Date.now()-haltedAt<5000,done:!padJob&&!soloOn&&!!catalog&&(chosen()===0||sweepDone===chosenKey()),note:padJob&&!autoGoRunning?'等着接着垫球':sweepNote()}),
