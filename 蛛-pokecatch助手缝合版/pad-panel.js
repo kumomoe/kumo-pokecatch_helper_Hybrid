@@ -47,7 +47,7 @@
   }
   window.SpiderPadKit = { make, num, label, span, secs, row, counter };
 
-  function setup(send, { onChange, goals, measure, busy }) {
+  function setup(send, { onChange, goals, measure, busy, doing = () => '' }) {
     const $ = id => document.getElementById(id), box = $('pad-box'), methods = [...document.querySelectorAll('[data-pad-method]')], eat = $('pad-eat'), keep = $('pad-keep'), swap = $('pad-swap'), first = $('pad-raid'), lend = $('pad-lend'), god = $('pad-arceus');
     let view = null, running = null, drawn = {}, message = '';
     const changed = (name, value) => { const key = JSON.stringify(value); if (drawn[name] === key) return false; drawn[name] = key; return true; };
@@ -78,6 +78,8 @@
     }
     function draw() {
       for (const node of methods) node.setAttribute('aria-pressed', String(node.dataset.padMethod === method()));
+      // 抓法在开始时就定下了，中途改的等这一轮扫完
+      $('elite-method-note').hidden = !['pad', 'direct'].includes(doing()) || doing() === method();
       box.hidden = method() !== 'pad';
       if (!view?.prefs) return;
       eat.checked = view.prefs.eat; keep.checked = view.prefs.keep || !!view.prefs.pick;

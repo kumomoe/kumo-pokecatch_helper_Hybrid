@@ -676,7 +676,7 @@
     byId('task-note').textContent=running?(cycle?'地点循环剩余 ':'队列剩余 ')+state.queue.remaining+' 项'+(state?.job?' · 操作 '+state.turns+' 次':'')
       :state?.job?'保持游戏标签页可见 · 操作计数 '+state.turns:refusal();
     if(state?.side&&!refusal())byId('task-note').append((byId('task-note').textContent?' · ':'')+state.side);
-    byId('stop').hidden=!megaRunning()&&!state?.queue?.queued;
+    byId('stop').hidden=!megaRunning()&&!state?.queue?.queued&&!state?.waiting;
     predictPanel.update(state);
     if(megaModule.hidden)return;
     byId('queue-count').textContent=cycle?'地点循环 · '+state.queue.remaining+' 项待取得':

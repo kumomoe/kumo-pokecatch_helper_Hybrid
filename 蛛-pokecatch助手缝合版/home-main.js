@@ -76,6 +76,13 @@
       const state = WorldBoss.state(), left = WorldBoss.left(state), icon = 'items/star-piece';
       if (state.phase === 'shield') push('wb', '世界首领', left ? 'do' : 'done', `还能打 ${left} 次`, state.dayEnd, icon);
       else if (WorldBoss.catchable(state)) push('wb', '世界首领', 'do', '可以捕捉了', state.captureEnd, icon);
+      else if (state.phase === 'capture') {
+        // 抓到以后还有第二面护盾、精英档、抓异色
+        const second = WorldBoss.second?.(), stage = Number(LegendZones.chromaStage?.(493)) || 0, tier = Number(LegendZones.eliteNext?.(493)) || 0, more = second && !second.fallAt ? WorldBoss.left(second) : 0;
+        if (second && !second.fallAt) push('wb', '世界首领', more ? 'do' : 'done', `第二面护盾还能打 ${more} 次`, second.dayEnd, icon);
+        else if (stage === 2) push('wb', '世界首领', 'do', '可以抓异色了', state.captureEnd, icon);
+        else if (tier && LegendZones.eliteOpen?.(LegendZones.get(493))) push('wb', '世界首领', 'do', `下一档是精英 ${tier}`, state.captureEnd, icon);
+      }
     }
     if (Noel?.open()) {
       const gifts = Noel.pending().length;

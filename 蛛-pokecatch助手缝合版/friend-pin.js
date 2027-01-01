@@ -108,6 +108,9 @@
 
   function process(root) {
     if (!root) return;
+    // 「清理好友」照这份名单跳过亲友，标记关着、按钮没画出来时也一样
+    const kin = JSON.stringify(pins);
+    if (root.dataset.spiderKin !== kin) root.dataset.spiderKin = kin;
     const rows = [...root.querySelectorAll(ROW_SELECTOR)];
     if (!enabled()) {
       for (const button of root.querySelectorAll('.' + BUTTON_CLASS)) button.remove();

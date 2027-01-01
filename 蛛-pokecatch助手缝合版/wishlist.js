@@ -15,7 +15,7 @@
       let wish = null;
       if (item?.t === 'rule') {
         wish = {t:'rule', need:['dex','entry','fam','gone'].includes(item.need) ? item.need : '', reg:REGIONS[item.reg] ? item.reg : '',
-          tier:TIERS[item.tier] ? item.tier : '', type:TYPES[item.type] ? item.type : '', ...item.hot === true && {hot:true}};
+          tier:TIERS[item.tier] ? item.tier : '', type:TYPES[item.type] ? item.type : '', ...item.hot === true && {hot:true}, ...item.home === true && REGIONS[item.reg] && {home:true}};
       } else if (['fam','mon'].includes(item?.t) && Number.isSafeInteger(item.id) && item.id > 0) {
         wish = {t:item.t, id:item.id, fam:Number(item.fam) || item.id, name:String(item.name || '#' + item.id).slice(0, 30)};
       }
@@ -25,7 +25,7 @@
       return [wish];
     }).slice(0, LIMIT);
   }
-  const keyOf = wish => wish.t === 'rule' ? ['rule', wish.need, wish.reg, wish.tier, wish.type, wish.hot || ''].join('|') : wish.t + '|' + (wish.t === 'fam' ? wish.fam : wish.id);
+  const keyOf = wish => wish.t === 'rule' ? ['rule', wish.need, wish.reg, wish.tier, wish.type, wish.hot || '', ...wish.home ? ['home'] : []].join('|') : wish.t + '|' + (wish.t === 'fam' ? wish.fam : wish.id);
   // hot 是今天市场最抢手的家族，从高到低
   function match(wish, row, hot = []) {
     if (wish.t === 'mon') return row.id === wish.id;
@@ -33,15 +33,16 @@
     return (wish.need !== 'entry' || !(row.entryCollected ?? row.collected)) && (wish.need !== 'fam' || row.famNew) && (wish.need !== 'gone' || row.famGone) &&
       (!wish.hot || hot.includes(row.fam)) && facesOf(wish, row).length > 0;
   }
-  // 这一条愿望看中的是哪几种：找「未收集」的蛋时，进化后才有的（row.grow）也算
+  // 这一条愿望看中的是哪几种。home 是按地区图鉴算，不管在哪里遇到；没有它就按遇到的地方算。找「未收集」的蛋时，进化后才有的（row.grow）也算
   function facesOf(wish, row) {
     const faces = wish.need === 'dex' ? [...row.collected ? [] : [row], ...row.grow || []] : [row];
-    return faces.filter(face => (!wish.reg || (face.placeReg || face.reg) === wish.reg) && (!wish.tier || face.tier === wish.tier) && (!wish.type || face.types?.includes(wish.type)));
+    return faces.filter(face => (!wish.reg || (!wish.home && face.placeReg || face.reg) === wish.reg) && (!wish.tier || face.tier === wish.tier) && (!wish.type || face.types?.includes(wish.type)));
   }
   function label(wish) {
     if (wish.t !== 'rule') return wish.name;
     if (wish.hot) return '市场热门';
-    const what = [REGIONS[wish.reg], TIERS[wish.tier], wish.type && TYPES[wish.type] + '属性'].filter(Boolean).join('、');
+    const what = [REGIONS[wish.reg] && REGIONS[wish.reg] + (wish.home ? '图鉴' : ''), TIERS[wish.tier], wish.type && TYPES[wish.type] + '属性'].filter(Boolean).join('、');
+    if (wish.home) return what + '未收集';
     return (what || '全部') + ({dex:'未收集', entry:'未收集（排除已开图鉴形态）', fam:'全新家族', gone:'有图鉴但没留的家族'}[wish.need] || '精灵');
   }
 

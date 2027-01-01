@@ -148,46 +148,51 @@
   }
 
   /* ---------- 存档备份 ---------- */
-  function setupBackup() {
+  function setupBackup(send) {
     const byId = id => document.getElementById(id), KEY = 'spiderSaveBackup';
     const on = byId('backup-on'), held = byId('backup-held'), summary = byId('backup-summary'), box = byId('backup-list'), status = byId('backup-status');
     const ask = message => chrome.runtime.sendMessage({ type: 'spider-backup', ...message }).catch(() => null);
     const pad = value => String(value).padStart(2, '0');
     const when = at => { const d = new Date(at); return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
     const size = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
-    let seen = '';
-    async function exportOne(item, button) {
+    // 默认只列现在这个账号的；游戏页没开时，按最近备份过的那个算
+    let seen = '', others = false;
+    async function exportOne(item, button, other) {
       button.disabled = true;
       const reply = await ask({ op: 'get', id: item.id });
       button.disabled = false;
       if (!reply?.text) { status.textContent = reply?.error || '导出失败，请重试。'; return; }
       const d = new Date(item.at);
-      const name = `存档备份-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+      const name = `存档备份-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${other ? '-另一个账号' : ''}.json`;
       save(reply.text, name);
       status.textContent = `已导出「${name}」。`;
     }
     async function refresh() {
       const data = await ask({ op: 'list' });
       if (!data?.list) { summary.textContent = data?.error || '暂时读不到备份'; return; }
-      const stamp = JSON.stringify([data.list.map(item => item.id + item.at), data.held]);
+      const who = (await send('mega-prefs', { op: 'read' }).catch(() => null))?.trainer, me = who ? who.id + ':' + who.since : data.list[0]?.account;
+      const stamp = JSON.stringify([data.list.map(item => item.id + item.at), data.held, me, others]);
       if (stamp === seen) return;
       seen = stamp;
-      const { list, used } = data;
-      summary.textContent = list.length ? `${list.length} 份，最近 ${when(list[0].at)}，共占 ${size(used)}` : '还没有备份';
-      const stopped = data.held.at(-1);
+      const { used } = data, own = data.list.filter(item => item.account === me), rest = data.list.filter(item => item.account !== me), list = others ? [...own, ...rest] : own;
+      summary.textContent = own.length ? `${own.length} 份，最近 ${when(own[0].at)}，共占 ${size(used)}` : rest.length ? '这个账号还没有备份' : '还没有备份';
+      const stopped = data.held.find(item => item.account === me) || data.held.at(-1);
       held.hidden = !stopped;
       if (stopped) {
-        held.querySelector('span').textContent = `${when(stopped.at)} 读到的存档不太对：${stopped.why}。已暂停备份，旧的都还在。`;
+        held.querySelector('span').textContent = (stopped.account === me ? '' : '另一个账号：') + `${when(stopped.at)} 读到的存档不太对：${stopped.why}。已暂停备份，旧的都还在。`;
         byId('backup-accept').onclick = async () => { await ask({ op: 'accept', account: stopped.account }); seen = ''; void refresh(); };
       }
+      const more = el('button', 'ghost', others ? '收起另一个账号的' : `另一个账号还有 ${rest.length} 份`);
+      more.type = 'button';
+      more.onclick = () => { others = !others; void refresh(); };
       box.replaceChildren(...list.map(item => {
-        const row = el('div', 'row backup-row'), button = el('button', '', '导出');
+        const other = item.account !== me, row = el('div', 'row backup-row'), button = el('button', '', '导出');
         button.type = 'button';
-        button.onclick = () => void exportOne(item, button);
+        button.onclick = () => void exportOne(item, button, other);
         row.append(el('b', '', when(item.at)), el('span', 'chip-note', item.kind === 'day' ? '每天' : '15 分钟'),
-          el('span', 'quiet', `精灵 ${item.info.mons}，图鉴 ${item.info.dex}`), el('span', 'quiet', size(item.stored)), button);
+          el('span', 'quiet', `${other ? '另一个账号，' : ''}精灵 ${item.info.mons}，图鉴 ${item.info.dex}`), el('span', 'quiet', size(item.stored)), button);
         return row;
-      }));
+      }), ...rest.length ? [more] : []);
     }
     void chrome.storage.local.get(KEY).then(values => { on.checked = values[KEY] !== false; }).catch(() => {});
     on.onchange = () => void chrome.storage.local.set({ [KEY]: on.checked }).catch(() => { on.checked = !on.checked; });
@@ -195,7 +200,7 @@
   }
 
   function setup(send) {
-    const keep = setupKeep(send), backup = setupBackup();
+    const keep = setupKeep(send), backup = setupBackup(send);
     window.SpiderSettingsFile.setup(send, { save, copy });
     const list = document.getElementById('log-export-list'), status = document.getElementById('log-export-status');
     const copyButton = document.getElementById('log-export-copy'), allButton = document.getElementById('log-export-all');

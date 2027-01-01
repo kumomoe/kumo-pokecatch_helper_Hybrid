@@ -147,12 +147,13 @@
     function render(state) {
       current = state || { current: installed() };
       const mine = current.current || installed(), latest = current.latest || '', fresh = current.status === 'new', dev = mine.endsWith(' 开发版'), wait = pending();
-      const tone = fresh ? 'new' : wait ? 'wait' : current.status === 'latest' ? 'ok' : current.status === 'error' ? 'bad' : 'idle';
+      const tone = fresh ? 'new' : wait ? 'wait' : current.status === 'latest' ? 'ok' : ['error', 'stale'].includes(current.status) ? 'bad' : 'idle';
       hero.dataset.state = tone;
       ver.textContent = shown(fresh ? latest : mine).replace(/ .*$/, '') || '—';
-      title.textContent = { new: '有新版本', wait: '正在检查', ok: dev ? '开发版' : '已经是最新', bad: '没连上', idle: dev ? '开发版' : '还没检查' }[tone];
+      title.textContent = { new: '有新版本', wait: '正在检查', ok: dev ? '开发版' : '已经是最新', bad: current.status === 'stale' ? '更新源还没同步' : '没连上', idle: dev ? '开发版' : '还没检查' }[tone];
       const from = current.mirrorLabel ? '，来自 ' + current.mirrorLabel : '';
       sub.textContent = fresh ? '现在装的是 ' + shown(mine) + '。更新后设置都会保留。'
+        : current.status === 'stale' && tone === 'bad' ? '更新源给的是 ' + shown(current.stale) + '，比现在装的旧。过一会儿再查。现在装的照常能用。'
         : tone === 'bad' ? '连不上更新服务器，过一会儿再试。现在装的照常能用。'
         : ago(current.checkedAt) + (current.checkedAt ? from : '') + '。每 3 小时自动检查一次。';
       go.textContent = fresh ? '更新到 ' + shown(latest) : dev && latest ? '换回正式版 ' + shown(latest) : '重新安装';

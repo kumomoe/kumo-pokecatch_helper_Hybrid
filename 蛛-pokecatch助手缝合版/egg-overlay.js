@@ -162,7 +162,8 @@
 
     // 双胞胎的第二颗跟着前一颗的亲代
     let twinOf = null;
-    const twins = k => twinChance && window.MegaModel?.roll && window.MegaModel.roll(save, 'two', k, 0) * 100 < twinChance;
+    // 下的是刺刺耳时不会有双胞胎
+    const twins = k => twinChance && !(roll(save, k, 2) < SPIKY_RATE && SPIKY_PARENTS.has(Number(pickLayer(k)?.mon.id))) && window.MegaModel?.roll && window.MegaModel.roll(save, 'two', k, 0) * 100 < twinChance;
     for (let offset = 0; offset < maxScan; offset++) {
       const k = laid + offset, second = twinOf;
       twinOf = second ? null : twins(k) ? pickLayer(k) : null;
@@ -183,7 +184,7 @@
       }
 
       const layer = second || pickLayer(k);
-      const item = { offset, k, r, isN, isNB, isS, isSB, lackN, lackS, layer, spiky: roll(save, k, 2) < SPIKY_RATE };
+      const item = { offset, twin: !!second, k, r, isN, isNB, isS, isSB, lackN, lackS, layer, spiky: roll(save, k, 2) < SPIKY_RATE };
 
       if (offset < 50) list50.push(item);
       if ((r < BASE_NORMAL || lackN) && normalHits.length < 10) normalHits.push(item);
@@ -326,6 +327,7 @@
         el('b', '', '第' + (it.offset + 1) + '颗'),
         el('span', 'segg-k', 'k' + it.k)
       );
+      if (it.twin) { const mark = el('span', 'segg-twin', '双胞胎'); mark.title = '和前一颗一起下、一起孵，同一个亲代，各占一个编号'; left.append(mark); }
       const tags = el('div', 'segg-50-tags');
       if (it.r < BASE_NORMAL) tags.append(el('span', 'segg-tag segg-tag-n', '普亲闪'));
       else if (it.lackN) { const tag = lackTag(it.lackN, 'segg-tag-nb'); tag.textContent = '普亲' + tag.textContent; tags.append(tag); }

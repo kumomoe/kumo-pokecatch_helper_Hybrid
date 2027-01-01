@@ -63,7 +63,7 @@
       for (const button of $('daily-mine-pick').children) button.setAttribute('aria-pressed', String((button.dataset.last === '1') === data.mineLast));
       dailyGo.textContent = data.dailyOn ? '停止' : '现在就打';
       dailyGo.className = data.dailyOn ? 'danger' : 'primary';
-      dailyGo.disabled = !data.dailyReady || !data.dailyOn && !row?.ready && !row?.quick;
+      dailyGo.disabled = !data.dailyReady || !data.dailyOn && !data.dailyHeld && !row?.ready && !row?.quick;
     }
     // 团闪留着垫球：日常不打它，留给垫球抓
     const padOn = $('daily-pad-on');
@@ -159,7 +159,11 @@
       set({ on });
     };
     for (const button of $('daily-mine-pick').children) button.onclick = () => set({ mineLast: button.dataset.last === '1' });
-    dailyGo.onclick = () => apply(send('mega-tasks', { op: 'daily', on: !data?.dailyOn }));
+    dailyGo.onclick = async () => {
+      // 正借着好友打团闪：停了借来的就没了，先问一声
+      if (data?.dailyOn && !(await send('mega-pad', { op: 'sure' }).catch(() => null) || { go: true }).go) return;
+      void apply(send('mega-tasks', { op: 'daily', on: !data?.dailyOn }));
+    };
     // 扫荡在这个页面里运行：报告它的状态，再照回复去开始或暂停
     async function relaySweep() {
       const hook = window.SpiderTaskHooks?.sweep;

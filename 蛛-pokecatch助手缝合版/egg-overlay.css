@@ -294,6 +294,7 @@
   opacity: 0.55;
 }
 
+.segg-twin { margin-left: 4px; color: #4661c9; font-size: 11px; white-space: nowrap; }
 .segg-tag-miss {
   color: #6b7280;
   font-size: 9.5px;

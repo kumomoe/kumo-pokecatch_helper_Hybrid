@@ -52,7 +52,7 @@
     async set(on) { log(on ? '打开' : '关闭'); await save({ on }); await tick(); return ''; },
     secs: value => save({ secs: value }),
   };
-  chrome.storage.local.get(KEY).then(saved => { set = clean(saved[KEY]); if (!set.on) applied = false; setInterval(() => void tick(), 1000); }).catch(() => {});
+  chrome.storage.local.get(KEY).then(saved => { set = clean(saved[KEY]); setInterval(() => void tick(), 1000); }).catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes[KEY]) set = clean(changes[KEY].newValue);

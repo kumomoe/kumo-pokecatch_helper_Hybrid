@@ -90,7 +90,7 @@
           </div>
           <span class="opt-name">其他</span><div class="chips">
             <label class="chip-check" title="同样抓得到时，先抓还没进化的"><input type="checkbox" data-set="young"><span>先抓幼崽</span></label>
-            <label class="chip-check" title="自己选的那只要到某个时段才遇得到时，快到它时先去联盟等，联盟里不会用掉场次。会早走三场，换图慢一点也赶得上"><input type="checkbox" data-set="hold"><span>等时段</span></label>
+            <label class="chip-check" title="您选的，和愿望单里指名的那只，要到某个时段才遇得到时，快到它时先去联盟等，联盟里不会用掉场次。这时不打野怪的任务照样做。愿望单里的最多等 12 小时；按条件加的整类不等"><input type="checkbox" data-set="hold"><span>等时段</span></label>
           </div>
           <span class="opt-name">提前提醒</span><div class="chips">
             <label class="road-number"><span>还差</span><input id="road-remind" type="number" min="0" max="500" inputmode="numeric"><span>场时提醒，0 为不提醒</span></label>
@@ -143,6 +143,7 @@
 
     /* ---------- 现在在做什么 ---------- */
     const BY = {pick:'自己选的', wish:'愿望单', fallback:'顺便抓', turn:'轮着抓'};
+    const SHAKY = '路上抓到新的可能会变';
     const spriteOf = (el, id) => window.SpiderSprite?.(el, id, true);
     // 写的是这一只本身的出现率。同一处还会随机出它的进化型，不能把整个家族的算在它头上
     const ownRate = choice => choice.own ?? choice.p;
@@ -153,8 +154,8 @@
       box.hidden = !next;
       if (!next || !changed('now', [next.k, next.left, next.choice, about(next.at - data.at)])) return;
       const {choice} = next, text = make('div'), title = make('b', '', choice.name + ' ');
-      title.append(make('small', '', BY[choice.by] + (ownRate(choice) >= 0.95 ? ' · 几乎必抓' : ' · 出现 ' + percent(ownRate(choice)) + (choice.p > ownRate(choice) + 0.01 ? '，同家族合计 ' + percent(choice.p) : ''))));
-      text.append(title, make('span', '', '还要 ' + count.format(next.left + 1) + ' 场 · ' + about(next.at - data.at) + ' · ' + choice.place));
+      title.append(make('small', '', BY[choice.by] + (choice.shaky ? ' · ' + SHAKY : ownRate(choice) >= 0.95 ? ' · 几乎必抓' : ' · 出现 ' + percent(ownRate(choice)) + (choice.p > ownRate(choice) + 0.01 ? '，同家族合计 ' + percent(choice.p) : ''))));
+      text.append(title, make('span', '', '还要 ' + count.format(next.left + 1) + ' 场 · ' + about(next.at - data.at) + ' · ' + choice.place + (choice.hold ? ' · 等到 ' + clock(choice.hold.from) + ' 才出现' : '')));
       const plan = planText(choice);
       if (plan) text.append(make('small', 'road-plan-text', plan));
       box.replaceChildren(text);
@@ -185,7 +186,7 @@
         head.append('还要 ', make('b', '', count.format(x.left + 1)), ' 场');
         if (x.starf || x.eats) { window.SpiderItem?.(when, STARF); when.title = x.eats ? '这条路线需要吃星桃果' : '星桃果预计仍在生效'; }
         if (choice) {
-          who.append(make('span', 'road-name', choice.name), make('small', '', choice.hold ? '等到 ' + clock(choice.hold.from) : BY[choice.by] + (ownRate(choice) < 0.95 ? ' · 出现 ' + percent(ownRate(choice)) : '')));
+          who.append(make('span', 'road-name', choice.name), make('small', '', choice.hold ? '等到 ' + clock(choice.hold.from) : choice.shaky ? '可能会变' : BY[choice.by] + (ownRate(choice) < 0.95 ? ' · 出现 ' + percent(ownRate(choice)) : '')));
           spriteOf(who, choice.id);
         } else who.append(make('small', '', pick ? pick.name + '：' + pick.problem : x.why || '没选 · ' + x.count + ' 种可抓'));
         if (pick?.problem) who.title = '选了' + pick.name + '，但' + pick.problem;
@@ -243,7 +244,7 @@
     forward.onclick = () => { page++; drawPick(); };
 
     const catches = row => !row.late && !requirement(row) && (row.capture.status === 'success' || row.capture.berry && data.settings.catch);
-    const isSure = row => row.p >= 0.95 && !row.wait && !!catches(row);
+    const isSure = row => row.p >= 0.95 && !row.shaky && !row.wait && !!catches(row);
     function order(x, y) {
       return Number(!!catches(y)) - Number(!!catches(x)) || Number(!!x.wait) - Number(!!y.wait) || (sort.sure ? Number(isSure(y)) - Number(isSure(x)) : 0) ||
         (sort.fresh ? Number(x.collected) - Number(y.collected) : 0) || (sort.gone ? Number(!!y.famGone) - Number(!!x.famGone) : 0) || (sort.rare ? (TIER_RANK[x.tier] ?? 3) - (TIER_RANK[y.tier] ?? 3) : 0) || y.p - x.p || x.id - y.id;
@@ -253,7 +254,7 @@
       if (row.late) return ['来不及去了', 'is-no'];
       if (requirement(row)) return ['条件未满足', 'is-no'];
       if (berry) return ['需' + BERRIES[berry], 'is-berry'];
-      if (status === 'success') return row.p >= 0.95 ? ['几乎必抓', 'is-sure'] : ['遇到就抓得到', 'is-ok'];
+      if (status === 'success') return row.shaky ? [SHAKY, 'is-ok'] : row.p >= 0.95 ? ['几乎必抓', 'is-sure'] : ['遇到就抓得到', 'is-ok'];
       return [{duplicate:'这个家族放满了，会换成经验', full:'仓库满了', settings:'自动捕捉的设置不抓它'}[status] || (short ? BERRIES[short] + '不够' : '抓不住'), 'is-no'];
     }
     function drawPick() {
@@ -411,9 +412,9 @@
       const list = await regions().catch(() => null);
       if (!list) { dexAt = 0; return; }
       $('road-dex').replaceChildren(...list.filter(x => x.all).map(x => {
-        const el = button('', '', () => void wish.add([{t:'rule', need:'dex', reg:x.key}]));
+        const el = button('', '', () => void wish.add([{t:'rule', need:'entry', reg:x.key, home:true}]));
         el.append(REGIONS[x.key] + ' ', make('b', '', x.got + '/' + x.all));
-        el.title = (x.need ? '再收 ' + x.need + ' 种，' + REGIONS[x.key] + '异色的能力就再加 ' + Math.round(x.per * 100) + '%。' : '加成已满。') + '点一下，把' + REGIONS[x.key] + '没收集的加进愿望单';
+        el.title = (x.need ? '再收 ' + x.need + ' 种，' + REGIONS[x.key] + '异色的能力就再加 ' + Math.round(x.per * 100) + '%。' : '加成已满。') + '点一下，把' + REGIONS[x.key] + '图鉴里没收集的加进愿望单，不管在哪里遇到都抓';
         return el;
       }));
     }

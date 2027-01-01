@@ -43,7 +43,7 @@ function fixture(saved={}){
 function megaFixture(){
   const c=fixture(),road={on:true,waiting:true,running:false};
   Object.assign(c,{SpiderTaskHooks:{road:{state:()=>road}},read:()=>null,environment:()=>({}),bundleSeen:()=>'',gameLoaded:()=>false,gate:()=>false,
-    R:{},message:'已停止',job:null,turns:0,queueTimer:null,queueTargets:[],spotCycle:null,autoEatBerry:false,stones:[]});
+    R:{},message:'已停止',job:null,resumeWait:false,turns:0,queueTimer:null,queueTargets:[],spotCycle:null,autoEatBerry:false,stones:[]});
   c.load('task-queue.js');
   vm.runInContext(section('farm.js','function status(includeOverview=false)','function clearJob()'),c);
   vm.runInContext(section('panel.js','let state, megaRevision','let fingerprint=')+

@@ -1457,7 +1457,24 @@
     return result;
   }
   // 起始层都没打过的一趟什么也拿不到，排在所有打得过的后面
-  const ugScoreOpt = (r) => r.passed === false ? r.depth - 1e6 : r.supreme * 1e6 + r.legend * 1e3 + r.start * 2 + r.depth * 0.1;
+  // 有传说的，一样多时从高处出发省时间；走不到传说的改看总收获，不然从最高处走两步就回来，几乎空手
+  const ugScoreOpt = (r) => r.passed === false ? r.depth - 1e6 : r.supreme * 1e6 + r.legend * 1e3 + (r.supreme || r.legend ? r.start * 2 : ugHaul(r) / (ugHaul(r) + 2e5) * 900) + r.depth * 0.1;
+  // 至尊、传说以外的大约值多少钱：罕见、少见、常见晶洞，神奇糖果，化石，碎片，其他道具，钱。没有明细的按走了几层估
+  const UG_HAUL = [0, 0, 6e4, 2e4, 6e3, 1e4, 8e3, 500, 1500, 1];
+  const ugHaul = ({ rewards, start = 1, depth = 1 }) => Array.isArray(rewards) ? rewards.reduce((n, v, i) => n + (UG_HAUL[i] || 0) * v, 0) : Math.max(0, depth - start + 1) * 1500;
+  // 十次排班：同一支队伍从哪层出发都没有传说时，记下每个起始层比最好的少拿几成（差一成以内不算）
+  function ugMarkWaste(options) {
+    for (const byTheme of options.values()) for (const list of byTheme.values()) {
+      const teams = new Map();
+      for (const option of list) teams.set(option.teamKey, [...teams.get(option.teamKey) || [], option]);
+      for (const group of teams.values()) {
+        if (group.length < 2 || group.some(({ result }) => result.supreme || result.legend)) continue;
+        const most = Math.max(...group.map(({ result }) => ugHaul(result)));
+        for (const option of group) { const lost = most ? 1 - ugHaul(option.result) / most : 0; if (lost > .1) option.waste = Math.round(lost * 100) / 100; }
+      }
+    }
+    return options;
+  }
   const ugTripDetail = (outcome) => ({ ...outcome, items: Object.entries(outcome.items || {}).map(([id, count]) => ({ id, name: itemInfo(id), count })) });
   async function ugPlanLocal(st, job, other = false) {
     const { scope, ten, goal } = job;
@@ -2624,6 +2641,14 @@
     if(targetTen!==ten){
       return {ok:false,error:'这是「'+(targetTen?'十次排班':'空闲排班')+'」的计划，请切换到对应页签后再导入。'};
     }
+    const theirs='这是别的存档的方案，没有导入。您自己的方案没动。';
+    if(pkg.payload.who&&pkg.payload.who!==owner)return {ok:false,error:theirs};
+    // 旧文本没写是哪个存档的，看要派的队员在不在：缺一半以上就不收
+    {
+      const st=ugState(), sent=st&&pkg.payload.day===st.day?st.U.n||0:0, here=new Set([...(NS.Game.S.mons||[]),...(st?.slots||[]).flatMap(slot=>slot.mons||[])].map(mon=>mon?.uid));
+      const need=[...new Set(pkg.payload.plan.steps.filter(step=>!(step?.runN<sent)).flatMap(step=>Array.isArray(step?.uids)?step.uids:[]))].filter(uid=>!ugIsLent(uid));
+      if(need.length&&need.filter(uid=>!here.has(uid)).length*2>=need.length)return {ok:false,error:pkg.payload.who?'方案里的队员大多已经不在仓库，没有导入。您现在的方案没动。':theirs};
+    }
     const hasLent=pkg.payload.plan.steps.some(step=>step?.lent)||(pkg.payload.plan.schedules?.scenarios||[]).some(item=>item?.actions?.some(action=>action?.lent));
     const payload={...pkg.payload,who:owner,savedAt:Number(pkg.payload.savedAt)||Date.now(),
       scope:{...pkg.payload.scope,...scope,ten:targetTen,hasLent}};
@@ -2783,7 +2808,8 @@
   }
   // 至尊一个不少、传说最多少一成时，选最快回来的起始层
   function ugQuickest(options,best){
-    return options.filter(o=>o.passed&&o.duration>0&&o.supreme>=best.supreme&&o.legend>=best.legend*.9).sort((a,b)=>a.duration-b.duration)[0]||best;
+    const least=best.supreme||best.legend?0:ugHaul(best)*.9;
+    return options.filter(o=>o.passed&&o.duration>0&&o.supreme>=best.supreme&&o.legend>=best.legend*.9&&(!least||ugHaul(o)>=least)).sort((a,b)=>a.duration-b.duration)[0]||best;
   }
   // 菜单只列值得选的方案，最多 20 个；ranked 已按至尊、传说从多到少排好，第一个是默认方案
   // loose：要的不是至尊、传说，合意程度少两成以内的都值得列
@@ -2803,7 +2829,7 @@
   async function buildMineSchedules(input,job){
     // 两种搜法各有擅长，结果合在一起挑：eager 不拖延出发，按已派趟数分别保留路线；另一种保留路线时不分趟数
     const {pace='best',limit,loose=false,toll}=input, tie=loose?.95:1;
-    const run=how=>ugRunSearch(input,job,{sureFirst:true,limit,...how}), order=ugRouteOrder(input.deadline);
+    const run=how=>ugRunSearch(input,job,{sureFirst:true,limit,...how}), order=ugRouteOrder(input.deadline,0,true);
     // 再按「少跑一小时抵零点几个传说」（mu）找一遍，得到一批跑得快的路线，其中常有至尊更多的。
     // 候选一多，搜索会早早丢掉一些好路线，所以不带互补队的（plain）也照样找一遍。
     // 各种节奏看的是同一批路线，只是最后挑的不同
@@ -2830,6 +2856,12 @@
     const ranked=states.filter(state=>!state.deep||!states.some(other=>other.sent>=state.sent&&other.deep<state.deep)).sort(order);
     for(const {states} of others)ranked.push(...states.filter(state=>state.sent&&(!state.deep||!states.some(other=>other.sent>=state.sent&&other.deep<state.deep))));
     ranked.sort(order);
+    // 有几趟走不到传说，为了早回来从高处出发、几乎空手：只用拿得多的起始层再找一遍，至尊、传说、趟数都不少才换
+    if(!loose&&ranked[0]?.waste>0){
+      const rich=(await Promise.all([true,false].map(eager=>run({eager,rich:true})))).flatMap(item=>item.states);
+      ranked.push(...rich.filter(state=>state.sent&&(!state.deep||!states.some(other=>other.sent>=state.sent&&other.deep<state.deep))));
+      ranked.sort(order);
+    }
     // 默认方案的第一趟要干等两小时以上，而马上能派的方案至尊和趟数都不少、传说最多少一成时，改用马上能派的
     // 默认方案要等别的栏位回来、眼前却有空栏位时，搜索往往早早丢掉马上能派的路线，所以单独再找一遍，保证菜单里有
     const idle=input.bays.some(b=>b.end==null&&b.next&&!input.closed?.includes(b.next)), soon=state=>state.firstSend-input.now<=30*6e4;
@@ -2842,7 +2874,7 @@
     }
     // 至尊和趟数一个不少、传说最多少一成的方案里，最早跑完的那个
     const best=ranked[0];
-    const near=best?.sent?ranked.filter(state=>state.sent>=best.sent&&state.rewards[0]>=best.rewards[0]*tie&&(loose||state.rewards[1]>=best.rewards[1]*.9)):[];
+    const near=best?.sent?ranked.filter(state=>state.sent>=best.sent&&state.rewards[0]>=best.rewards[0]*tie&&(loose||state.rewards[1]>=best.rewards[1]*.9)&&(loose||best.rewards[0]||best.rewards[1]||(state.waste||0)<=(best.waste||0))):[];
     const full=Math.max(...near.map(state=>state.sent)), quick=near.filter(state=>state.sent===full).sort((a,b)=>a.finish-b.finish)[0]||null;
     if(pace==='fast'&&quick)ranked.unshift(...ranked.splice(ranked.indexOf(quick),1));
     const top=ranked[0], waits=state=>state.firstSend-input.now>2*36e5;
@@ -2868,9 +2900,10 @@
   // 菜单直接写明至尊、传说数量，默认方案就取至尊最多的，至尊相同再取传说最多的（mu：少跑一小时抵几个传说）。
   // 两者都相同时，依次看趟数、能不能早跑完半小时以上、最近一趟能否更早出发、换了主题还能保住的至尊、最后一趟离当天结束是否太近（不足六小时才计较）。
   // 再相同时，多借的方案优先：借来的多拿钱、碎片和道具，还涨友情。借得一样多就早借的优先（risk 是借用助战的趟次之和）
-  function ugRouteOrder(deadline,mu=0){
+  // full：挑方案时用，空手的几趟（waste）越少越好；搜路线时不看它，免得拖慢了后面有传说的
+  function ugRouteOrder(deadline,mu=0,full=false){
     const spare=deadline-6*60*60*1000, lateness=state=>Math.max(0,state.lastSend-spare);
-    return (a,b)=>b.rewards[0]-a.rewards[0]||(b.rewards[1]-mu*b.hours)-(a.rewards[1]-mu*a.hours)||b.sent-a.sent||a.deep-b.deep||
+    return (a,b)=>b.rewards[0]-a.rewards[0]||(b.rewards[1]-mu*b.hours)-(a.rewards[1]-mu*a.hours)||b.sent-a.sent||a.deep-b.deep||(full?(a.waste||0)-(b.waste||0):0)||
       Math.round(a.finish/18e5)-Math.round(b.finish/18e5)||a.firstSend-b.firstSend||b.coverage-a.coverage||lateness(a)-lateness(b)||
       (b.lent||0)-(a.lent||0)||a.risk-b.risk||compareScheduleLoot(a.rewards,b.rewards)||a.power-b.power||a.at-b.at;
   }
@@ -2879,8 +2912,8 @@
   const ugSearchKit=()=>`const UG_SLICE_MS=0,ugSliceAt=0,ugPerfNow=()=>0,ugBreathe=async()=>{self.spiderBeat?.();};
     const compareScheduleLoot=${compareScheduleLoot},themesUnsure=${themesUnsure},themeProven=${themeProven};
     ${[scheduleThemePool,redrawThemes,ugBaseRoute,ugRouteOrder,ugCutOptions,searchMineSchedules].join('\n')}
-    return async({options,skies,lent,...input},{plain,toll,...how})=>{
-      const cut=map=>ugCutOptions(map,{plain,toll}), picked=cut(options), lists=skies?.lists&&new Map([...skies.lists].map(([sky,map])=>[sky,cut(map)]));
+    return async({options,skies,lent,...input},{plain,toll,rich,...how})=>{
+      const cut=map=>ugCutOptions(map,{plain,toll,rich}), picked=cut(options), lists=skies?.lists&&new Map([...skies.lists].map(([sky,map])=>[sky,cut(map)]));
       const skyAt=at=>skies.turns.reduce((sky,turn)=>at>=turn.at?turn.sky:sky,skies.from);
       const optionsAt=at=>{
         if(!skies)return picked;
@@ -2889,12 +2922,13 @@
       };
       const close=used=>{for(const {room,bits} of lent)if(bits.filter(bit=>bit&used).length>=room)for(const bit of bits)used|=bit;return used;};
       const {explored,trimmed,states}=await searchMineSchedules({...input,options:picked,optionsAt,close},{stop:false},how);
-      return {explored,trimmed,states:states.map(({sent,at,actions,rewards,power,coverage,finish,firstSend,lastSend,risk,lent,deep,hours})=>({sent,at,actions,rewards,power,coverage,finish,firstSend,lastSend,risk,lent,deep,hours}))};
+      return {explored,trimmed,states:states.map(({sent,at,actions,rewards,power,coverage,finish,firstSend,lastSend,risk,lent,deep,waste,hours})=>({waste,sent,at,actions,rewards,power,coverage,finish,firstSend,lastSend,risk,lent,deep,hours}))};
     };`;
-  function ugCutOptions(options,{plain,toll}){
-    if(!plain&&!toll)return options;
+  function ugCutOptions(options,{plain,toll,rich}){
+    const drop=o=>plain&&o.extra||(rich?o.waste:o.more);
+    if(!toll&&![...options.values()].some(byTheme=>[...byTheme.values()].some(list=>list.some(drop))))return options;
     const pay=o=>toll?{...o,result:{...o.result,rewards:[o.result.rewards[0]-toll*o.result.duration/36e5,...o.result.rewards.slice(1)]}}:o;
-    return new Map([...options].map(([runN,byTheme])=>[runN,new Map([...byTheme].map(([th,list])=>[th,list.filter(o=>!plain||!o.extra).map(pay)]))]));
+    return new Map([...options].map(([runN,byTheme])=>[runN,new Map([...byTheme].map(([th,list])=>[th,list.filter(o=>!drop(o)).map(pay)]))]));
   }
   async function ugRunSearch(input,job,how){
     const found=await ugFindRoutes(input,job,how);
@@ -3144,7 +3178,7 @@
                   const [draw]=guesses;
                   wide+=guesses.length-1;
                   next.push({guesses:guesses.length>1?guesses:null,mixed:shut>0&&shut<guesses.length,sent:sent+1,bound,at,lastSend:at,firstSend:sent?state.firstSend:at,used:taken,words:null,away,returned,hours:hours+result.duration/36e5,finish:Math.max(finish,end),power:power+teamPower,coverage:coverage+value,
-                    risk:risk+(option.lent?sent+1:0),lent:(state.lent||0)+(option.lent?1:0),deep:state.deep+(avoid.includes(th)?1:0),base:state.base&&baseRoute.get(current.runN)===teamKey,
+                    risk:risk+(option.lent?sent+1:0),lent:(state.lent||0)+(option.lent?1:0),deep:state.deep+(avoid.includes(th)?1:0),waste:(state.waste||0)+(option.waste||0),base:state.base&&baseRoute.get(current.runN)===teamKey,
                     bays:null,actions:null,rewards:total,open:open+(closed.includes(draw)?0:1),busy:busy+result.duration,
                     from:state,send:{current,option,bay,th,sure,unsure,draws,draw,end,split:split&&draws.length>1}});
                 }
@@ -3213,12 +3247,16 @@
       byTeamTheme.set(th,Math.max(byTeamTheme.get(th)||0,outcome.supreme));
     }
     for(const [runN,byTheme] of options)for(const [th,list] of byTheme){
-      const bestByTeam=new Map();
+      const bestByTeam=new Map(), hauls=new Map();
       list.sort((a,b)=>a.result.duration-b.result.duration||compareScheduleLoot(a.result.rewards,b.result.rewards));
       byTheme.set(th,list.filter(option=>{
         const best=bestByTeam.get(option.teamKey);
-        if(best&&compareScheduleLoot(best,option.result.rewards)<=0)return false;
-        bestByTeam.set(option.teamKey,option.result.rewards);
+        if(best&&compareScheduleLoot(best,option.result.rewards)<=0){
+          // 走不到传说的：多走一阵总收获多一成以上的也留着，只给「换拿得多的起始层」那一遍用
+          if(option.result.supreme||option.result.legend||ugHaul(option.result)<=(hauls.get(option.teamKey)||0)*1.1)return false;
+          option.more=true;
+        }else bestByTeam.set(option.teamKey,option.result.rewards);
+        hauls.set(option.teamKey,Math.max(hauls.get(option.teamKey)||0,ugHaul(option.result)));
         const byTeamTheme=coverageByTrip.get(runN).get(option.teamKey);
         option.coverage=Math.min(...common.map(theme=>byTeamTheme.get(theme)||0));
         return true;
@@ -3523,7 +3561,7 @@
       job.leg=[.85,.14,job.done];
       job.order={n:0,of:0};
       const optionsBySky=new Map([...measured].map(([sky,outcomes])=>[sky,
-        ugTripOptions(steps,tasks,outcomes,common,measured.size>1?[...measured.entries()].find(([key])=>key!==sky):null,sky)]));
+        (job.goal?list=>list:ugMarkWaste)(ugTripOptions(steps,tasks,outcomes,common,measured.size>1?[...measured.entries()].find(([key])=>key!==sky):null,sky))]));
       const optionsAt=at=>optionsBySky.get(ugSkyAt(at))||optionsBySky.get(job.sky);
       ugMark(job,'逐队模拟',()=>({best:[...optionsBySky].map(([sky,byRun])=>({sky,trips:[...byRun].map(([runN,byTheme])=>({runN,
         themes:Object.fromEntries([...byTheme].map(([th,list])=>{
@@ -3542,7 +3580,7 @@
           return optionsAt(at);
         },
         closed:fill||job.scope.excludeDeep?deepThemes:[],avoid:fill?deepThemes:[],away,
-        deadline,turns:measured.size>1?skyTurns:[],pace:job.scope.pace,limit:job.scope.pace==='limit'?now+job.scope.hours*36e5:Infinity,
+        deadline,turns:measured.size>1?skyTurns:[],pace:job.scope.pace,limit:job.scope.pace==='limit'?job.scope.until||now+job.scope.hours*36e5:Infinity,
         // 向某位好友借满后，把他其余的助战也标记为已占用
         close:used=>{
           for(const {room,bits} of lentBits.values()){
@@ -3553,7 +3591,7 @@
       };
       // how.plain：不带互补队；how.toll：每多跑一小时扣一点合意程度，用来找跑得快的路线
       const cuts=new Map(), cut=(all,how)=>{
-        const name=[how.plain,how.toll].join();
+        const name=[how.plain,how.toll,how.rich].join();
         if(!cuts.has(all))cuts.set(all,new Map());
         if(!cuts.get(all).has(name))cuts.get(all).set(name,ugCutOptions(all,how));
         return cuts.get(all).get(name);
@@ -4148,7 +4186,9 @@
       inventory:model.inventory(input),rows:rows.map(prediction),hits:hits.map(prediction),
       plans};
   }
-  let eliteRoster=null;
+  // 扫荡、垫球一路在读仓库；玩家自己模拟的另记一份，谁也不让谁作废
+  let eliteRoster=null,eliteHandRoster=null;
+  const eliteRosterOf=id=>[eliteRoster,eliteHandRoster].find(one=>one&&one.rosterId===id&&one.trainer===trainerKey())||null;
   const ELITE_TEMP_BANS_KEY='spiderEliteTempBans';
   let eliteTempBanTimer=0;
   // 每个存档各记各的。不带存档编号的那一份是别的插件里的老引擎在用，不去碰
@@ -4301,10 +4341,11 @@
     return {weather,sky:weather?NS._t?.(NS.WEATHER.info(weather)?.name)||'':''};
   }
   function eliteSimTeam({rosterId,teams,target}={}){
-    if(!eliteRoster||rosterId!==eliteRoster.rosterId||eliteRoster.trainer!==trainerKey())return {error:'仓库快照已失效'};
+    const roster=eliteRosterOf(rosterId);
+    if(!roster)return {error:'仓库快照已失效'};
     const save=NS.Game.S,own=new Map([...(save.under?.slots||[]).flatMap(slot=>slot?.mons||[]),...save.mons].map(mon=>[mon?.uid,mon]));
     const list=(teams||[]).map(team=>team.map(({index,ban,level,rank})=>{
-      const entry=eliteRoster.entries[index],mon=entry&&(entry.lent?ugLentOffers().find(one=>one.uid===entry.uid):own.get(entry.uid));
+      const entry=roster.entries[index],mon=entry&&(entry.lent?ugLentOffers().find(one=>one.uid===entry.uid):own.get(entry.uid));
       if(!mon)return null;
       const copy=JSON.parse(JSON.stringify(mon));
       for(const key of ['hp','status','pa'])delete copy[key];
@@ -4363,8 +4404,9 @@
       taste:mon.taste?{h:mon.taste.h,up:mon.taste.up,n:mon.taste.n}:null,...(mon.ban?.length?{ban:[...mon.ban]}:{})
     }));
     const rosterId=crypto.randomUUID();
-    eliteRoster={rosterId,trainer:trainerKey(),sweepTarget,entries:roster.map(({mon,id,mining,lent})=>({uid:mon.uid,from:mon.id,id,mining,name:game.DEX[id]?.name||'#'+id,
+    const snap={rosterId,trainer:trainerKey(),sweepTarget,entries:roster.map(({mon,id,mining,lent})=>({uid:mon.uid,from:mon.id,id,mining,name:game.DEX[id]?.name||'#'+id,
       ...(lent?{lent:ugLentKey(mon),friend:lentFriend(mon)}:{})}))};
+    if(options?.byHand)eliteHandRoster=snap;else eliteRoster=snap;
     const choices=roster.map(({mon,id,mining,lent})=>({key:mon.uid,name:game.DEX[id].name||'#'+id,mining,...(lent?{lent:lentFriend(mon)}:{})}));
     let candy=null, bloc=null;
     try{
@@ -4548,17 +4590,17 @@
       return {error:'当前模式暂不支持一键应用。'};
     }
     if(!Array.isArray(target))return {error:'未能定位游戏内对应队伍槽位。'};
-    if(!eliteRoster||rosterId!==eliteRoster.rosterId||eliteRoster.trainer!==trainerKey()||
-      !Array.isArray(slots)||!slots.length||slots.length>maxSize){
+    const roster=eliteRosterOf(rosterId);
+    if(!roster||!Array.isArray(slots)||!slots.length||slots.length>maxSize){
       return {error:'仓库快照已失效，请重新模拟。'};
     }
-    const sweepTarget=eliteRoster.sweepTarget;
+    const {sweepTarget}=roster;
     if(sweepTarget&&(sweepTarget.mode!==mode||(checkZone&&sweepTarget.zoneId!==checkZone)||
         (checkElite&&sweepTarget.region!==region)))return {error:'扫荡目标已变化，请重新模拟。'};
     const unavailable=sweepTarget?sweepUnavailable(game,sweepTarget):null;
     const miningNames=[];
     for(const slot of slots){
-      const entry=Number.isInteger(slot?.index)?eliteRoster.entries[slot.index]:null;
+      const entry=Number.isInteger(slot?.index)?roster.entries[slot.index]:null;
       if(entry?.mining)miningNames.push((slot.shiny?'异色 ':'')+(entry.name||'#'+slot.id));
     }
     if(miningNames.length){
@@ -4567,13 +4609,12 @@
     const team=[];
     const lentTarget=eliteLentTarget({mode,zoneId:checkZone,region});
     let lentUid='';
-    if(slots.some(slot=>eliteRoster.entries[slot?.index]?.lent)){
-      const roster=eliteRoster;
+    if(slots.some(slot=>roster.entries[slot?.index]?.lent)){
       await ugLentRefresh();
-      if(eliteRoster!==roster)return {error:'仓库快照已失效，请重新模拟。'};
+      if(eliteRosterOf(rosterId)!==roster)return {error:'仓库快照已失效，请重新模拟。'};
     }
     for(const slot of slots){
-      const entry=Number.isInteger(slot?.index)?eliteRoster.entries[slot.index]:null;
+      const entry=Number.isInteger(slot?.index)?roster.entries[slot.index]:null;
       const uid=entry?.uid;
       const mon=uid&&(entry.lent?ugLentOffers():save.mons).find(item=>item.uid===uid);
       if(entry?.lent){
@@ -4737,12 +4778,18 @@
     if(!Number.isSafeInteger(laid)||laid<0)return {...result,error:'暂未读到累计产蛋数，请刷新游戏页。'};
     // 排队等入栏的蛋会先占掉序号
     const first=laid+(Array.isArray(pension.wait)?pension.wait.length:0);
-    const key=trainerKey()+'|'+first;
+    // 辅助位上的异色百变怪加机会；放着吉利蛋这类时有的蛋是双胞胎，第二只占掉后面一号，那一号就下不出刺刺耳
+    const support=(pension.mons||[]).filter(x=>x.sup&&!x.lay).map(x=>x.mon), hatch=support.find(mon=>game.supportKey?.(mon.id)==='hatch');
+    const lift=game.pensionDitto?.()&&Number(game.support?.('eggs'))||1, twins=hatch&&Number(NS.CONFIG.PENSION.SUPPORTS?.hatch?.two?.[game.supportRank?.(hatch)||0])||0;
+    const key=[trainerKey(),first,lift,twins].join('|');
     if(spikyMemo?.key!==key){
       const {SHINY_PARENT_RATE:rate=0,SHINY_BERRY_MULT:boost=1}=NS.CONFIG.PENSION, found={};
       for(let offset=0;offset<10000&&!found.shiny;offset++){
-        if(game.fixedRoll('egg',first+offset,2)>=config.rate)continue;
-        const shine=game.fixedRoll('egg',first+offset,0);
+        if(game.fixedRoll('egg',first+offset,2)>=config.rate){
+          if(twins&&game.fixedRoll('two',first+offset)*100<twins)offset++;
+          continue;
+        }
+        const shine=game.fixedRoll('egg',first+offset,0)/lift;
         found.next??=offset+1;
         if(shine<rate*boost)found.berry??=offset+1;
         if(shine<rate)found.shiny=offset+1;
@@ -5214,8 +5261,8 @@
   // ---- 全自动：领取归来的队伍，核对主题，派出下一趟；和方案对不上就重排，过了零点接着排新的一天 ----
   // 只用游戏自己的 theme / send / collect，每次只做一件事，动作之间留出真人点击的间隔。
   // 开关和设置由 mine-auto.js 保管，每次载入页面都会重新告诉这里
-  const UG_AUTO_PAUSE=1400, UG_AUTO_FAILS=2, UG_AUTO_ENTER=2500, UG_AUTO_DAY=12000;
-  const ugAuto={on:false,account:'',scope:null,note:'',at:0,fails:0,retryAt:0,planned:new Set(),acting:false,timer:0,entered:0,uids:[],done:false,wait:'',day:'',dayAt:0};
+  const UG_AUTO_PAUSE=1400, UG_AUTO_FAILS=2, UG_AUTO_WAITS=[[30000,'30 秒'],[120000,'2 分钟'],[600000,'10 分钟']], UG_AUTO_ENTER=2500, UG_AUTO_DAY=12000;
+  const ugAuto={on:false,account:'',scope:null,note:'',at:0,fails:0,retryAt:0,planned:new Set(),acting:false,timer:0,entered:0,uids:[],done:false,wait:'',day:'',dayAt:0,soft:0};
   const ugClock=at=>new Date(at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
   function ugAutoTell(extra={}){
     window.postMessage({type:'spz-ch:auto-state',on:ugAuto.on,account:ugAuto.account,note:ugAuto.note,at:ugAuto.at,done:ugAuto.done,uids:ugAuto.on?ugAuto.uids:[],...extra},location.origin);
@@ -5237,28 +5284,46 @@
     window.SpiderMineFill?.set(ugAuto.on&&scope?.useTeam===true);
     ugAuto.account=typeof account==='string'?account:'';
     if(scope)ugAuto.scope=ugScopeOf({...scope,op:'plan-ten'});
-    if(turned)Object.assign(ugAuto,{fails:0,retryAt:0,planned:new Set()});
+    if(turned)Object.assign(ugAuto,{fails:0,soft:0,retryAt:0,planned:new Set()});
     if(ugAuto.on&&ugAuto.scope)return ugAutoSoon(turned?600:undefined);
     ugAuto.on=false;ugAuto.uids=[];
     clearTimeout(ugAuto.timer);
-    if(ugJob?.auto)ugJob.stop=true;
+    ugAutoDrop();
     ugAutoSay('');
   }
+  const ugAutoDrop=()=>{if(ugJob?.auto)ugJob.stop=ugJob.dropped=true;};
   function ugAutoStop(reason){
     ugAuto.on=false;ugAuto.uids=[];
     window.SpiderMineFill?.set(false);
     clearTimeout(ugAuto.timer);
-    if(ugJob?.auto)ugJob.stop=true;
+    ugAutoDrop();
     Object.assign(ugAuto,{note:'',at:0});
     ugNote('全自动',{text:'停止：'+reason});
     ugAutoTell({reason,log:'停止：'+reason});
   }
-  function ugAutoFail(text){
-    ugAuto.fails++;
-    if(ugAuto.fails>=UG_AUTO_FAILS)return ugAutoStop('连续两次没成功：'+text);
-    Object.assign(ugAuto,{planned:new Set(),retryAt:Date.now()+30000});
+  // 只有游戏明确不让派（refused）才算失败，连着两次就关。没算出来、没领成这些，隔 30 秒、2 分钟、10 分钟再试，不关
+  function ugAutoFail(text,refused=false){
+    if(refused&&++ugAuto.fails>=UG_AUTO_FAILS)return ugAutoStop('连续两次没成功：'+text);
+    const [wait,say]=refused?UG_AUTO_WAITS[0]:UG_AUTO_WAITS[Math.min(ugAuto.soft++,UG_AUTO_WAITS.length-1)];
+    Object.assign(ugAuto,{planned:new Set(),retryAt:Date.now()+wait});
     ugAutoLog('没成功：'+text);
-    ugAutoSay('没成功：'+text+'。30 秒后再试一次');
+    ugAutoSay('没成功：'+text+'。'+say+'后再试一次');
+  }
+  // 限时按一天的总时间算：从当天第一次排班算起，刷新、重排都不重新计时
+  const UG_AUTO_DAY_KEY='spiderUgAutoDayV1';
+  function ugAutoSince(st,begin=false){
+    let saved=null;
+    try{saved=JSON.parse(localStorage.getItem(UG_AUTO_DAY_KEY)||'null');}catch{}
+    if(saved?.who===owner&&saved.day===st.day&&saved.at<=ugNow())return saved.at;
+    if(!begin)return 0;
+    const at=ugNow();
+    try{localStorage.setItem(UG_AUTO_DAY_KEY,JSON.stringify({who:owner,day:st.day,at}));}catch{}
+    return at;
+  }
+  const ugAutoUntil=(st,begin)=>{const at=ugAuto.scope.pace==='limit'&&ugAutoSince(st,begin);return at?at+ugAuto.scope.hours*36e5:0;};
+  function ugAutoSpent(st,out){
+    const reset=NS.Underground.dayEnds(ugNow()), at=out?+out.slot.end:reset;
+    return ugAutoSay('今天限时 '+ugAuto.scope.hours+' 小时，从 '+ugClock(ugAutoSince(st))+' 算起，剩下的时间不够再派。'+ugClock(at)+(out?' 领取 '+(out.bay+1)+' 号栏':' 接着排新的一天'),at);
   }
   // 断网、掉登录时游戏派不出队伍，这不算失败：每分钟再试一次，连上了接着派
   const ugOffline=error=>!navigator.onLine||["Serveur injoignable : l'expédition n'est pas partie, réessaie bientôt.",'Connecte-toi pour lancer une expédition.'].some(text=>error===text||error===NS._t?.(text));
@@ -5348,6 +5413,9 @@
     const team=ugAutoTeam(st,action);
     if(team.wait)return {note:ugClock(team.wait.slot.end)+' 领取 '+(team.wait.bay+1)+' 号栏的队员，再派'+trip,at:+team.wait.slot.end};
     if(team.why&&!action.lent)return {replan:team.why};
+    // 限时的：网页关过一阵、比计划晚了，照原来的走会超过今天的时间，就按剩下的重排
+    const until=ugAutoUntil(st);
+    if(until&&ugNow()+(action.result?.duration||0)>until+9e5)return {replan:'今天限时的时间不够派'+trip};
     if(action.sky&&ugSkyAt(ugNow())!==action.sky&&action.at>ugNow())return {note:ugClock(action.at)+' 派'+trip,at:action.at};
     return {action,team};
   }
@@ -5366,8 +5434,12 @@
     // 方案里的人离开了仓库、好友撤下了，每少一批人都再排一次，不会一直等到第二天
     const runN=st.U.n||0, out_=new Set(ugBays(st).flatMap(b=>(b.slot?.mons||[]).map(m=>m?.uid))), lost=ugAuto.uids.filter(uid=>!out_.has(uid)&&(ugIsLent(uid)?reason.startsWith('借来的'):!NS.Game.getMon(uid)));
     const state=JSON.stringify([st.day,runN,ugBays(st).map(b=>b.slot?ugSlotId(b.slot):b.next),ugAuto.scope,[...(ugAuto.scope.useTeam?ugKeepHome():ugParty())].sort(),lost]);
+    const until=ugAutoUntil(st,true);
+    ugAutoSince(st,true);
+    if(until&&until-ugNow()<6e4)return ugAutoSpent(st,out);
     // 刚按眼前的局面排过还是派不了：等下一支队伍回来，或者等新的一天
     if(ugAuto.planned.has(state)){
+      if(until)return ugAutoSpent(st,out);
       const at=out?+out.slot.end:NS.Underground.dayEnds(ugNow());
       return ugAutoSay('现在凑不出能派的队伍，'+ugClock(at)+(out?' 有队伍归来后再排':' 新的一天再排'),at);
     }
@@ -5375,11 +5447,13 @@
     const before=ugResults.ten;
     ugAutoLog('排班：'+reason);
     ugAutoSay('正在排班…');
-    const search=startSearch('plan',ugAuto.scope,true,before?.day===st.day);
-    if(ugJob)ugJob.auto=true;
+    const search=startSearch('plan',until?{...ugAuto.scope,until}:ugAuto.scope,true,before?.day===st.day), job=ugJob;
+    if(job)job.auto=true;
     void search.then(()=>{
       if(!ugAuto.on)return;
-      if(ugResults.ten!==before||(ugState()?.U.n||0)!==runN)return ugAutoSoon();
+      // 关了马上再开、正好过了零点：不算没成功，直接重排
+      if(job?.dropped||ugState()?.day!==st.day)return ugAutoSoon();
+      if(ugResults.ten!==before||(ugState()?.U.n||0)!==runN){if(ugResults.ten!==before)ugAuto.soft=0;return ugAutoSoon();}
       ugAutoFail(notice||'没有算出方案');
     });
   }
@@ -5389,6 +5463,11 @@
     if(action.lent){
       const note=await ugLentRefresh(), st=ugState(), check=ugLentCheck(st,action.lent);
       if(!ugAuto.on||(st.U.n||0)!==action.runN)return;
+      // 等名单的这几秒里，玩家可能保留了队员、关了借助战：照现在的重新核对
+      if(!ugMatches(ugResults.ten,ugAuto.scope))return ugAutoPlan(st,'选项或保留名单有变化');
+      const now=ugAutoTeam(st,action);
+      if(now.wait)return ugAutoSoon();
+      why=now.why;
       if(check.state==='unknown')return NS.Cloud?.friends?.loaded&&navigator.onLine?ugAutoFail(note||check.reason):ugAutoAway(note||check.reason);
       if(why||check.state!=='ok'){
         const other=action.backup&&ugAutoTeam(st,action.backup);
@@ -5396,7 +5475,9 @@
         ({uids,start,result}=other);spare=true;
       }
     }
-    if(!ugAuto.on||ugAuto.wait||NS.Game.S.candy?.run||NS.Game.S.adv?.tower?.kind==='candy')return;
+    if(!ugAuto.on)return;
+    if(ugAuto.wait)return ugAutoSay(ugAuto.wait);
+    if(NS.Game.S.candy?.run||NS.Game.S.adv?.tower?.kind==='candy')return ugAutoSay('等糖果工厂打完');
     const names=uids.map(uid=>monInfo(NS.Game.getMon(uid)).name).join('、');
     ugBanOn(action.bay,action.runN,uids,result.idle);
     // 队伍里的也派：先记下谁在哪个位置，派走后马上补上，回来再换回去
@@ -5405,8 +5486,8 @@
     if(ugAuto.scope.useTeam)window.SpiderMineFill?.after();
     if(!slot||slot.error)ugBanOff(trip=>trip.bay===action.bay&&!trip.sent);
     if(slot?.error&&ugOffline(slot.error))return ugAutoAway(slot.error);
-    if(!slot||slot.error)return ugAutoFail(slot?.error||'游戏没有派出队伍');
-    Object.assign(ugAuto,{fails:0,planned:new Set()});
+    if(!slot||slot.error)return ugAutoFail(slot?.error||'游戏没有派出队伍',true);
+    Object.assign(ugAuto,{fails:0,soft:0,planned:new Set()});
     // 栏位上若还摆着之前应用的队伍，清掉，和在游戏里点出发一样
     const draft=NS.Game.S.eventTeams?.[ugTeamKey(action.bay)];
     if(draft?.length){draft.length=0;NS.Game.save();}
@@ -5954,7 +6035,8 @@
       const m=s?.mon;
       if(!m||s.sup)continue;
       const fId=typeof G.candyFamily==='function'?G.candyFamily(m.id):m.id;
-      if(fId===famId&&m.reg===mon.reg)totalVo+=share(m);
+      // 哪几个地区算一起由游戏定，一般都算在一起
+      if(fId===famId&&(m.reg===mon.reg||Array.isArray(col)&&col.some(x=>x?.uid===m.uid)))totalVo+=share(m);
     }
     if(totalVo<=0)totalVo=share(mon);
 

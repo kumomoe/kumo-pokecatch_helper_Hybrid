@@ -3,14 +3,14 @@
   'use strict';
 
   const KEY = 'spiderTradeLists';
-  const KEPT_KEYS = ['mineManualExcludedUids', 'mineManualReservedTeam'];
+  const KEPT_KEYS = ['mineManualExcludedUids', 'mineManualReservedTeam', 'spiderFarmTeam', 'spiderSweepTeam', 'spiderTrainPicksV1'];
   const Model = SpiderTradeAutoModel, Link = SpiderTradeLink;
   // 「未收集」一次最多加这么多种，太长的名单排不动顺序。面板里每行先画前 STRIP 只，其余写总数
   const QUICK_MAX = 30, HOT_EACH = 5, PAGE = 160, STRIP = 10;
 
   // 每个账号一份：give [{uid, ok}]（ok 是选它时已经看过的提醒），want [{id, shiny, done}]；
   // giveRules、wantRules 按条件选（写法见 trade-auto-model.js），had 按条件换到过的，noUnown、noFurfrou、noVivillon 排除的几种（见模型里的 SKIPS）
-  let lists = {}, kept = new Set();
+  let lists = {}, kept = new Set(), training = new Set();
   // 只接受别的页面写来的名单，免得自己刚改的被旧内容盖掉
   const me = crypto.randomUUID();
 
@@ -18,11 +18,17 @@
   const save = () => chrome.storage.local.set({ [KEY]: { by: me, lists } });
   const percent = odds => odds >= 0.995 ? '100%' : Math.max(1, Math.round(odds * 100)) + '%';
 
-  // 地下通道里点了保留的，也算「留作别的队伍」
-  const withKept = item => item.flags && kept.has(item.uid) && !item.flags.includes('kept') ? { ...item, flags: [...item.flags, 'kept'] } : item;
+  // 地下通道里点了保留的、刷定点石和扫荡抓游走时临时换下来的，也算「留作别的队伍」；「只练这几只」里的另外写明
+  function withKept(item) {
+    const more = item.flags ? [['kept', kept], ['train', training]].filter(([flag, uids]) => uids.has(item.uid) && !item.flags.includes(flag)).map(([flag]) => flag) : [];
+    return more.length ? { ...item, flags: [...item.flags, ...more] } : item;
+  }
   const readKept = data => {
     const teams = data[KEPT_KEYS[1]];
-    kept = new Set([...(data[KEPT_KEYS[0]] || []), ...(Array.isArray(teams) ? teams : teams ? [teams] : []).flatMap(team => team?.uids || [])]);
+    // 换队员之前原来的队伍：每个存档各记一支，以前只记一支的写法也认；扫荡的一个存档可能有两支
+    const swapped = [data[KEPT_KEYS[2]], data[KEPT_KEYS[3]]].flatMap(saved => saved?.account ? [saved] : Object.values(saved || {})).flatMap(entry => [entry, ...Object.values(entry?.sides || {})]).flatMap(entry => entry?.team || []);
+    kept = new Set([...(data[KEPT_KEYS[0]] || []), ...(Array.isArray(teams) ? teams : teams ? [teams] : []).flatMap(team => team?.uids || []), ...swapped]);
+    training = new Set(data[KEPT_KEYS[4]]?.uids || []);
   };
 
   const make = (tag, className, text) => {
@@ -122,7 +128,7 @@
       const mineRules = list[ruleKey] || [];
       rules.hidden = !mineRules.length;
       rules.replaceChildren(make('span', '', '按条件自动选'), ...mineRules.map(rule => {
-        const node = button(ruleText(rule, giving) + ' ✕', () => { list[ruleKey] = mineRules.filter(other => JSON.stringify(other) !== JSON.stringify(rule)); void save(); draw(); }, 'spider-tl-chip');
+        const node = button(ruleText(rule, giving) + ' ✕', () => { list[ruleKey] = mineRules.filter(other => !Model.sameRule(other, rule)); void save(); draw(); }, 'spider-tl-chip');
         node.setAttribute('aria-pressed', 'true');
         node.title = '去掉这一条';
         return node;
@@ -130,7 +136,7 @@
     }
     function addRule() {
       const rule = { shiny: filter.shiny, tiers: [...filter.tiers].sort(), reg: filter.reg, type: filter.type, ...giving ? { low: filter.low, high: filter.high, ...filter.higher ? { higher: true } : {}, ...filter.lower ? { lower: true } : {} } : { need: filter.extra, hot: filter.hot } };
-      const mineRules = list[ruleKey] || [], again = mineRules.some(other => JSON.stringify(other) === JSON.stringify(rule));
+      const mineRules = list[ruleKey] || [], again = mineRules.some(other => Model.sameRule(other, rule));
       if (again || mineRules.length >= Model.RULES_MAX) { said.textContent = again ? '这一条已经有了' : '最多 ' + Model.RULES_MAX + ' 条'; return; }
       list[ruleKey] = [...mineRules, rule];
       grew = true;

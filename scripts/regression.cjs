@@ -283,9 +283,9 @@ test('不同算法档位不能沿用另一档的矿道模拟结果',()=>{
   memo(2).set('1|b',4);assert.equal(memo(2).get('1|b'),4);assert.equal(memo(0).size,0);
 });
 test('临时轮转时，日常先于远处垫步，临近闪点再交给路闪',()=>{
-  const c=env();Object.assign(c,{config:{on:false},together:['loop','road','daily'],rush:'',once:null,padding:()=>false,stateOf:()=>({urgent:false})});
+  const c=env();Object.assign(c,{config:{on:false},together:['loop','road','daily'],rush:'',once:null,padding:()=>false,lentRaid:()=>false,stateOf:()=>({urgent:false})});
   vm.runInContext(section('task-queue.js','const active = () =>','// 单独开着的'),c);
-  assert.deepEqual([...vm.runInContext('active()',c)],['daily','road','loop']);
+  assert.deepEqual([...vm.runInContext('active()',c)],['daily','loop','road']);
   c.stateOf=()=>({urgent:true});c.rush='daily';
   assert.deepEqual([...vm.runInContext('active()',c)],['road','daily','loop']);
 });

@@ -25,6 +25,8 @@
 
   const LIMIT = 32, HOUR = 3600000, SLICE = HOUR / 2, DAY = 24 * HOUR;
   let now = null, revision = 0, routeRevision = 0;
+  // 电脑的时间可能不准，游戏自己校正过。时段、天气都按游戏的时间算
+  let skew = 0;
   let pace = 12000;      // 平均几毫秒打一场野怪，用来估计到时的天气和昼夜
   let mark = null, places = {}, grindBook = {scope:'',stats:{}}, shortLap = false;
   let list = null, listPace = 0, listAt = 0;
@@ -52,6 +54,7 @@
 
   async function refresh() {
     const state = await call('live');
+    if (Number.isFinite(state.now)) skew = state.now - Date.now();
     // 测速只是估算，不能让坏缓存中断读状态、自动调度或手动选定。
     try { measurePace(state); }
     catch (error) {
@@ -98,6 +101,7 @@
   globalThis.PCTLive = {
     call, refresh, points, info, timeKey, get revision() { return revisionOf(); },
     get now() { return now; },
+    time:() => Date.now() + skew,
     get pace() { return pace; },
     set pace(value) { if (Number.isFinite(value) && value > 0 && value < 180000) pace = value; },
     get grindBook() { return grindBook; },

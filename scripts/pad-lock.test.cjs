@@ -131,7 +131,7 @@ test('一键日常：没锁垫步的那只，团闪照常打；锁了才留着�
 });
 test('优先用阿尔宙斯垫：开着才用，比锁着的快才用；没算过先算；战斗任务里开着它时会中的那球就给它', async () => {
   const pick = {key: 'zone:2:6', foe: 2, name: '第2'}, end = Date.now() + 864e5, list = [...FOUR.slice(0, 2), boss(493, 'arceus', {end})], times = {...TIMES, 'zone:493:0': row(493, 25)};
-  const make = async (more, rows = times, uses = false) => { const w = world({pick, ...more}, rows); w.game.targets = list; w.game.lows = [[103, .005], [400, .005], [900, .005]]; w.c.SpiderTasks = {uses: () => uses}; return {w, solo: await w.ask('solo'), plan: await w.ask('plan', {wanted: ['zone:1:0']})}; };
+  const make = async (more, rows = times, uses = false) => { const w = world({pick, ...more}, rows); w.game.targets = list; w.game.lows = [[103, .005], [400, .005], [900, .005]]; w.c.SpiderTasks = {on: true, uses: () => uses}; return {w, solo: await w.ask('solo'), plan: await w.ask('plan', {wanted: ['zone:1:0']})}; };
   const off = await make({}); assert.equal(off.solo.leads.length, 0); assert.equal(off.solo.way.key, 'zone:2:6'); assert.equal(off.plan.plan.now.key, 'zone:2:6'); assert.ok(off.plan.all.find(x => x.key === 'zone:493:0').idle);
   const on = await make({arceus: true}); assert.equal(on.solo.leads[0].key, 'zone:493:0'); assert.equal(on.solo.way.key, 'zone:493:0'); assert.equal(on.plan.plan.now.key, 'zone:493:0'); assert.equal(on.w.saved.spiderPadV1.pick.key, 'zone:2:6');
   const slow = await make({arceus: true}, {...times, 'zone:493:0': row(493, 90)}); assert.equal(slow.solo.leads.length, 0); assert.equal(slow.solo.way.key, 'zone:2:6');

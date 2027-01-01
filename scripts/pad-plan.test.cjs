@@ -98,7 +98,7 @@ test('随机局面和把所有次序都试一遍的结果一样短', () => {
 });
 
 test('坏掉的设置读成默认的；早一版存的一类接得上；开关默认开', () => {
-  const base = {method: 'pad', v: 2, raid: null, goals: ['raid'], k: 0, pick: null, keep: false, swap: true, there: 0, fit: [], eats: {}, ding: true, eat: true, arceus: false, lend: true, sweepLend: true, lendSet: false, noRoam: true};
+  const base = {method: 'pad', v: 2, raid: null, goals: ['raid'], k: 0, pick: null, keep: false, swap: true, there: 0, fit: [], only: {}, eats: {}, ding: true, eat: true, arceus: false, lend: true, sweepLend: true, lendSet: false, noRoam: true};
   const sort = value => Object.fromEntries(Object.entries(plain(value)).sort()); assert.deepEqual(sort(clean()), sort(base)); assert.deepEqual(sort(clean({method: 'x', goals: '乱', eats: {乱: 2, raid: 9}, pick: {key: 5}})), sort(base));
   const value = clean({method: 'direct', goals: ['roam', 'raid', '乱'], k: 4956.7, pick: {key: 'zone:382:0', foe: 382, name: '盖欧卡'}, eats: {raid: 1.2}, ding: false, eat: false});
   assert.deepEqual(plain(value.goals), ['raid', 'roam']); assert.equal(value.k, 4956); assert.equal(value.pick.key, 'zone:382:0'); assert.equal(value.eats.raid, 1.2); assert.equal(value.ding, false); assert.equal(value.eat, false); assert.equal(value.method, 'direct');

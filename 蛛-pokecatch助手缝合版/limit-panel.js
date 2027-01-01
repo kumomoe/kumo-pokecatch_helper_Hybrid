@@ -49,8 +49,8 @@
       $('limit-arceus-bars').replaceChildren(...bars.map(bar => { const el = make('div', 'limit-bar'), track = make('span'), fill = make('i'); fill.style.width = Math.max(0, Math.min(100, bar.left * 100)) + '%'; track.append(fill); el.append(make('b', '', bar.name), make('small', '', bar.note || Math.ceil(bar.left * 100) + '%'), track); return el; }));
       const at = s?.at || 0; $('limit-arceus-steps').replaceChildren(steps(ARC, at === 6 ? 5 : at - 1, at === 6 || !!s?.done && s?.got && at > 3));
       const kinds = two?.types?.filter(Boolean) || [], choose = $('limit-gem');
-      choose.hidden = kinds.length < 2;
-      $('limit-gem-pick').replaceChildren(...kinds.map(type => { const el = make('button', '', TYPES[type] || type); el.type = 'button'; el.setAttribute('aria-pressed', String((kinds.includes(s.gem) ? s.gem : kinds[0]) === type)); el.onclick = () => void send('mega-limit', { op: 'gem', gem: type }).then(() => { drawn = {}; return refresh(); }); return el; }));
+      choose.hidden = kinds.length < 2; $('limit-gem-note').hidden = choose.hidden || kinds.includes(s.gem);
+      $('limit-gem-pick').replaceChildren(...kinds.map(type => { const el = make('button', '', TYPES[type] || type); el.type = 'button'; el.setAttribute('aria-pressed', String(s.gem === type)); el.onclick = () => void send('mega-limit', { op: 'gem', gem: type }).then(() => { drawn = {}; return refresh(); }); return el; }));
     }
     function draw() {
       $('limit-error').hidden = !view?.error; text('limit-error', view?.error || '');

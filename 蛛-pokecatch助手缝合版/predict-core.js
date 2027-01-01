@@ -476,6 +476,16 @@
     return {battles: Number(c.s.stats?.battles) || 0, g: only(mega.g), s: only(mega.s),
       mega: {q: mega.q || {}, qb: mega.qb || {}, qd: mega.qd || {}, wait: mega.wait || {}, spot: mega.spot || null}};
   }
+  // 只在退潮、白天或夜里才有的草丛：现在有没有，没有的话几点开始有
+  function timed(c) {
+    const {STORY} = c.ns, half = 18e5;
+    return STORY.CHAPTERS.flatMap((chapter, ch) => chapter.steps.filter(step => step.kind === 'route' && step.wild > 0 && (step.tide || step.night || step.day)).map(step => {
+      const openAt = at => { const time = timeAt(c, at); return isOpenStep(step, phaseIn(c, {ch}, time), time.low); };
+      let next = openAt(c.now) ? 0 : (Math.floor(c.now / half) + 1) * half;
+      while (next && !openAt(next) && next < c.now + 2 * 864e5) next += half;
+      return {ch, name: step.name, when: step.tide ? step.tide === 'low' ? '退潮' : '涨潮' : step.night ? '夜里' : '白天', open: !next, next};
+    }));
+  }
   // 现在这条路线，给刷取和定点循环用。存档隔几秒才写一次，这里是实时的
   function route(c, {keys = []}) {
     const {a} = c;
@@ -528,6 +538,7 @@
     eat,
     quest: (c, req) => Object.fromEntries(req.keys.map(key => [key, (/^(soul|zygarde-cell)$/.test(key) ? wildSpot(c, key) : questSpots(c, key)[0]) || null])),
     ready: () => true,
+    timed: c => timed(c),
     sizes: c => c.ns.STORY.CHAPTERS.map((chapter, ch) => nodesIn(c, ch))
   };
   function command(req) {

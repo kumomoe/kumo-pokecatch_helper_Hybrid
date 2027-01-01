@@ -140,3 +140,65 @@ test('抽到全部升级那次先换上四只：默认开，关掉就照现在�
   const run = async raise => { let sent; const {k} = await keeper(world(), {on: false, wish: true, ...raise !== undefined && {raise}}, q => q.cmd === 'wish-state' ? {account: 'A', star: {id: 385}, left: 0, made: 3, rows: []} : q.cmd === 'wish-make' ? (sent = q.raise, {ok: true, gift: {key: 'levels', n: 100}, ...q.raise && {lifted: [{name: '甲', shiny: true, from: 20, level: 100}]}}) : undefined); await k.tick(); return [sent, k.log.find(x => /许愿得到/.test(x.text)).text]; };
   const [on, text] = await run(); assert.equal(on, true); assert.match(text, /先换上异色甲 20→100 级，已经换回原来的/); const [off, plain] = await run(false); assert.equal(off, false); assert.doesNotMatch(plain, /换上/);
 });
+
+/* ---------- 第 11.5 版：蛋屋和练级 ---------- */
+const rates = {plain: 1 / 512, parent: 1 / 16, berry: 2}, wishOf = c => c.SpiderWish.clean([{t: 'fam', id: 4, fam: 4, name: '小火龙'}, {t: 'fam', id: 7, fam: 7, name: '杰尼龟'}]);
+const shinyOf = (id, name) => ({uid: 'p' + id, id, fam: id, name, monName: name, shiny: true, tier: 'rare', inPen: false});
+const room = more => ({bx: 0, berries: 0, left: 0, each: 1, eggs: [], mons: [], parents: [shinyOf(4, '小火龙'), shinyOf(7, '杰尼龟')], room: true, rates, ...more});
+test('双胞胎第二只闪的也算有了：不再给同一家族；两颗都不用喂果时取谁下都闪的那颗', async () => {
+  const {k, c} = await keeper(world()), wish = wishOf(c), set = {feed: false, keep: 0};
+  const egg = two => ({uid: 'e', id: 4, fam: 4, shiny: false, two: {shiny: two}});
+  assert.equal(k.decide(room({eggs: [egg(true)], next: [{k: 5, roll: .03, turn: 0}]}), wish, set, [])[0].name, '杰尼龟');
+  assert.equal(k.decide(room({eggs: [egg(false)], next: [{k: 5, roll: .03, turn: 0}]}), wish, set, [])[0].name, '小火龙');
+  // 一次来两只闪的，也只占这一家
+  assert.deepEqual(Array.from(k.decide(room({next: [{k: 5, roll: .03, turn: 0, twin: {k: 6, roll: .04}}, {k: 7, roll: .03, turn: 0}]}), wish, set, []), x => x.name), ['小火龙', '杰尼龟']);
+  const plain = {...shinyOf(4, '小火龙'), shiny: false}, row = k.decide(room({parents: [plain], next: [{k: 5, roll: .03, turn: 0, twin: {k: 6, roll: .001}}]}), wish, set, [])[0];
+  assert.deepEqual([row.level, row.second, row.name], ['any', true, '小火龙']);
+});
+test('愿望单空着：手里有异色亲代、不喂果就能闪的也停下；没有异色亲代又没允许喂果的照常下', async () => {
+  const {k} = await keeper(world()), at = (parents, feed) => k.decide(room({parents, next: [{k: 5, roll: 1 / 300, turn: 0}]}), [], {feed, keep: 0}, [])[0].hold;
+  assert.equal(at([shinyOf(4, '小火龙')], false), true); assert.ok(!at([{...shinyOf(4, '小火龙'), shiny: false}], false));
+});
+test('下蛋时间：热带龙攒着的加成算进去，一次用掉一份，走着走着还会再攒', async () => {
+  const {k} = await keeper(world()), H = 36e5, state = {left: 4 * H, each: 4 * H, hatch: H, eggs: [], eggSlots: 99, speed: [{key: 'big', minutes: 60, have: 4}]};
+  const at = (juice, count = 2) => Array.from(k.timeline({...state, juice}, {speed: true, speedKeep: 0}, count, 0).at, x => x / H);
+  assert.deepEqual(at(undefined), [0, 4]); assert.deepEqual(at({left: 9, value: 1}), [0, 0]);
+  assert.deepEqual(at({left: 2, value: 1}), [0, 2]);
+  // 库存 6 个、每小时攒一份：第 1 颗吃 2 个，第 2 颗吃 2 个，第 3 颗也够
+  assert.deepEqual(Array.from(k.timeline({...state, speed: [{key: 'big', minutes: 60, have: 6}], juice: {left: 6, value: 1, max: 9, every: H}}, {speed: true, speedKeep: 0}, 4, 0).at, x => x / H), [0, 0, 0, 4]);
+});
+test('停在闪蛋前时关掉托管：撤下的百变怪放回去；没放成的先记着，换了存档不丢', async () => {
+  const hot = q => q.cmd === 'hot' ? [] : undefined, state = world({parents: [{...shinyOf(7, '杰尼龟'), uid: 'g', inPen: true}], mons: [{uid: 'g', id: 7, egg: 7, name: '杰尼龟', shiny: true, lays: true, level: 5}], roll: .01, layer: plainPal});
+  const w = await keeper(state, {}, hot); await w.k.tick(); assert.equal(w.saved.spiderEggStayV1.lay, 'pal'); assert.equal(state.layer, null);
+  const other = await keeper(world({account: 'B'}), {on: false}, hot, {spiderEggStayV1: w.saved.spiderEggStayV1}); await other.k.tick(); assert.equal(other.saved.spiderEggStayV1.lay, 'pal'); assert.deepEqual(other.did, []);
+  const off = await keeper(state, {on: false}, hot, {spiderEggStayV1: w.saved.spiderEggStayV1}); await off.k.tick(); await off.k.tick();
+  assert.deepEqual(off.did.map(x => [x.act, x.uid]), [['lay', 'pal']]); assert.equal(off.saved.spiderEggStayV1, null); assert.equal(state.layer, plainPal);
+  // 请出来的亲代：没有空位时先记着
+  const full = world({mons: [1, 2, 3, 4].map(n => ({uid: 'm' + n, id: n, name: 'x', lays: true, level: 5})), layer: plainPal}), stay = {account: 'A', uids: ['out'], at: Date.now()};
+  const wait = await keeper(full, {on: false}, hot, {spiderEggStayV1: stay}); await wait.k.tick(); assert.deepEqual(Array.from(wait.saved.spiderEggStayV1.uids), ['out']);
+});
+test('练级：双胞胎第二颗会闪也先不换；导入的名单没写是哪个存档的，里面有这个存档的精灵就认下来', async () => {
+  const mons = [{uid: 'g', id: 7, egg: 7, name: '杰尼龟', shiny: true, lays: true, level: 5}], asked = [];
+  const reply = q => { if (q.cmd === 'pen-train') { asked.push(Array.from(q.picks)); return {list: true, all: 1, left: 1, working: [], best: 1}; } if (q.cmd === 'train-box') return {box: [{uid: 'u1'}]}; if (q.cmd === 'hot') return []; return q.cmd === 'pen-sign' ? 's' : undefined; };
+  const train = {spiderPenTrainV1: {on: true, account: 'A'}, spiderTrainPicksV1: {uids: ['u1']}};
+  const w = await keeper(world({mons, layer: plainPal}), {on: false}, reply, train); await w.k.tick(); assert.deepEqual(asked, [['u1']]); assert.equal(w.saved.spiderTrainPicksV1.account, 'A');
+  const c = await keeper(world({mons, layer: plainPal, roll: .9}), {on: false}, reply, train), state = {next: [{k: 1, roll: .9, turn: 0, twin: {k: 2, roll: .03}}], mons, rates, bx: 0};
+  assert.equal(c.k.willShine(state).uid, 'g'); assert.equal(c.k.willShine({...state, next: [{k: 1, roll: .9, turn: 0}]}), null); assert.equal(c.k.willShine({...state, next: [{k: 1, roll: .9, turn: 0, twin: {k: 2, roll: .1}}], bx: 1}), null);
+});
+test('借着队员去了另一边：不归还也不卡住，蛋照开；回到那边才还', async () => {
+  const ticket = {account: 'A', uid: 'b', out: null, sub: null, first: 0, name: '水箭龟', side: 'from'}, calls = [];
+  const reply = q => { if (q.cmd === 'hot') return []; if (q.cmd === 'egg-parent-loan') { calls.push(q.phase); return {ok: true}; } return undefined; };
+  const state = world({side: 'to', first: 3, layer: plainPal, mons: [{uid: 'b', id: 7, egg: 7, name: '水箭龟', shiny: true, lays: true, level: 5}], eggs: [{uid: 'e1', id: 1, fam: 1, ready: true, at: 0}]});
+  const w = await keeper(state, {}, reply, {spiderEggParentLoansV1: {A: {ticket, wish: 'x', egg: 7}}}); await w.k.tick();
+  assert.deepEqual(calls, []); assert.ok(w.did.some(x => x.act === 'hatch')); assert.equal(w.k.borrowing(), false);
+  state.side = 'from'; await w.k.tick(); assert.deepEqual(calls, ['return']); assert.equal(w.saved.spiderEggParentLoansV1.A, undefined);
+});
+test('指名要的：每个愿望先各孵一颗，都有了从头再轮，直到那一家放满；整类的照旧只孵一颗', async () => {
+  const {k} = await keeper(world()), set = {feed: false, keep: 0}, wish = (id, name) => ({t: 'fam', id, fam: id, name}), rowAt = i => ({k: 5 + i, roll: .03, turn: 0});
+  const names = (wishes, parents, eggs = []) => Array.from(k.decide(room({parents, eggs, next: [0, 1, 2, 3].map(rowAt), mons: [{uid: 'w', id: 88, egg: 88, fam: 88, name: '臭泥', lays: true, shiny: true}]}), wishes, set, []), x => x.name);
+  const wood = {...shinyOf(708, '小木灵'), room: 2}, onix = {...shinyOf(95, '大岩蛇'), room: 1};
+  assert.deepEqual(names([wish(708, '小木灵')], [wood]), ['小木灵', '小木灵', '臭泥', '臭泥']);
+  assert.deepEqual(names([wish(708, '小木灵'), wish(95, '大岩蛇')], [wood, onix]), ['小木灵', '大岩蛇', '小木灵', '臭泥']);
+  assert.deepEqual(names([wish(708, '小木灵')], [wood], [{uid: 'e', id: 708, fam: 708, shiny: true}]), ['小木灵', '臭泥', '臭泥', '臭泥']);
+  assert.deepEqual(names([{t: 'rule', need: 'entry'}], [{...wood, collected: false}]), ['小木灵', '臭泥', '臭泥', '臭泥']);
+});

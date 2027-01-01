@@ -23,7 +23,8 @@
   }
   const keepRun = next => { if (JSON.stringify(next) === JSON.stringify(run)) return; run = next || null; void store({ [RUN]: run }); };
   const save = patch => { set = clean({ ...set, ...patch }); nextAt = 0; ease = 0; watch = null; return store({ [KEY]: set }); };
-  const picksOf = account => picks.account === account ? picks.uids : [];
+  // 别的存档的名单不拿来用；导入的还没写是哪个存档，先照用
+  const picksOf = account => !picks.account || !account || picks.account === account ? picks.uids : [];
 
   // 打输得多，说明带的新手太多：十分钟里输两次就少带一只
   function easeOff({ chapter, deaths }) {
@@ -38,16 +39,18 @@
     const stopping = !set.on;
     if (globalThis.SpiderEggKeeper?.borrowing?.()) { note='孵蛋托管暂借队员，归还后恢复练级'; nextAt=Date.now()+1000; return; }
     if (globalThis.SpiderFarmTeamBusy?.()) { note = '正在为石头换队员，换完再接着练'; nextAt = Date.now() + LOOK; return; }
-    const ask = apply => call('team-train', { account: stopping ? undefined : set.account || undefined, seats: Math.max(0, set.seats - ease), wide, more, picks: picks.uids, buddy: set.buddy, run, stop: stopping, apply });
+    const ask = apply => call('team-train', { account: stopping ? undefined : set.account || undefined, seats: Math.max(0, set.seats - ease), wide, more, picks: picksOf(set.account), buddy: set.buddy, run, stop: stopping, apply });
     const reply = ask(true);
     if (!stopping && set.account && reply.account !== set.account) { note = '换了存档，队伍练级已关'; await save({ on: false }); return; }
+    // 导入的名单没写是哪个存档的：里面有这个存档的精灵就认下来
+    if (picks.uids.length && !picks.account) { const own = new Set(call('train-box', { uids: picks.uids }).box.map(x => x.uid)); if (picks.uids.some(uid => own.has(uid))) { picks = { ...picks, account: reply.account }; void store({ [PICKS]: picks }); nextAt = 0; } }
     if (!stopping && !set.account) { set.account = reply.account; void store({ [KEY]: set }); }
     keepRun(reply.run);
     view = reply;
     nextAt = Date.now() + (reply.done ? 600 : LOOK);
     if (reply.moved) log('您自己换过队伍，按现在的队伍接着练');
     // 关掉以后只放回一次。原来的队员都不在电脑里，就不再惦记着，免得过几小时突然换队
-    if (reply.error && stopping) { keepRun(null); note = ''; log('没换回原来的队伍：' + reply.error); return; }
+    if (reply.error && stopping) { keepRun(run?.parked || null); note = ''; log('没换回原来的队伍：' + reply.error); return; }
     if (reply.error) { note = reply.error; nextAt = Date.now() + 60000; return; }
     if (reply.done) {
       const text = reply.back ? '原来的队伍放回去了' + (reply.lost ? '，有 ' + reply.lost + ' 只现在不在电脑里' : '') : reply.pal ? '伙伴换成' + who(reply.pal) : who(reply.next.in) + (reply.next.back ? '回到队伍' : '上场') + (reply.next.out ? '，换下' + who(reply.next.out) : '');
@@ -56,10 +59,10 @@
       return;
     }
     if (reply.busy) { note = { tab: '游戏已在别的页面打开，这里先停着', catchup: '游戏正在补算离开期间的进度', special: '正在打神兽、联盟或活动，那里不给经验，回到野外再接着练', roam: '正在打游走的神兽，打完再接着练', mine: '原来的队员都去挖矿了，回来就换回去' }[reply.busy]; return; }
-    if (stopping) { note = ''; return; }
+    if (stopping) { note = reply.parked ? '另一边的队伍，等回到那边再放回去' : ''; return; }
     easeOff(reply);
     const { learners = [], left } = reply, soon = learners.filter(x => x.soon);
-    note = reply.over && !learners.length ? '名单里的都练满了。' : (learners.length ? '正在练：' + learners.map(who).join('、') + (soon.length ? '（' + (soon.length < learners.length ? soon.map(x => x.name).join('、') : '') + '到下个宝可梦中心或重开这一章时上场）' : '') : '队伍里没有要练的') + (reply.buddy && set.buddy ? '。伙伴：' + reply.buddy.name : '') + (left ? '。还有 ' + left + ' 只排着' : learners.length ? '' : '，也没有排着的了') + (ease ? '。打输过，先少带 ' + ease + ' 只' : '') + '。';
+    note = reply.missing && !learners.length ? '名单里的现在都不在手里，先停着。' : reply.over && !learners.length ? '名单里的都练满了。' : (learners.length ? '正在练：' + learners.map(who).join('、') + (soon.length ? '（' + (soon.length < learners.length ? soon.map(x => x.name).join('、') : '') + '到下个宝可梦中心或重开这一章时上场）' : '') : '队伍里没有要练的') + (reply.buddy && set.buddy ? '。伙伴：' + reply.buddy.name : '') + (left ? '。还有 ' + left + ' 只排着' : learners.length ? '' : '，也没有排着的了') + (ease ? '。打输过，先少带 ' + ease + ' 只' : '') + '。';
   }
   async function tick() {
     if (!loaded || busy || !set.on && !run || Date.now() < nextAt || document.querySelector('.ti-go,.title-fx')) return;

@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const STORE = 'spiderActivityLogV1', LIMIT = 300, Features = globalThis.SpiderLogMap;
+  const STORE = 'spiderActivityLogV1', FORMAT = 2, LIMIT = 300, Features = globalThis.SpiderLogMap;
   // 玩家点出来的操作逐条记录；其余是面板定时查询，只在提示变化时记录
   const ACTION = /-(start|stop|apply|apply-ten|apply-preset|feed|edit|cycle|resume|verify|action|open|clear-all|stun-spore|enter|bans|catch|battle|berry|plan|plan-ten|plan-next|recommend|preset|schedule|check|make|rank-up|release|go|save|picks|team|wish-now|reset)$/;
   const DOES = new Set(['set', 'order', 'gem', 'start', 'leave', 'free', 'arrive', 'solo-on', 'solo-off', 'eat', 'write', 'daily', 'back', 'fast', 'end', 'prep']);
@@ -157,11 +157,11 @@
   window.addEventListener('error', event => noteError(event.message, event.error?.stack || event.filename));
   window.addEventListener('unhandledrejection', event => noteError(event.reason?.message || event.reason, event.reason?.stack));
 
-  // 刷新页面后仍保留之前的记录；以前只分大类的，按内容归到现在的功能里
+  // 刷新页面后仍保留之前的记录；以前只分大类的（没有格式号），按内容归到现在的功能里。新的存时就分好了，不再动
   chrome.storage.local.get(STORE).then(({ [STORE]: saved }) => {
     if (!saved) return;
     const old = {};
-    for (const [module, list] of Object.entries(saved.log || {})) for (const row of Array.isArray(list) ? list : []) if (row?.text) (old[Features.oldOwner(module, row.text)] ||= []).push(row);
+    for (const [module, list] of Object.entries(saved.log || {})) for (const row of Array.isArray(list) ? list : []) if (row?.text) (old[saved.v === FORMAT && Features.at(module) ? module : Features.oldOwner(module, row.text)] ||= []).push(row);
     for (const [module, list] of Object.entries(old)) log[module] = [...list.sort((x, y) => x.at - y.at), ...log[module] || []].slice(-LIMIT);
     errors = [...saved.errors || [], ...errors].slice(-50);
   }).catch(() => {}).finally(() => {
@@ -172,7 +172,7 @@
   function store() {
     if (!dirty) return;
     dirty = false;
-    try { void chrome.storage.local.set({ [STORE]: { log, errors } }).catch(() => {}); } catch {}
+    try { void chrome.storage.local.set({ [STORE]: { v: FORMAT, log, errors } }).catch(() => {}); } catch {}
   }
 
   globalThis.SpiderLog = { track, watch, note, noteError, exportLog };

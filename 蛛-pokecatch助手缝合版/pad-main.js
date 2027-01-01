@@ -37,7 +37,7 @@
 
   /* ---------- 停在必中的前一球以后 ----------
    * 路上的定点（卡比兽、洛托姆这些）没抓过时也用同一个编号，打赢就把必中的那球用掉了。碰到时先停住，去打首领了再放开 */
-  let park = 0, parked = '', eats = {}, ate = '';
+  let park = 0, parked = '', eats = {}, ate = '', kept = [];
   // 加捕捉机会的果子：手上有的，加得少的在前
   const fruitsOf = ns => Object.entries(ns.CONFIG.BUFF_BERRIES || {}).filter(([, row]) => row.family === 'capture').map(([key, row]) => ({ key, mult: Number(row.mult) || 1, have: Number(ns.Game.itemCount?.(key)) || 0 })).filter(one => one.have > 0).sort((x, y) => x.mult - y.mult);
   // 吃到至少乘 mult。已经够、还有三分钟以上就不再吃
@@ -60,13 +60,16 @@
       }
       return;
     }
-    if (n !== park - 1 || adv.battle?.kind !== 'static' || !foe || parked === String(foe.uid)) return;
-    const throws = cap.on !== false && !g.isDup?.(foe, null) && !g.overRoom?.(foe, null) && (!['new', 'missing'].includes(cap.target) || foe.shiny && cap.shiny || !g.ownsHere?.(foe.id));
-    if (!throws) return;
+    // 路上会用掉这一球的有两种：游走神兽（打赢一定抛），和没抓过的定点。这一球本来就留给游走神兽的，不拦
+    const roam = !!adv.battle?.roam;
+    if (n !== park - 1 || !roam && adv.battle?.kind !== 'static' || !foe || parked === String(foe.uid) || roam && kept.includes('roam')) return;
+    // 自己已经有一只、但同家族还有空位的，游戏照样抛球
+    const wants = () => !['new', 'missing'].includes(cap.target) || foe.shiny && cap.shiny || !g.ownsHere?.(foe.id) || !!g.fitsFamily?.(foe, null);
+    if (!(roam || cap.on !== false && !g.isDup?.(foe, null) && !g.overRoom?.(foe, null) && wants()) || g.hasRoom?.() === false) return;
     // 每只只停一次：玩家自己点了继续就不再拦
     parked = String(foe.uid); adv.paused = true;
     try { ns.App?.refresh?.(); } catch {}
-    document.dispatchEvent(new CustomEvent('spider-pad-parked', { detail: JSON.stringify({ name: g.DEX[foe.id]?.name || '', k: park }) }));
+    document.dispatchEvent(new CustomEvent('spider-pad-parked', { detail: JSON.stringify({ name: g.DEX[foe.id]?.name || '', foe: foe.id, shiny: !!foe.shiny, k: park }) }));
   }
 
   /* ---------- 抛到指定那一号就离开 ----------
@@ -98,12 +101,15 @@
     if (gap < 3000 || stay) return 0;
     return steps > 0 ? Math.ceil(gap / (steps * act / Math.max(pace?.[speed] ?? speed, act / off)) * 1.25 + 1) : Math.ceil(gap / Math.max(4000, (speeds[key]?.ms || ms || 20000) / 2));
   }
+  // 开着「最小化保持在线」时，切走、最小化游戏照样在走，不会攒着回来一口气补打，所以不用退出来
+  const awake = () => { try { return localStorage.getItem('spiderKeepVisible') === '1'; } catch { return false; } };
+  const stays = key => isRaid(key) || awake();
   const tell = detail => document.dispatchEvent(new CustomEvent('spider-pad-kept', { detail: JSON.stringify(detail) }));
   // 留下来的那一份：到了就走；过期、换了存档就不管了。网页关了一阵的，游戏马上要把落下的场次一口气补打，会抛过头的先退出来
   function watchLeft(ns, n, key) {
     if (Date.now() - guard.at > KEEP || n > guard.until) { guard = null; return forget(); }
     if (key !== guard.key || ns.TabLock?.mine?.() === false) return;
-    const gap = (ns.Game.time?.() || Date.now()) - (Number(ns.Game.S.lastTick) || Date.now()), late = !ns.CatchUp?.busy && (isRaid(key) ? n + mayThrow(ns, guard) >= guard.until && gap > 3000 : gap > 15000);
+    const gap = (ns.Game.time?.() || Date.now()) - (Number(ns.Game.S.lastTick) || Date.now()), late = !ns.CatchUp?.busy && (stays(key) ? n + mayThrow(ns, guard) >= guard.until && gap > 3000 : gap > 15000);
     if (n < guard.until && !late) return;
     leave(ns);
     tell({ name: ns.Game.DEX[Number(key.split(':')[1])]?.name || '', n, until: guard.until, late: n < guard.until });
@@ -126,11 +132,11 @@
   }
   setInterval(() => { try { tick(); } catch { /* 下一轮再看 */ } }, 150);
   // 页面一切走，游戏回来时会把落下的场次一口气补完，球会抛过头，所以先离开。
-  // 团闪一离开，借来的好友就没了：切走、刷新时先留在里面，回来的那一下再看，补打会抛过头才离开（这一句排在游戏补打之前）
+  // 团闪一离开，借来的好友就没了：切走、刷新时先留在里面，回来的那一下再看，补打会抛过头才离开（这一句排在游戏补打之前）。开着保持在线的也一样
   document.addEventListener('visibilitychange', () => {
     const ns = guard && !guard.hit && ready();
     if (!ns || hereKey(ns) !== guard.key || ns.TabLock?.mine?.() === false) return;
-    if (document.hidden ? isRaid(guard.key) : !isRaid(guard.key) || (Number(ns.Game.S.bossN) || 0) + mayThrow(ns, guard) < guard.until) return;
+    if (document.hidden ? stays(guard.key) : !stays(guard.key) || (Number(ns.Game.S.bossN) || 0) + mayThrow(ns, guard) < guard.until) return;
     leave(ns);
     if (guard.left) tell({ name: ns.Game.DEX[Number(guard.key.split(':')[1])]?.name || '', n: Number(ns.Game.S.bossN) || 0, until: guard.until, hidden: true });
     else { if (!document.hidden) tell({ name: ns.Game.DEX[Number(guard.key.split(':')[1])]?.name || '', n: Number(ns.Game.S.bossN) || 0, until: guard.until, back: true }); guard = { ...guard, away: true }; }
@@ -158,8 +164,10 @@
     for (const z of L.ROAM_ZONES || []) { const id = Number(z.id), elite = Number(L.eliteFoe?.(z)) || id; if (Number(L.chromaStage?.(id)) === 2 && !s.dex?.[elite]?.shiny) put({ key: zoneKey(id, 6), type: 'chroma', zone: id, step: 6, foe: elite, shiny: true, p: cx }); }
     if (M?.on?.() && M.unlocked?.() && !M.closed?.()) for (const id of M.bosses?.() || [M.boss?.()].filter(Boolean)) {
       const step = M.why?.(id) ? 0 : Number(M.nextStep?.(id)) || 0, zone = L.get(id), foe = Number(L.eliteFoe?.(zone)) || id;
-      if (step === 7) put({ key: zoneKey(id, 7), type: 'mega', zone: id, step: 7, foe, shiny: false, p: M.odds?.(id, false) ?? cx, tries: Number(s.elite?.[id]?.mc?.tries) || 0 });
-      else if (step === 6 && !s.dex?.[foe]?.shiny) put({ key: zoneKey(id, 6), type: 'mega', zone: id, step: 6, foe, shiny: true, p: M.odds?.(id, true) ?? cx });
+      // 抛满 250 球以后每球加一点，和普通神兽一样。从最开始的机会算起，不然会加两遍
+      const more = CONFIG.MEGA_RAID?.PITY, grow = shiny => ({ p: cx, tries: Number(s.elite?.[id]?.[shiny ? 'cx' : 'mc']?.tries) || 0, from: more?.FROM, grow: more?.STEP || 0 });
+      if (step === 7) put({ key: zoneKey(id, 7), type: 'mega', zone: id, step: 7, foe, shiny: false, ...grow(false) });
+      else if (step === 6 && !s.dex?.[foe]?.shiny) put({ key: zoneKey(id, 6), type: 'mega', zone: id, step: 6, foe, shiny: true, ...grow(true) });
     }
     if (Raids?.regions && Raids.unlocked?.() && Raids.ready?.()) {
       // own：这只异色已经有了。照样能打、照样抛球，抓到只换成经验，最适合拿来垫；还没有的排前面
@@ -221,8 +229,8 @@
     'pad-state': state,
     'pad-solo': soloState,
     'pad-guard'({ key = '', until = 0, ms = 0, steps = 0, stay = false }, ns) { setGuard(ns, key ? { key, until, ms, steps, stay } : null); return { ok: true }; },
-    'pad-here': (_, ns) => ns ? { n: Number(ns.Game.S.bossN) || 0, here: hereKey(ns), guard, busy: !!ns.Adventure.state.battle, friends: (ns.Game.S.raids?.allies || []).filter(mon => String(mon?.uid).startsWith('rl-f-')).length } : null,
-    'pad-park'({ k = 0, eats: need = {} }) { park = k; eats = need; ate = ''; return { ok: true }; },
+    'pad-here': (_, ns) => ns ? { n: Number(ns.Game.S.bossN) || 0, here: hereKey(ns), guard, hidden: document.hidden && !awake(), busy: !!ns.Adventure.state.battle, friends: (ns.Game.S.raids?.allies || []).filter(mon => String(mon?.uid).startsWith('rl-f-')).length } : null,
+    'pad-park'({ k = 0, eats: need = {}, types = [] }) { park = k; eats = need; kept = types; ate = ''; return { ok: true }; },
     'pad-eat': ({ mult = 1 }, ns) => ns ? eat(ns, mult) : { ok: false },
     'pad-leave'(_, ns) { if (ns && hereKey(ns)) leave(ns); return { ok: true }; },
     // 弹窗问玩家的时候先停住，免得还没点就抓到了

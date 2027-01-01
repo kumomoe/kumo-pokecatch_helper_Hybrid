@@ -16,7 +16,7 @@
   // direct 到期退回的直接重挂：不管稀有度、机会高低、还剩多久，所以打开后 COVERED 这几项都算选上
   const COVERED = ['uncommon', 'rare', 'low'];
   const CHOICES = ['normal', 'shiny', ...COVERED, 'direct'];
-  // list 自动交换清单，budget 最多花费手续费，open 清单展开着
+  // list 自动交换清单，budget 每日最多花费，open 清单展开着
   const DEFAULTS = { on: false, limit: null, normal: true, shiny: true, uncommon: false, rare: false, low: false, direct: false, account: '', list: false, budget: null, open: false };
 
   let settings = { ...DEFAULTS };
@@ -92,7 +92,7 @@
   }
 
   function blocker() {
-    if (!(settings.limit > 0)) return '先填「最多可损失手续费」';
+    if (!(settings.limit > 0)) return '先填「每日最多损失」';
     if (!settings.normal && !settings.shiny) return '「普通交换」和「异色交换」都没打开';
     return pageBlocker();
   }
@@ -479,7 +479,7 @@
 
   // ---------- 界面 ----------
   const CHOICE_NAMES = { normal: '普通交换', shiny: '异色交换', uncommon: '少见', rare: '稀有', low: '机会低也重挂', direct: '到期退回的直接重挂' };
-  const CHOICE_TIPS = { direct: '显示「预计到期退回」的，不管稀有度、机会高低、还剩多久，马上撤回再挂。等到期会退还手续费，提前撤回不退：每重挂一次多花一笔手续费，计入「最多可损失手续费」，到上限就停。不限次数，没人想要的不重挂' };
+  const CHOICE_TIPS = { direct: '显示「预计到期退回」的，不管稀有度、机会高低、还剩多久，马上撤回再挂。等到期会退还手续费，提前撤回不退：每重挂一次多花一笔手续费，计入「每日最多损失」，到上限就停。不限次数，没人想要的不重挂' };
   const chip = name => `<label${CHOICE_TIPS[name] ? ` title="${CHOICE_TIPS[name]}"` : ''}><input id="spider-trade-auto-${name}" type="checkbox" role="switch">${CHOICE_NAMES[name]}</label>`;
 
   function build() {
@@ -509,7 +509,7 @@
     ui.on.onchange = () => toggle(ui.on.checked);
     for (const name of CHOICES) ui[name].onchange = () => {
       void saveSettings({ [name]: ui[name].checked });
-      if (name === 'direct') hint = !settings.direct || settings.on ? '' : settings.limit > 0 ? '再打开「自动重挂」就开始' : '先填「最多可损失手续费」，再打开「自动重挂」';
+      if (name === 'direct') hint = !settings.direct || settings.on ? '' : settings.limit > 0 ? '再打开「自动重挂」就开始' : '先填「每日最多损失」，再打开「自动重挂」';
       render();
     };
     FIELDS.limit.input = ui.limit;
@@ -575,7 +575,7 @@
     if (added && live && !settings.list && listReady()) {
       eager = !(settings.budget > 0);
       if (!eager) return toggleList(true);
-      book().note = '选好了。填上「最多花费手续费」就自动开始换';
+      book().note = '选好了。填上「每日最多花费」就自动开始换';
       void saveSettings({ open: true });
     }
     render();
@@ -589,7 +589,7 @@
     live = look() || live;
     if (!live) return render();
     eager = false;
-    const list = myList(), refuse = !on ? '' : !(settings.budget > 0) ? '先填「最多花费手续费」，再打开开关'
+    const list = myList(), refuse = !on ? '' : !(settings.budget > 0) ? '先填「每日最多花费」，再打开开关'
       : !listReady() ? '先选好拿出去的精灵和想换来的种类' : '';
     book().note = refuse;
     void saveLedger();
@@ -605,7 +605,7 @@
   function toggle(on) {
     hint = '';
     live = look() || live;
-    if (on && !(settings.limit > 0)) hint = '先填「最多可损失手续费」，再打开开关';
+    if (on && !(settings.limit > 0)) hint = '先填「每日最多损失」，再打开开关';
     else if (on && !live) hint = '读不到游戏，请刷新页面';
     else {
       void saveSettings(on ? { on, account: live.account } : { on });
@@ -618,14 +618,14 @@
   const hooks = globalThis.SpiderTaskHooks ||= {};
   hooks.trade = {
     name: '自动重挂', background: true,
-    state: () => ({ on: settings.on, note: !settings.on ? hint || (settings.limit > 0 ? '预计到期退回的自动撤回再挂' : '先到交换页填「最多可损失手续费」') : live && ledger().halted || (busy ? step : waiting) || (live ? '挂着 ' + live.orders.length + ' 笔，' + (fullCount ? fullCount + ' 笔今天重挂满次数了，等退回' : '会到期退回的自动重挂') : '正在读取') }),
+    state: () => ({ on: settings.on, note: !settings.on ? hint || (settings.limit > 0 ? '预计到期退回的自动撤回再挂' : '先到交换页填「每日最多损失」') : live && ledger().halted || (busy ? step : waiting) || (live ? '挂着 ' + live.orders.length + ' 笔，' + (fullCount ? fullCount + ' 笔今天重挂满次数了，等退回' : '会到期退回的自动重挂') : '正在读取') }),
     set(on) { toggle(on); return settings.on === on ? '' : hint; },
   };
   hooks.tradeList = {
     name: '自动交换清单', background: true,
     state() {
       const own = live && book();
-      return { on: settings.list, note: own?.note || (settings.list ? '花了 ' + money(own?.spent || 0) + ' / 上限 ' + money(settings.budget || 0) : settings.budget > 0 ? '按清单自动挂新的单' : '先到交换页选好，再填「最多花费手续费」') };
+      return { on: settings.list, note: own?.note || (settings.list ? '花了 ' + money(own?.spent || 0) + ' / 上限 ' + money(settings.budget || 0) : settings.budget > 0 ? '按清单自动挂新的单' : '先到交换页选好，再填「每日最多花费」') };
     },
     set(on) { toggleList(on); return settings.list === on ? '' : live ? book().note || '' : '读不到游戏，请刷新页面'; },
   };

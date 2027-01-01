@@ -6,12 +6,15 @@
   const HANDLE_KEY = 'pluginDirHandle', DEV = ' 开发版', canWrite = typeof window.showDirectoryPicker === 'function';
   const GAME = ['https://pokecatch-online.app/*', 'https://pokecatch-online.pages.dev/*', 'https://pokecatch-online.netlify.app/*'];
   const show = version => api.showVersion(String(version || '')).replace(/^v/, '');
-  let dir = null, target = null, busy = false, done = false, fault = '';
+  let dir = null, target = null, busy = false, done = false, fault = '', wrong = false;
 
   const bg = msg => new Promise(resolve => {
     try { chrome.runtime.sendMessage(msg, resp => { void chrome.runtime.lastError; resolve(resp || {}); }); } catch { resolve({}); }
   });
   const installed = () => { try { return api.installedVersion(chrome.runtime.getManifest()); } catch { return ''; } };
+  // 正式版只往新的装。更新源没同步时会给旧的，要装旧版只能从更新记录里选（rollback）
+  const older = version => rollback === null && !dev && api.cmpVersion(version, api.stableOf(installed())) < 0;
+  const STALE = version => '更新源还没同步，给的是 ' + show(version) + '，比现在装的旧。过一会儿再试。想退回旧版，请到「更新」页的更新记录里选。';
   const say = (text, tone = '') => { $('say').textContent = text; $('say').className = tone; };
   function log(text, tone = '') {
     const item = document.createElement('li');
@@ -28,7 +31,7 @@
     $('to-name').textContent = !target ? (busy ? '正在查' : '没查到') : dev ? '开发版' : rollback !== null ? '退回到' : fresh ? '新版本' : '正式版';
     $('head').textContent = rollback !== null ? '退回旧版' : dev ? '安装开发版' : '安装更新';
     const verb = rollback !== null ? '退回 ' : fresh ? '更新到 ' : target && !dev && api.cmpVersion(target.version, now) === 0 ? '重新安装 ' : '安装 ';
-    const next = done ? '装好了' : !target ? (busy ? '请稍等' : '再查一次') : !canWrite ? '下载安装包' : !dir ? '选择插件文件夹' : verb + show(target.version);
+    const next = done ? '装好了' : !target ? (busy ? '请稍等' : '再查一次') : !canWrite ? '下载安装包' : !dir ? '选择插件文件夹' : wrong ? '仍然写到这里' : verb + show(target.version);
     $('go').textContent = next;
     $('go').disabled = busy || done;
     $('btn-pick').hidden = !dir;
@@ -59,13 +62,15 @@
         // 正式版用后台查到的结果；没有就让它现在查
         let state = force ? null : (await bg({ type: 'spider-update-state' })).state;
         if (!state?.latest) state = (await bg({ type: 'spider-update-check', force: true })).state;
+        if (!state?.latest && state?.stale) throw Error(STALE(state.stale));
         if (!state?.latest || !api.canRollback(state.tag) || state.tag !== 'v' + state.latest) throw Error(state?.error ? '连不上更新服务器，过一会儿再试。' : '没有查到正式版，请再试一次。');
         info = { ...state, version: state.latest };
       }
+      if (older(info.version)) throw Error(STALE(info.version));
       target = { version: info.version, tag: info.tag, zipPath: info.zipPath, zipName: info.zipName, sha256: info.sha256, notes: (info.changelog || []).filter(Boolean) };
       log('查到 ' + target.tag + (hit ? '，来自 ' + hit.mirror.label : info.mirrorLabel ? '，来自 ' + info.mirrorLabel : ''));
     } catch (error) {
-      fault = /正式版|连不上|没有查到/.test(error.message) ? error.message : rollback !== null ? '读不到这个旧版，请再试一次。' : '连不上更新服务器，过一会儿再试。';
+      fault = /正式版|连不上|没有查到|更新源/.test(error.message) ? error.message : rollback !== null ? '读不到这个旧版，请再试一次。' : '连不上更新服务器，过一会儿再试。';
       log('没查到：' + error.message, 'err');
       say(fault, 'err');
     }
@@ -82,6 +87,7 @@
     if (remember) await core.idbSet(HANDLE_KEY, handle);
   }
   async function pick() {
+    wrong = false;
     try { await useDir(await window.showDirectoryPicker({ mode: 'readwrite' }), true); fault = ''; }
     catch (error) { if (error?.name !== 'AbortError') { fault = error.message; say(fault, 'err'); } }
     paint();
@@ -104,6 +110,15 @@
     try {
       if (await core.queryPerm(dir) !== 'granted' && await core.requestPerm(dir) !== 'granted') throw Error('没有拿到写文件夹的许可，请再点一次并选「允许」。');
       await useDir(dir);
+      if (older(target.version)) throw Error(STALE(target.version));
+      // 选的不是浏览器正在用的那一份：先问，写进去会把那一份盖掉
+      const running = await isRunning();
+      if (!running && !wrong) {
+        wrong = true; busy = false;
+        fault = '浏览器用的不是「' + dir.name + '」这一份，还没有写入。点「换一个」选对的；要是就想把这一份换成 ' + show(target.version) + '，点「仍然写到这里」。';
+        say(fault, 'warn');
+        return paint();
+      }
       bar(.05);
       let pack = target.pack;
       if (!pack) {
@@ -113,11 +128,11 @@
         pack = await core.openPackage(got.buffer);
       }
       if (pack.manifest.version !== target.version || String(pack.manifest.version_name || '').endsWith(DEV) !== dev) throw Error('安装包和要装的版本对不上，没有写入。');
-      const running = await isRunning();
       await core.writePackage(dir, pack, (count, total, name) => { bar(.3 + .7 * count / total); say('正在写入 ' + count + ' / ' + total); if (count === total) log('最后写入 ' + name); });
       await useDir(dir, true);
       if (!running) {
-        fault = '写好了，但浏览器用的不是「' + dir.name + '」这一份。点「换一个」选对的，再装一次。';
+        wrong = false;
+        fault = '「' + dir.name + '」这一份写好了。浏览器用的不是它，要更新正在用的，点「换一个」选对的再装一次。';
         say(fault, 'warn');
       } else {
         done = true;

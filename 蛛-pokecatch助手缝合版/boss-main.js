@@ -153,7 +153,7 @@
   function takeGems({ type }, ns) {
     if (type !== undefined) { try { localStorage.setItem(GEM, JSON.stringify(type)); } catch {} }
     const got = [];
-    for (const { ed, t, of } of ns?.LegendZones?.wbPicks?.()?.slice() || []) { const want = stored(GEM, ''), one = of.includes(want) ? want : of[0]; if (ns.LegendZones.wbPick(ed, t, one)) got.push(one); }
+    for (const { ed, t, of } of ns?.LegendZones?.wbPicks?.()?.slice() || []) { const want = stored(GEM, ''), one = of.includes(want) ? want : of.length === 1 ? of[0] : ''; if (one && ns.LegendZones.wbPick(ed, t, one)) got.push(one); }
     if (got.length) try { ns.App?.refresh?.(); } catch {}
     return { ok: true, got };
   }

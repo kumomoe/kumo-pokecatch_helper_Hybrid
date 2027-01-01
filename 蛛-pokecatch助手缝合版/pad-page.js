@@ -20,7 +20,8 @@
       return button;
     }));
     $('pp-noroam').onchange = event => void set({ noRoam: event.target.checked });
-    $('pp-eat').onchange = event => void set({ eat: event.target.checked, k: 0, there: 0 });
+    // 已经停在必中的前一球时，只改吃不吃果，停着的那一球不动
+    $('pp-eat').onchange = event => void set({ eat: event.target.checked, ...view?.prefs?.there && view.n === view.prefs.there - 1 ? {} : { k: 0, there: 0 } });
     $('pp-ding').onchange = event => { void set({ ding: event.target.checked }); if (event.target.checked) void send('mega-pad', { op: 'ding' }); };
     $('pp-raid').onchange = event => void set({ raid: event.target.checked });
     $('pp-lend').onchange = event => void set({ lend: event.target.checked });
@@ -34,14 +35,14 @@
       const { goals } = prefs;
       for (const button of $('pp-goals').children) { button.setAttribute('aria-pressed', String(goals.includes(button.dataset.goal))); button.disabled = busy; }
       $('pp-eat').checked = prefs.eat; $('pp-eat').disabled = busy; $('pp-ding').checked = prefs.ding;
-      if (!changed('table', [rows.map(row => [row.k, row.types.length, row.fruit.length]), goals, k, n, busy])) return;
+      if (!changed('table', [rows.map(row => [row.k, row.types.length, row.fruit.length, row.sure, Object.values(row.who || {}).flat().length]), goals, k, n, busy])) return;
       $('pp-noroam').checked = prefs.noRoam;
       const list = $('pp-table'), top = list.scrollTop, before = list.dataset.k;
       list.replaceChildren(...rows.map(row => {
         const mine = type => goals.includes(type), on = row.types.some(mine) || row.fruit.some(mine), el = make('button', 'pp-row' + (on || !goals.length ? '' : ' is-dim')), tags = make('span', 'pp-tags');
         el.type = 'button'; el.disabled = busy || !on; el.setAttribute('aria-pressed', String(row.k === k));
         el.title = on ? '垫到 K ' + num(row.k - 1) + ' 停下' : goals.length ? '选的几类，这一球都不会中' : '先在上面选大师球留给谁';
-        tags.append(...row.types.map(type => make('i', 'pp-tag is-' + type + (mine(type) ? ' is-goal' : ''), GOALS[type])), ...row.fruit.map(type => make('i', 'pp-tag is-fruit' + (mine(type) ? ' is-mine' : ''), GOALS[type] + '（要吃果）')));
+        tags.append(...row.types.map(type => make('i', 'pp-tag is-' + type + (mine(type) ? ' is-goal' : ''), GOALS[type] + (row.who?.[type] ? '：' + row.who[type].map(one => one.name).join('、') : '') + (row.sure && type === 'raid' ? '（保底）' : ''))), ...row.fruit.map(type => make('i', 'pp-tag is-fruit' + (mine(type) ? ' is-mine' : ''), GOALS[type] + '（要吃果）')));
         el.append(make('b', '', 'K ' + num(row.k)), tags, make('small', '', row.k === n + 1 ? '下一球' : '差 ' + num(row.k - n - 1) + ' 球'));
         el.onclick = () => void set({ k: row.k, there: 0 });
         return el;
@@ -66,7 +67,7 @@
           if (self) { message = one.name + '是「' + (one.type === 'raid' ? '优先用团闪垫' : '优先用阿尔宙斯垫') + '」自动放上的，关掉那个开关就不用它。'; draw(); return; }
           // 自己选了一只不是最快的：以您选的为准，不然马上又被换掉
           const stay = !mine && prefs.swap && !!faster(view.pads.filter(x => x.key !== one.key), one.secs);
-          await set({ pick: mine ? null : { key: one.key, foe: one.foe, name: one.name }, ...mine && { keep: false }, ...stay && { swap: false }, there: 0 });
+          await set({ pick: mine ? null : { key: one.key, foe: one.foe, name: one.name }, ...mine && { keep: false }, ...stay && { swap: false } });
           if (stay) { message = '您选的不是最快的，已经把「自动换成更快的」关掉，一直锁着' + one.name + '。'; draw(); }
         };
         return row;
@@ -76,7 +77,7 @@
       if (pad || away) text('pp-lock', '🔒 ' + (pad || away).name + (away ? '现在没开放，锁一直留着。' : '') + '一键扫荡只拿它来垫，不会抓；限时首领、一键日常也不打它。您自己去打会先弹窗问。再点一下它就解锁。');
     }
     function drawGo() {
-      const { pad, leads, way, k, n, prefs, pads, room, capture } = view, busy = running(), go = $('pp-go'), goal = names(view.fit.types) + (view.fit.fruit.length ? prefs.eat ? '，到时候自动吃果' : '，要先吃果再去打' : '');
+      const { pad, leads, way, k, n, prefs, pads, room, capture } = view, busy = running(), go = $('pp-go'), goal = (view.fit.text || names(view.fit.types)) + (view.fit.fruit.length ? prefs.eat ? '，到时候自动吃果' : '，要先吃果再去打' : '');
       let say = message || host.said(), ready = false;
       if (busy) say = busy;
       else if (host.busy()) say = host.busy();

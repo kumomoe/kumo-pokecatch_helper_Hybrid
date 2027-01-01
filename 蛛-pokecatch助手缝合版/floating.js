@@ -1,5 +1,19 @@
 (() => {
   'use strict';
+  /* 插件刚更新或浏览器刚打开时，网页可能比插件先载入，最前面那批脚本没跑到，面板点开是空的。
+   * 刚打开的页面自动刷新一次；刷新过还是这样，就只放一个「请刷新网页」 */
+  if(!window.SpiderCompat){
+    const KEY='spiderEarlyReload';
+    let again=false;
+    try{again=performance.now()<60000&&!(Date.now()-Number(sessionStorage.getItem(KEY))<600000);if(again)sessionStorage.setItem(KEY,String(Date.now()));}catch{again=false;}
+    if(again){location.reload();return;}
+    const hint=document.createElement('button');
+    hint.type='button';hint.id='spider-rebuilt-float';hint.textContent='插件没有载入完整，请刷新网页';
+    hint.style.cssText='position:fixed;right:0;top:48%;z-index:2147483646;padding:10px 12px;border:1px solid #ffffff33;border-radius:12px 0 0 12px;background:#14161ce8;color:#e3ee4e;font:700 14px system-ui;cursor:pointer';
+    hint.onclick=()=>location.reload();
+    document.body.append(hint);
+    return;
+  }
   const host=document.createElement('div');
   // 要有自己的编号：有的插件会把页面底部没有编号的老版「蛛」悬浮按钮当残留删掉
   host.id='spider-rebuilt-float';
@@ -424,6 +438,12 @@
     toggle.setAttribute('aria-expanded',String(!shell.hidden));
     toggle.setAttribute('aria-label',shell.hidden?'展开 助手面板':'收起 助手面板');
   };
+  // 导入设置时换了锁定，不用刷新就跟着换
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area!=='local'||!changes.megaFloatingLocked)return;
+    panelLocked=changes.megaFloatingLocked.newValue!==false;
+    updateLockButton();
+  });
   document.body.append(host);
   void window.SpiderSweepPending?.().then(pending=>{
     if(pending&&!shell)createPanel(true);

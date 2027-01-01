@@ -115,7 +115,7 @@
 
   // context: now、rule、speeds（各小时的市场速度）、issue（规则有问题时的说明）、limit（上限）、lost（已损失）、
   // normal、shiny、uncommon、rare、low（玩家的选择）、direct（到期退回的直接重挂：不管稀有度、机会和还剩多久）、used（这一对今天重挂过几次）、
-  // room（清单挂的单才有：「最多花费手续费」还剩多少）
+  // room（清单挂的单才有：「每日最多花费」还剩多少）
   function decide(order, context) {
     const result = verdict(order, context.now);
     const wait = why => ({ ...result, action: 'wait', why });
@@ -150,8 +150,8 @@
     if (!(context.limit > 0) || !(context.lost >= 0) || context.lost + order.paid > context.limit) {
       return { ...wait('再撤会超过上限，等退回'), overLimit: true };
     }
-    // 清单挂出去的单还要顾到「最多花费手续费」：撤回后这笔算花掉，再挂又要一笔
-    if (context.room !== undefined && !(order.fee <= context.room)) return { ...wait('再挂会超过「最多花费手续费」，等退回'), overLimit: true };
+    // 清单挂出去的单还要顾到「每日最多花费」：撤回后这笔算花掉，再挂又要一笔
+    if (context.room !== undefined && !(order.fee <= context.room)) return { ...wait('再挂会超过「每日最多花费」，等退回'), overLimit: true };
     return { ...result, action: 'relist', why: '将重挂：' + price, odds, cost, loss: order.paid };
   }
 
@@ -198,7 +198,7 @@
   }
 
   // ---------- 自动交换清单 ----------
-  const FLAGS = { team: '在队伍里', kept: '留作别的队伍', only: '只有这一只', best: '同种里等级或阶数最高' };
+  const FLAGS = { team: '在队伍里', kept: '留作别的队伍', train: '在「只练这几只」里', gem: '替它留了宝石', grow: '留着进化', only: '只有这一只', best: '同种里等级或阶数最高' };
   const flagText = flags => flags.map(flag => FLAGS[flag]).join('、');
 
   // 这一只为什么先不拿出去。ok 是玩家选它时已经看过的提醒，之后新出现的情况要玩家再选一次
@@ -222,6 +222,9 @@
   const skipped = (list, id, giving) => Object.entries(SKIPS).some(([key, skip]) => list[key] && (skip.both || !giving) && skip.hit(id));
   // 3D 龙那三只（多边兽、多边兽２型、多边兽乙型）难再拿到：按条件选、一键加都不碰，只有玩家在格子里亲手点的才拿出去
   const handOnly = item => [137, 233, 474].includes(item.species ?? item.id);
+  // 两条条件是不是一回事：存过以后浏览器会把名字重新排序，没选的那几样有时写成空、有时不写
+  const ruleKey = rule => JSON.stringify(Object.keys(rule).sort().map(key => [key, rule[key]]).filter(([key, value]) => value && !(key === 'high' && value >= 100) && (!Array.isArray(value) || value.length)));
+  const sameRule = (a, b) => ruleKey(a) === ruleKey(b);
   const RULES_MAX = 12, WANT_MAX = 30, WANT_EACH = 6, GIVE_MAX = 90, HOT_MAX = 10;
   const speciesOf = item => item.species ?? item.id;
   const sameKind = (rule, item) => item.shiny === !!rule.shiny && (!rule.tiers?.length || rule.tiers.includes(item.tier)) &&
@@ -302,11 +305,13 @@
       const options = pairs.filter(item => !item.pair.dup)
         .map(item => ({ ...item, demand: item.pair.demand, ...outlook(item.pair, context.rule, context.speeds, context.now) })).filter(item => item.odds >= NO_ODDS);
       if (!options.length) { goals[key] = { why: rivals.length ? '拿出去的都配不上' : '没有同稀有度的可拿' }; continue; }
-      const top = Math.max(...options.map(item => item.odds));
-      const best = options.filter(item => item.odds >= top - 0.02).reduce((low, item) => item.give.strength < low.give.strength ? item : low);
+      // 点过「跳过」的只去掉那一对，别的精灵照样试
+      const open = options.filter(item => !context.skipped.has(item.give.uid + '>' + key)), top = Math.max(...(open.length ? open : options).map(item => item.odds));
+      if (!open.length) { goals[key] = { odds: top }; stops.add('skip'); continue; }
+      const best = open.filter(item => item.odds >= top - 0.02).reduce((low, item) => item.give.strength < low.give.strength ? item : low);
       goals[key] = { odds: best.odds };
       const stop = context.issues[goal.shiny ? 'shiny' : 'normal'] ? 'rules' : best.give.left <= 0 ? 'left'
-        : !(best.give.fee > 0 && best.give.money >= best.give.fee) ? 'money' : !(best.give.fee <= context.room) ? 'room' : context.skipped.has(best.give.uid + '>' + key) ? 'skip' : '';
+        : !(best.give.fee > 0 && best.give.money >= best.give.fee) ? 'money' : !(best.give.fee <= context.room) ? 'room' : '';
       if (stop === 'room') need = Math.min(need, best.give.fee);
       if (stop) stops.add(stop);
       else if (best.odds >= LOW_ODDS) pick ||= best;
@@ -393,6 +398,6 @@
 
   globalThis.SpiderTradeAutoModel = {
     verdict, outlook, bestHour, maxRelists, decide, ruleProblems, titleOf, pairOf, openDay, charge, pendingState, settle, LOW_ODDS, NO_ODDS, DEMANDS, TIERS,
-    FLAGS, flagText, goalKey, SKIPS, skipped, byStages, wantFirst, handOnly, RULES_MAX, giveHit, spare, leaveOne, expand, choosePair, bookOf, heldOf, roomOf, samePost, settleBook,
+    FLAGS, flagText, goalKey, SKIPS, skipped, byStages, wantFirst, handOnly, RULES_MAX, sameRule, giveHit, spare, leaveOne, expand, choosePair, bookOf, heldOf, roomOf, samePost, settleBook,
   };
 })();

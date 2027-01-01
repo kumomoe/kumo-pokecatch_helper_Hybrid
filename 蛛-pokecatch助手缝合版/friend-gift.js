@@ -44,7 +44,8 @@
   // 刚加的好友，游戏规定过一阵才能删
   const lockedFor = (ns, friend) => friend.acc ? Math.max(0, friend.acc * 1000 + (ns.CONFIG.FRIENDS.KEEP_H || 0) * HOUR - now()) : 0;
   const nameOf = friend => String(friend.name || '好友').split('#')[0];
-  const hearts = () => new Set([...document.querySelectorAll('#friends-root ' + ROW)].filter(row => row.querySelector('.spider-friend-pin[aria-pressed=true]')).map(row => row.dataset.frOpen));
+  // 点过绿心的名单，由 friend-pin.js 写在好友页上。还没写好时返回 null，谁都先不勾
+  const hearts = () => { try { return new Set(JSON.parse(document.querySelector('#friends-root').dataset.spiderKin)); } catch { return null; } };
 
   const make = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text != null) node.textContent = text; return node; };
   const button = (text, className, click) => { const node = make('button', className, text); node.type = 'button'; node.onclick = event => { event.stopPropagation(); click(); }; return node; };
@@ -96,7 +97,7 @@
   let cond = readCond(), loading = '';
   function rowsOf(ns, state) {
     const pinned = hearts();
-    return state.friends.map(friend => ({ friend, lock: lockedFor(ns, friend), pin: pinned.has(friend.uid), ...judge(ns, friend, cond) }));
+    return state.friends.map(friend => ({ friend, lock: lockedFor(ns, friend), pin: !!pinned?.has(friend.uid), unsure: !pinned, ...judge(ns, friend, cond) }));
   }
   // 每位好友下面写的几样：送礼总写，别的在点了那个条件时才写
   function factsOf(book, row, all) {
@@ -145,7 +146,7 @@
     const hits = rowsOf(ns, state).filter(row => row.hit).sort((a, b) => (state.book.last[a.friend.uid] || '').localeCompare(state.book.last[b.friend.uid] || '') || (a.seen || 0) - (b.seen || 0));
     if (!hits.length) return;
     // 默认全勾；绿心的要自己勾，刚加的游戏不让删
-    const picked = new Set(hits.filter(row => !row.lock && !row.pin).map(row => row.friend.uid)), used = { ...cond };
+    const picked = new Set(hits.filter(row => !row.lock && !row.pin && !row.unsure).map(row => row.friend.uid)), used = { ...cond };
     const answer = ns.UI.modal({ className: 'dexcard-modal spider-fg-modal', body: '<div class="dc-head"><h2>删除这些好友？</h2></div><div data-fg-body></div>', actions: [{ label: '取消', cls: 'ghost', value: false }, { label: '删除', cls: 'danger', value: true }] });
     // 窗口要等上一个收起来才画出来
     let host = null;

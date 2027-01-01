@@ -48,3 +48,16 @@ test('停下时关掉的都说出来，没勾选导入的也算；路闪手选�
   const done = await F.apply(send, found, wanted);
   assert.deepEqual(Array.from(done.rested), ['树果保持']); assert.deepEqual(saved.spiderRoadPicksV1, {600: {id: 1}}); assert.equal(saved.spiderBerryKeepV1.on, false); assert.equal(saved.spiderPokeblockAutoSelect, true);
 });
+test('垫球的锁、目标 K、留着的球、吃什么果不导出；导入时也留着这个账号自己的，老文件里带的不认', async () => {
+  const own = {k: 77, there: 78, pick: {key: 'zone:1:7'}, fit: ['raid'], eats: {raid: 2}}, {c, saved} = browser({spiderPadV1: {v: 2, method: 'direct', raid: true, ...own}}); vm.runInContext(read('settings-file.js'), c);
+  const F = c.SpiderSettingsFile, {data} = await F.build(send); assert.deepEqual(JSON.parse(JSON.stringify(data.set.spiderPadV1)), {v: 2, method: 'direct', raid: true});
+  const other = file(F, {spiderPadV1: {v: 2, method: 'pad', raid: false, k: 5, pick: {key: 'zone:9:7'}}}); await F.apply(send, other, names(other)); assert.deepEqual(saved.spiderPadV1, {v: 2, method: 'pad', raid: false, ...own});
+  const plain = file(F, {}, ['spiderPadV1']); await F.apply(send, plain, names(plain)); assert.deepEqual(saved.spiderPadV1, {v: 2, ...own});
+});
+test('存过以后名字换了次序的，不当成被旧设置盖回去；带上「先打哪只」「宝石选什么」，内容不对的不收', async () => {
+  const {c, saved, local} = browser({}), get = local.get; local.get = async keys => { const out = await get(keys), turn = v => Array.isArray(v) ? v.map(turn) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, turn(v[k])])) : v; return turn(out); };
+  vm.runInContext(read('settings-file.js'), c); const F = c.SpiderSettingsFile, wrote = [], page = async (type, data) => data?.op === 'read' ? {trainer: null, items: {spiderTitanOrder: '[250,249]', spiderArceusGem: '"fire"'}} : data?.op === 'write' ? wrote.push(data.items) : null;
+  const {data} = await F.build(page); assert.equal(data.set.spiderTitanOrder, '[250,249]'); assert.equal(data.set.spiderArceusGem, '"fire"');
+  const found = F.read(JSON.stringify({...data, set: {...data.set, spiderBerryKeepV1: {on: false, keys: ['a'], keep: 5}}})), done = await F.apply(page, found, names(found)); assert.equal(done.fought, 0); assert.equal(wrote[0].spiderTitanOrder, '[250,249]'); assert.ok(saved.spiderBerryKeepV1);
+  const bad = F.read(JSON.stringify({...data, set: {spiderTitanOrder: '{"a":1}', spiderArceusGem: '[1]'}})); assert.deepEqual(Array.from(bad.bad).sort(), ['spiderArceusGem', 'spiderTitanOrder']);
+});

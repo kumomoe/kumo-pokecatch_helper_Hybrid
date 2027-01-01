@@ -103,8 +103,11 @@ globalThis.SpiderLogMap = (() => {
     const plain = value => !!value && typeof value === 'object' && !Array.isArray(value);
     if (JSON.stringify(before) === JSON.stringify(after)) return '';
     if (!plain(before) || !plain(after)) return brief(before) + ' → ' + brief(after);
-    return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => key !== 'account' && JSON.stringify(before[key]) !== JSON.stringify(after[key])).slice(0, 8).map(key => key + ' ' + brief(before[key]) + ' → ' + brief(after[key])).join('，');
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(key => key !== 'account' && key !== 'doing' && JSON.stringify(before[key]) !== JSON.stringify(after[key])).slice(0, 8).map(key => key + ' ' + brief(before[key]) + ' → ' + brief(after[key])).join('，');
   }
-  const settingOwner = key => PRIVATE.test(key) || BUSY.test(key) && !/^spider(RefreshResume|EggPredictCols|TrainPicksV1)$/.test(key) ? '' : (ITEMS.find(item => item.set?.test(key))?.key || '');
+  // 名字像插件自己写的、其实是玩家改的；几个功能都用到的设置，改动记在哪一份
+  const CHOSEN = /^(spider(RefreshResume|EggPredictCols|TrainPicksV1|TaskQueueV1|MineAuto|MineUseTeam)|mineManualReservedTeam|megaFloatingLocked)$/;
+  const OWNER = { spiderPadV1: 'pad', spiderMineAuto: 'mineAuto', spiderMineUseTeam: 'mineAuto' };
+  const settingOwner = key => PRIVATE.test(key) || BUSY.test(key) && !CHOSEN.test(key) ? '' : OWNER[key] || (ITEMS.find(item => item.set?.test(key))?.key || '');
   return { GROUPS, ITEMS, PRIVATE, at: key => byKey.get(key), ownerOf, oldOwner, changed, settingOwner };
 })();
