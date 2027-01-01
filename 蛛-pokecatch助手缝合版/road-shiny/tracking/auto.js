@@ -8,8 +8,10 @@
   const MAX_ENTERS = 8;
   const ENTER_GAP = 1500;     // 两次进图至少隔这么久，和手点差不多
   const EAT_AHEAD = 4;
+  const BACK = 120000;
 
-  let auto = false, paused = false, listed = false, mine = false, busy = false, nextEnterAt = 0, note = '', target = null, lastStage = '';
+  // listed：战斗任务正管着；mine：全自动是战斗任务替玩家开的；declined：战斗任务开着时，玩家自己关了全自动
+  let auto = false, paused = false, listed = false, mine = false, declined = false, busy = false, nextEnterAt = 0, note = '', target = null, lastStage = '';
   const tries = new Map(), eaten = {}, events = [];
   let editing=0, editVersion=0, lastDecision='';
   // 玩家在改选当前目标时，旧的异步规划、吃果和进图回调都不能再执行。
@@ -37,6 +39,7 @@
     const stage = (target?.k || '') + text.replace(/\d+/g, '#');
     if (stage !== lastStage) { lastStage = stage; log((target ? target.choice.name + ' ' + target.k + '：' : '') + text); }
   }
+  const gameTime = () => PCTLive.time?.() ?? Date.now();
   const clock = at => new Date(at).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit', hour12:false});
   const mayEnter = () => Date.now() >= nextEnterAt;
   // 只剩一两场、草丛又没排对时，等一秒半就错过了，快一点重进
@@ -47,6 +50,12 @@
   const historyReady = chrome.storage.local.get(LOG).then(({[LOG]:saved}) => {
     if (Array.isArray(saved?.list)) history=saved;
   }).catch(() => {});
+  // 换了存档：原来那份先收好，换回来接着用。最多收 5 个存档的
+  function historyOf(account) {
+    const {others={},...old}=history, rest=Object.entries(others).filter(([key,row])=>key!==account && Array.isArray(row?.list));
+    if (old.account && old.list.length) rest.unshift([old.account,old]);
+    return {list:[],...others[account],account,others:Object.fromEntries(rest.slice(0,5))};
+  }
   const REASONS = {fail:'捕获率不够', duplicate:'家族放满了，换成了经验', full:'仓库满了', settings:'自动捕捉没开', success:'没打赢'};
   function saveHistory() {
     const current=history;
@@ -65,7 +74,7 @@
     await historyReady;
     if (now.busy==='tab') return;
     if (history.account !== now.account) {
-      history={account:now.account,list:[]}; lastCheck=null; dirtyHistory=false;
+      history=historyOf(now.account); lastCheck=null; dirtyHistory=false;
       target=null; tries.clear(); reminded=0;
     }
     const {met,wildN,account}=now;
@@ -180,6 +189,8 @@
         busy:result.busy,route:result.route,fits:result.fits,actual:result.met?.id,tries:tries.get(k)||0});
       if (decision!==lastDecision) { log('临近闪点 '+decision); lastDecision=decision; }
     }
+    // 去的路上会先抓到当地新的，谜芝果的加权一变，这一场就不是它了。趁还没吃果，换一只
+    if (result.loose && left<=EAT_AHEAD+1 && choice.by!=='pick' && ['wait','prepare','ready'].includes(result.state)) return swap(entry,'路上会先抓到新的，到时就不是它了，换一只');
     switch (result.state) {
       case 'busy': return say(BUSY[result.busy]);
       case 'met': return say('正在打异色' + result.met.name);
@@ -209,7 +220,7 @@
       placeReg:choice.lockReg,placeCh:choice.lockCh,eat:PCTPlan.settings});
     let result = await ask(false);
     // 一颗一核对。每次从游戏重读效果，禁止在果子没生效、库存不足或已停止时强行进图。
-    for (let n=0;n<4 && result.eat && result.left<=EAT_AHEAD;n++) {
+    for (let n=0;n<4 && result.eat && result.left<=EAT_AHEAD && !(result.loose && choice.by!=='pick');n++) {
       if (!active()) return;
       if (n) await new Promise(resolve=>setTimeout(resolve,350));
       if (!active() || !await eat(entry,result)) {
@@ -219,8 +230,17 @@
       if (!active()) return;
       result = await ask(false);
     }
-    if (active() && result.state==='ready' && mayEnter() && (tries.get(k)||0)<MAX_ENTERS) result=await ask(true);
+    if (active() && result.state==='ready' && !(result.loose && choice.by!=='pick') && mayEnter() && (tries.get(k)||0)<MAX_ENTERS) result=await ask(true);
+    if (active() && result.state==='wait' && PCTLive.now.league) return await burn(result.wait);
     if (active()) handle(entry, result);
+  }
+  // 在联盟里等到了时段，可还差几场才轮到那片草丛。联盟里只有训练家，场次不会动，得先去别的图打掉
+  async function burn(wait) {
+    const {now, call} = PCTLive, [map] = (await call('grounds')).filter(x => !x.firstThree);
+    if (!map) return say('还要再打 ' + wait + ' 场才出发，可现在没有能打的图');
+    const result = await call('grind', {account:now.account, ch:map.ch, go:mayEnter(), returnAt:now.wildN + wait});
+    if (result.state === 'entered') entered();
+    say(result.state === 'busy' ? BUSY[result.busy] : result.state === 'fight' ? '等这场打完就出发' : '先去' + map.name + '打掉 ' + wait + ' 场，再去抓');
   }
   async function hold({choice}) {
     const result = await PCTLive.call('park', {account:PCTLive.now.account, go:mayEnter()});
@@ -305,6 +325,29 @@
   }
 
   const active = () => auto || PCTPlan.hasPicks();
+  // 在一旁等的时候，说清在让谁、还差几场
+  function standby(list) {
+    const now = PCTLive.now, next = list.find(entry => entry.k >= now.wildN && (entry.choice || entry.pick)), from = resting(), who = globalThis.SpiderTasks?.doing;
+    const head = who ? '先让「' + who + '」打' : '待命';
+    if (from) return head + '，等到 ' + clock(from) + ' 再去抓' + next.choice.name;
+    return head + (next ? (who && globalThis.SpiderTasks?.first ? '，打完再去抓' : '，快到异色时自动' + (who ? '换过来' : '去抓')) + '，还差 ' + (next.k - now.wildN) + ' 场' : '');
+  }
+  // 手选的、愿望单里指名的，最近那一场要护着：页面停过一阵再回来，游戏补打时不能把它打过去
+  let shielded = '', shieldAt = 0;
+  async function shield(list) {
+    const {now, pace} = PCTLive, next = active() && globalThis.SpiderRoadEnabled?.() ? list.find(entry => entry.k >= now.wildN && (entry.pick || entry.choice?.named)) : null;
+    const key = next ? now.account + '|' + next.k : '';
+    if (key === shielded && Date.now() - shieldAt < 300000) return;
+    shielded = key; shieldAt = Date.now();
+    await PCTLive.call('shield', {account:now.account, k:next?.k || 0, pace, name:next?.pick?.name || next?.choice?.name || ''});
+  }
+  document.addEventListener('spider-road-sheltered', event => {
+    try {
+      const {k, name, minutes} = JSON.parse(event.detail);
+      const text = '离开了 ' + minutes + ' 分钟，游戏会一口气补打，先去联盟里补，免得打过第 ' + k + ' 场的' + name + '。补完接着去抓';
+      toast(text); log(text);
+    } catch { /* 别人的消息 */ }
+  });
   let savedPace = 0;
   async function tick() {
     if (document.hidden) { endGrind(); return; }
@@ -324,10 +367,14 @@
       const list = await PCTPlan.update(auto,active(),FAR);
       if (editing || version!==editVersion || picks!==PCTPlan.pickVersion) return;
       PCTPlan.tidy();
+      await shield(list).catch(() => {});
       // 提醒出错也不能耽误去抓
       try { remind(now, list); }
       catch (error) { globalThis.SpiderLog?.note?.('road','没能提醒',String(error.message)); }
-      if (!active() || paused || globalThis.SpiderLoopActive?.()) { endGrind(); target = null; if (active()) say(paused ? '等战斗任务调度' : '等待定点循环让出战斗'); return; }
+      if (!active()) { endGrind(); target = null; note = ''; return; }
+      // 在等时段，别的任务刚打完、人回到了会出野怪的路上：先停回联盟，不让那一场被用掉
+      if (paused && resting() && !now.busy && !now.league) { endGrind(); return await hold(upcoming()); }
+      if (paused || globalThis.SpiderLoopActive?.()) { endGrind(); target = null; say(paused ? standby(list) : '等待定点循环让出战斗'); return; }
       const next = list.find(entry => entry.choice && entry.k >= now.wildN) || null;
       // 手选暂不可执行时，不能因为下一只很远又把玩家带回垫步图。
       const blocked=list.find(entry=>entry.pick?.problem && entry.k>=now.wildN && entry.k-now.wildN<=FAR && (!next || entry.k<next.k));
@@ -345,7 +392,7 @@
       if (next && next.choice.sourceNote) return await steer(next);
       if (next && left <= Math.max(NEAR,next.choice.startAt||0)) {
         const {hold:when} = next.choice;
-        if (when && Date.now() < when.from + 1000) return left <= when.left ? await hold(next) : say(clock(when.from) + ' 起才遇得到它，还差 ' + when.left + ' 场时去联盟等');
+        if (when && gameTime() < when.from + 1000) return left <= when.left ? await hold(next) : say(clock(when.from) + ' 起才遇得到它，还差 ' + when.left + ' 场时去联盟等');
         if (left <= Math.max(FAR,next.choice.startAt||0) || PCTPlan.settings.far === 'none' || !auto) return await steer(next);
       }
       if (auto && PCTPlan.settings.far === 'farm') return await grind(left);
@@ -354,25 +401,39 @@
   }
 
   // 垫步与捕获共用战斗位。只在临近闪点时锁住它，远处仍可被高优先级任务暂停。
-  // 轮着抓的只是垫步时顺带的，不为它们一直占着战斗，好让列表里别的任务也有得做
-  const wantsBattle = () => near() || auto && PCTPlan.settings.far === 'farm' &&
-    !!PCTLive.now && PCTPlan.list.some(x => x.choice && x.choice.by !== 'turn' && x.k >= PCTLive.now.wildN);
+  // 轮着抓的只是垫步时顺带的，不为它们一直占着战斗，好让列表里别的任务也有得做。
+  // 「什么都抓」在让出战斗时会改写成顺便抓，其实还是轮着抓那一批，不然一让一抢，来回换个不停
+  const extra = ({by}) => by === 'turn' || by === 'fallback' && PCTPlan.settings.turn && PCTPlan.settings.fallback === 'any';
+  const farming = () => auto && PCTPlan.settings.far === 'farm' && !!PCTLive.now;
+  const wantsBattle = () => near() || farming() && PCTPlan.list.some(x => x.choice && !extra(x.choice) && x.k >= PCTLive.now.wildN);
+  // 只剩轮着抓的：别的都没得做时才去垫步
+  const spare = () => !wantsBattle() && farming() && !!PCTPlan.settings.turn;
+  const upcoming = () => PCTLive.now && PCTPlan.list.find(entry=>entry.k>=PCTLive.now.wildN && (entry.choice || entry.pick && entry.k-PCTLive.now.wildN<=FAR));
   const near = () => {
-    const now=PCTLive.now;
-    if (!now) return false;
-    const next=PCTPlan.list.find(entry=>entry.k>=now.wildN && (entry.choice || entry.pick && entry.k-now.wildN<=FAR));
+    const now=PCTLive.now, next=upcoming();
     return !!next && (!!next.choice?.sourceNote || next.k-now.wildN<=Math.max(FAR,next.choice?.startAt||0));
   };
+  // 手选的那只要等到某个时段，场次也已经停在该停的地方：返回等到几点。
+  // 这段时间不打野怪就行，不用占着战斗。到点前两分钟收回来
+  const resting = () => {
+    const next=upcoming(), when=next?.choice?.hold;
+    if (when) heldK=next.k;
+    return when && !next.choice.sourceNote && next.k-PCTLive.now.wildN<=when.left && gameTime()<when.from-BACK ? when.from : 0;
+  };
+  // 刚等到时段的那一只：过了时段就遇不到，别的先让开
+  let heldK=0;
   globalThis.PCTAuto = {
     tick, beginEdit,
     get auto() { return auto; },
+    // 玩家自己开、自己关的，战斗任务关掉时不替他改回去
+    claim(on) { mine = false; declined = listed && !on; },
     set auto(value) { auto = value === true; if (!listed) paused = false; if (!auto) { endGrind(); target = null; note = ''; } },
     get target() { return target; },
     get note() { return note; },
     get history() { return history.list; },
     async clearHistory() {
       await historyReady;
-      history={account:PCTLive.now?.account||history.account,list:[],clearedAt:Date.now(),clearedFight:PCTLive.now?.met?.k};
+      history={account:PCTLive.now?.account||history.account,list:[],clearedAt:Date.now(),clearedFight:PCTLive.now?.met?.k,others:history.others};
       return saveHistory();
     },
     // 轮询间隔：快到时一秒三次，平时慢一些
@@ -400,19 +461,24 @@
   (globalThis.SpiderTaskHooks ||= {}).road = {
     name:'路闪',
     state() {
-      const on = !!globalThis.SpiderRoadEnabled?.() && active();
-      return {on, urgent:on && near(), waiting:on && !paused && !wantsBattle(), off:!globalThis.SpiderRoadEnabled?.(), ready:on && wantsBattle(), running:on && !paused && wantsBattle(), done:auto && !target && !PCTPlan.hasPicks() && PCTPlan.settings.fallback === 'skip' && !PCTPlan.wishes.length, note:note || hint()};
+      const on = !!globalThis.SpiderRoadEnabled?.() && active(), rest = on && resting(), idle = on && spare(), ready = on && (wantsBattle() || idle);
+      return {on, auto:on && auto, urgent:on && near() && !rest, timed:on && !!heldK && upcoming()?.k===heldK, rest:rest || 0, spare:idle, waiting:on && !paused && (!ready || !!rest), off:!globalThis.SpiderRoadEnabled?.(), ready, running:ready && !paused, done:auto && !target && !PCTPlan.hasPicks() && PCTPlan.settings.fallback === 'skip' && !PCTPlan.wishes.length, note:note || hint()};
     },
-    // 任务列表开着时先在一旁等：只算闪点，不进图、不刷场次；ready 变成真以后由列表叫它
-    arm() { if (!listed) { listed = true; mine = !active(); } if (mine && !active()) globalThis.SpiderRoadStart?.(); paused = true; target = null; endGrind(); note = ''; },
+    // 任务列表开着时先在一旁等：只算闪点，不进图、不刷场次；ready 变成真以后由列表叫它。
+    // lit 是玩家在列表里点亮了路闪，没开全自动就先替他开着；只是手选了一只的，不动全自动
+    arm(lit) {
+      if (!listed) { listed = true; mine = declined = false; }
+      if (lit && !auto && !declined) { mine = true; globalThis.SpiderRoadStart?.(); }
+      paused = true; target = null; endGrind(); note = '';
+    },
     // 列表关了：恢复成开列表之前的样子
-    disarm() { if (!listed) return; listed = false; paused = false; if (mine) globalThis.SpiderRoadOff?.(); mine = false; },
-    start() { if (!active()) globalThis.SpiderRoadStart?.(); paused = false; },
+    disarm() { if (!listed) return; listed = false; paused = false; if (mine) globalThis.SpiderRoadOff?.(); mine = declined = false; },
+    start() { if (!active()) { mine ||= listed; globalThis.SpiderRoadStart?.(); } paused = false; },
     resume() { paused = false; },
-    // 已经锁定的闪点抓完才停
+    // 已经锁定的闪点抓完才停。停在联盟里等时段的，随时可以让
     pause:() => new Promise(resolve => {
       const check = () => {
-        if (near() && active()) return void setTimeout(check, 1000);
+        if (near() && active() && !resting()) return void setTimeout(check, 1000);
         paused = true;
         endGrind();
         target = null;

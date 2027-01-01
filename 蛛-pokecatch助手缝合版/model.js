@@ -345,6 +345,8 @@
     }
     return nextRaidCache.get(cacheKey);
   }
+  // 章节 Mega 战（和它带来的天气）要通关卡洛斯联盟才有，那一章也得去得了
+  const raidsOn=(chapter,save)=>((save.adv?.badges||[]).includes('Maître Kalos')||Number(save.adv?.unlocked)>100)&&chapter.i<=(save.adv?.unlocked??-1);
   function weatherAt(chapter,node,save,now) {
     if (indoor(node)) return null;
     const slot=Math.floor(now/R.hour);
@@ -353,11 +355,11 @@
     const roaming = Object.entries(save.roam?.at || {}).find(([,entry])=>entry.ch===chapter.i && entry.until>now);
     const roamWeather = {243:'storm',244:'sun',245:'rain',380:'breeze',381:'breeze',641:'gale',642:'storm'};
     if (roaming && roamWeather[roaming[0]]) return roamWeather[roaming[0]];
-    const raid=D.raids.find(rule=>rule.reg===chapter.r&&rule.chapter===chapter.n);
+    const raid=raidsOn(chapter,save)&&D.raids.find(rule=>rule.reg===chapter.r&&rule.chapter===chapter.n);
     if (raid?.when && raid.at.includes(node.n) && raidOpen(raid,save,slot)) return raid.when;
     let w=naturalWeather(chapter,node,save,now);
     const calm={storm:'rain',blizzard:'snow'};
-    if(w&&w in calm&&raid&&raid.when===w&&raid.at.includes(node.n)&&!(raid.shiny&&R.found(save,raid.key,true))&&chapter.i<=(save.adv?.unlocked??-1)){
+    if(w&&w in calm&&raid&&raid.when===w&&raid.at.includes(node.n)&&!(raid.shiny&&R.found(save,raid.key,true))){
       w=calm[w];
     }
     return w;
@@ -407,6 +409,12 @@
     // Give preference to a fast reset and fewer non-target fights before the pool.
     const efficiency=odds*candidate.g/(3+leadingWild+candidate.step*.75+candidate.g);
     return {...candidate,odds,efficiency};
+  }
+  // 现在这个时段把目标一家全关在外面的：返回该等的那个时段
+  function shutPhase(candidates,rule,save,now) {
+    const phase=daytime(D.chapters[candidates[0].i],save,now),other=phase==='night'?'day':'night';
+    const has=(route,key)=>rule.fam.some(id=>(route.pool[key]?.[id]??route.pool.base?.[id]??0)>0);
+    return candidates.every(route=>daytime(D.chapters[route.i],save,now)===phase&&!has(route,phase))&&candidates.some(route=>has(route,other))?other:'';
   }
   function spotTeamPlan(save,rule,forms,avoid=[]){
     const roster=save.mons||[];
@@ -499,8 +507,10 @@
         }
         if (!allowed.length){
           const next=nextWeatherWindow(key,candidates,rule,mode,save,now);
-          const nextLabel=rule.when?'下次'+(wx[rule.when]||rule.when):'下次检查';
-          return {reason:rule.when?'目标地点需要 '+(wx[rule.when]||rule.when):'当前出没池没有已验证的目标路段',...(next?{next,nextLabel}:{})};
+          // 规则里没写时段，可那一家夜里（或白天）不出来的，也说清要等什么
+          const when=rule.when||mode==='wild'&&next&&shutPhase(candidates,rule,save,now);
+          const nextLabel=when?'下次'+(wx[when]||when):'下次检查';
+          return {reason:when?'目标地点需要 '+(wx[when]||when):'当前出没池没有已验证的目标路段',...(next?{next,nextLabel}:{})};
         }
       }
       const target=[...allowed].sort((a,b)=>(b.efficiency||0)-(a.efficiency||0)||a.i-b.i)[0];

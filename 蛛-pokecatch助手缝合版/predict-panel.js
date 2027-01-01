@@ -15,6 +15,12 @@
       window.SpiderShell?.openPage('settings');
       setTimeout(() => $('predict-check-list').scrollIntoView({ block: 'center' }), 300);
     };
+    // 限时 Mega 战快关时吃雾莲果
+    const RAID = 'spiderRaidBerryV1', raidOn = $('raid-berry-on'), raidKeep = $('raid-berry-keep');
+    const showRaid = value => { raidOn.checked = value?.on !== false; if (document.activeElement !== raidKeep) raidKeep.value = value?.keep ?? 3; };
+    raidOn.onchange = raidKeep.onchange = () => void chrome.storage.local.set({ [RAID]: { on: raidOn.checked, keep: Math.min(999, Math.max(0, Math.floor(Number(raidKeep.value)) || 0)) } }).catch(() => {});
+    chrome.storage.local.get(RAID).then(saved => showRaid(saved[RAID])).catch(() => {});
+    chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes[RAID]) showRaid(changes[RAID].newValue); });
     const keep = $('berry-keep'), least = $('berry-least'), note = $('berry-note'), more = $('berry-more'), button = $('auto-eat-berry');
     let rules = {};
     const save = change => {

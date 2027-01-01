@@ -10,7 +10,7 @@
     prefs[KEY]={...prefs[KEY],...patch};
     try{void chrome.storage.local.set({[KEY]:prefs[KEY]}).catch(()=>{});}catch{}
   }
-  const log=text=>globalThis.SpiderLog?.note('mine','全自动：'+text);
+  const log=text=>globalThis.SpiderLog?.note('mineAuto',text);
   chrome.storage.local.get(all).then(data=>{prefs=data;if(isOn())tell();}).catch(()=>{});
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area!=='local')return;
@@ -32,6 +32,13 @@
     if(line)log(line);
     if(reason)save({on:false,reason});
     else if(isOn()&&next.on&&next.account&&next.account!==prefs[KEY].account)save({account:next.account});
+  });
+  // 队员派走后谁来补、回来换回了谁，记进日志
+  window.addEventListener('message',event=>{
+    if(event.source!==window||event.origin!==location.origin||event.data?.type!=='spz-ch:mine-fill')return;
+    const {subs=[],home=[]}=event.data;
+    if(subs.length)log('补位：'+subs.map(([out,into])=>out+'去挖矿，'+into+'顶上').join('；'));
+    if(home.length)log('回来了：'+home.map(([name,sub])=>name+'换回原位，'+sub+'退下').join('；'));
   });
   // 今天的糖果工厂和方块首领要先打时，让它等一等
   const look=()=>{const next=globalThis.SpiderTasks?.mineWait?.()??'正在核对日常和传说团体战';if(next===wait)return;if(!wait!==!next)log(next||'日常打完了，接着派');wait=next;if(isOn())tell();};

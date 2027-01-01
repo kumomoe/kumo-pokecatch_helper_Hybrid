@@ -63,7 +63,7 @@
       for (const button of $('daily-mine-pick').children) button.setAttribute('aria-pressed', String((button.dataset.last === '1') === data.mineLast));
       dailyGo.textContent = data.dailyOn ? '停止' : '现在就打';
       dailyGo.className = data.dailyOn ? 'danger' : 'primary';
-      dailyGo.disabled = !data.dailyReady || !data.dailyOn && !row?.ready && !row?.quick;
+      dailyGo.disabled = !data.dailyReady || !data.dailyOn && !data.dailyHeld && !row?.ready && !row?.quick;
     }
     // 团闪留着垫球：日常不打它，留给垫球抓
     const padOn = $('daily-pad-on');
@@ -78,21 +78,18 @@
     }
     // 每日团闪借谁的好友，和别处的「借助战」抢次数时提醒
     const BORROW = {
-      hearts: ['先借绿心', '先借点了绿心的好友，不够再借别的好友里最强的。'],
-      best: ['借最强的', '直接借所有好友里最强的，不管绿心。'],
-      none: ['不借', '只用您自己的两只，其余由游戏的训练家补上，不用好友的借用次数。'],
+      hearts: '先借绿心', best: '借最强的', none: '不借',
     };
     let sharing = [];
     function drawBorrow(raid) {
       const box = $('daily-borrow'), seg = $('daily-borrow-pick');
       box.hidden = !raid?.on;
-      seg.replaceChildren(...Object.entries(BORROW).map(([key, [name]]) => {
+      seg.replaceChildren(...Object.entries(BORROW).map(([key, name]) => {
         const button = make('button', '', name);
         button.type = 'button'; button.setAttribute('aria-pressed', String(data.borrow === key));
         button.onclick = () => set({ borrow: key });
         return button;
       }));
-      $('daily-borrow-note').textContent = BORROW[data.borrow]?.[1] || '';
       const warn = $('daily-borrow-warn');
       warn.hidden = !sharing.length || data.borrow === 'none' || data.raidDone;
       warn.textContent = warn.hidden ? '' : '您在' + sharing.join('、') + '也开了「借助战」，和团闪共用好友的借用次数：每只每天借一次，每位好友每天最多三只，今天可能不够分。';
@@ -162,7 +159,11 @@
       set({ on });
     };
     for (const button of $('daily-mine-pick').children) button.onclick = () => set({ mineLast: button.dataset.last === '1' });
-    dailyGo.onclick = () => apply(send('mega-tasks', { op: 'daily', on: !data?.dailyOn }));
+    dailyGo.onclick = async () => {
+      // 正借着好友打团闪：停了借来的就没了，先问一声
+      if (data?.dailyOn && !(await send('mega-pad', { op: 'sure' }).catch(() => null) || { go: true }).go) return;
+      void apply(send('mega-tasks', { op: 'daily', on: !data?.dailyOn }));
+    };
     // 扫荡在这个页面里运行：报告它的状态，再照回复去开始或暂停
     async function relaySweep() {
       const hook = window.SpiderTaskHooks?.sweep;

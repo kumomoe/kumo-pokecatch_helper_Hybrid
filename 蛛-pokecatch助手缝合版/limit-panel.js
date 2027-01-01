@@ -1,13 +1,12 @@
-// 「刷取 → Mega 石」最上面的限时首领：传说超级团体战、阿尔宙斯、限时 Mega 团体战
+// 「战斗 → 限时首领」：传说超级团体战、阿尔宙斯
 (() => {
   'use strict';
   const make = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text != null) el.textContent = text; return el; };
   const TYPES = { normal: '一般', fire: '火', water: '水', grass: '草', electric: '电', ice: '冰', fighting: '格斗', poison: '毒', ground: '地面', flying: '飞行', psychic: '超能力', bug: '虫', rock: '岩石', ghost: '幽灵', dragon: '龙', dark: '恶', steel: '钢', fairy: '妖精' };
   const STEPS = ['普通', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', '异色'], ARC = ['第一面护盾', '捕获', '第二面护盾', '精英Ⅰ–Ⅴ', '抓异色'];
-  const span = ms => { const min = Math.max(1, Math.round(ms / 60000)), hours = Math.floor(min / 60); return hours >= 48 ? Math.round(hours / 24) + ' 天' : hours ? hours + ' 小时' + (min % 60 ? ' ' + min % 60 + ' 分' : '') : min + ' 分钟'; };
 
   function setup(send) {
-    const $ = id => document.getElementById(id), box = $('limit-box');
+    const $ = id => document.getElementById(id), module = $('limit-module');
     let view = null, drawn = {};
     const changed = (name, value) => { const key = JSON.stringify(value); if (drawn[name] === key) return false; drawn[name] = key; return true; };
     const text = (id, value) => { const el = $(id); if (el.textContent !== value) el.textContent = value; };
@@ -20,9 +19,6 @@
     }
     for (const key of ['titan', 'arceus']) $('limit-' + key + '-on').onchange = event => void use(key, event.target.checked);
     $('limit-start').onclick = async () => { await send('mega-tasks', { op: 'set', config: { on: true } }); await refresh(); };
-    const saveBerry = patch => chrome.storage.local.set({ spiderRaidBerryV1: { on: $('limit-berry-on').checked, keep: Number($('limit-berry-keep').value) || 0, ...patch } }).then(refresh);
-    $('limit-berry-on').onchange = () => void saveBerry(); $('limit-berry-keep').onchange = () => void saveBerry();
-    $('limit-raid-pick').onclick = () => { document.querySelector('[data-filter=fixed]')?.click(); $('select-all')?.click(); void refresh(); };
 
     const steps = (names, at, done) => { const el = make('div', 'limit-steps'); el.append(...names.map((name, i) => make('span', i < at || done ? 'is-ok' : i === at ? 'is-now' : '', name))); return el; };
     function drawTitan() {
@@ -36,7 +32,7 @@
         window.SpiderSprite?.(head, one.foe, false);
         head.append(make('i', '', one.off ? '−' : i + 1), make('b', '', one.name));
         head.onclick = () => void order(list.map(x => x.id === one.id ? { ...x, off: !x.off } : x));
-        card.append(head, steps(STEPS, at, one.done), make('small', '', one.off ? '不打' : one.locked ? '🔒 留着垫球，抓到就没了。到「战斗 → 垫球」里点掉就解锁' : one.done ? '全打完了' : one.why || (s.running && s.id === one.id ? '正在打' : one.tier === 7 ? '该抓普通的' : one.tier === 6 ? '该抓异色' : one.tier ? '该打精英 ' + STEPS[one.tier] : '')));
+        card.append(head, steps(STEPS, at, one.done), make('small', '', one.off ? '不打' : one.locked ? '🔒 留着垫球，抓到就没了。到「战斗 → 垫球」里点掉就解锁' : one.done ? '全打完了' : one.why || (one.tired ? '刚才打不过，先歇两小时，换别的打' : s.running && s.id === one.id ? '正在打' : one.tier === 7 ? '该抓普通的' : one.tier === 6 ? '该抓异色' : one.tier ? '该打精英 ' + STEPS[one.tier] : '')));
         if (i && !one.off && !one.done) { const up = make('button', 'ghost', '先打它'); up.type = 'button'; up.onclick = () => void order([one, ...list.filter(x => x !== one)]); card.append(up); }
         return card;
       }));
@@ -53,41 +49,22 @@
       $('limit-arceus-bars').replaceChildren(...bars.map(bar => { const el = make('div', 'limit-bar'), track = make('span'), fill = make('i'); fill.style.width = Math.max(0, Math.min(100, bar.left * 100)) + '%'; track.append(fill); el.append(make('b', '', bar.name), make('small', '', bar.note || Math.ceil(bar.left * 100) + '%'), track); return el; }));
       const at = s?.at || 0; $('limit-arceus-steps').replaceChildren(steps(ARC, at === 6 ? 5 : at - 1, at === 6 || !!s?.done && s?.got && at > 3));
       const kinds = two?.types?.filter(Boolean) || [], choose = $('limit-gem');
-      choose.hidden = kinds.length < 2;
-      $('limit-gem-pick').replaceChildren(...kinds.map(type => { const el = make('button', '', TYPES[type] || type); el.type = 'button'; el.setAttribute('aria-pressed', String((kinds.includes(s.gem) ? s.gem : kinds[0]) === type)); el.onclick = () => void send('mega-limit', { op: 'gem', gem: type }).then(() => { drawn = {}; return refresh(); }); return el; }));
-    }
-    function drawRaids() {
-      const { raids, berry, now } = view, shown = raids.filter(one => !one.locked).slice(0, 5);
-      text('limit-raid-note', !raids.length ? '限时战的石头都拿到了' : raids.filter(one => one.open && !one.locked).length + ' 场开着，还有 ' + raids.length + ' 种没拿齐。同时开着几场时，先打快关的');
-      $('limit-raid-pick').hidden = !raids.length;
-      if (changed('raids', shown.map(one => [one.key, one.open, one.picked, Math.round((one.closes || one.next || 0) / 60000 - now / 60000)]))) $('limit-raids').replaceChildren(...shown.map(one => {
-        const row = make('div', 'limit-raid'), body = make('div', 'pad-who'), head = make('div');
-        const face = make('span', 'house-face'); window.SpiderSprite?.(face, one.mon, !one.variants.includes('normal'));
-        head.append(make('b', '', one.name), ...one.picked ? [make('span', 'house-tag is-on', '在刷取列表里')] : []);
-        body.append(head, make('small', '', one.place + (one.when ? ' · ' + one.when : '')));
-        row.append(face, body, make('span', 'house-tag ' + (one.open ? 'is-ok' : ''), one.open ? '还剩 ' + span(one.closes - now) : one.next ? span(one.next - now) + '后开' : '一个月内不开'));
-        return row;
-      }));
-      if (document.activeElement !== $('limit-berry-keep')) $('limit-berry-keep').value = berry.keep;
-      $('limit-berry-on').checked = berry.on;
-      text('limit-berry-have', '有 ' + berry.have + (berry.note ? ' · ' + berry.note : ''));
+      choose.hidden = kinds.length < 2; $('limit-gem-note').hidden = choose.hidden || kinds.includes(s.gem);
+      $('limit-gem-pick').replaceChildren(...kinds.map(type => { const el = make('button', '', TYPES[type] || type); el.type = 'button'; el.setAttribute('aria-pressed', String(s.gem === type)); el.onclick = () => void send('mega-limit', { op: 'gem', gem: type }).then(() => { drawn = {}; return refresh(); }); return el; }));
     }
     function draw() {
-      if (view?.error || !view) { text('limit-sum', view?.error || ''); return; }
-      const { titan, arceus, raids } = view, open = raids.filter(one => one.open && !one.locked).length;
-      text('limit-sum', [titan && (titan.closed ? '超级团体战周二开' : titan.done ? '超级团体战打完了' : titan.list ? '超级团体战开着' : ''), arceus && ({ 1: '阿尔宙斯护盾', 2: '阿尔宙斯能抓', 3: '阿尔宙斯第二面护盾', 4: '阿尔宙斯精英档', 5: '阿尔宙斯抓异色' }[arceus.at] || ''), open ? '限时 Mega 战 ' + open + ' 场' : ''].filter(Boolean).join(' · ') || '现在没有开着的');
+      $('limit-error').hidden = !view?.error; text('limit-error', view?.error || '');
+      if (view?.error || !view) return;
       $('limit-idle').hidden = view.on || !view.uses.titan && !view.uses.arceus;
-      if (box.open) { drawTitan(); drawArceus(); drawRaids(); }
+      drawTitan(); drawArceus();
     }
     let asking = false;
     async function refresh() {
       if (asking) return;
       asking = true;
-      try { const reply = await send('mega-limit'); view = reply?.raids ? reply : { error: reply?.error || '' }; draw(); } finally { asking = false; }
+      try { const reply = await send('mega-limit'); view = reply?.uses ? reply : { error: reply?.error || '' }; draw(); } finally { asking = false; }
     }
-    box.ontoggle = () => { drawn = {}; draw(); void chrome.storage.local.set({ spiderLimitOpen: box.open }).catch(() => {}); };
-    chrome.storage.local.get('spiderLimitOpen').then(saved => { box.open = saved.spiderLimitOpen === true; }).catch(() => {});
-    setInterval(() => { if (!document.hidden && !box.closest('section').hidden && !box.querySelector('button:active')) void refresh(); }, 3000);
+    setInterval(() => { if (!document.hidden && !module.hidden && !module.querySelector('button:active')) void refresh(); }, 3000);
     void refresh();
     return { refresh };
   }

@@ -9,7 +9,7 @@ const LEGEND = 3 / 255;
 function world(prefs = {}, rows = {}) {
   const saved = {spiderPadV1: {v: 2, raid: false, swap: false, ...prefs}, spiderPadPaceV1: {account: 'a', at: 1, rows}}, calls = [], local = {};
   const game = {n: 100, lows: [[110, .005], [120, .005], [130, .005]], gone: false, targets: []};
-  const c = {console, setTimeout, clearTimeout, Date, CustomEvent, location: {origin: ''}, localStorage: {getItem: k => local[k] ?? null, setItem: (k, v) => { local[k] = v; }, removeItem: k => { delete local[k]; }},
+  const c = {console, setTimeout, clearTimeout, setInterval() {}, Date, CustomEvent, location: {origin: ''}, localStorage: {getItem: k => local[k] ?? null, setItem: (k, v) => { local[k] = v; }, removeItem: k => { delete local[k]; }},
     document: Object.assign(new EventTarget(), {hidden: false, getElementById: () => null}), SpiderSave: {read: () => ({bossN: game.n})},
     chrome: {storage: {local: {get: async () => saved, set: async value => { Object.assign(saved, value); }}, onChanged: {addListener() {}}}},
     SpiderMain: async (op, options = {}) => {
@@ -21,8 +21,8 @@ function world(prefs = {}, rows = {}) {
   for (const file of ['pad-plan.js', 'pad-tasks.js']) vm.runInContext(fs.readFileSync(path.join(DIR, file), 'utf8'), c);
   return {c, game, calls, saved, local, ask: (op, more = {}) => c.SpiderPad.handle({op, ...more}).then(value => JSON.parse(JSON.stringify(value)))};
 }
-const boss = (id, type, more) => ({key: type === 'raid' ? 'raid:' + id : 'zone:' + id + ':' + ({legend: 0, chroma: 6, mega: 7}[type]), type, zone: type === 'raid' ? 0 : id, foe: id, name: '第' + id, shiny: type === 'chroma', p: type === 'legend' ? LEGEND : .01, tries: 0, from: 250, step: type === 'legend' ? .001 : 0, ...more});
-const row = (foe, cost) => ({foe, cost});
+const boss = (id, type, more) => ({key: type === 'raid' ? 'raid:' + id : 'zone:' + id + ':' + ({legend: 0, chroma: 6, mega: 7, arceus: 0}[type]), type, zone: type === 'raid' ? 0 : id, foe: id, name: '第' + id, shiny: type === 'chroma', p: type === 'legend' ? LEGEND : .01, tries: 0, from: 250, step: type === 'legend' ? .001 : 0, ...more});
+const row = (foe, cost) => ({foe, cost, lent: true, friends: 4});
 const FOUR = [boss(1, 'legend'), boss(2, 'chroma'), boss(3, 'raid', {sure: 100}), boss(4, 'legend')];
 const TIMES = {'zone:1:0': row(1, 60), 'zone:2:6': row(2, 40), 'raid:3': row(3, 20), 'zone:4:0': row(4, 80)};
 const all = {wanted: ['zone:1:0', 'zone:2:6', 'zone:4:0']};
@@ -88,16 +88,16 @@ test('自动换成更快的：正在垫步时不换，停了再换；正要抓�
 });
 test('优先用团闪垫：哪怕不是最快也先用它，锁着的不解开；会抓到团闪的那一球换锁着的来', async () => {
   const slow = {...TIMES, 'raid:3': row(3, 95)}, pick = {key: 'zone:2:6', foe: 2, name: '第2'}, w = world({raid: true, pick}, slow); w.game.targets = FOUR;
-  const view = await w.ask('plan', all); assert.equal(view.plan.now.key, 'raid:3'); assert.equal(view.lead, 'raid:3'); assert.equal(view.lock.key, 'zone:2:6'); assert.ok(!view.wanted.includes('raid:3'));
-  const solo = await w.ask('solo'); assert.equal(solo.lead.key, 'raid:3'); assert.equal(solo.way.key, 'raid:3'); assert.equal(solo.pad.key, 'zone:2:6'); assert.equal(solo.prefs.pick.key, 'zone:2:6');
+  const view = await w.ask('plan', all); assert.equal(view.plan.now.key, 'raid:3'); assert.deepEqual(view.leads, ['raid:3']); assert.equal(view.lock.key, 'zone:2:6'); assert.ok(!view.wanted.includes('raid:3'));
+  const solo = await w.ask('solo'); assert.equal(solo.leads[0].key, 'raid:3'); assert.equal(solo.way.key, 'raid:3'); assert.equal(solo.pad.key, 'zone:2:6'); assert.equal(solo.prefs.pick.key, 'zone:2:6');
   // 关着就照最快的来
-  const off = world({pick}, slow); off.game.targets = FOUR; assert.equal((await off.ask('plan', all)).plan.now.key, 'zone:2:6'); assert.equal((await off.ask('solo')).lead, null);
+  const off = world({pick}, slow); off.game.targets = FOUR; assert.equal((await off.ask('plan', all)).plan.now.key, 'zone:2:6'); assert.equal((await off.ask('solo')).leads.length, 0);
 });
 test('优先用团闪垫：团闪抓完了、打不过、还没算过，都换回锁着的；没选别的也能只用团闪垫', async () => {
   const pick = {key: 'zone:2:6', foe: 2, name: '第2'}, first = async (rows, list = FOUR, more = {}) => { const w = world({raid: true, pick, ...more}, rows); w.game.targets = list; return w.ask('solo'); };
   assert.equal((await first(TIMES, FOUR.filter(one => one.type !== 'raid'))).way.key, 'zone:2:6');
   assert.equal((await first({...TIMES, 'raid:3': {foe: 3, bad: '打不过'}})).way.key, 'zone:2:6');
-  const {'raid:3': none, ...rest} = TIMES, fresh = await first(rest); assert.equal(fresh.leadNew, 'raid:3'); assert.equal(fresh.lead, null); assert.equal(fresh.way.key, 'zone:2:6');
+  const {'raid:3': none, ...rest} = TIMES, fresh = await first(rest); assert.equal(fresh.leadNew, 'raid:3'); assert.equal(fresh.leads.length, 0); assert.equal(fresh.way.key, 'zone:2:6');
   const alone = await first(TIMES, FOUR, {pick: null}); assert.equal(alone.pad, null); assert.equal(alone.way.key, 'raid:3');
 });
 test('抛得太多、每球机会涨过 5% 的不拿来锁', async () => {
@@ -128,4 +128,35 @@ test('没打算抓团闪：垫到 150 球保底也照抛，白得一只；锁着
 test('一键日常：没锁垫步的那只，团闪照常打；锁了才留着；自己关了就不留', async () => {
   const raid = {end: 9e6, now: 1000}, keeps = async prefs => { const w = world({raid: null, ...prefs}); await w.ask('read'); return w.c.SpiderPad.keepsRaid(raid); }, pick = {key: 'zone:2:6', foe: 2, name: '第2'};
   assert.equal(await keeps({}), false); assert.equal(await keeps({pick}), true); assert.equal(await keeps({pick, raid: false}), false); assert.equal(await keeps({raid: true}), true);
+});
+test('优先用阿尔宙斯垫：开着才用，比锁着的快才用；没算过先算；战斗任务里开着它时会中的那球就给它', async () => {
+  const pick = {key: 'zone:2:6', foe: 2, name: '第2'}, end = Date.now() + 864e5, list = [...FOUR.slice(0, 2), boss(493, 'arceus', {end})], times = {...TIMES, 'zone:493:0': row(493, 25)};
+  const make = async (more, rows = times, uses = false) => { const w = world({pick, ...more}, rows); w.game.targets = list; w.game.lows = [[103, .005], [400, .005], [900, .005]]; w.c.SpiderTasks = {on: true, uses: () => uses}; return {w, solo: await w.ask('solo'), plan: await w.ask('plan', {wanted: ['zone:1:0']})}; };
+  const off = await make({}); assert.equal(off.solo.leads.length, 0); assert.equal(off.solo.way.key, 'zone:2:6'); assert.equal(off.plan.plan.now.key, 'zone:2:6'); assert.ok(off.plan.all.find(x => x.key === 'zone:493:0').idle);
+  const on = await make({arceus: true}); assert.equal(on.solo.leads[0].key, 'zone:493:0'); assert.equal(on.solo.way.key, 'zone:493:0'); assert.equal(on.plan.plan.now.key, 'zone:493:0'); assert.equal(on.w.saved.spiderPadV1.pick.key, 'zone:2:6');
+  const slow = await make({arceus: true}, {...times, 'zone:493:0': row(493, 90)}); assert.equal(slow.solo.leads.length, 0); assert.equal(slow.solo.way.key, 'zone:2:6');
+  const {'zone:493:0': none, ...rest} = times, fresh = await make({arceus: true}, rest); assert.equal(fresh.solo.leadNew, 'zone:493:0'); assert.equal(fresh.solo.leads.length, 0);
+  const task = await make({arceus: true}, times, true); assert.equal(task.solo.leads[0].key, 'zone:493:0'); assert.equal(task.solo.pads.find(x => x.key === 'zone:493:0').take, true); assert.ok(!on.solo.pads.find(x => x.key === 'zone:493:0').take);
+});
+test('团闪借助战默认都开：以前按总览的「不借」关上的打开一次，以后按玩家自己改的记', async () => {
+  const start = async pad => { const w = world(); w.saved.spiderPadV1 = pad; w.c.SpiderPad; await new Promise(resolve => setTimeout(resolve, 5)); const {lend, sweepLend, lendSet} = (await w.ask('read')).prefs; return [lend, sweepLend, lendSet]; };
+  assert.deepEqual(await start({v: 2, lend: false, sweepLend: false}), [true, true, true]); assert.deepEqual(await start({v: 2, lend: false, sweepLend: true, lendSet: true}), [false, true, true]);
+});
+test('团闪按借好友算的和按不借算的分开：和开关对不上就当没算过；没人可借会写出来', async () => {
+  const mark = more => ({...TIMES, 'raid:3': {...row(3, 20), ...more}}), known = async (prefs, more) => { const w = world({raid: true, lendSet: true, ...prefs}, mark(more)); w.game.targets = FOUR; const view = await w.ask('solo'); return [view.pads.find(one => one.key === 'raid:3').known, view.says[0] || '']; };
+  assert.deepEqual(await known({}, {lent: true, friends: 4}), [true, '']); assert.equal((await known({}, {lent: undefined}))[0], false); assert.equal((await known({lend: false}, {lent: true, friends: 4}))[0], false); assert.deepEqual(await known({lend: false}, {lent: false, friends: 0}), [true, '']);
+  assert.match((await known({}, {lent: true, friends: 0}))[1], /没有好友的精灵可借了/); assert.match((await known({}, {lent: true, friends: 2}))[1], /只借得到 2 只/);
+});
+test('优先用的团闪、阿尔宙斯自动排最上面：没算过时间的也算；没有的写明为什么', async () => {
+  const w = world({raid: true, arceus: true}); w.game.targets = FOUR; let view = await w.ask('solo'); assert.deepEqual(view.auto, ['raid:3']); assert.equal(view.leadNew, 'raid:3'); assert.ok(view.says.length === 1 && /^阿尔宙斯：/.test(view.says[0]));
+  w.game.targets = FOUR.filter(one => one.type !== 'raid'); view = await w.ask('solo'); assert.deepEqual(view.auto, []); assert.equal(view.says.length, 2);
+  const off = world({raid: false}); off.game.targets = FOUR; view = await off.ask('solo'); assert.deepEqual(view.auto, []); assert.deepEqual(view.says, []);
+  const sweep = world({raid: true}, TIMES); sweep.game.targets = FOUR; assert.deepEqual((await sweep.ask('plan', all)).auto, ['raid:3']);
+});
+test('已经有的团闪：对它抛到保底也照抛，不用让；勾了「每日团闪」也一样', async () => {
+  const mine = {...boss(3, 'raid', {sure: 5}), own: true}, w = world({raid: true, goals: ['raid']}, TIMES); w.game.targets = [mine, boss(1, 'legend')]; const view = await w.ask('solo'); assert.equal(view.pads.find(one => one.key === 'raid:3').sure, 0);
+});
+test('团闪开关没动过的人：第一次用团闪来垫球才打开，一键日常从这时起留着它', async () => {
+  const w = world({raid: null}); w.c.setTimeout = () => 0; w.c.document.createElement = () => ({style: {}, setAttribute() {}, remove() {}}); await w.ask('solo-on', {k: 110, raid: false}); assert.equal(w.saved.spiderPadV1.raid, null); await w.ask('solo-on', {k: 110, raid: true}); assert.equal(w.saved.spiderPadV1.raid, true);
+  const off = world({raid: false}); await off.ask('solo-on', {k: 110, raid: true}); assert.equal(off.saved.spiderPadV1.raid, false);
 });

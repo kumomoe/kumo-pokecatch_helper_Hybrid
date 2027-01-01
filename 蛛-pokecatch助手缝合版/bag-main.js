@@ -59,6 +59,8 @@
     if (accountOf(game.S) !== account) return { error: '存档换了。' };
     const have = game.itemCount(id), n = Math.min(qty ?? have, have - whole(keep));
     if (!(n > 0)) return { sold: 0, got: 0, have };
+    // 没复活过的化石游戏不收，价钱是 0：跳过它，别的照卖
+    if (!(game.sellPrice(id) > 0)) return { sold: 0, got: 0, have, refused: true };
     const money = game.S.money, got = game.sell(id, n);
     if (!got || game.itemCount(id) !== have - n || game.S.money !== money + got) return { error: '游戏没有卖成功。' };
     ns.App.refresh();

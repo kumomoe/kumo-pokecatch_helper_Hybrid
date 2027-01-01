@@ -50,39 +50,49 @@
     for (const input of chips) input.onchange = () => void change({[input.dataset.eggSet]:input.checked});
     keepLeft.onchange = () => void change({keep:Number(keepLeft.value)});
     speedLeft.onchange = () => void change({speedKeep:Number(speedLeft.value)});
-    $('egg-combo-go').onclick = () => tabs.find(el => el.dataset.house === 'nurse').click();
+    $('egg-boost-skip').onclick = async () => { $('egg-boost-skip').disabled = true; await send('mega-egg-skip'); $('egg-boost-skip').disabled = false; await refresh(); };
+    const nurseOn = $('egg-nurse-on');
+    nurseOn.onchange = async () => { await send('mega-egg-nurse-action', {patch:{on:nurseOn.checked}}); await refresh(); };
     const wish = SpiderWish.create($('egg-wish'), {
       kind:'egg', catalog:async () => (await send('mega-egg-catalog'))?.list,
       empty:'还没有愿望。搜名字加入，或在下面的市场热门里点一只。',
-      quick:[{text:'全部未收集', title:'所有还没有异色的，先孵稀有的。蛋里那只有了、进化后的还没有，也会孵', wish:{t:'rule', need:'dex'}}],
+      quick:[{text:'全部未收集', title:'所有还没有异色的，先孵稀有的。蛋里那只有了、进化后的还没有，也会孵', wish:{t:'rule', need:'dex'}},
+        {text:'有图鉴但没留的家族', title:'图鉴里有过异色，但整个家族现在一只异色都没留的。这些没有异色亲代，只有谁来下都闪、或者喂靛莓果就闪的那几颗能孵到', wish:{t:'rule', need:'gone'}}],
       note(item) {
         if (!keeper?.plan) return null;
+        // 指名要的手里已经有：游戏让每家多留一只，照旧孵，只写明
+        const kept=item.t!=='rule' && {form:'已有这个形态的异色', mon:'已有它的异色'}[keeper.state?.wishKept?.[item.id]], fam0=keeper.state?.wishEggs?.[item.id]?.fam??item.fam, nest=item.t==='rule'?0:(keeper.state?.eggs||[]).filter(egg=>egg.fam===fam0).reduce((all,egg)=>all+Number(!!egg.shiny)+Number(!!egg.two?.shiny),0),
+          add=text=>[kept, nest&&nest+' 颗会闪的在孵', text].filter(Boolean).join(' · ');
         const next=keeper.plan.find(row=>row.wish && (row.wishKey ? row.wishKey===SpiderWish.keyOf(item) : row.wish===SpiderWish.label(item)));
         if(next) {
           const when=next.index?'预计第 '+cellNo(next)+' 颗':'下一颗就是';
-          return {text:when+(next.move?.borrow?' · 临时借用'+next.move.name:''),good:true};
+          return {text:add(when+(next.move?.borrow?' · 临时借用'+next.move.name:'')),good:true};
         }
         if (item.t==='rule') return null;
         const egg=keeper.state?.wishEggs?.[item.id];
         if (egg && item.t==='mon') return {text:'游戏下出的是'+egg.name+'的蛋，不能直接指定此形态'};
         const fam=egg?.fam??item.fam, unavailable=keeper.taken?.[fam];
         if (keeper.full.includes(fam)) return {text:'异色已集齐'};
-        if (keeper.borrowable?.includes(fam)) return {text:'可临时借用异色亲代，等合适的蛋'};
-        if (keeper.shinyParents.includes(fam)) return {text:'有异色亲代，等合适的蛋'};
+        if (keeper.borrowable?.includes(fam)) return {text:add('可临时借用异色亲代，等合适的蛋')};
+        if (keeper.shinyParents.includes(fam)) return {text:add('有异色亲代，等合适的蛋')};
         if (unavailable) return {text:'异色'+unavailable.name+unavailable.text};
-        return {text:keeper.have.includes(fam)?'缺异色亲代，很少能闪':'仓库里没有能当亲代的'};
+        return {text:add(keeper.have.includes(fam)?'缺异色亲代，很少能闪':'仓库里没有能当亲代的')};
       }
     });
 
     /* ---------- 蛋 ---------- */
     // 托管按「第几次下蛋」排，双胞胎一次两颗，这里换成第几颗
-    const cellNo = row => keeper.cells.find(x => x.lay === row.index)?.n || row.index + 1;
+    const cellNo = row => row.index + 1 + keeper.plan.slice(0, row.index).filter(x => x.twin).length;
+    // 至少几阶的异色百变怪。没有阶的写「闪百」；第 7 档是五阶的再加比克提尼，它让另一只高一阶
+    const TOP = 6, palText = need => need >= TOP ? 'Ⅴ 阶闪百＋比克提尼' : (need ? ROMAN[need] + ' 阶' : '') + '闪百';
+    // 有比克提尼时低一阶也够；要用到它、手里又没有的写明
+    const palMore = need => need >= TOP ? keeper.state.lifter ? '' : '您还没有比克提尼' : need > 0 && keeper.state.lifter ? '或' + (need > 1 ? ' ' + ROMAN[need - 1] + ' 阶' : '没有阶的') + '闪百＋比克提尼' : '';
     const rankOf = mon => mon?.rank ? ROMAN[mon.rank] + ' 阶' : '';
     function effect(mon) {
       const kinds = keeper.kinds || {}, {key, rank = 0} = mon, at = list => list[Math.min(list.length - 1, rank)], {state} = keeper;
-      if (mon.lay) return '有它才会下蛋，随时能换';
+      if (mon.lay) return '有它才会下蛋，随时能换' + (mon.shiny ? '。异色的放在这里不加异色机会，要放辅助位' : '');
       if (key === 'eggs') return '异色率 ' + pct(state.base.parent) + ' → ' + pct(state.base.parent * (mon.ditto === undefined ? at(kinds.eggs.v) : state.sd));
-      if (key === 'hatch') return round(at(kinds.hatch.v) / 60) + ' 小时孵好，' + at(kinds.hatch.two) + '% 双胞胎';
+      if (key === 'hatch') return round(at(kinds.hatch.v) / 60) + ' 小时孵好，' + at(kinds.hatch.two) + '% 双胞胎，第二颗也占一个编号，后面的已经按它排好';
       if (key === 'find') return '每 ' + at(kinds.find.v) + ' 分钟捡一个加速果';
       if (key === 'money') return '一小时约 ' + round(at(kinds.money.v) / 1e4) + ' 万金钱';
       if (key === 'sweet') return '约 ' + round(24 / at(kinds.sweet.v)) + ' 颗神奇糖果一天';
@@ -105,17 +115,19 @@
       el.append(face(mon), body);
       return el;
     }
+    // 已经喂过果的那几颗，机会翻倍：一颗蛋用掉一份
+    const fedOf = cell => keeper.state.bx > cell.k - keeper.cells[0].k ? 2 : 1;
     function drawHero() {
-      const {state, cells, plan, settings} = keeper, hit = cells.find(x => x.roll < state.base.parent * state.sd), berry = cells.find(x => x.kind === 'berry' || x.kind === 'pal'), title = $('egg-hero-title');
+      const {state, cells, plan, settings} = keeper, hit = cells.find(x => x.roll < state.base.parent * state.sd * fedOf(x)), berry = cells.find(x => x.kind === 'berry' || x.kind === 'pal'), feeds = x => x.kind === 'berry' && x.need >= 0 ? '放 ' + palText(x.need) + '、再喂靛莓果的话' : '喂靛莓果的话', title = $('egg-hero-title');
       const row = hit && plan[hit.lay], sub = [];
       if (hit) {
         title.replaceChildren(...hit.n === 1 ? ['下一颗就会闪'] : ['第 ', make('em', '', hit.n), ' 颗会闪']);
         sub.push(state.ditto ? later(row.at) : '要先放上百变怪');
-        if (hit.any) sub.push('谁来下都闪'); else sub.push(row.move ? '到时换上' + (row.move.shiny ? '异色' : '') + row.move.name : row.name ? '由' + row.name + '来下' : '要由异色亲代来下');
-        if (berry && berry.n < hit.n && settings.feed !== true) sub.push('喂靛莓果的话第 ' + berry.n + ' 颗就行');
+        if (hit.roll < state.base.plain * state.sd * fedOf(hit)) sub.push('谁来下都闪'); else sub.push(row.move ? '到时换上' + (row.move.shiny ? '异色' : '') + row.move.name : row.name ? '由' + row.name + '来下' : '要由异色亲代来下');
+        if (berry && berry.n < hit.n && settings.feed !== true) sub.push(feeds(berry) + '第 ' + berry.n + ' 颗就行');
       } else {
         title.textContent = cells.length ? '后面 40 颗都不闪' : '还看不到蛋';
-        if (berry) sub.push('喂靛莓果的话第 ' + berry.n + ' 颗能闪');
+        if (berry) sub.push(feeds(berry) + '第 ' + berry.n + ' 颗能闪');
       }
       text('egg-hero-sub', sub.join('，'));
     }
@@ -123,25 +135,33 @@
       const {state, cells, plan} = keeper, cell = cells.find(x => x.n === picked) || cells.find(x => x.kind) || cells[0], box = $('egg-tell');
       box.hidden = !cell;
       if (!cell) return;
-      const {parent, plain} = state.base, now = state.sd, best = state.sdBest, fed = cell.twin ? 2 : 1, twin = cells.find(x => x !== cell && x.lay === cell.lay), row = plan[cell.lay], pal = state.pool.find(x => x.id === 132);
+      const {parent, plain} = state.base, now = state.sd, ranks = state.sdRanks?.length ? state.sdRanks : [state.sdBest], fed = cell.twin ? 2 : 1, twin = cells.find(x => x !== cell && x.lay === cell.lay), row = plan[cell.lay], pal = state.pool.find(x => x.id === 132);
       const layers = state.mons.filter(x => x.lays), say = [];
-      const top = parent * now * (state.bx >= fed && cell.lay === 0 ? 2 : 1), good = cell.roll < top;
+      const top = parent * now * fedOf(cell), good = cell.roll < top;
       say.push('这颗抽到 ' + (cell.roll * 100).toFixed(2) + '%。');
       if (cell.any) say.push('不到 ' + pct(plain) + '，谁来下都闪。');
       else if (cell.kind === 'sure') say.push('异色亲代到 ' + pct(parent) + ' 为止都闪，换上异色亲代就行。');
-      else if (cell.kind === 'pal') say.push('普通百变怪到 ' + pct(parent) + ' 为止，不闪；' + (pal?.rank ? ROMAN[pal.rank] + ' 阶' : '') + '异色百变怪到 ' + pct(parent * best) + '，闪。下这颗蛋的时候它要在辅助位上，放在百变怪自己的位置不算。');
-      else if (cell.kind === 'berry') say.push('再喂 ' + fed + ' 个靛莓果能到 ' + pct(parent * (cell.roll < parent * 2 ? 1 : best) * 2) + (cell.roll < parent * 2 ? '' : '，还要放着异色百变怪') + '，闪。要在下蛋之前喂。');
-      else say.push('喂了靛莓果也只到 ' + pct(parent * best * 2) + '，换谁都不闪。');
+      else if (cell.need >= 0) {
+        // 第 7 档要两只一起放；低一些的，低一阶的加比克提尼也一样
+        const both = cell.need >= TOP, lower = cell.need ? '，或者' + (cell.need > 1 ? ' ' + ROMAN[cell.need - 1] + ' 阶的' : '没有阶的') + '加比克提尼' : '', rank = (both ? ' Ⅴ 阶' : ROMAN[cell.need] ? ' ' + ROMAN[cell.need] + ' 阶以上的' : '') + '异色百变怪' + (both ? '和比克提尼' : lower);
+        const high = pal ? Math.min(5, pal.rank || 0) : -1, enough = high + Number(!!state.lifter) >= cell.need, mine = pal ? '您手里最高的是' + (pal.rank ? ' ' + ROMAN[pal.rank] + ' 阶' : '没有阶的') + (state.lifter ? '，也有比克提尼' : both || high + 1 === cell.need ? '，没有比克提尼' : '') + (enough ? '，够了。' : '，还不够。') : '您手里没有异色百变怪' + (both && !state.lifter ? '，也没有比克提尼' : '') + '。';
+        say.push('异色亲代只到 ' + pct(parent) + '，不够。' + (cell.kind === 'pal' ? '要在辅助位放' + rank + '（到 ' + pct(parent * ranks[cell.need]) + '），或者喂 ' + fed + ' 个靛莓果。' : '喂了靛莓果也只到 ' + pct(parent * 2) + '，还必须在辅助位放' + rank + '，才能到 ' + pct(parent * 2 * ranks[cell.need]) + '，果和它' + (both ? '们' : '') + '都要有。') + '放在百变怪自己的位置不算。' + mine);
+      } else if (cell.kind === 'berry' && good && fedOf(cell) > 1) say.push('已经喂了靛莓果，能到 ' + pct(top) + '，闪。');
+      else if (cell.kind === 'berry') say.push('再喂 ' + fed + ' 个靛莓果能到 ' + pct(parent * 2) + '，闪。要在下蛋之前喂。');
+      else say.push('喂靛莓果、放 Ⅴ 阶异色百变怪' + (ranks.length > TOP ? '和比克提尼' : '') + '也只到 ' + pct(parent * ranks.at(-1) * 2) + '，换谁都不闪。');
       if (twin) say.push('它和第 ' + twin.n + ' 颗是双胞胎，同一个亲代，一起孵好。');
       if (row?.name && !row.ordinary && row.result !== 'none') say.push('托管会让它是' + row.name + (row.move ? '（' + (row.move.inPen ? '把' + row.move.name + '排到前面' : '换上' + (row.move.shiny ? '异色' : '') + row.move.name) + '）' : '') + '。');
       else if (layers.length) say.push('现在轮到' + layers[Math.floor(state.turns[cell.lay] * layers.length)].name + '来下。');
       if (!changed('tell', [cell.n, say, good, cell.kind])) return;
       const head = make('div');
-      head.append(make('b', '', '第 ' + cell.n + ' 颗'), ...cell.kind ? [make('span', 'house-tag ' + (good ? 'is-ok' : 'is-gold'), good ? '现在的组合够了' : cell.kind === 'berry' ? '要喂靛莓果' : '现在的组合还不够')] : []);
+      head.append(make('b', '', '第 ' + cell.n + ' 颗'), ...cell.kind ? [make('span', 'house-tag ' + (good ? 'is-ok' : 'is-gold'), good ? '现在放着的就够' : cell.need >= 0 ? (cell.kind === 'berry' ? '必须 ' : '要 ') + palText(cell.need) + (cell.kind === 'berry' ? '＋靛莓果' : '或靛莓果') : '要喂靛莓果')] : []);
       box.className = 'egg-tell' + (cell.kind ? ' is-' + cell.kind : '');
       box.replaceChildren(head, make('p', 'quiet', say.join('')));
     }
-    const LABEL = {sure:'闪', pal:'闪百', berry:'靛莓'};
+    const narrow = matchMedia('(max-width:480px)');
+    narrow.addEventListener?.('change', () => { drawn.wish = ''; if (keeper) { drawWish(); drawEggs(); } });
+    // 手机上格子窄，「闪百」只写「百」
+    const labelOf = cell => cell.any ? '必闪' : cell.kind === 'sure' ? '闪' : cell.kind === 'pal' ? cell.need >= TOP ? 'Ⅴ+比' : (ROMAN[cell.need] || (narrow.matches ? '闪' : '')) + (narrow.matches ? '百' : '闪百') : cell.need >= 0 ? cell.need >= TOP ? 'Ⅴ比莓' : (ROMAN[cell.need] || '百') + '+莓' : '靛莓';
     function drawEggs() {
       const {state, cells, pace} = keeper, best = keeper.cells.find(x => x.kind);
       drawHero();
@@ -151,18 +171,15 @@
         $('egg-aides').replaceChildren(...slots.flatMap((el, i) => i ? [make('span', 'house-plus', '+'), el] : [el]));
       }
       const chosen = cells.some(x => x.n === picked) ? picked : best?.n || 1;
-      if (changed('cells', [cells.map(x => [x.n, x.kind, x.twin]), chosen])) {
+      if (changed('cells', [cells.map(x => [x.n, x.kind, x.need, x.twin]), chosen, narrow.matches])) {
         $('egg-cells').replaceChildren(...cells.map(cell => {
           const el = button('', 'egg-cell' + (cell.kind ? ' is-' + cell.kind : '') + (cell.twin ? ' is-twin' : ''), () => { picked = cell.n; drawn.cells = ''; drawEggs(); });
-          el.append(make('b', '', cell.n), ...cell.kind ? [make('small', '', cell.any ? '必闪' : LABEL[cell.kind])] : []);
+          el.append(make('b', '', cell.n), ...cell.kind ? [make('small', '', labelOf(cell))] : []);
           el.setAttribute('aria-pressed', String(cell.n === chosen));
-          el.setAttribute('aria-label', '第 ' + cell.n + ' 颗' + (cell.kind ? '，' + ({sure:'异色亲代就闪', pal:'要放异色百变怪', berry:'要喂靛莓果'})[cell.kind] : '，不闪') + (cell.twin ? '，和前一颗是双胞胎' : ''));
+          el.setAttribute('aria-label', '第 ' + cell.n + ' 颗' + (cell.kind ? '，' + (cell.kind === 'sure' ? '异色亲代就闪' : cell.kind === 'pal' ? '要 ' + palText(cell.need) + '或靛莓果' : cell.need >= 0 ? '必须 ' + palText(cell.need) + '加靛莓果' : '要喂靛莓果') : '，不闪') + (cell.twin ? '，和前一颗是双胞胎' : ''));
           return el;
         }));
       }
-      const pal = state.pool.find(x => x.id === 132 && x.shiny);
-      $('egg-lg-pal').hidden = !pal;
-      if (pal) text('egg-lg-pal-text', '放' + (pal.rank ? ROMAN[pal.rank] + ' 阶' : '') + '异色百变怪才闪');
       $('egg-lg-twin').hidden = !cells.some(x => x.twin);
       drawTell();
       const paceLine = paceText(keeper);
@@ -191,20 +208,19 @@
     /* ---------- 许愿 ---------- */
     const autoWish = $('wish-auto');
     autoWish.onchange = () => void change({wish:autoWish.checked});
-    $('wish-now').onclick = async () => { $('wish-now').disabled = true; const reply = await send('mega-egg-wish-now'); $('wish-now').disabled = false; text('wish-said', reply?.ok ? '许愿得到' + giftLong(reply.gift) + (reply.gift.name ? '：异色' + reply.gift.name : '') : reply?.text || reply?.error || '没许成'); await refresh(); };
-    const narrow = matchMedia('(max-width:480px)');
-    narrow.addEventListener?.('change', () => { drawn.wish = ''; if (keeper) drawWish(); });
+    $('wish-raise').onchange = () => void change({raise:$('wish-raise').checked});
+    $('wish-now').onclick = async () => { $('wish-now').disabled = true; const reply = await send('mega-egg-wish-now'); $('wish-now').disabled = false; text('wish-said', reply?.ok ? '许愿得到' + giftLong(reply.gift) + (reply.gift.name ? '：异色' + reply.gift.name : '') + (reply.said || '') : reply?.text || reply?.error || '没许成'); await refresh(); };
     function drawWish() {
       const {wish:info, settings} = keeper;
       if (!info) return;
-      const {star, rows, left} = info, hit = rows.findIndex(x => prize(x.own)), title = $('wish-title');
-      // 从下一次能许的那天起，一天一次
-      const dayOf = i => { const day = new Date(Date.now() + (left || 0) + i * 864e5); return day.getMonth() + 1 + '/' + day.getDate(); };
+      const {star, rows, left, reset} = info, hit = rows.findIndex(x => prize(x.own)), title = $('wish-title');
+      // 从下一次能许的那天起，一天一次。今天还没许的，第 2 次从换天那一刻算起
+      const dayOf = i => { const day = new Date(Date.now() + (left || !i || !reset ? (left || 0) + i * 864e5 : reset + (i - 1) * 864e5)); return day.getMonth() + 1 + '/' + day.getDate(); };
       $('wish-body').hidden = !star; $('wish-now').hidden = !(star && left === 0);
       if (!star) { title.textContent = '手里没有基拉祈'; text('wish-sub', '抓到基拉祈以后，这里能看到后面 20 次许愿各得什么。'); return; }
       if (hit < 0) title.textContent = '后面 20 次没有至尊晶洞';
-      else if (!hit) title.textContent = '这次许愿就出' + (rows[0].own.key === 'egg' ? '必闪蛋' : '至尊晶洞');
-      else title.replaceChildren('再许 ', make('em', '', hit + 1), ' 次出' + (rows[hit].own.key === 'egg' ? '必闪蛋' : '至尊晶洞'));
+      else if (!hit) title.textContent = '这次许愿就出' + giftLong(rows[0].own);
+      else title.replaceChildren('再许 ', make('em', '', hit + 1), ' 次出' + giftLong(rows[hit].own));
       const others = [['egg', '必闪蛋'], ['geode', '至尊晶洞']].map(([key, name]) => [name, rows.flatMap((x, i) => prize(x.own) && x.own.key === key && i !== hit ? [i + 1] : [])]).filter(([, list]) => list.length).map(([name, list]) => name + (list.length && rows[hit]?.own.key === (name === '必闪蛋' ? 'egg' : 'geode') ? '还' : '') + '在第 ' + list.slice(0, 4).join('、') + ' 次');
       text('wish-sub', [left ? '今天许过了，' + span(left) + '后能许下一次' : '今天还没许', ...others].join('。') + '。');
       if (changed('wish', [rows, narrow.matches, dayOf(0)])) {
@@ -215,65 +231,53 @@
           block.append(make('span', 'wish-side', '最早'), ...part.map(row => { const el = make('b', '', dayOf(rows.indexOf(row))); el.title = '第 ' + (rows.indexOf(row) + 1) + ' 次'; return el; }), make('span', 'wish-side', '得到'), ...part.map(({own}) => {
             const cell = make('div', 'wish-cell' + (prize(own) ? ' is-prize' : ''));
             if (!own) return cell;
-            window.SpiderItem?.(cell, giftIcon(own)); cell.append(make('small', '', giftShort(own)));
-            cell.title = giftLong(own) + (own.key === 'egg' ? '，按您现在的收藏算' : '');
+            // 必闪蛋是谁也定好了，直接画出来
+            if (own.id) window.SpiderSprite?.(cell, own.id, true); else window.SpiderItem?.(cell, giftIcon(own));
+            cell.append(make('small', '', own.id ? '必闪' : giftShort(own)));
+            cell.title = giftLong(own) + (own.id ? '。按您现在的收藏算，收了新的异色会变' : '');
             return cell;
           }));
           blocks.push(block);
         }
         $('wish-rows').replaceChildren(...blocks);
+        const eggs = rows.flatMap(({own}, i) => own?.id ? [dayOf(i) + ' ' + own.name] : []);
+        $('wish-eggs').hidden = !eggs.length; text('wish-eggs', '必闪蛋孵出：' + eggs.join('，') + '。按您现在的收藏算，收了新的异色会变');
       }
       autoWish.checked = settings.wish;
-      text('wish-note', [keeper.house?.hopes, ...(keeper.wished || []).slice(0, 5).map(x => new Date(x.at).toLocaleString('zh-CN', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}) + ' 得到' + giftLong(x))].filter(Boolean).join('\n'));
+      // 全部升级的那一次是哪天、到时换上谁，先写出来
+      $('wish-raise').checked = settings.raise !== false;
+      const up = rows.findIndex(x => x.own?.key === 'levels'), many = rows[up]?.own?.n, who = (info.lift || []).map(x => (x.rank ? ROMAN[x.rank] + ' 阶' : '') + (x.shiny ? '异色' : '') + x.name + '（' + x.level + ' 级）').join('、');
+      text('wish-raise-who', up < 0 ? '后面 20 次没有全部升级。' : (up || left ? dayOf(up) : '这次') + '是寄放的各升 ' + many + ' 级。' + (settings.raise === false ? '没开上面的开关，升现在寄放着的。' : who ? '按现在算会换上：' + who + '。要用这里的「现在许愿」或者每天自动许愿，在游戏里自己点许愿不会换。' : '没有能升级的精灵。'));
+      text('wish-note', [keeper.hopes, ...(keeper.wished || []).slice(0, 5).map(x => new Date(x.at).toLocaleString('zh-CN', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}) + ' 得到' + giftLong(x))].filter(Boolean).join('\n'));
     }
 
-    /* ---------- 组合 ---------- */
-    const pics = list => { const box = make('span', 'combo-pics'); list.forEach((mon, i) => { if (i) box.append(make('i', 'house-plus', '+')); if (mon) box.append(face(mon)); else box.append(make('span', 'combo-ask', '？')); }); return box; };
-    const daily = out => '一天约 ' + round(out.eggs) + ' 颗蛋，' + round(out.shiny) + ' 只异色';
-    function comboText(row) {
-      if (row.why) return row.why;
-      if (row.key === 'train') return '寄放的经验更多，' + round(row.out.shiny) + ' 只异色';
-      if (row.key === 'eggs') return '每颗 ' + pct(row.out.odds) + '，' + daily(row.out);
-      if (row.key === 'geode') return '一天约 ' + round(row.out.geodes) + ' 颗晶洞，' + round(row.out.shiny) + ' 只异色';
-      return daily(row.out);
+    /* ---------- 排班表：接下来的蛋由谁下、要做什么 ---------- */
+    function todo(row) {
+      if (row.advance) return '没有空闲亲代，暂借下普通蛋，之后归还';
+      if (row.ordinary) return '补家族 · 还需 ' + row.remaining + ' 颗' + (row.weather ? ' · 形态看孵化天气' : '');
+      if (row.result === 'none') return '不动亲代';
+      if (!row.name) return row.why || '不动亲代';
+      const {move} = row, grow = row.grow && '孵出来进化能补 ' + row.grow.slice(0, 2).join('、') + (row.grow.length > 2 ? ' 等 ' + row.grow.length + ' 种' : '');
+      return [grow, move && (move.inPen ? '把' + move.name + '排到这一颗' : move.borrow ? '暂借' + move.name + '，下蛋后归还' : '换上' + (move.shiny ? '异色' : '') + move.name), row.feed && '喂靛莓果'].filter(Boolean).join('，') || '现在的亲代正好';
     }
-    function comboCard(key, name, desc, list, {on, tag, ban, off} = {}) {
-      const card = make('div', 'combo' + (on ? ' is-on' : '') + (ban ? ' is-ban' : '') + (off ? ' is-off' : '')), pick = button('', 'combo-pick', () => void change({combo:key}));
-      pick.append(pics(list), make('b', '', name), make('small', '', desc));
-      pick.setAttribute('aria-pressed', String(!!on)); pick.disabled = !!off;
-      card.append(pick);
-      if (tag) card.append(make('span', 'house-tag is-on', tag));
-      if (ban !== undefined) {
-        const stop = button(ban ? '已禁' : '禁', 'combo-ban', () => void change({ban:ban ? keeper.settings.ban.filter(x => x !== key) : [...keeper.settings.ban, key]}));
-        stop.setAttribute('aria-pressed', String(ban)); stop.title = ban ? '点一下，自动又能选它' : '禁了以后，自动不会选它；您自己点它照样能用'; stop.setAttribute('aria-label', (ban ? '取消禁用' : '禁用') + name);
-        card.append(stop);
-      }
-      return card;
+    // 差几阶闪百的：低一阶加比克提尼也行；开了自动换的写明到时会换
+    function lackSay(row, lack) {
+      if (!lack) return '';
+      const {state, settings} = keeper, star = state.pool.find(x => x.id === 132), able = star && Math.min(5, star.rank || 0) + Number(state.pool.some(x => x.key === 'lift')) >= lack.need;
+      return [palMore(lack.need), settings.on && settings.boost && able && !row.name ? '合愿望单的，轮到时自动换上' : ''].filter(Boolean).join('，');
     }
-    function drawCombos() {
-      const {house, settings, state} = keeper, {rows} = house, auto = !settings.combo || settings.combo === 'auto', now = rows.find(x => x.key === house.now);
-      text('egg-combo-note', house.note || (settings.on ? '' : '打开托管以后，才会照您选的放'));
-      if (!changed('combos', [house, settings.combo, settings.ban, settings.own, settings.on, state.pool.map(x => x.uid)])) return;
-      const usable = rows.filter(x => !x.why && !x.idle), rest = rows.filter(x => x.why || x.idle), listOf = row => row.pair.length ? row.pair : [{id:row.icon, shiny:row.key === 'eggs'}];
-      const card = row => comboCard(row.key, row.name, row.idle ? row.idle : comboText(row), listOf(row), {on:settings.combo === row.key, tag:settings.combo === row.key ? '用它' : '', ban:row.ban, off:!!row.why});
-      $('egg-combos').replaceChildren(
-        comboCard('auto', '自动挑', auto ? house.own ? '还没接管：辅助位是您自己放的，先不动' : now ? '现在挑的是「' + now.name + '」' : '没有能挑的' : '按库存在下面几种里挑出异色最多的', now ? listOf(now) : [null, null], {on:auto, tag:auto ? '用它' : ''}),
-        ...usable.map(card), comboCard('own', '自己搭', '两个位置各选一只', settings.own.length ? [0, 1].map(i => state.pool.find(x => x.uid === settings.own[i]) || null) : [null, null], {on:settings.combo === 'own', tag:settings.combo === 'own' ? '用它' : ''}));
-      $('egg-combos-rest').hidden = !rest.length;
-      text('egg-combos-rest-n', '现在用不上的 ' + rest.length + ' 种');
-      $('egg-combos-idle').replaceChildren(...rest.map(card));
-      $('egg-own').hidden = settings.combo !== 'own';
-      if (settings.combo === 'own') $('egg-own').replaceChildren(...[0, 1].map(i => {
-        const select = make('select'), other = state.pool.find(x => x.uid === settings.own[1 - i]);
-        select.setAttribute('aria-label', '第 ' + (i + 1) + ' 个辅助位');
-        select.append(new Option('不放', ''), ...state.pool.map(mon => {
-          const bad = other && window.SpiderEggCombos.clash(keeper.kinds, other, mon), option = new Option((mon.shiny ? '异色' : '') + mon.name + (mon.rank ? ' ' + rankOf(mon) : '') + '：' + (bad || effect({...mon})), mon.uid);
-          option.disabled = !!bad;
-          return option;
-        }));
-        select.value = settings.own[i] || '';
-        select.onchange = () => { const own = [settings.own[0] || '', settings.own[1] || '']; own[i] = select.value; void change({own}); };
-        return select;
+    // 现在的办法闪不了、放够阶的异色百变怪才闪的，也写出来。喂果就行的，不提最麻烦的那一档
+    const lackOf = row => row.result === 'yes' ? null : keeper.cells.filter(x => x.lay === row.index && x.need >= 0 && !(row.result === 'berry' && x.need >= TOP)).sort((x, y) => Number(x.kind === 'berry') - Number(y.kind === 'berry') || x.need - y.need)[0] || null;
+    function drawPlan() {
+      // 近的 6 颗都列出来，后面的只列能闪的
+      const {plan} = keeper, rows = [...plan.slice(0, 6), ...plan.slice(6).filter(row => row.result !== 'none' || lackOf(row)).slice(0, 8)];
+      if (!changed('plan', rows.map(row => [row.k, row.index, row.result, row.name, row.id, row.twin, todo(row), later(row.at), lackOf(row)?.need, lackOf(row)?.kind, lackSay(row, lackOf(row))]))) return;
+      $('egg-plan').replaceChildren(...rows.map(row => {
+        const el = make('div', 'row egg-row'), who = make('span', 'egg-who'), lack = lackOf(row), ahead = cellNo(row) - 1, need = lack && palText(lack.need);
+        const [text, tone] = row.result === 'yes' ? ['会闪', 'is-sure'] : lack ? [lack.kind === 'berry' ? '必须 ' + need + '＋喂果' : need + '或喂果', 'is-berry'] : row.result === 'berry' ? ['喂果才闪', 'is-berry'] : ['不闪', ''];
+        if (row.name) { who.append(row.name); window.SpiderSprite?.(who, row.id, !row.ordinary); }
+        el.append(make('span', 'egg-no', ahead ? '再过 ' + ahead + ' 颗' : '下一颗'), make('small', '', later(row.at).replace(/下$/, '')), make('span', 'road-tag ' + tone, text + (row.twin ? '·双胞胎' : '')), who, make('small', 'egg-todo', [lackSay(row, lack), todo(row)].filter(Boolean).join('。')));
+        return el;
       }));
     }
     function drawNurse() {
@@ -281,9 +285,13 @@
       keepOn.checked = settings.on;
       text('egg-keep-note', settings.on ? note || '正在看下一颗蛋' : '打开后自动放百变怪和亲代、开孵好的蛋，会闪的蛋按愿望单来下。不影响战斗。');
       for (const input of chips) input.checked = settings[input.dataset.eggSet];
+      const {boost, nurse} = keeper;
+      text('egg-boost-note', boost?.note || '');
+      $('egg-boost-skip').hidden = !boost?.wait;
+      if (nurse) { nurseOn.checked = nurse.on; text('egg-nurse-note', nurse.on ? nurse.note || '正在看培育屋。' : ''); }
       if (document.activeElement !== keepLeft) keepLeft.value = settings.keep;
       if (document.activeElement !== speedLeft) speedLeft.value = settings.speedKeep;
-      drawCombos();
+      drawPlan();
       if (changed('stock', state.berries)) { const el = $('egg-stock'); el.replaceChildren('有 ' + state.berries); }
       if (changed('speed', state.speed)) $('egg-speed-stock').replaceChildren(...state.speed.map(({key, minutes, have}) => { const el = make('span', 'egg-speed', '×' + have); el.title = BERRY[key] + '，少等 ' + minutes + ' 分钟'; window.SpiderItem?.(el, '../ui/' + key); return el; }));
       wish.refresh();

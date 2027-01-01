@@ -23,7 +23,7 @@
       if (!G.regionDone('kalos')) { dry = 0; return null; }
       const keys = rule.KEYS.filter(key => M.byKey[key] && !(found(key, false) && found(key, true)));
       if (!keys.length) return null;
-      const now = Number.isFinite(dry) ? dry : rule.KEYS.some(key => found(key, false) || found(key, true)) ? 0 : Math.max(0, n - 1);
+      const now = Number.isFinite(dry) ? dry : rule.KEYS.some(key => found(key, false) || found(key, true)) ? 0 : n;
       if (roll(20) >= Math.min(1, rule.RATE + Math.max(0, now + 2 - rule.PITY.FROM) * rule.PITY.STEP)) { dry = now + 1; return null; }
       dry = 0;
       const key = keys[Math.min(keys.length - 1, Math.floor(roll(21) * keys.length))], shiny = found(key, false) ? true : found(key, true) ? false : roll(22) < M.SHINY_FIRST;
@@ -59,7 +59,7 @@
     const zh = text => ns._t?.(text) || text, have = [0, 1, 2, 3, ...ns.Mega?.open?.() ? [4] : []].map(i => Number(S.geodes?.[i]) || 0);
     // 没选过时先看手里有的里面最好的那种
     if (tab == null || tab >= have.length) tab = Math.max(0, have.findLastIndex(n => n > 0));
-    const list = kindsOf(ns), stamp = [tab, shown, find, have.join(), (S.opened || []).join(), kinds.key, S.stoneDry].join('|');
+    const list = kindsOf(ns), stamp = [tab, shown, find, have.join(), (S.opened || []).join(), kinds.key, S.stoneDry, ns.Game.regionDone('kalos')].join('|');
     if (box && drawn === stamp) return;
     if (!memo || memo.key !== [tab, (S.opened || [])[tab], kinds.key, S.stoneDry].join('|')) memo = { key: [tab, (S.opened || [])[tab], kinds.key, S.stoneDry].join('|'), rows: next(ns, tab, FAR) };
     const rows = memo.rows, typeName = type => zh(ns.TYPES[type]?.fr || type), art = type => ns.UI.itemSrc('gem-' + type), tierName = i => zh(ns.CONFIG.UNDERGROUND.LOOT.GEODES[i]);
@@ -70,7 +70,8 @@
       page.classList.add('spider-geode-half');
     }
     const head = make('div', 'zone-head');
-    head.append(make('b', '', '接下来开出什么'), make('span', 'muted', '顺序早就定好，先开后开都一样'));
+    head.append(make('b', '', '接下来开出什么'), make('span', 'muted', ns.Game.regionDone('kalos') ? '顺序早就定好，先开后开都一样'
+      : have.length > 4 ? '超级晶洞请等通关卡洛斯再开，现在开没有进化石；传说晶洞开出什么也会变' : '顺序早就定好。通关新地区后，传说晶洞开出什么会变'));
     const tabs = make('div', 'sgn-tabs');
     tabs.append(...have.map((n, i) => {
       const node = button('', 'sgn-tab t' + i, () => { tab = i; shown = 24; tick(); }), native = page.querySelector(`[data-ug-geode="${i}"] img`);

@@ -244,6 +244,7 @@
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
     {key:'house',el:byId('house-module'),button:byId('toggle-house')},
     {key:'pad',el:byId('pad-module'),button:byId('toggle-pad')},
+    {key:'limit',el:byId('limit-module'),button:byId('toggle-limit')},
     {key:'dex',el:byId('dex-module'),button:byId('toggle-dex')},
     {key:'train',el:byId('train-module'),button:byId('toggle-train')},
     {key:'coyote',el:coyoteModule,button:byId('toggle-coyote')},
@@ -308,11 +309,21 @@
     });
   }
 
+  // 面板里出的错、面板里跑的事，也记进日志。攒一秒一起送，免得一行一次
+  const noted=[];
+  let noteTimer=0;
+  window.SpiderNote=(module,text,detail)=>{
+    noted.push({module,text:String(text),detail:detail===undefined?undefined:typeof detail==='string'?detail:JSON.stringify(detail)});
+    noteTimer||=setTimeout(()=>{noteTimer=0;const rows=noted.splice(0);void send('mega-log-note',{rows});},1000);
+  };
+  const reportError=(message,where)=>void send('mega-log-error',{message:String(message||''),where:String(where||'')});
+  window.addEventListener('error',event=>reportError(event.message,event.error?.stack||event.filename));
+  window.addEventListener('unhandledrejection',event=>reportError(event.reason?.message||event.reason,event.reason?.stack));
   async function send(type,data={}){
     const request={type,...data};
     if(floating)return new Promise(resolve=>{
       const id=++messageId;
-      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},/^mega-(road|home|story|dex)-/.test(type)?20000:type==='mega-verify'?8000:type==='mega-elite-true'||type==='mega-pad'?60000:type==='mega-daily-raid'?60000:type==='mega-elite-apply'&&data.options?.lent!==true?8000:type==='mega-candy-feed'||type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type==='mega-mine-calc-debug-log'?20000:type==='mega-mine-calc-lend'||data.options?.lent===true?46000:1800);
+      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},/^mega-(road|home|story|dex)-/.test(type)?20000:type==='mega-verify'?8000:type==='mega-elite-true'||type==='mega-pad'?60000:type==='mega-daily-raid'?60000:type==='mega-elite-apply'&&data.options?.lent!==true?8000:type==='mega-candy-feed'||type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type==='mega-mine-calc-debug-log'||type==='mega-log-export'?30000:type==='mega-mine-calc-lend'||data.options?.lent===true?46000:1800);
       replies.set(id,state=>{clearTimeout(deadline);replies.delete(id);resolve(state);});
       window.parent.postMessage({type:'mega-frame-request',id,request},hostOrigin);
     });
@@ -665,7 +676,7 @@
     byId('task-note').textContent=running?(cycle?'地点循环剩余 ':'队列剩余 ')+state.queue.remaining+' 项'+(state?.job?' · 操作 '+state.turns+' 次':'')
       :state?.job?'保持游戏标签页可见 · 操作计数 '+state.turns:refusal();
     if(state?.side&&!refusal())byId('task-note').append((byId('task-note').textContent?' · ':'')+state.side);
-    byId('stop').hidden=!megaRunning()&&!state?.queue?.queued;
+    byId('stop').hidden=!megaRunning()&&!state?.queue?.queued&&!state?.waiting;
     predictPanel.update(state);
     if(megaModule.hidden)return;
     byId('queue-count').textContent=cycle?'地点循环 · '+state.queue.remaining+' 项待取得':

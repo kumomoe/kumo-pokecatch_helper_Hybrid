@@ -51,8 +51,11 @@
   }
 
   async function check({ rosterId, target, teams, runs, ms, pace }) {
-    // 垫球测时：团闪用游戏里已经放好的队伍，不用从仓库里读
-    if (pace && target.raid) { const { ask } = await ready(); return ask({ type: 'pace', target, teams: [[]], ms }); }
+    // 垫球测时：团闪的队伍和借来的都已经配好，直接打
+    if (pace && target.raid) {
+      const mons = SpiderSave.read()?.mons || [], own = (target.own || []).map(uid => mons.find(mon => mon.uid === uid)).filter(Boolean), { ask } = await ready();
+      return ask({ type: 'pace', target, teams: [own], ms });
+    }
     const found = await window.MegaMineRequest({ type: 'mega-elite-sim-team', options: { rosterId, teams, target } }, true);
     if (!found?.teams) return { error: found?.error || '没有读到队员' };
     const { ask } = await ready();

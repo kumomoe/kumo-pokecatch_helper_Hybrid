@@ -3,14 +3,14 @@
   'use strict';
 
   const KEY = 'spiderTradeLists';
-  const KEPT_KEYS = ['mineManualExcludedUids', 'mineManualReservedTeam'];
+  const KEPT_KEYS = ['mineManualExcludedUids', 'mineManualReservedTeam', 'spiderFarmTeam', 'spiderSweepTeam', 'spiderTrainPicksV1'];
   const Model = SpiderTradeAutoModel, Link = SpiderTradeLink;
   // 「未收集」一次最多加这么多种，太长的名单排不动顺序。面板里每行先画前 STRIP 只，其余写总数
   const QUICK_MAX = 30, HOT_EACH = 5, PAGE = 160, STRIP = 10;
 
   // 每个账号一份：give [{uid, ok}]（ok 是选它时已经看过的提醒），want [{id, shiny, done}]；
   // giveRules、wantRules 按条件选（写法见 trade-auto-model.js），had 按条件换到过的，noUnown、noFurfrou、noVivillon 排除的几种（见模型里的 SKIPS）
-  let lists = {}, kept = new Set();
+  let lists = {}, kept = new Set(), training = new Set();
   // 只接受别的页面写来的名单，免得自己刚改的被旧内容盖掉
   const me = crypto.randomUUID();
 
@@ -18,11 +18,17 @@
   const save = () => chrome.storage.local.set({ [KEY]: { by: me, lists } });
   const percent = odds => odds >= 0.995 ? '100%' : Math.max(1, Math.round(odds * 100)) + '%';
 
-  // 地下通道里点了保留的，也算「留作别的队伍」
-  const withKept = item => item.flags && kept.has(item.uid) && !item.flags.includes('kept') ? { ...item, flags: [...item.flags, 'kept'] } : item;
+  // 地下通道里点了保留的、刷定点石和扫荡抓游走时临时换下来的，也算「留作别的队伍」；「只练这几只」里的另外写明
+  function withKept(item) {
+    const more = item.flags ? [['kept', kept], ['train', training]].filter(([flag, uids]) => uids.has(item.uid) && !item.flags.includes(flag)).map(([flag]) => flag) : [];
+    return more.length ? { ...item, flags: [...item.flags, ...more] } : item;
+  }
   const readKept = data => {
     const teams = data[KEPT_KEYS[1]];
-    kept = new Set([...(data[KEPT_KEYS[0]] || []), ...(Array.isArray(teams) ? teams : teams ? [teams] : []).flatMap(team => team?.uids || [])]);
+    // 换队员之前原来的队伍：每个存档各记一支，以前只记一支的写法也认；扫荡的一个存档可能有两支
+    const swapped = [data[KEPT_KEYS[2]], data[KEPT_KEYS[3]]].flatMap(saved => saved?.account ? [saved] : Object.values(saved || {})).flatMap(entry => [entry, ...Object.values(entry?.sides || {})]).flatMap(entry => entry?.team || []);
+    kept = new Set([...(data[KEPT_KEYS[0]] || []), ...(Array.isArray(teams) ? teams : teams ? [teams] : []).flatMap(team => team?.uids || []), ...swapped]);
+    training = new Set(data[KEPT_KEYS[4]]?.uids || []);
   };
 
   const make = (tag, className, text) => {
@@ -39,7 +45,7 @@
   function ruleText(rule, giving) {
     const { REGIONS, TYPES } = wishNames();
     return [rule.shiny ? '异色' : '普通', (rule.tiers || []).map(tier => Model.TIERS[tier]).join('、'), REGIONS[rule.reg], rule.type && TYPES[rule.type] && TYPES[rule.type] + '属性',
-      giving ? (rule.low > 0 || rule.high < 100) && 'Lv.' + Math.max(1, rule.low || 1) + '～' + (rule.high ?? 100) : rule.hot && '市场热门', giving && rule.higher && '有更高形态的', giving ? !rule.higher && '有更好的同款留着的' : rule.need ? '没有的' : '有没有都要'].filter(Boolean).join(' · ');
+      giving ? (rule.low > 0 || rule.high < 100) && 'Lv.' + Math.max(1, rule.low || 1) + '～' + (rule.high ?? 100) : rule.hot && '市场热门', giving && rule.higher && '有更高形态的', giving && rule.lower && '有更低形态的', giving ? !rule.higher && !rule.lower && '有更好的同款留着的' : rule.need ? '没有的' : '有没有都要'].filter(Boolean).join(' · ');
   }
 
   // ---------- 选择窗口 ----------
@@ -59,7 +65,7 @@
     const chosen = new Map(mine.filter(entry => !gone.has(entry.uid)).map(entry => [keyOf(entry), entry]));
     let grew = false;
     const ruleKey = giving ? 'giveRules' : 'wantRules';
-    const filter = { reg: '', type: '', hot: false, shiny: giving ? items.some(item => item.shiny && chosen.has(keyOf(item))) : false, tiers: new Set(), extra: false, higher: false, picked: false, text: '', low: 0, high: 100, limit: PAGE };
+    const filter = { reg: '', type: '', hot: false, shiny: giving ? items.some(item => item.shiny && chosen.has(keyOf(item))) : false, tiers: new Set(), extra: false, higher: false, lower: false, picked: false, text: '', low: 0, high: 100, limit: PAGE };
 
     // 点了「排除」的，格子里不显示，一次加上时也不加
     const barred = item => Model.skipped(list, giving ? item.species : item.id, giving), allowed = test => items.filter(item => !barred(item) && test(item));
@@ -91,7 +97,7 @@
       if (barred(item)) return false;
       return (filter.picked ? chosen.has(keyOf(item)) : item.shiny === filter.shiny && (!filter.tiers.size || filter.tiers.has(item.tier)) && (!filter.reg || item.reg === filter.reg) && (!filter.type || !!item.types?.includes(filter.type)) &&
         (!filter.hot || hotSet().has(keyOf(item))) &&
-        (!filter.higher || item.higher) && (!filter.extra || (giving ? !item.flags.includes('only') : !item.got))) &&
+        (!filter.higher || item.higher) && (!filter.lower || item.lower) && (!filter.extra || (giving ? !item.flags.includes('only') : !item.got))) &&
         (!giving || item.level >= filter.low && item.level <= filter.high) &&
         (!text || item.name.toLowerCase().includes(text) || String(giving ? item.species : item.id) === text.replace(/^#/, ''));
     }
@@ -122,15 +128,15 @@
       const mineRules = list[ruleKey] || [];
       rules.hidden = !mineRules.length;
       rules.replaceChildren(make('span', '', '按条件自动选'), ...mineRules.map(rule => {
-        const node = button(ruleText(rule, giving) + ' ✕', () => { list[ruleKey] = mineRules.filter(other => JSON.stringify(other) !== JSON.stringify(rule)); void save(); draw(); }, 'spider-tl-chip');
+        const node = button(ruleText(rule, giving) + ' ✕', () => { list[ruleKey] = mineRules.filter(other => !Model.sameRule(other, rule)); void save(); draw(); }, 'spider-tl-chip');
         node.setAttribute('aria-pressed', 'true');
         node.title = '去掉这一条';
         return node;
       }));
     }
     function addRule() {
-      const rule = { shiny: filter.shiny, tiers: [...filter.tiers].sort(), reg: filter.reg, type: filter.type, ...giving ? { low: filter.low, high: filter.high, ...filter.higher ? { higher: true } : {} } : { need: filter.extra, hot: filter.hot } };
-      const mineRules = list[ruleKey] || [], again = mineRules.some(other => JSON.stringify(other) === JSON.stringify(rule));
+      const rule = { shiny: filter.shiny, tiers: [...filter.tiers].sort(), reg: filter.reg, type: filter.type, ...giving ? { low: filter.low, high: filter.high, ...filter.higher ? { higher: true } : {}, ...filter.lower ? { lower: true } : {} } : { need: filter.extra, hot: filter.hot } };
+      const mineRules = list[ruleKey] || [], again = mineRules.some(other => Model.sameRule(other, rule));
       if (again || mineRules.length >= Model.RULES_MAX) { said.textContent = again ? '这一条已经有了' : '最多 ' + Model.RULES_MAX + ' 条'; return; }
       list[ruleKey] = [...mineRules, rule];
       grew = true;
@@ -165,11 +171,13 @@
     const head = make('header'), rules = make('div', 'spider-tl-tools spider-tl-rules'), tools = make('div', 'spider-tl-tools'), quick = make('div', 'spider-tl-tools');
     const higher = chip('有更高形态的', () => filter.higher, () => { filter.higher = !filter.higher; });
     higher.title = '同一条进化链上，您已经有更高形态的，只看低段的。例如有雷丘时的皮卡丘。普通和异色分开算';
+    const lower = chip('有更低形态的', () => filter.lower, () => { filter.lower = !filter.lower; });
+    lower.title = '同一条进化链上，您还有更低形态的，只看高段的。例如有皮卡丘时的雷丘。普通和异色分开算';
     head.append(make('b', '', giving ? '拿出去的' : '想换来的'), count, button('完成', () => dialog.close(), 'spider-tl-done'));
     tools.append(search, chip('普通', () => !filter.shiny, () => { filter.shiny = false; }), chip('异色', () => filter.shiny, () => { filter.shiny = true; }),
       ...Model.TIERS.map((name, tier) => chip(name, () => filter.tiers.has(tier), () => { if (!filter.tiers.delete(tier)) filter.tiers.add(tier); })),
       ...giving ? [] : [chip('市场热门', () => filter.hot, () => { filter.hot = !filter.hot; })],
-      chip(giving ? '重复的' : '没有的', () => filter.extra, () => { filter.extra = !filter.extra; }), ...giving ? [higher] : [], chip('已选的', () => filter.picked, () => { filter.picked = !filter.picked; }));
+      chip(giving ? '重复的' : '没有的', () => filter.extra, () => { filter.extra = !filter.extra; }), ...giving ? [higher, lower] : [], chip('已选的', () => filter.picked, () => { filter.picked = !filter.picked; }));
     if (giving) {
       const levels = make('label', 'spider-tl-levels', '等级');
       levels.append(bound('low', '最低等级'), '到', bound('high', '最高等级'));
@@ -188,17 +196,19 @@
       commit();
     })));
     const auto = button(giving ? '符合这些条件的都拿出去' : '符合这些条件的都要', addRule, 'spider-tl-done spider-tl-auto');
-    auto.title = giving ? '以后新抓到的也算。在队伍、预设或保留名单里的，只有一只的，同种里最好的，都不会拿，3D 龙那三只（多边兽、多边兽２型、多边兽乙型）也不会自动拿，要换请自己点；点亮「有更高形态的」时，低段只剩一只也拿' : '以后图鉴更新也跟着变，换到的自动去掉';
+    auto.title = giving ? '以后新抓到的也算。在队伍、预设或保留名单里的，只有一只的，同种里最好的，都不会拿，3D 龙那三只（多边兽、多边兽２型、多边兽乙型）也不会自动拿，要换请自己点；点亮「有更高形态的」「有更低形态的」时，只剩一只也拿，不过同一家的低段和高段不会都拿走' : '以后图鉴更新也跟着变，换到的自动去掉';
     quick.append(auto, make('span', '', '或者一次加上'));
     if (giving) {
       // 等级或阶数最高的带着提醒，不会加进来；几只一样高的都加上，换到只剩一只时会先停下来问
-      quick.append(button('重复的异色', () => addAll(allowed(item => item.shiny && !item.flags.length)), 'spider-tl-chip'), button('有更高形态的', () => {
-        // 照上面点亮的条件加。低段只剩一只也加；在队伍里、留作别用、升过阶的不替玩家加，留在下面的格子里自己点
-        Object.assign(filter, { higher: true, picked: false, limit: PAGE });
-        const found = items.filter(matches), free = item => !item.flags.length || Model.spare(item), held = found.filter(item => !free(item) && !chosen.has(keyOf(item)));
-        addAll(found.filter(free));
+      quick.append(button('重复的异色', () => addAll(allowed(item => item.shiny && !item.flags.length)), 'spider-tl-chip'), ...[['有更高形态的', { higher: true, lower: false }], ['有更低形态的', { higher: false, lower: true }]].map(([text, side]) => button(text, () => {
+        // 照上面点亮的条件加。只剩一只也加；在队伍里、留作别用、升过阶的不替玩家加，留在下面的格子里自己点。低段和高段不会都加
+        Object.assign(filter, { ...side, picked: false, limit: PAGE });
+        const found = items.filter(matches), free = item => !item.flags.length || Model.spare(item, side), held = found.filter(item => !free(item) && !chosen.has(keyOf(item)));
+        const can = found.filter(free), ok = new Set(Model.leaveOne(can.filter(item => !chosen.has(keyOf(item))), chosen.keys())), both = can.filter(item => !chosen.has(keyOf(item)) && !ok.has(item)).length;
+        addAll(can.filter(item => ok.has(item) || chosen.has(keyOf(item))));
+        if (both) said.textContent += '；有 ' + both + ' 只的另一段都已经选上了，没有加，免得一家都换掉';
         if (held.length) said.textContent += '；另有 ' + held.length + ' 只在队伍里、留作别用或升过阶，没有加，要换请在下面自己点';
-      }, 'spider-tl-chip'));
+      }, 'spider-tl-chip')));
     } else {
       const easy = found => [...found].sort((a, b) => Model.wantFirst(a, b) || a.hot - b.hot);
       const hottest = () => Model.TIERS.flatMap((_, tier) => filter.tiers.size && !filter.tiers.has(tier) ? []

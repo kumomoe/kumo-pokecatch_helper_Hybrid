@@ -377,7 +377,8 @@
       schedulePoll();
       // 宝石数量变了，下面的升阶列表跟着更新
       const seen = JSON.stringify((latest?.gems || []).map(({ key, have }) => [key, have]));
-      if (!rankBusy && (!rankData || rankData.error || seen !== gemsSeen)) { gemsSeen = seen; void refreshRankCheck(); }
+      // 批量合成时每合一次数量都变，先不重读仓库，合完再读
+      if (!rankBusy && !latest?.execution?.running && (!rankData || rankData.error || seen !== gemsSeen)) { gemsSeen = seen; void refreshRankCheck(); }
     }
 
     return { refresh };

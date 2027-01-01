@@ -9,6 +9,9 @@
   // 辅助位上放着异色百变怪时，机会按它的等阶再乘一点
   const BASE_NORMAL = 1 / 512, BASE_SHINY = 1 / 16;
   let NORMAL_RATE = BASE_NORMAL, NORMAL_BERRY_RATE = BASE_NORMAL * 2, SHINY_RATE = BASE_SHINY, SHINY_BERRY_RATE = BASE_SHINY * 2, twinChance = 0;
+  // 0 到 5 阶的异色百变怪各乘多少，最后一档是五阶的再加比克提尼；nowMult 是辅助位上现在放着的那只
+  let RANKS = [], nowMult = 1, lifter = false;
+  const ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'];
 
   // 刺刺耳皮丘：皮卡丘、雷丘下的蛋有 1% 会是它；它自己不能当亲代
   const SPIKY_ID = 17201;
@@ -112,7 +115,7 @@
     document.dispatchEvent(new CustomEvent('spider-road-request', {detail: JSON.stringify({rid, cmd: 'egg-odds'})}));
     document.removeEventListener('spider-road-result', receive);
     if (!Array.isArray(odds?.layers)) return null;
-    NORMAL_RATE = BASE_NORMAL * odds.sd; NORMAL_BERRY_RATE = NORMAL_RATE * 2; SHINY_RATE = BASE_SHINY * odds.sd; SHINY_BERRY_RATE = SHINY_RATE * 2; twinChance = odds.twin;
+    NORMAL_RATE = BASE_NORMAL * odds.sd; NORMAL_BERRY_RATE = NORMAL_RATE * 2; SHINY_RATE = BASE_SHINY * odds.sd; SHINY_BERRY_RATE = SHINY_RATE * 2; twinChance = odds.twin; RANKS = odds.ranks || []; nowMult = odds.sd; lifter = !!odds.lifter;
     return new Set(odds.layers);
   }
 
@@ -146,10 +149,8 @@
     const laid = getLaid(save);
     const bx = Math.max(0, Math.floor(Number(save?.pension?.bx) || 0));
 
-    const normalHits = [];       // r < 1/512
-    const normalBerryHits = [];  // 1/512 <= r < 1/256
-    const shinyHits = [];        // r < 1/16
-    const shinyBerryHits = [];   // 1/16 <= r < 1/8
+    const normalHits = [];       // 普通亲代：直接闪的，和差一个闪百或果子的
+    const shinyHits = [];        // 闪光亲代：同上
     const list50 = [];
 
     const maxScan = 3500;
@@ -161,7 +162,8 @@
 
     // 双胞胎的第二颗跟着前一颗的亲代
     let twinOf = null;
-    const twins = k => twinChance && window.MegaModel?.roll && window.MegaModel.roll(save, 'two', k, 0) * 100 < twinChance;
+    // 下的是刺刺耳时不会有双胞胎
+    const twins = k => twinChance && !(roll(save, k, 2) < SPIKY_RATE && SPIKY_PARENTS.has(Number(pickLayer(k)?.mon.id))) && window.MegaModel?.roll && window.MegaModel.roll(save, 'two', k, 0) * 100 < twinChance;
     for (let offset = 0; offset < maxScan; offset++) {
       const k = laid + offset, second = twinOf;
       twinOf = second ? null : twins(k) ? pickLayer(k) : null;
@@ -170,32 +172,47 @@
       const isNB = !isN && r < NORMAL_BERRY_RATE;
       const isS = r < SHINY_RATE;
       const isSB = !isS && r < SHINY_BERRY_RATE;
+      const lackN = lackOf(r, BASE_NORMAL), lackS = lackOf(r, BASE_SHINY);
 
       const needRecord = offset < 50 ||
-        (isN && normalHits.length < 5) ||
-        (isNB && normalBerryHits.length < 5) ||
-        (isS && shinyHits.length < 10) ||
-        (isSB && shinyBerryHits.length < 10);
+        ((r < BASE_NORMAL || lackN) && normalHits.length < 10) ||
+        ((r < BASE_SHINY || lackS) && shinyHits.length < 12);
 
       if (!needRecord) {
-        if (offset >= 50 && normalHits.length >= 5 && normalBerryHits.length >= 5 &&
-          shinyHits.length >= 10 && shinyBerryHits.length >= 10) {
-          break;
-        }
+        if (offset >= 50 && normalHits.length >= 10 && shinyHits.length >= 12) break;
         continue;
       }
 
       const layer = second || pickLayer(k);
-      const item = { offset, k, r, isN, isNB, isS, isSB, layer, spiky: roll(save, k, 2) < SPIKY_RATE };
+      const item = { offset, twin: !!second, k, r, isN, isNB, isS, isSB, lackN, lackS, layer, spiky: roll(save, k, 2) < SPIKY_RATE };
 
       if (offset < 50) list50.push(item);
-      if (isN && normalHits.length < 5) normalHits.push(item);
-      if (isNB && normalBerryHits.length < 5) normalBerryHits.push(item);
-      if (isS && shinyHits.length < 10) shinyHits.push(item);
-      if (isSB && shinyBerryHits.length < 10) shinyBerryHits.push(item);
+      if ((r < BASE_NORMAL || lackN) && normalHits.length < 10) normalHits.push(item);
+      if ((r < BASE_SHINY || lackS) && shinyHits.length < 12) shinyHits.push(item);
     }
 
-    return { laid, bx, layers, normalHits, normalBerryHits, shinyHits, shinyBerryHits, list50, spiky: findSpiky(save, laid) };
+    return { laid, bx, layers, normalHits, shinyHits, list50, spiky: findSpiky(save, laid) };
+  }
+
+  /* 这个点数差在哪。pal：至少几阶的异色百变怪（闪百）；berry：要吃果。两个都有是两样都要，
+   * either 是二选一。本来就闪或者怎么都不闪的返回 null */
+  function lackOf(value, base) {
+    const at = rate => RANKS.findIndex(mult => value < rate * mult);
+    if (value < base) return null;
+    if (at(base) >= 0) return { pal: at(base), either: true };
+    if (value < base * 2) return { berry: true };
+    return at(base * 2) >= 0 ? { pal: at(base * 2), berry: true } : null;
+  }
+  const TOP = 6, palName = pal => pal >= TOP ? 'Ⅴ阶闪百＋比克提尼' : (pal ? ROMAN[pal] + '阶' : '') + '闪百';
+  // 低一阶的加比克提尼也够
+  const palLower = pal => pal >= TOP ? lifter ? '' : '。您还没有比克提尼' : pal ? '，或者' + (pal > 1 ? ROMAN[pal - 1] + ' 阶的' : '没有阶的') + '加比克提尼' : '';
+  const lackText = lack => lack.pal === undefined ? '吃果闪' : palName(lack.pal) + (lack.either ? '/吃果' : '＋吃果');
+  // 辅助位上现在放着的那只够不够
+  const palReady = lack => lack.pal !== undefined && nowMult >= RANKS[lack.pal];
+  function lackTag(lack, cls) {
+    const tag = el('span', 'segg-tag ' + cls + (lack.pal === undefined ? '' : ' is-pal' + (palReady(lack) ? ' is-ready' : '')), lackText(lack));
+    if (lack.pal !== undefined) tag.title = '辅助位要放 ' + (lack.pal >= TOP ? 'Ⅴ 阶异色百变怪和比克提尼' : (ROMAN[lack.pal] ? ROMAN[lack.pal] + ' 阶以上的' : '') + '异色百变怪' + palLower(lack.pal)) + (lack.either ? '。提前吃靛莓果也行' : '。还要提前吃靛莓果') + (palReady(lack) ? '。现在放着的够了' : lack.pal >= TOP ? palLower(lack.pal) : '');
+    return tag;
   }
 
   function el(tag, className, text) {
@@ -250,7 +267,7 @@
       return wrap;
     }
     for (const it of items) {
-      const isBerry = !!it.needBerry;
+      const lack = mode === 'normal' ? it.lackN : it.lackS, isBerry = !!lack;
       const rowCls = mode === 'normal'
         ? (isBerry ? 'segg-row berry-normal' : 'segg-row')
         : (isBerry ? 'segg-row berry-shiny' : 'segg-row shiny-base');
@@ -258,14 +275,8 @@
       row.title = 'k=' + it.k + ' · ' + formatLayer(it.layer);
       const left = el('span', 'segg-row-left');
       left.append(document.createTextNode('再过'), el('b', '', String(it.offset)), document.createTextNode('颗'));
-      const badgeText = mode === 'normal'
-        ? (isBerry ? '吃果闪' : '普通亲代')
-        : (isBerry ? '吃果闪' : '闪光');
-      const badgeCls = mode === 'normal'
-        ? (isBerry ? 'segg-tag segg-tag-nb' : 'segg-tag segg-tag-n')
-        : (isBerry ? 'segg-tag segg-tag-sb' : 'segg-tag segg-tag-s');
-      const mid = el('span', badgeCls, badgeText);
-      row.append(left, laysSpiky(it) ? spikyTag(it) : mid);
+      const mid = lack ? lackTag(lack, mode === 'normal' ? 'segg-tag-nb' : 'segg-tag-sb') : el('span', 'segg-tag ' + (mode === 'normal' ? 'segg-tag-n' : 'segg-tag-s'), mode === 'normal' ? '普通亲代' : '闪光');
+      row.append(left, ...laysSpiky(it) ? [spikyTag(it), ...lack?.pal === undefined ? [] : [mid]] : [mid]);
       wrap.append(row);
     }
     return wrap;
@@ -286,10 +297,7 @@
     container.replaceChildren();
 
     // 第 1 栏：普通亲代（普通亲代 + 吃果闪 按颗数混排）
-    const normalMerged = [
-      ...data.normalHits.map(x => ({ ...x, needBerry: false })),
-      ...data.normalBerryHits.map(x => ({ ...x, needBerry: true })),
-    ].sort((a, b) => a.offset - b.offset).slice(0, 10);
+    const normalMerged = data.normalHits;
     const col1 = el('div', 'segg-col');
     col1.append(
       el('div', 'segg-pill segg-pill-normal', '普通亲代'),
@@ -297,10 +305,7 @@
     );
 
     // 第 2 栏：闪光亲代（闪光 + 吃果闪 按颗数混排）
-    const shinyMerged = [
-      ...data.shinyHits.map(x => ({ ...x, needBerry: false })),
-      ...data.shinyBerryHits.map(x => ({ ...x, needBerry: true })),
-    ].sort((a, b) => a.offset - b.offset).slice(0, 12);
+    const shinyMerged = data.shinyHits;
     const col2 = el('div', 'segg-col');
     col2.append(
       el('div', 'segg-pill segg-pill-shiny', '闪光亲代'),
@@ -315,31 +320,22 @@
     );
     const listWrap = el('div', 'segg-rows');
     for (const it of data.list50) {
-      const cls = it.isN
-        ? ' hit-normal'
-        : it.isNB
-          ? ' hit-normal-berry'
-          : it.isS
-            ? ' hit-shiny'
-            : it.isSB
-              ? ' hit-shiny-berry'
-              : '';
+      const base = it.r < BASE_NORMAL ? ' hit-normal' : it.lackN ? ' hit-normal-berry' : it.r < BASE_SHINY ? ' hit-shiny' : it.lackS ? ' hit-shiny-berry' : '', cls = base;
       const row = el('div', 'segg-50-row' + cls);
       const left = el('div', 'segg-50-left');
       left.append(
         el('b', '', '第' + (it.offset + 1) + '颗'),
         el('span', 'segg-k', 'k' + it.k)
       );
+      if (it.twin) { const mark = el('span', 'segg-twin', '双胞胎'); mark.title = '和前一颗一起下、一起孵，同一个亲代，各占一个编号'; left.append(mark); }
       const tags = el('div', 'segg-50-tags');
-      if (it.isN) tags.append(el('span', 'segg-tag segg-tag-n', '普亲闪'));
-      else if (it.isNB) tags.append(el('span', 'segg-tag segg-tag-nb', '吃果普'));
+      if (it.r < BASE_NORMAL) tags.append(el('span', 'segg-tag segg-tag-n', '普亲闪'));
+      else if (it.lackN) { const tag = lackTag(it.lackN, 'segg-tag-nb'); tag.textContent = '普亲' + tag.textContent; tags.append(tag); }
       if (laysSpiky(it)) tags.append(spikyTag(it));
-      else if (it.isS) tags.append(el('span', 'segg-tag segg-tag-s', '闪亲'));
-      else if (it.isSB) tags.append(el('span', 'segg-tag segg-tag-sb', '吃果闪'));
+      if (it.r < BASE_SHINY) { if (!laysSpiky(it)) tags.append(el('span', 'segg-tag segg-tag-s', '闪亲')); }
+      else if (it.lackS && !(laysSpiky(it) && it.lackS.pal === undefined)) tags.append(lackTag(it.lackS, 'segg-tag-sb'));
       if (it.spiky && !laysSpiky(it)) tags.append(spikyTag(it));
-      if (!it.isN && !it.isNB && !it.isS && !it.isSB && !it.spiky) {
-        tags.append(el('span', 'segg-tag-miss', '普通'));
-      }
+      if (it.r >= BASE_SHINY && !it.lackS && !it.spiky) tags.append(el('span', 'segg-tag-miss', '普通'));
       row.append(left, tags);
       listWrap.append(row);
     }
@@ -352,35 +348,29 @@
     const nextNormalAny = normalMerged[0] || null;
     const nextShinyAny = shinyMerged[0] || null;
 
+    // 差什么、现在够不够
+    const need = (lack, offset) => {
+      if (!lack) return el('div', 'segg-card-line', '无需吃果');
+      const fed = data.bx > offset, ok = lack.either ? fed || palReady(lack) : (!lack.berry || fed) && (lack.pal === undefined || palReady(lack));
+      return el('div', 'segg-card-line segg-hl-red', '提醒：' + (lack.pal === undefined ? '必须吃果' : lack.either ? '必须 ' + palName(lack.pal) + '，或吃果' : '必须 ' + palName(lack.pal) + '，还要吃果') + (ok ? '（已满足）' : lack.pal >= TOP && !lifter ? '（您还没有比克提尼）' : lack.pal > 0 && lack.pal < TOP && lifter ? '（低一阶＋比克提尼也行）' : ''));
+    };
     // 闪光亲代总结卡
     if (nextShinyAny) {
-      const card = el('div', 'segg-card' + (nextShinyAny.needBerry ? ' segg-card-gold' : ''));
+      const card = el('div', 'segg-card' + (nextShinyAny.lackS ? ' segg-card-gold' : ''));
       card.title = 'k=' + nextShinyAny.k + ' · ' + formatLayer(nextShinyAny.layer);
       card.append(el('div', 'segg-card-title', '✨ 闪光亲代'));
       card.append(aheadLine(nextShinyAny.offset, '闪光'));
-      if (nextShinyAny.needBerry) {
-        card.append(el('div', 'segg-card-line segg-hl-red', data.bx > nextShinyAny.offset
-          ? '提醒：必须吃果（已覆盖）'
-          : '提醒：这颗必须吃果'));
-      } else {
-        card.append(el('div', 'segg-card-line', '无需吃果'));
-      }
+      card.append(need(nextShinyAny.lackS, nextShinyAny.offset));
       col4.append(card);
     }
 
     // 普通亲代总结卡
     if (nextNormalAny) {
-      const card = el('div', 'segg-card' + (nextNormalAny.needBerry ? ' segg-card-berry' : ''));
+      const card = el('div', 'segg-card' + (nextNormalAny.lackN ? ' segg-card-berry' : ''));
       card.title = 'k=' + nextNormalAny.k + ' · ' + formatLayer(nextNormalAny.layer);
       card.append(el('div', 'segg-card-title', '🥚 普通亲代'));
       card.append(aheadLine(nextNormalAny.offset, '闪光', 'segg-hl-purple'));
-      if (nextNormalAny.needBerry) {
-        card.append(el('div', 'segg-card-line segg-hl-red', data.bx > nextNormalAny.offset
-          ? '提醒：必须吃果（已覆盖）'
-          : '提醒：这颗必须吃果'));
-      } else {
-        card.append(el('div', 'segg-card-line', '无需吃果'));
-      }
+      card.append(need(nextNormalAny.lackN, nextNormalAny.offset));
       col4.append(card);
     }
 
@@ -572,7 +562,7 @@
     const monsSig = (save?.pension?.mons || []).map(x => x?.mon ? (x.mon.uid + ':' + x.mon.id + ':' + (x.mon.shiny ? 1 : 0)) : '').join(',');
     const eggsSig = (save?.pension?.eggs || []).map(e => e ? (e.uid + ':' + (e.k ?? '') + ':' + (e.sp ?? '') + ':' + (e.bx ?? '') + ':' + (e.so ?? '')) : '').join(',');
     const colsSig = [colPrefs.c1 !== false, colPrefs.c2 !== false, colPrefs.c3 !== false, colPrefs.c4 !== false].map(Number).join('');
-    const stamp = [save.trainer.since, save.trainer.id, laid, bx, monsSig, [...laying], NORMAL_RATE, twinChance, eggsSig, colsSig].join('|');
+    const stamp = [save.trainer.since, save.trainer.id, laid, bx, monsSig, [...laying], NORMAL_RATE, RANKS.length, twinChance, eggsSig, colsSig].join('|');
 
     let overlay = document.getElementById(OVERLAY_ID);
     if (!overlay || overlay.parentElement !== scene) {

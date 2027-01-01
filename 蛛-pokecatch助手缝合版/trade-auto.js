@@ -16,7 +16,7 @@
   // direct 到期退回的直接重挂：不管稀有度、机会高低、还剩多久，所以打开后 COVERED 这几项都算选上
   const COVERED = ['uncommon', 'rare', 'low'];
   const CHOICES = ['normal', 'shiny', ...COVERED, 'direct'];
-  // list 自动交换清单，budget 最多花费手续费，open 清单展开着
+  // list 自动交换清单，budget 每日最多花费，open 清单展开着
   const DEFAULTS = { on: false, limit: null, normal: true, shiny: true, uncommon: false, rare: false, low: false, direct: false, account: '', list: false, budget: null, open: false };
 
   let settings = { ...DEFAULTS };
@@ -37,7 +37,7 @@
   const money = value => Math.round(value).toLocaleString('zh-CN');
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const { pairOf, titleOf } = Model;
-  const log = (text, detail) => globalThis.SpiderLog?.note(text.includes('清单') ? 'tradeList' : 'trade', '自动交换：' + text, detail && JSON.stringify(detail));
+  const log = (text, detail) => globalThis.SpiderLog?.note(text.includes('清单') ? 'tradeList' : 'trade', text, detail && JSON.stringify(detail));
 
   // 清单挂出去的单也一起问：它们的精灵还在不在
   const look = uid => {
@@ -92,7 +92,7 @@
   }
 
   function blocker() {
-    if (!(settings.limit > 0)) return '先填「最多可损失手续费」';
+    if (!(settings.limit > 0)) return '先填「每日最多损失」';
     if (!settings.normal && !settings.shiny) return '「普通交换」和「异色交换」都没打开';
     return pageBlocker();
   }
@@ -169,9 +169,22 @@
     };
     await until(isBack, '它没有回来');
     await pause();
-    await openTab(order.shiny ? '1' : '');
-    (await until(() => q('#trade-root .ot-linkbox .ot-box.give.add:not(:disabled)'), '没有空的交换位')).click();
+    // 「我的交换」里自己就有挂单的框，停在那里就不用切标签；没有才去「异色」或「普通」
+    const mine = () => q('#trade-root .ot-tabs [data-ot-tab="mine"].on') && q('#trade-root .ot-mine .ot-box.give.add:not(:disabled)');
+    const box = await until(mine, '', 1500).catch(() => null);
+    if (box) box.click();
+    else {
+      await openTab(order.shiny ? '1' : '');
+      (await until(() => q('#trade-root .ot-linkbox .ot-box.give.add:not(:disabled)'), '没有空的交换位')).click();
+    }
     const own = await until(() => dialog()?.matches('.ot-pickdlg') && dialog(), '没有弹出选择窗口');
+    // 窗口里的「异色」键和要挂的不一样，先点一下
+    const kind = q('[data-shiny]', own);
+    if (kind && (kind.getAttribute('aria-pressed') === 'true') !== !!order.shiny) {
+      await pause();
+      kind.click();
+      await until(() => (q('[data-shiny]', own)?.getAttribute('aria-pressed') === 'true') === !!order.shiny, '选择窗口没能切到' + (order.shiny ? '异色' : '普通'));
+    }
     if (!isBack()) throw new Error('它不见了');
     await chooseCell(own, order.species, order.level, twins.length > 0);
     const wanted = await until(() => dialog()?.matches('.ot-pickdlg') && dialog() !== own && dialog(), '没有弹出想要的种类');
@@ -466,7 +479,7 @@
 
   // ---------- 界面 ----------
   const CHOICE_NAMES = { normal: '普通交换', shiny: '异色交换', uncommon: '少见', rare: '稀有', low: '机会低也重挂', direct: '到期退回的直接重挂' };
-  const CHOICE_TIPS = { direct: '显示「预计到期退回」的，不管稀有度、机会高低、还剩多久，马上撤回再挂。等到期会退还手续费，提前撤回不退：每重挂一次多花一笔手续费，计入「最多可损失手续费」，到上限就停。同一对每天重挂的次数有限，没人想要的不重挂' };
+  const CHOICE_TIPS = { direct: '显示「预计到期退回」的，不管稀有度、机会高低、还剩多久，马上撤回再挂。等到期会退还手续费，提前撤回不退：每重挂一次多花一笔手续费，计入「每日最多损失」，到上限就停。不限次数，没人想要的不重挂' };
   const chip = name => `<label${CHOICE_TIPS[name] ? ` title="${CHOICE_TIPS[name]}"` : ''}><input id="spider-trade-auto-${name}" type="checkbox" role="switch">${CHOICE_NAMES[name]}</label>`;
 
   function build() {
@@ -496,7 +509,7 @@
     ui.on.onchange = () => toggle(ui.on.checked);
     for (const name of CHOICES) ui[name].onchange = () => {
       void saveSettings({ [name]: ui[name].checked });
-      if (name === 'direct') hint = !settings.direct || settings.on ? '' : settings.limit > 0 ? '再打开「自动重挂」就开始' : '先填「最多可损失手续费」，再打开「自动重挂」';
+      if (name === 'direct') hint = !settings.direct || settings.on ? '' : settings.limit > 0 ? '再打开「自动重挂」就开始' : '先填「每日最多损失」，再打开「自动重挂」';
       render();
     };
     FIELDS.limit.input = ui.limit;
@@ -524,8 +537,8 @@
     };
     ui.reset.onclick = () => {
       if (!live?.tabOwner || busy) return;
-      log('已损失清零', { lost: ledger().lost });
-      ledger().lost = 0;
+      log('已损失和次数清零', { lost: ledger().lost, used: { ...ledger().used } });
+      Object.assign(ledger(), { lost: 0, used: {} });
       void saveLedger();
       render();
     };
@@ -562,7 +575,7 @@
     if (added && live && !settings.list && listReady()) {
       eager = !(settings.budget > 0);
       if (!eager) return toggleList(true);
-      book().note = '选好了。填上「最多花费手续费」就自动开始换';
+      book().note = '选好了。填上「每日最多花费」就自动开始换';
       void saveSettings({ open: true });
     }
     render();
@@ -576,7 +589,7 @@
     live = look() || live;
     if (!live) return render();
     eager = false;
-    const list = myList(), refuse = !on ? '' : !(settings.budget > 0) ? '先填「最多花费手续费」，再打开开关'
+    const list = myList(), refuse = !on ? '' : !(settings.budget > 0) ? '先填「每日最多花费」，再打开开关'
       : !listReady() ? '先选好拿出去的精灵和想换来的种类' : '';
     book().note = refuse;
     void saveLedger();
@@ -592,7 +605,7 @@
   function toggle(on) {
     hint = '';
     live = look() || live;
-    if (on && !(settings.limit > 0)) hint = '先填「最多可损失手续费」，再打开开关';
+    if (on && !(settings.limit > 0)) hint = '先填「每日最多损失」，再打开开关';
     else if (on && !live) hint = '读不到游戏，请刷新页面';
     else {
       void saveSettings(on ? { on, account: live.account } : { on });
@@ -605,14 +618,14 @@
   const hooks = globalThis.SpiderTaskHooks ||= {};
   hooks.trade = {
     name: '自动重挂', background: true,
-    state: () => ({ on: settings.on, note: !settings.on ? hint || (settings.limit > 0 ? '预计到期退回的自动撤回再挂' : '先到交换页填「最多可损失手续费」') : live && ledger().halted || (busy ? step : waiting) || (live ? '挂着 ' + live.orders.length + ' 笔，会到期退回的自动重挂' : '正在读取') }),
+    state: () => ({ on: settings.on, note: !settings.on ? hint || (settings.limit > 0 ? '预计到期退回的自动撤回再挂' : '先到交换页填「每日最多损失」') : live && ledger().halted || (busy ? step : waiting) || (live ? '挂着 ' + live.orders.length + ' 笔，' + (fullCount ? fullCount + ' 笔今天重挂满次数了，等退回' : '会到期退回的自动重挂') : '正在读取') }),
     set(on) { toggle(on); return settings.on === on ? '' : hint; },
   };
   hooks.tradeList = {
     name: '自动交换清单', background: true,
     state() {
       const own = live && book();
-      return { on: settings.list, note: own?.note || (settings.list ? '花了 ' + money(own?.spent || 0) + ' / 上限 ' + money(settings.budget || 0) : settings.budget > 0 ? '按清单自动挂新的单' : '先到交换页选好，再填「最多花费手续费」') };
+      return { on: settings.list, note: own?.note || (settings.list ? '花了 ' + money(own?.spent || 0) + ' / 上限 ' + money(settings.budget || 0) : settings.budget > 0 ? '按清单自动挂新的单' : '先到交换页选好，再填「每日最多花费」') };
     },
     set(on) { toggleList(on); return settings.list === on ? '' : live ? book().note || '' : '读不到游戏，请刷新页面'; },
   };
@@ -627,7 +640,9 @@
     return at + result.why;
   }
 
+  let fullCount = 0;
   function statusText(results) {
+    fullCount = 0;
     const halted = live && ledger().halted;
     if (halted) return halted;
     if (busy) return step;
@@ -637,6 +652,8 @@
     const count = results.filter(result => result.action === 'relist').length;
     if (count) return count + ' 笔将重挂，马上自动处理';
     if (results.some(result => result.overLimit)) return '再撤会超过上限，改为等免费退回';
+    const full = fullCount = results.filter(result => result.full).length;
+    if (full) return '有 ' + full + ' 笔今天重挂满次数了，等免费退回。想接着挂，打开「到期退回的直接重挂」，或者点「清零」';
     return '运行中，没有要重挂的交换' + (settings.direct ? '。到期退回的会马上重挂，每次多花一笔手续费' : '');
   }
 

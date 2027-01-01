@@ -114,6 +114,7 @@
       showRange();
     }
 
+    const clock = at => new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
     function renderSteps() {
       const ch = chapterSel.value === '' ? null : chapters.find(c => c.i === Number(chapterSel.value));
       const prev = stepSel.value;
@@ -135,7 +136,10 @@
           const k = used[st.n] = (used[st.n] || 0) + 1;
           const val = st.n + '|' + k;
           const text = seq + '. ' + zh(st.n) + (total[st.n] > 1 ? ' (' + k + '/' + total[st.n] + ')' : '');
-          opts.push(new Option(text, val));
+          const timed = lastState?.timed?.find(row => row.ch === ch.i && row.name === st.n);
+          const opt = new Option(text + (timed ? '（' + timed.when + '才有' + (timed.open || !timed.next ? '' : '，' + clock(timed.next) + ' 起') + '）' : ''), val);
+          opt.dataset.label = text;
+          opts.push(opt);
         }
       }
       if (!opts.length) opts.push(new Option('暂无草丛', ''));
@@ -372,7 +376,7 @@
       const stepName = sep > 0 ? raw.slice(0, sep) : raw;
       const bushIndex = sep > 0 ? Math.max(1, Number(raw.slice(sep + 1)) || 1) : 0;
       if (!ch || !stepName) return;
-      const optText = stepSel.selectedOptions?.[0]?.textContent || zh(stepName);
+      const optText = stepSel.selectedOptions?.[0]?.dataset.label || zh(stepName);
       const first = range === 'first' ? Number(firstInput.value) || 1 : 0;
       const label = zh(ch.n) + ' → ' + (first ? '前 ' + first + ' 格' : range === 'whole' ? '整条路线' : optText);
       const state = await send('mega-loop-start', { mode: 'custom', chapter: chIdx, stepName, bushIndex, first, whole: range === 'whole', label });

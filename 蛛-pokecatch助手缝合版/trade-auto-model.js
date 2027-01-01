@@ -109,12 +109,13 @@
     return order.shiny ? provenShiny(order, rule, posted) : provenNormal(order);
   }
 
-  // 同一对一天最多重挂几次：试到只剩约八分之一的可能还没成交为止，至少 3 次，机会很低的最多 8 次
+  // 同一对一天最多重挂几次：试到只剩约八分之一的可能还没成交为止，至少 3 次，机会很低的最多 8 次。
+  // 打开「到期退回的直接重挂」的不按次数停，只看「每日最多损失」
   const maxRelists = odds => Math.min(8, Math.max(3, Math.ceil(Math.log(0.13) / Math.log(1 - Math.min(odds, 0.99)))));
 
   // context: now、rule、speeds（各小时的市场速度）、issue（规则有问题时的说明）、limit（上限）、lost（已损失）、
   // normal、shiny、uncommon、rare、low（玩家的选择）、direct（到期退回的直接重挂：不管稀有度、机会和还剩多久）、used（这一对今天重挂过几次）、
-  // room（清单挂的单才有：「最多花费手续费」还剩多少）
+  // room（清单挂的单才有：「每日最多花费」还剩多少）
   function decide(order, context) {
     const result = verdict(order, context.now);
     const wait = why => ({ ...result, action: 'wait', why });
@@ -139,18 +140,18 @@
     if (!(order.paid > 0) || !(order.fee > 0)) return wait('读不到手续费，先不动');
     // 每撤一次损失一笔手续费，平均要撤 1/机会 次
     const cost = order.paid / odds;
-    const price = DEMANDS[order.demand] + '，每次约 ' + Math.round(odds * 100) + '% 成交，平均要花约 ' + money(Math.round(cost / 1000) * 1000);
+    const price = DEMANDS[order.demand] + '，每次约 ' + Math.round(odds * 100) + '% 成交，平均要花约 ' + money(Math.round(cost / 1000) * 1000) + (context.limit > 0 && cost > context.limit ? '（比每日上限多）' : '');
     if (odds < LOW_ODDS && !context.low && !direct) return { ...wait(price + '，不划算，等退回'), poor: true };
     // 直接重挂时也留一分钟：撤到一半正好到期，白忙一趟
     if (result.at - context.now < (direct ? MINUTE : lifeOf(order, context.rule) * CLOSE_SHARE)) return wait('快要免费退回了，等退回');
-    if (context.used >= maxRelists(odds)) return wait('今天已重挂 ' + context.used + ' 次，等退回');
+    if (!direct && context.used >= maxRelists(odds)) return { ...wait('今天已重挂 ' + context.used + ' 次，等退回。想接着挂，打开「到期退回的直接重挂」，或者点「清零」'), full: true };
     if (order.blocked) return wait(order.blocked + '，等退回');
     if (!(order.money >= order.fee)) return wait('金钱不够再付一次手续费，等退回');
     if (!(context.limit > 0) || !(context.lost >= 0) || context.lost + order.paid > context.limit) {
       return { ...wait('再撤会超过上限，等退回'), overLimit: true };
     }
-    // 清单挂出去的单还要顾到「最多花费手续费」：撤回后这笔算花掉，再挂又要一笔
-    if (context.room !== undefined && !(order.fee <= context.room)) return { ...wait('再挂会超过「最多花费手续费」，等退回'), overLimit: true };
+    // 清单挂出去的单还要顾到「每日最多花费」：撤回后这笔算花掉，再挂又要一笔
+    if (context.room !== undefined && !(order.fee <= context.room)) return { ...wait('再挂会超过「每日最多花费」，等退回'), overLimit: true };
     return { ...result, action: 'relist', why: '将重挂：' + price, odds, cost, loss: order.paid };
   }
 
@@ -158,12 +159,10 @@
   const pairOf = order => order.uid + '>' + order.want;
   const titleOf = order => (order.shiny ? '异色' : '') + order.name + ' Lv.' + order.level;
 
-  // 次数按北京时间的日期重新计
   function openDay(own, now) {
-    const day = new Date(now + 8 * HOUR).toISOString().slice(0, 10);
-    if (own.day !== day) Object.assign(own, { day, used: {} });
-    // 北京时间 07:00 划分手续费账期。首次升级保留已有金额，不释放挂单占用。
+    // 次数和手续费都从北京时间 07:00 重新计。首次升级保留已有金额，不释放挂单占用。
     const feeDay = new Date(now + HOUR).toISOString().slice(0, 10);
+    if (own.day !== feeDay) Object.assign(own, { day: feeDay, used: {} });
     if (own.feeDay && own.feeDay < feeDay) {
       own.lost = 0;
       if (own.list) own.list.spent = 0;
@@ -199,7 +198,7 @@
   }
 
   // ---------- 自动交换清单 ----------
-  const FLAGS = { team: '在队伍里', kept: '留作别的队伍', only: '只有这一只', best: '同种里等级或阶数最高' };
+  const FLAGS = { team: '在队伍里', kept: '留作别的队伍', train: '在「只练这几只」里', gem: '替它留了宝石', grow: '留着进化', only: '只有这一只', best: '同种里等级或阶数最高' };
   const flagText = flags => flags.map(flag => FLAGS[flag]).join('、');
 
   // 这一只为什么先不拿出去。ok 是玩家选它时已经看过的提醒，之后新出现的情况要玩家再选一次
@@ -215,7 +214,7 @@
   const goalKey = goal => (goal.shiny ? 's' : 'n') + goal.id;
 
   // ---------- 按条件选 ----------
-  // 条件：shiny 普通还是异色，tiers 稀有度，reg 地区，type 属性；拿出去的另有等级 low～high、higher 同一条进化链上已有更高形态的，想换来的另有 need 只要没有的、hot 市场热门。
+  // 条件：shiny 普通还是异色，tiers 稀有度，reg 地区，type 属性；拿出去的另有等级 low～high、higher 同一条进化链上已有更高形态的、lower 还有更低形态的，想换来的另有 need 只要没有的、hot 市场热门。
   // 名单每次都按现在的仓库和图鉴重新算，所以新抓到的、刚换到的会自动跟着变
   // 「排除」的几种，开关存在名单里。花样的编号是本体编号后面加两位。图腾两边都不碰；多丽米亚、彩粉蝶只是不想再要，手里多的照样能拿出去
   const looksOf = base => id => id === base || id > base * 100 && id < (base + 1) * 100;
@@ -223,15 +222,23 @@
   const skipped = (list, id, giving) => Object.entries(SKIPS).some(([key, skip]) => list[key] && (skip.both || !giving) && skip.hit(id));
   // 3D 龙那三只（多边兽、多边兽２型、多边兽乙型）难再拿到：按条件选、一键加都不碰，只有玩家在格子里亲手点的才拿出去
   const handOnly = item => [137, 233, 474].includes(item.species ?? item.id);
+  // 两条条件是不是一回事：存过以后浏览器会把名字重新排序，没选的那几样有时写成空、有时不写
+  const ruleKey = rule => JSON.stringify(Object.keys(rule).sort().map(key => [key, rule[key]]).filter(([key, value]) => value && !(key === 'high' && value >= 100) && (!Array.isArray(value) || value.length)));
+  const sameRule = (a, b) => ruleKey(a) === ruleKey(b);
   const RULES_MAX = 12, WANT_MAX = 30, WANT_EACH = 6, GIVE_MAX = 90, HOT_MAX = 10;
   const speciesOf = item => item.species ?? item.id;
   const sameKind = (rule, item) => item.shiny === !!rule.shiny && (!rule.tiers?.length || rule.tiers.includes(item.tier)) &&
     (!rule.reg || item.reg === rule.reg) && (!rule.type || !!item.types?.includes(rule.type));
   // 拿出去的：带提醒的（在队伍里、留作别的队伍、只有这一只、同种里最好的）不拿。
-  // 选了「有更高形态的」时，低段只剩一只也拿：进化后的已经有了。升过阶的花过材料，仍然留着
+  // 选了「有更高形态的」时，低段只剩一只也拿：进化后的已经有了。「有更低形态的」反过来，高段只剩一只也拿：低段的还在，能再进化。升过阶的花过材料，仍然留着
   const SPARE = ['only', 'best'];
-  const spare = item => !!item.higher && !item.rank && item.flags.every(flag => SPARE.includes(flag));
-  const giveHit = (rule, item) => sameKind(rule, item) && (!item.flags.length || !!rule.higher && spare(item)) && item.level >= (rule.low ?? 0) && item.level <= (rule.high ?? 100) && (!rule.higher || !!item.higher);
+  const spare = (item, rule = { higher: true }) => (!!rule.higher && !!item.higher || !!rule.lower && !!item.lower) && !item.rank && item.flags.every(flag => SPARE.includes(flag));
+  // 两种一起用时，别把一家都换掉：只剩一只的要拿出去，另一段得有一只不拿的；有重复的也得在同种或另一段里留一只。一只一只看过去，picked 是已经要拿出去的
+  function leaveOne(items, picked) {
+    const going = new Set(picked), stays = uids => !uids || uids.some(uid => !going.has(uid));
+    return items.filter(item => { const near = !!item.higher && stays(item.above) || !!item.lower && stays(item.below), ok = near || !item.flags.length && stays(item.same); if (ok) going.add(item.uid); return ok; });
+  }
+  const giveHit = (rule, item) => sameKind(rule, item) && (!item.flags.length || spare(item, rule)) && item.level >= (rule.low ?? 0) && item.level <= (rule.high ?? 100) && (!rule.higher || !!item.higher) && (!rule.lower || !!item.lower);
   // 想换来的先后：机会够得上前面那一档的先来，同一档里以后还能进化次数多的先来（换到一只，后面几段都能自己进化），一样多的先挑容易换到的
   const byStages = (...lines) => {
     const rung = item => lines.filter(line => (item.odds ?? -1) >= line).length;
@@ -264,7 +271,7 @@
     // 前 WANT_MAX 种之外，每一档稀有度也各带上最前面几种：免得排在前面的全是换不起的那一档
     const seats = {}, near = wants.filter((item, index) => (seats[item.shiny + '|' + item.tier] = (seats[item.shiny + '|' + item.tier] || 0) + 1) <= WANT_EACH || index < WANT_MAX);
     return {
-      give: [...list.give, ...[...lowest.values()].sort((a, b) => a.level - b.level).slice(0, GIVE_MAX).map(item => ({ uid: item.uid, ok: giveRules.some(rule => rule.higher && giveHit(rule, item)) ? SPARE : [], rule: true }))],
+      give: [...list.give, ...leaveOne([...lowest.values()].sort((a, b) => a.level - b.level), mine).slice(0, GIVE_MAX).map(item => ({ uid: item.uid, ok: giveRules.some(rule => (rule.higher || rule.lower) && giveHit(rule, item)) ? SPARE : [], rule: true }))],
       want: [...list.want, ...near.map(({ id, shiny }) => ({ id, shiny, rule: true }))],
       pool: new Set(gives.map(item => item.uid)), found: { give: gives.length, want: wants.length },
     };
@@ -298,11 +305,13 @@
       const options = pairs.filter(item => !item.pair.dup)
         .map(item => ({ ...item, demand: item.pair.demand, ...outlook(item.pair, context.rule, context.speeds, context.now) })).filter(item => item.odds >= NO_ODDS);
       if (!options.length) { goals[key] = { why: rivals.length ? '拿出去的都配不上' : '没有同稀有度的可拿' }; continue; }
-      const top = Math.max(...options.map(item => item.odds));
-      const best = options.filter(item => item.odds >= top - 0.02).reduce((low, item) => item.give.strength < low.give.strength ? item : low);
+      // 点过「跳过」的只去掉那一对，别的精灵照样试
+      const open = options.filter(item => !context.skipped.has(item.give.uid + '>' + key)), top = Math.max(...(open.length ? open : options).map(item => item.odds));
+      if (!open.length) { goals[key] = { odds: top }; stops.add('skip'); continue; }
+      const best = open.filter(item => item.odds >= top - 0.02).reduce((low, item) => item.give.strength < low.give.strength ? item : low);
       goals[key] = { odds: best.odds };
       const stop = context.issues[goal.shiny ? 'shiny' : 'normal'] ? 'rules' : best.give.left <= 0 ? 'left'
-        : !(best.give.fee > 0 && best.give.money >= best.give.fee) ? 'money' : !(best.give.fee <= context.room) ? 'room' : context.skipped.has(best.give.uid + '>' + key) ? 'skip' : '';
+        : !(best.give.fee > 0 && best.give.money >= best.give.fee) ? 'money' : !(best.give.fee <= context.room) ? 'room' : '';
       if (stop === 'room') need = Math.min(need, best.give.fee);
       if (stop) stops.add(stop);
       else if (best.odds >= LOW_ODDS) pick ||= best;
@@ -389,6 +398,6 @@
 
   globalThis.SpiderTradeAutoModel = {
     verdict, outlook, bestHour, maxRelists, decide, ruleProblems, titleOf, pairOf, openDay, charge, pendingState, settle, LOW_ODDS, NO_ODDS, DEMANDS, TIERS,
-    FLAGS, flagText, goalKey, SKIPS, skipped, byStages, wantFirst, handOnly, RULES_MAX, giveHit, spare, expand, choosePair, bookOf, heldOf, roomOf, samePost, settleBook,
+    FLAGS, flagText, goalKey, SKIPS, skipped, byStages, wantFirst, handOnly, RULES_MAX, sameRule, giveHit, spare, leaveOne, expand, choosePair, bookOf, heldOf, roomOf, samePost, settleBook,
   };
 })();

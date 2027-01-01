@@ -43,7 +43,7 @@ function fixture(saved={}){
 function megaFixture(){
   const c=fixture(),road={on:true,waiting:true,running:false};
   Object.assign(c,{SpiderTaskHooks:{road:{state:()=>road}},read:()=>null,environment:()=>({}),bundleSeen:()=>'',gameLoaded:()=>false,gate:()=>false,
-    R:{},message:'已停止',job:null,turns:0,queueTimer:null,queueTargets:[],spotCycle:null,autoEatBerry:false,stones:[]});
+    R:{},message:'已停止',job:null,resumeWait:false,turns:0,queueTimer:null,queueTargets:[],spotCycle:null,autoEatBerry:false,stones:[]});
   c.load('task-queue.js');
   vm.runInContext(section('farm.js','function status(includeOverview=false)','function clearJob()'),c);
   vm.runInContext(section('panel.js','let state, megaRevision','let fingerprint=')+
@@ -90,7 +90,8 @@ test('离线抓整块拆掉：没有按钮、没有计算页、没有哪处还�
   const root=path.join(__dirname,'..','蛛-pokecatch助手缝合版');
   for(const name of ['offline-legend.js','elite-engine/away.html','elite-engine/away.js'])assert.equal(fs.existsSync(path.join(root,name)),false);
   for(const name of fs.readdirSync(root).filter(name=>/\.(js|html|json)$/.test(name)))
-    assert.doesNotMatch(fs.readFileSync(path.join(root,name),'utf8'),/SpiderOffline|mega-offline|offline-legend|离线抓/,name);
+    // 更新公告里可以说它去掉了
+    assert.doesNotMatch(fs.readFileSync(path.join(root,name),'utf8').replace(/<dialog id="release-notes"[\s\S]*?<\/dialog>/,''),/SpiderOffline|mega-offline|offline-legend|离线抓/,name);
 });
 test('停止后才返回的旧 Mega 石状态不能重新点亮总览',async()=>{
   const c=fixture();let finish;

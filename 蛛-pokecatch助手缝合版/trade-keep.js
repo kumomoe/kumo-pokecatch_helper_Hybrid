@@ -8,11 +8,12 @@
   const names = () => window.__SPIDER_ROAD_NS__ || null;
 
   // 一个家族：held 每种各有几只，left 手里总数，limit 游戏最多让留几只，got/all 异色图鉴点亮了几种
-  function familyOf(ns, id) {
+  // near 是已经按家族挑好的异色，一次要看很多只时用，免得每只都把仓库翻一遍
+  function familyOf(ns, id, near) {
     const { Game: G, FORMS } = ns, baseOf = value => FORMS?.baseOf?.(value) ?? value, base = baseOf(id), root = G.candyFamily(base);
     const members = G.famPlaces(base).filter(value => !FORMS?.isMega?.(value)), held = new Map();
     let left = 0;
-    for (const mon of [...G.ownedMons(), ...G.tradingMons?.() || []]) {
+    for (const mon of near || [...G.ownedMons(), ...G.tradingMons?.() || []]) {
       if (!mon?.shiny || mon.lent || G.candyFamily(baseOf(mon.id)) !== root) continue;
       left++;
       held.set(baseOf(mon.id), (held.get(baseOf(mon.id)) || 0) + 1);
@@ -30,17 +31,29 @@
     };
     return walk(family.root);
   }
+  // 换走一只以后，没点亮的是不是就少了能进化过去的
+  const without = (family, base) => new Map(family.held).set(base, Math.max(0, (family.held.get(base) || 0) - 1));
+  const needed = (family, base) => gap(family, without(family, base)) > gap(family, family.held);
+  // 「自动交换清单」用：给一只，说它是不是要留着进化。同一种只算一次。挂出去的当作已经走了，免得几笔同时挂时多拿
+  function grower(ns) {
+    const { Game: G, FORMS } = ns, baseOf = value => FORMS?.baseOf?.(value) ?? value, groups = new Map(), known = new Map();
+    for (const mon of G.ownedMons()) if (mon?.shiny && !mon.lent) { const root = G.candyFamily(baseOf(mon.id)); groups.set(root, [...groups.get(root) || [], mon]); }
+    return mon => {
+      if (!mon.shiny) return false;
+      const base = baseOf(mon.id);
+      if (!known.has(base)) { try { known.set(base, needed(familyOf(ns, base, groups.get(G.candyFamily(base)) || []), base)); } catch { known.set(base, false); } }
+      return known.get(base);
+    };
+  }
   function verdict(ns, id) {
     const family = familyOf(ns, id), base = ns.FORMS?.baseOf?.(id) ?? id, have = family.held.get(base) || 0, stock = '存' + family.left + '限' + family.limit;
-    const after = new Map(family.held);
-    after.set(base, Math.max(0, have - 1));
     const tip = '这个家族手里有 ' + family.left + ' 只异色，游戏最多让留 ' + family.limit + ' 只；异色图鉴点亮了 ' + family.got + '/' + family.all + ' 种。';
-    if (gap(family, after) > gap(family, family.held)) return { tone: 'no', text: '留着进化 ' + stock, tip: tip + '还有没点亮的要靠它进化，换走就得再抓一只。' };
+    if (needed(family, base)) return { tone: 'no', text: '留着进化 ' + stock, tip: tip + '还有没点亮的要靠它进化，换走就得再抓一只。' };
     if (family.left <= 1) return { tone: 'warn', text: '仅1只 ' + stock, tip: tip + '换走以后，这个家族就一只异色都没有了。' };
     if (have <= 1) return { tone: 'warn', text: '这种仅1只 ' + stock, tip: tip + '家族里还有别的，但这一种只有它。' };
     return { tone: 'ok', text: (family.got >= family.all ? '齐' : '点亮') + family.got + '/' + family.all + ' ' + stock, tip };
   }
-  window.SpiderTradeKeep = { verdict, familyOf, gap };
+  window.SpiderTradeKeep = { verdict, familyOf, gap, grower };
 
   let known = new Map(), stamp = '';
   function draw() {

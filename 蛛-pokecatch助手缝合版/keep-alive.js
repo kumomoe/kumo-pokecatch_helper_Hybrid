@@ -6,7 +6,7 @@
   const DEFAULTS = { reconnect: true, reload: true, retry: true, update: true, results: false, enter: true, visible: false, audio: false, active: false };
   let set = { ...DEFAULTS }, ready = false;
   const status = {}; // 给设置页显示的一句话：net 连接、audio 声音
-  const note = text => globalThis.SpiderLog?.note?.('home', text);
+  const note = text => globalThis.SpiderLog?.note?.('keep', text);
 
   // 刷新次数记在标签页里，刷新后还在：30 分钟最多 3 次，两次至少隔 45 秒
   function takeReload(kind, most = 3) {

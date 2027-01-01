@@ -24,10 +24,16 @@
     const wished = (kind, row) => wishes[kind].some(wish => wish.t === 'fam' && wish.fam === row.fam || wish.t === 'mon' && row.rest.includes(wish.id));
     const toWish = row => { const mon = row.mons.find(item => row.rest.includes(item.id)) || row.mons[0]; return { t: 'fam', id: row.mons[0].id, fam: row.fam, name: row.mons[0].name || mon.name }; };
     async function addWish(kind, rows) {
-      const key = WISH[kind], old = window.SpiderWish.clean((await chrome.storage.local.get(key))[key]), next = window.SpiderWish.clean([...old, ...rows.map(row => row.t ? row : toWish(row))]);
+      const key = WISH[kind], old = window.SpiderWish.clean((await chrome.storage.local.get(key))[key], kind), next = window.SpiderWish.clean([...old, ...rows.map(row => row.t ? row : toWish(row))], kind);
       await chrome.storage.local.set({ [key]: next });
       wishes[kind] = next;
       return next.length - old.length;
+    }
+    // 一条都没加进去，多半是满了：说一声，不然像没反应
+    async function wishOne(kind, row) {
+      const added = await addWish(kind, [row]);
+      status.textContent = added > 0 || wished(kind, row) ? '' : (kind === 'egg' ? '孵蛋' : '路闪') + '愿望单满了（' + wishes[kind].length + ' 条），先删掉几条再加';
+      draw(true);
     }
 
     const names = ids => ids.map(item => item.name).join('、');
@@ -53,12 +59,12 @@
         if (from.kind === 'tower') line('对战塔', `第 ${from.floor} 层的奖励蛋会孵出${row.mons.find(mon => mon.id === from.id)?.name || '它'}` + (from.state === 'waiting' ? '，蛋已经拿到了' : ''), 'hot');
         if (from.kind === 'wild') {
           const spots = from.spots.map(spot => `${REGIONS[spot.reg] || ''}${spot.route}${spot.id !== lack[0]?.id || lack.length > 1 ? '的' + (row.mons.find(mon => mon.id === spot.id)?.name || '') : ''}（占 ${percent(spot.share)}${spot.when ? '，' + spot.when : ''}${spot.open ? '' : '，还没走到'}）`);
-          const add = button(wished('road', row) ? '已在愿望单' : '加进路闪愿望单', 'ghost', async () => { add.disabled = true; await addWish('road', [row]); draw(true); });
+          const add = button(wished('road', row) ? '已在愿望单' : '加进路闪愿望单', 'ghost', async () => { add.disabled = true; await wishOne('road', row); });
           add.disabled = wished('road', row);
           line('路闪', spots.join('、'), from.open ? 'wild' : '', add);
         }
         if (from.kind === 'egg' && from.parent) {
-          const add = button(wished('egg', row) ? '已在愿望单' : '加进孵蛋愿望单', 'ghost', async () => { add.disabled = true; await addWish('egg', [row]); draw(true); });
+          const add = button(wished('egg', row) ? '已在愿望单' : '加进孵蛋愿望单', 'ghost', async () => { add.disabled = true; await wishOne('egg', row); });
           add.disabled = wished('egg', row);
           line('孵蛋', '手里有这个家族的精灵，能当亲代', '', add);
         } else if (from.kind === 'egg') line('孵蛋', '要先有这个家族的一只当亲代');
@@ -154,10 +160,10 @@
     byId('dex-search').oninput = event => { query = event.target.value; shown = STEP; draw(); };
     byId('dex-order').onchange = event => { order = event.target.value; shown = STEP; draw(); };
     const keys = Object.values(WISH);
-    void chrome.storage.local.get(keys).then(saved => { for (const [kind, key] of Object.entries(WISH)) wishes[kind] = window.SpiderWish.clean(saved[key]); draw(); }).catch(() => {});
+    void chrome.storage.local.get(keys).then(saved => { for (const [kind, key] of Object.entries(WISH)) wishes[kind] = window.SpiderWish.clean(saved[key], kind); draw(); }).catch(() => {});
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
-      for (const [kind, key] of Object.entries(WISH)) if (changes[key]) wishes[kind] = window.SpiderWish.clean(changes[key].newValue);
+      for (const [kind, key] of Object.entries(WISH)) if (changes[key]) wishes[kind] = window.SpiderWish.clean(changes[key].newValue, kind);
       if (keys.some(key => changes[key]) && !byId('dex-module').hidden) draw();
     });
     // 开着这一页时跟着游戏更新；鼠标正按着或在打字时先不重画

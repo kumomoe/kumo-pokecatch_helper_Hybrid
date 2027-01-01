@@ -19,13 +19,16 @@
   function list(options, ns) {
     if (!ns) return { error: '等待游戏载入仓库。' };
     const state = read(ns), { game, under } = state, inBag = new Set(game.S.mons);
-    const fusable = new Set(), mons = [];
+    const fusable = new Set(), asked = new Set(), mons = [];
     for (const mon of game.ownedMons()) {
       const dex = game.DEX[mon.id];
       if (!dex) continue;
       const keys = under.gemKeys(mon.id);
       for (const key of keys) for (const tier of [0, 1]) {
         const low = key.split(':')[0] + ':' + tier;
+        // 问一次游戏要把图鉴翻一遍，同一种只问一次
+        if (asked.has(low)) continue;
+        asked.add(low);
         if (state.canFuse(low)) fusable.add(low);
       }
       mons.push({

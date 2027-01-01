@@ -58,7 +58,7 @@
     ['home', '总览', 'ui/town-map', [['home', '总览', 'total-plan']]],
     ['farm', '刷取', 'ui/mega-symbol', [['mega', 'Mega 石', 'mega'], ['loop', '定点循环', 'loop', '[data-loop-tab=custom]'], ['quest', '任务道具', 'loop', '[data-loop-tab=quest]'], ['rotom', '洛托姆', 'loop', '[data-loop-tab=rotom]']]],
     ['mine', '地下', 'ui/explorer-kit', [['ten', '十次排班', 'mine'], ['slots', '空闲排班', 'mine'], ['manual', '手动排班', 'mine']]],
-    ['battle', '战斗', 'ui/vs-recorder', [['elite', '配队模拟', 'elite', '.elite-mode-tab:not(.elite-mode-sweep)'], ['pad', '垫球', 'pad'], ['sweep', '一键扫荡', 'elite', '.elite-mode-sweep'], ['story', '主线', 'story'], ['ban', '禁用技能', 'ban']]],
+    ['battle', '战斗', 'ui/vs-recorder', [['elite', '配队模拟', 'elite', '.elite-mode-tab:not(.elite-mode-sweep)'], ['pad', '垫球', 'pad'], ['sweep', '一键扫荡', 'elite', '.elite-mode-sweep'], ['limit', '限时首领', 'limit'], ['story', '主线', 'story'], ['ban', '禁用技能', 'ban']]],
     ['shiny', '异色', 'ui/shiny-charm', [['egg', '蛋屋', 'house'], ['road', '路闪', 'egg'], ['dex', '闪光图鉴', 'dex'], ['special', '特殊预测', 'egg']]],
     ['raise', '培养', 'items/rare-candy', [['candy', '喂糖', 'candy'], ['train', '自动练级', 'train'], ['craft', '宝石', 'craft'], ['pokeblock', '方块口味', 'pokeblock']]],
     ['bag', '背包', 'ui/coin-case', [['sell', '卖道具', 'sell'], ['casino', '游戏城', 'casino']]],
@@ -314,7 +314,17 @@
   });
 
   const version = (() => { try { return chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version; } catch { return ''; } })();
-  $('foot-version').textContent = '蛛 v' + version;
+  // 最下面那行：版本，和现在有多少人在用。超过 10 分钟没问到就不写人数
+  let online = null;
+  $('foot-version').textContent = '蛛重构版' + version;
+  const drawFoot = () => {
+    const live = online?.at > Date.now() - 600000 && online.all > 0;
+    $('foot-online').hidden = !live;
+    if (live) $('foot-online').textContent = '在线 ' + online.all + ' 人 · 本版本 ' + online.ver + ' 人';
+  };
+  drawFoot(); setInterval(drawFoot, 60000);
+  void chrome.storage.local.get('spiderOnlineNow').then(saved => { online = saved.spiderOnlineNow; drawFoot(); }).catch(() => {});
+  chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.spiderOnlineNow) { online = changes.spiderOnlineNow.newValue; drawFoot(); } });
 
   body.classList.add('ui');
   for (const name of ['skin', 'nav']) if (params.get(name)) skin[name] = params.get(name);

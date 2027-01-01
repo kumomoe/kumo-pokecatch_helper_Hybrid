@@ -17,14 +17,14 @@ function env(saved={}) {
   c.window=c;
   return vm.createContext(c);
 }
-test('7 点只清已损失和已花费，保留挂单、预付和重挂次数',()=>{
+test('7 点清已损失、已花费和重挂次数，保留挂单和预付',()=>{
   const c=env();vm.runInContext(read('trade-auto-model.js'),c);
   const m=c.SpiderTradeAutoModel, seven=Date.parse('2026-12-29T07:00:00+08:00');
   const own=m.openDay({lost:10,list:{spent:20,orders:{active:{paid:3}},posting:{paid:4}}},seven-1);
   own.used.pair=2;
   assert.equal(own.lost,10);
   m.openDay(own,seven);
-  assert.equal(own.lost,0);assert.equal(own.list.spent,0);assert.equal(own.used.pair,2);
+  assert.equal(own.lost,0);assert.equal(own.list.spent,0);assert.equal(own.used.pair,undefined);
   assert.equal(m.roomOf(own.list,100),93);
   own.lost=8;m.openDay(own,seven+5000);assert.equal(own.lost,8);
   m.openDay(own,seven+86400000*4);assert.equal(own.lost,0);
@@ -98,19 +98,19 @@ test('自选只放选中的那一只：家人不进来，辅助位不动，在�
   assert.ok(run(['n'],true).next);assert.ok(inside().includes('mew')&&inside().includes('aud'));
 });
 test('蛋屋托管：先放百变怪，满了就等，孵好自己开；空愿望单停在会闪的那颗前',async()=>{
-  const settings={account:'A',on:true,speed:true,speedKeep:0,combo:'auto'};
+  const settings={account:'A',on:true,speed:true,speedKeep:0};
   for(const locked of [false,true]){
     const c=env({spiderEggKeepV1:settings});c.SpiderWish={KEYS:{egg:'wish'},clean:()=>[],TIER_RANK:{},match:()=>false};
     // 普通百变怪放它自己的位置，随时能拿；异色的放辅助位，4 小时内动不了
     const ditto={uid:'d',id:132,key:locked?'eggs':'',shiny:locked,ditto:true,name:'百变怪',rank:0,left:locked?3600000:0}, parent={uid:'p',shiny:true,lays:true,name:'亲代',monName:'亲代',id:1,egg:1};
-    const state={busy:false,server:false,account:'A',slots:2,eggSlots:2,aideSlots:2,left:60000,each:60000,sd:1,sdBest:1,twin:0,mons:[],aides:[],layer:null,eggs:[],base:{plain:.002,parent:.0625},rates:{plain:.002,parent:.0625,berry:2},speed:[{key:'a',minutes:1,have:50}],first:0,bx:0,berries:8};
+    // 辅助位由玩家自己放：异色的那只一开始就在那里
+    const state={busy:false,server:false,account:'A',slots:2,eggSlots:2,aideSlots:2,left:60000,each:60000,sd:1,sdBest:1,twin:0,mons:[],aides:locked?[ditto]:[],layer:null,eggs:[],base:{plain:.002,parent:.0625},rates:{plain:.002,parent:.0625,berry:2},speed:[{key:'a',minutes:1,have:50}],first:0,bx:0,berries:8};
     c.document.addEventListener('spider-road-request',e=>{
       const q=JSON.parse(e.detail);let data=[];
       if(q.cmd==='aide-kinds')data={eggs:{v:[1.03,1.3]}};
       if(q.cmd==='egg-state')data={...state,room:state.mons.length<2,full:state.eggs.length>=2,ditto:!!state.layer||state.aides.includes(ditto),dittos:state.aides.includes(ditto)?[]:[ditto],pool:locked?[ditto]:[],parents:[{...parent,inPen:state.mons.includes(parent)}],next:Array.from({length:q.count},(_,i)=>({k:i+state.first,roll:i+state.first===3?.01:.9,turn:0}))};
       if(q.cmd==='egg-do'){
         data={ok:true};
-        if(q.act==='aide')state.aides.push(ditto);
         if(q.act==='lay')state.layer=ditto;
         if(q.act==='put')state.mons.push(parent);
         if(q.act==='take'){state.mons=state.mons.filter(x=>x.uid!==q.uid);state.aides=state.aides.filter(x=>x.uid!==q.uid);if(state.layer?.uid===q.uid)state.layer=null;}
@@ -119,7 +119,7 @@ test('蛋屋托管：先放百变怪，满了就等，孵好自己开；空愿�
       }
       c.document.dispatchEvent(new CustomEvent('spider-road-result',{detail:JSON.stringify({ok:true,rid:q.rid,data})}));
     });
-    vm.runInContext(read('egg-combos.js')+';'+read('egg-keeper.js'),c);await new Promise(resolve=>setImmediate(resolve));
+    vm.runInContext(read('egg-keeper.js'),c);await new Promise(resolve=>setImmediate(resolve));
     const k=c.SpiderEggKeeper;await k.tick();assert.equal(state.first,2);assert.deepEqual(locked?state.aides:[state.layer],[ditto]);assert.equal(state.eggs.length,2);
     state.eggs.forEach(x=>x.ready=true);for(let i=0;i<6;i++)await k.tick();
     // 第 4 颗能闪：普通百变怪直接拿下来，异色的在辅助位上就把会下蛋的请出来
@@ -248,14 +248,22 @@ test('一键日常离线归来只接续同账号的待办，补算中不视作�
   ready=true;await c.resume.readDaily();assert.equal(c.resume.on(),true);
   assert.equal(c.SpiderTaskHooks.daily.state().ready,true);
 });
-test('日常和交换日志包含各自的操作，自动交换合并清单，路闪不带交易数据',()=>{
-  const c=env();Object.assign(c,{location:{origin:'file://test'},SpiderSave:{read:()=>({money:900,wildN:42})}});
-  vm.runInContext(read('activity-log.js'),c);
-  c.SpiderLog.note('trade','自动重挂');c.SpiderLog.note('tradeList','清单');c.SpiderLog.note('home','战斗任务：糖果工厂');c.SpiderLog.note('egg','road');
-  assert.equal(c.SpiderLog.exportLog('daily').records.length,1);
-  assert.equal(c.SpiderLog.exportLog('trade').records.length,2);
-  const road=c.SpiderLog.exportLog('road');assert.equal(road.save.money,undefined);
-  assert.equal(road.records.some(x=>x.text==='清单'),false);
+test('每个功能的日志只有自己的记录和存档；以前的记录按内容归好；一个页面没回应不耽误别的',async()=>{
+  const c=env();Object.assign(c,{setTimeout:()=>0,innerWidth:1000,innerHeight:800,devicePixelRatio:1,location:{origin:'file://test'},navigator:{onLine:true},performance:{timeOrigin:0},SpiderSave:{read:()=>({money:900,wildN:42,pension:{mons:[]},trainer:{id:'a',since:1}})},SpiderTaskHooks:{trade:{name:'自动重挂',state:()=>({on:true,note:'等着'})}}});
+  c.document.querySelectorAll||=()=>[];c.document.documentElement||={lang:'zh'};
+  c.chrome.runtime={id:'x',getManifest:()=>({version:'1'})};
+  // 上一版存下的：只分了大类
+  const {get}=c.chrome.storage.local;c.chrome.storage.local.get=async key=>key==='spiderActivityLogV1'?{spiderActivityLogV1:{log:{home:[{at:1,text:'垫球：锁住了最快的盖欧卡'},{at:2,text:'断线重连'}],egg:[{at:3,text:'自动练级 换上小火龙'}],mine:'坏的'},errors:[]}}:get(key);
+  vm.runInContext(read('log-map.js'),c);vm.runInContext(read('activity-log.js'),c);await new Promise(resolve=>setImmediate(resolve));
+  c.SpiderLog.note('trade','撤回一笔');c.SpiderLog.note('tradeList','清单');c.SpiderLog.note('home','战斗任务：给糖果工厂配队');c.SpiderLog.note('egg','孵蛋托管 蛋下好了');
+  const tools={ask:async request=>{if(request.type==='mega-road-read')throw Error('没打开');return {data:1};},farm:()=>({})};
+  const names=async key=>(await c.SpiderLog.exportLog(key,tools)).records.map(x=>x.text);
+  assert.deepEqual([...await names('trade')],['撤回一笔']);assert.deepEqual([...await names('tradeList')],['清单']);assert.deepEqual([...await names('pen')],['孵蛋托管 蛋下好了']);
+  assert.deepEqual([...await names('pad')],['垫球：锁住了最快的盖欧卡']);assert.equal((await names('keep'))[0],'断线重连');assert.deepEqual([...await names('penTrain')],['自动练级 换上小火龙']);
+  const road=await c.SpiderLog.exportLog('road',tools);assert.equal(road.save.money,undefined);assert.equal(road.save.wildN,42);assert.equal(road.now['road-read'].error,'没打开');assert.equal(road.records.length,0);
+  const trade=await c.SpiderLog.exportLog('trade',tools);assert.equal(trade.save.money,900);assert.equal(trade.now['任务 trade'].on,true);
+  assert.ok(!('save' in await c.SpiderLog.exportLog('trade',tools,true)));
+  const all=await c.SpiderLog.exportLog('common',tools,true);assert.equal(all.save.money,900);assert.match(all.running['自动重挂'],/开着：等着/);
 });
 
 
@@ -275,9 +283,9 @@ test('不同算法档位不能沿用另一档的矿道模拟结果',()=>{
   memo(2).set('1|b',4);assert.equal(memo(2).get('1|b'),4);assert.equal(memo(0).size,0);
 });
 test('临时轮转时，日常先于远处垫步，临近闪点再交给路闪',()=>{
-  const c=env();Object.assign(c,{config:{on:false},together:['loop','road','daily'],rush:'',once:null,stateOf:()=>({urgent:false})});
+  const c=env();Object.assign(c,{config:{on:false},together:['loop','road','daily'],rush:'',once:null,padding:()=>false,lentRaid:()=>false,stateOf:()=>({urgent:false})});
   vm.runInContext(section('task-queue.js','const active = () =>','// 单独开着的'),c);
-  assert.deepEqual([...vm.runInContext('active()',c)],['daily','road','loop']);
+  assert.deepEqual([...vm.runInContext('active()',c)],['daily','loop','road']);
   c.stateOf=()=>({urgent:true});c.rush='daily';
   assert.deepEqual([...vm.runInContext('active()',c)],['road','daily','loop']);
 });
@@ -308,7 +316,7 @@ test('普通蛋只补尚能到达的家族位置，分支重复和异色不占�
   assert.deepEqual(counts([{id:172,here:true},{id:172,here:true},{id:710,shiny:true,here:true},{id:351,here:true}]),[0,7,1,1,0]);
 });
 test('普通蛋补家族默认关闭，开启时先安排闪光愿望，扣除已规划的普通蛋后改换亲代',()=>{
-  const c=env();vm.runInContext(read('wishlist.js'),c);vm.runInContext(read('egg-combos.js')+';'+read('egg-keeper.js'),c);
+  const c=env();vm.runInContext(read('wishlist.js'),c);vm.runInContext(read('egg-keeper.js'),c);
   const make=(id,shiny,held,need)=>({id,mon:id,name:'蛋'+id,uid:'p'+id,monName:'亲代'+id,shiny,fam:id,fill:{need,hatch:id,name:'蛋'+id,family:id,held}});
   const state={berries:0,bx:0,room:true,eggs:[],rates:{plain:.001,parent:.0625,berry:2},mons:[],
     parents:[make(4,true,0,5),make(172,false,1,2),make(133,false,1,8)],next:[.02,.7,.7,.7].map((roll,k)=>({roll,k,turn:.1}))};
@@ -412,7 +420,7 @@ test('「未收集」把进化后才有的也算进去，按那几种的地区�
 });
 test('孵蛋：同一家还缺几种进化就能同时等几颗，先轮别的家族',()=>{
   const c={chrome:{storage:{local:{get:async()=>({}),set:async()=>{}},onChanged:{addListener(){}}}},document:{hidden:true,addEventListener(){}},setInterval(){},setTimeout,Date,Math};
-  c.window=c.globalThis=c;vm.createContext(c);vm.runInContext(read('wishlist.js')+';'+read('egg-combos.js')+';'+read('egg-keeper.js'),c);
+  c.window=c.globalThis=c;vm.createContext(c);vm.runInContext(read('wishlist.js')+';'+read('egg-keeper.js'),c);
   const parent=(id,more)=>({id,fam:id,name:'蛋'+id,monName:'亲'+id,uid:'u'+id,shiny:true,collected:true,more,reg:'kanto',tier:'rare',types:[],grow:Array.from({length:more},(_,i)=>({id:id*10+i,name:'进化'+i,reg:'kanto',tier:'rare',types:[]}))});
   const state={mons:[],eggs:[],parents:[parent(133,3),parent(236,1)],berries:0,bx:0,room:true,left:0,each:1,rates:{plain:.01,parent:.5,berry:2},next:Array.from({length:7},(_,k)=>({k,roll:.2,turn:0}))};
   const wish=[{t:'rule',need:'dex',reg:'',tier:'',type:''}],ids=c.SpiderEggKeeper.decide(state,wish,{feed:false,keep:0},[]).map(row=>row.id);

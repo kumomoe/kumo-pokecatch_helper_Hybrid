@@ -1,7 +1,7 @@
 'use strict';
 
 // 火狐和部分手机浏览器把后台当普通页面跑，没有 importScripts，那时由清单先载入这个文件
-if (typeof importScripts === 'function') importScripts('update-mirrors.js', 'backup-store.js');
+if (typeof importScripts === 'function') importScripts('update-mirrors.js', 'backup-store.js', 'online-count.js');
 
 var UPD_ALARM = 'spider-update-check-2h';
 var UPD_PERIOD_MIN = 180;
@@ -95,6 +95,17 @@ async function checkForUpdates(force) {
       var info = res.manifest;
       var latest = String(info.version || '').trim();
       var tag = String(info.tag || res.ref || ('v' + latest));
+      // 给的比现在装的还旧：更新源还没同步，不当成可以装的版本，留着之前查到的
+      if (self.SpiderUpdateMirrors.cmpVersion(latest, self.SpiderUpdateMirrors.stableOf(cur)) < 0) {
+        return await writeUpdateState(Object.assign({}, prev, {
+          status: prev.status === 'new' ? 'new' : 'stale',
+          current: cur,
+          stale: latest,
+          checkedAt: Date.now(),
+          checkingSince: 0,
+          error: ''
+        }));
+      }
       var nextState = {
         status: self.SpiderUpdateMirrors.isNewer(latest, cur) ? 'new' : 'latest',
         current: cur,
@@ -116,6 +127,7 @@ async function checkForUpdates(force) {
     } catch (err) {
       var errState = Object.assign({}, prev, {
         status: prev.status === 'new' ? 'new' : 'error',
+        stale: '',
         current: cur,
         checkedAt: Date.now(),
         checkingSince: 0,
@@ -174,8 +186,11 @@ function flushReloadFlag() {
           try { chrome.tabs.reload(id, function () { void chrome.runtime.lastError; }); } catch (e1) { /* ignore */ }
         }
       };
-      if (ids.length) reloadList(ids);
-      else queryGameTabs().then(reloadList);
+      // 插件刚重启，等它准备好再刷新，不然网页会赶在前面，少载入一半
+      setTimeout(function () {
+        if (ids.length) reloadList(ids);
+        else queryGameTabs().then(reloadList);
+      }, 1500);
     });
   } catch (e) { /* ignore */ }
 }

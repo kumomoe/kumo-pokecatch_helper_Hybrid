@@ -9,13 +9,14 @@
     flying:'飞行', psychic:'超能力', bug:'虫', rock:'岩石', ghost:'幽灵', dragon:'龙', dark:'恶', steel:'钢', fairy:'妖精'};
 
   /* 三种写法：fam 整个进化家族，mon 只要这一种，rule 一类精灵 */
-  function clean(list) {
+  // kind 是 road 时，以前的「有图鉴但没留的家族」按「盒子里没有的闪」算：一家每种都要能有一只，缺几只抓几只
+  function clean(list, kind) {
     const seen = new Set();
     return (Array.isArray(list) ? list : []).flatMap(item => {
       let wish = null;
       if (item?.t === 'rule') {
-        wish = {t:'rule', need:['dex','entry','fam','gone'].includes(item.need) ? item.need : '', reg:REGIONS[item.reg] ? item.reg : '',
-          tier:TIERS[item.tier] ? item.tier : '', type:TYPES[item.type] ? item.type : '', ...item.hot === true && {hot:true}};
+        wish = {t:'rule', need:kind === 'road' && item.need === 'gone' ? 'box' : ['dex','entry','fam','gone','box'].includes(item.need) ? item.need : '', reg:REGIONS[item.reg] ? item.reg : '',
+          tier:TIERS[item.tier] ? item.tier : '', type:TYPES[item.type] ? item.type : '', ...item.hot === true && {hot:true}, ...item.home === true && REGIONS[item.reg] && {home:true}};
       } else if (['fam','mon'].includes(item?.t) && Number.isSafeInteger(item.id) && item.id > 0) {
         wish = {t:item.t, id:item.id, fam:Number(item.fam) || item.id, name:String(item.name || '#' + item.id).slice(0, 30)};
       }
@@ -25,23 +26,25 @@
       return [wish];
     }).slice(0, LIMIT);
   }
-  const keyOf = wish => wish.t === 'rule' ? ['rule', wish.need, wish.reg, wish.tier, wish.type, wish.hot || ''].join('|') : wish.t + '|' + (wish.t === 'fam' ? wish.fam : wish.id);
+  const keyOf = wish => wish.t === 'rule' ? ['rule', wish.need, wish.reg, wish.tier, wish.type, wish.hot || '', ...wish.home ? ['home'] : []].join('|') : wish.t + '|' + (wish.t === 'fam' ? wish.fam : wish.id);
   // hot 是今天市场最抢手的家族，从高到低
   function match(wish, row, hot = []) {
     if (wish.t === 'mon') return row.id === wish.id;
     if (wish.t === 'fam') return row.fam === wish.fam || row.roadFam === wish.fam;
-    return (wish.need !== 'entry' || !(row.entryCollected ?? row.collected)) && (wish.need !== 'fam' || row.famNew) && (wish.need !== 'gone' || row.famGone) &&
+    return (wish.need !== 'entry' || !(row.entryCollected ?? row.collected)) && (wish.need !== 'fam' || row.famNew) && (wish.need !== 'gone' || row.famGone) && (wish.need !== 'box' || row.boxGain > 0) &&
       (!wish.hot || hot.includes(row.fam)) && facesOf(wish, row).length > 0;
   }
-  // 这一条愿望看中的是哪几种：找「未收集」的蛋时，进化后才有的（row.grow）也算
+  // 这一条愿望看中的是哪几种。home 是按地区图鉴算，不管在哪里遇到；没有它就按遇到的地方算。找「未收集」的蛋时，进化后才有的（row.grow）也算
   function facesOf(wish, row) {
     const faces = wish.need === 'dex' ? [...row.collected ? [] : [row], ...row.grow || []] : [row];
-    return faces.filter(face => (!wish.reg || (face.placeReg || face.reg) === wish.reg) && (!wish.tier || face.tier === wish.tier) && (!wish.type || face.types?.includes(wish.type)));
+    return faces.filter(face => (!wish.reg || (!wish.home && face.placeReg || face.reg) === wish.reg) && (!wish.tier || face.tier === wish.tier) && (!wish.type || face.types?.includes(wish.type)));
   }
   function label(wish) {
     if (wish.t !== 'rule') return wish.name;
     if (wish.hot) return '市场热门';
-    const what = [REGIONS[wish.reg], TIERS[wish.tier], wish.type && TYPES[wish.type] + '属性'].filter(Boolean).join('、');
+    const what = [REGIONS[wish.reg] && REGIONS[wish.reg] + (wish.home ? '图鉴' : ''), TIERS[wish.tier], wish.type && TYPES[wish.type] + '属性'].filter(Boolean).join('、');
+    if (wish.home) return what + '未收集';
+    if (wish.need === 'box') return (what && what + '，') + '盒子里没有的闪';
     return (what || '全部') + ({dex:'未收集', entry:'未收集（排除已开图鉴形态）', fam:'全新家族', gone:'有图鉴但没留的家族'}[wish.need] || '精灵');
   }
 
@@ -68,7 +71,7 @@
       return el;
     }));
     const custom = make('div', 'wish-custom'), picks = {};
-    for (const [name, title, map] of [['reg', '哪个地区都行', REGIONS], ['tier', '不限稀有度', TIERS], ['type', '不限属性', TYPES], ['need', '收没收集都行', {dex:'图鉴里没有的', fam:'整个家族都没有的', gone:'有图鉴但家族没留的'}]]) {
+    for (const [name, title, map] of [['reg', '哪个地区都行', REGIONS], ['tier', '不限稀有度', TIERS], ['type', '不限属性', TYPES], ['need', '收没收集都行', {dex:'图鉴里没有的', fam:'整个家族都没有的', ...kind === 'road' ? {box:'盒子里没有的闪'} : {gone:'有图鉴但家族没留的'}}]]) {
       const select = picks[name] = make('select');
       select.setAttribute('aria-label', title);
       select.append(...[['', title], ...Object.entries(map)].map(([value, text]) => { const option = make('option', '', text); option.value = value; return option; }));
@@ -84,7 +87,7 @@
 
     const save = () => chrome.storage.local.set({[KEYS[kind]]:list});
     async function add(items) {
-      const next = clean([...list, ...items]);
+      const next = clean([...list, ...items], kind);
       const grown = next.length - list.length;
       hint.textContent = grown ? '' : next.length >= LIMIT ? '愿望单最多 ' + LIMIT + ' 条' : '已经在愿望单里了';
       list = next;
@@ -195,9 +198,9 @@
     rows.addEventListener('pointercancel', drop);
 
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes[KEYS[kind]] && !drag) { list = clean(changes[KEYS[kind]].newValue); drawRows(); }
+      if (area === 'local' && changes[KEYS[kind]] && !drag) { list = clean(changes[KEYS[kind]].newValue, kind); drawRows(); }
     });
-    void chrome.storage.local.get(KEYS[kind]).then(saved => { list = clean(saved[KEYS[kind]]); drawRows(); }).catch(() => {});
+    void chrome.storage.local.get(KEYS[kind]).then(saved => { list = clean(saved[KEYS[kind]], kind); drawRows(); }).catch(() => {});
     drawAdder(); drawRows();
     return {add, load, refresh:() => drawRows(), get list() { return list; }};
   }

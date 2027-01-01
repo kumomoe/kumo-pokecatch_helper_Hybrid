@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>蛛-重构版-v1.0.17</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="shiny-star.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>蛛-重构版-v1.1.6</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="shiny-star.css"></head>
 <body>
 <div class="panel-bar"><strong id="panel-name"></strong></div>
 <div class="module-workspace">
@@ -20,6 +20,7 @@
     <button id="toggle-filter" class="module-shortcut" type="button" aria-expanded="false" aria-controls="filter-module" aria-label="优化模块" title="优化模块"><span aria-hidden="true">优</span></button>
     <button id="toggle-ban" class="module-shortcut" type="button" aria-expanded="false" aria-controls="ban-module" aria-label="禁用技能精灵" title="禁用技能精灵"><span aria-hidden="true">技</span></button>
     <button id="toggle-egg" class="module-shortcut" type="button" aria-expanded="false" aria-controls="egg-module" aria-label="异色" title="异色"><span class="egg-shiny-glyph" aria-hidden="true">闪</span></button>
+    <button id="toggle-limit" class="module-shortcut" type="button" aria-expanded="false" aria-controls="limit-module" aria-label="限时首领" title="限时首领"><span aria-hidden="true">限</span></button>
     <button id="toggle-pad" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pad-module" aria-label="垫球" title="垫球"><span aria-hidden="true">垫</span></button>
     <button id="toggle-house" class="module-shortcut" type="button" aria-expanded="false" aria-controls="house-module" aria-label="蛋屋" title="蛋屋"><span aria-hidden="true">蛋</span></button>
     <button id="toggle-dex" class="module-shortcut" type="button" aria-expanded="false" aria-controls="dex-module" aria-label="闪光图鉴" title="闪光图鉴"><span aria-hidden="true">图</span></button>
@@ -34,15 +35,6 @@
 <div class="rule-warning" data-rule="mega" hidden><span role="status"></span><button type="button">重新校验</button></div>
 <div class="run-strip"><div class="run-text"><strong id="task" role="status">待机</strong><small id="task-step"></small><small id="task-note"></small></div><span id="summary" role="status">正在读取游戏页…</span><button id="stop" class="danger" hidden>停止</button></div>
 <div id="predict-warning" class="predict-warning" hidden><span role="status"></span><button type="button">去看看</button></div>
-<details id="limit-box" class="set-group limit-box"><summary><b>限时首领</b><small id="limit-sum" class="quiet"></small></summary>
-  <div class="limit-part"><header><h3>传说超级团体战</h3><input id="limit-titan-on" type="checkbox" class="filter-toggle" role="switch" aria-label="自动打传说超级团体战"></header><p id="limit-titan-note" class="quiet" role="status"></p><div id="limit-titan-list" class="limit-bosses"></div></div>
-  <div class="limit-part"><header><h3>阿尔宙斯</h3><input id="limit-arceus-on" type="checkbox" class="filter-toggle" role="switch" aria-label="自动打阿尔宙斯"></header><p id="limit-arceus-note" class="quiet" role="status"></p><div id="limit-arceus-bars" class="limit-bars"></div><div id="limit-arceus-steps"></div>
-    <div id="limit-gem" class="line" hidden><span class="opt-name">精英 I–IV 的至尊宝石选</span><div id="limit-gem-pick" class="seg" role="group" aria-label="至尊宝石选什么属性"></div></div></div>
-  <div class="limit-part"><header><h3>限时 Mega 团体战</h3><button id="limit-raid-pick" type="button" class="ghost">没拿到的都选上</button></header><p id="limit-raid-note" class="quiet"></p><div id="limit-raids"></div>
-    <div class="egg-feed"><img data-item="rowap-berry" alt=""><span>快关了还没打完，吃雾莲果多留 1 小时 <small id="limit-berry-have" class="quiet"></small></span><label class="road-number"><span>至少留</span><input id="limit-berry-keep" type="number" min="0" max="999" inputmode="numeric" value="3"></label><input id="limit-berry-on" type="checkbox" class="filter-toggle" role="switch" aria-label="吃雾莲果多留 1 小时"></div></div>
-  <div id="limit-idle" class="line" hidden><span class="quiet">已经排进战斗任务，列表还没开始。</span><button id="limit-start" type="button" class="primary">开始战斗任务</button></div>
-  <p class="quiet">前两项和「总览 → 战斗任务」是同一个开关，和那里点亮的别的任务一起排队；限时 Mega 战跟着下面的刷取列表走。</p>
-</details>
 <section class="batch" aria-label="刷取队列">
   <div class="line">
     <button id="start-all" class="primary">开始刷取</button><button id="select-all">选中当前列表</button><button id="select-both" title="加入所有还没拿到的普通版和异色版">全选</button><button id="clear-selection">清空</button>
@@ -58,7 +50,9 @@
       <button id="auto-optimize-raid" class="btn-has-tip" type="button" aria-pressed="true"><span>限时战配队</span><span class="info-tip tip-right" data-tip="限时 Mega 团体战自动配队开关（默认开启）。开启时，若该限时战专属队伍不满 6 只会自动点游戏内「一键优化」补齐后再挑战；关闭后不再触碰配队弹窗，直接用您当前配置的队伍挑战。"></span></button>
       <label class="chip-check"><input id="auto-confirm-reward" type="checkbox" role="switch" disabled><span>确认获得弹窗</span></label></div>
     <span class="opt-name">吃树果</span><div class="chips">
-      <button id="auto-eat-berry" type="button" aria-pressed="false">自动挑最划算的</button></div>
+      <button id="auto-eat-berry" type="button" aria-pressed="false">自动挑最划算的</button>
+      <label class="chip-check" title="选中的限时 Mega 战离关门不到 9 分钟还没打完，就吃一个，多留 1 小时。同一场雨只能续一次"><input id="raid-berry-on" type="checkbox" role="switch" checked><span>限时战快关时吃雾莲果</span></label>
+      <label class="berry-keep">至少留<input id="raid-berry-keep" type="number" min="0" max="999" inputmode="numeric" value="3" aria-label="雾莲果至少留几个"></label></div>
     <div id="berry-more" class="berry-more" hidden>
       <label class="berry-keep">剩不到<input id="berry-keep" type="number" min="1" max="400" value="10">分钟就补吃</label>
       <div class="berry-line"><span class="opt-name">每种至少留</span><div id="berry-least" class="berry-least"></div></div>
@@ -277,14 +271,20 @@
               <button type="button" data-pad-method="pad" aria-pressed="true">垫球抓</button><button type="button" data-pad-method="direct" aria-pressed="false">反复打</button>
             </div>
           </div>
+          <p id="elite-method-note" class="quiet" role="status" hidden>这一轮扫完才换。想马上换，先停下再点「开始扫荡」。</p>
           <div id="pad-box" class="pad-box">
             <div class="pad-head"><strong>用谁垫</strong><span id="pad-note" class="quiet" role="status"></span><button id="pad-calc" type="button" class="primary">开始计算</button></div>
+            <p id="pad-auto" class="quiet pp-auto" role="status" hidden></p>
             <div id="pad-pads" class="pp-pads pad-pads"></div>
             <p id="pad-say" class="quiet" role="status"></p>
-            <label class="pp-switch"><input id="pad-eat" type="checkbox" class="filter-toggle" role="switch" checked><span>自动吃果</span><small class="quiet">有的球吃了蔓莓果才会中，轮到它时先吃一颗再打</small></label>
-            <label class="pp-switch"><input id="pad-raid" type="checkbox" class="filter-toggle" role="switch" checked><span>优先用团闪垫</span><small class="quiet">有团闪就先用它，锁着的不解开；和一键日常同步</small></label>
-            <label class="pp-switch"><input id="pad-keep" type="checkbox" class="filter-toggle" role="switch"><span>锁住最快的来垫</span><small id="pad-keep-note" class="quiet"></small></label>
-            <label class="pp-switch" hidden><input id="pad-swap" type="checkbox" class="filter-toggle" role="switch"><span>自动换成更快的</span><small class="quiet">算出更快的就改锁它；原来那只放开，勾选了会去抓</small></label>
+            <div class="pad-switches">
+              <label class="pp-switch"><input id="pad-raid" type="checkbox" class="filter-toggle" role="switch" checked><span>优先用团闪垫</span></label>
+              <label class="pp-switch"><input id="pad-lend" type="checkbox" class="filter-toggle" role="switch" checked><span>团闪借助战</span></label>
+              <label class="pp-switch"><input id="pad-arceus" type="checkbox" class="filter-toggle" role="switch"><span>优先用阿尔宙斯垫</span></label>
+              <label class="pp-switch"><input id="pad-keep" type="checkbox" class="filter-toggle" role="switch"><span>锁住最快的来垫</span></label>
+              <label class="pp-switch"><input id="pad-eat" type="checkbox" class="filter-toggle" role="switch" checked><span>自动吃果</span></label>
+              <label class="pp-switch" hidden><input id="pad-swap" type="checkbox" class="filter-toggle" role="switch"><span>自动换成更快的</span></label>
+            </div>
           </div>
           <p id="elite-sweep-shiny-hint" class="elite-sweep-hint">关闭捕捉异色：仅扫荡精英 1–5 阶与第 6 阶闪光挑战，不继续抓异色精灵。</p>
           <div class="elite-sweep-group">
@@ -1112,16 +1112,29 @@
     <div id="ban-list" class="ban-grid"></div>
   </div>
 </section>
+<section id="limit-module" class="module-content casino-module" hidden aria-labelledby="limit-title">
+  <h2 id="limit-title" class="vh">限时首领</h2>
+  <div class="casino-scroll house-page pp">
+    <p id="limit-error" class="quiet is-warn" role="status" hidden></p>
+    <section class="set-group"><header><h3>传说超级团体战</h3><input id="limit-titan-on" type="checkbox" class="filter-toggle" role="switch" aria-label="自动打传说超级团体战"></header><p id="limit-titan-note" class="quiet" role="status"></p><div id="limit-titan-list" class="limit-bosses"></div></section>
+    <section class="set-group"><header><h3>阿尔宙斯</h3><input id="limit-arceus-on" type="checkbox" class="filter-toggle" role="switch" aria-label="自动打阿尔宙斯"></header><p id="limit-arceus-note" class="quiet" role="status"></p><div id="limit-arceus-bars" class="limit-bars"></div><div id="limit-arceus-steps"></div>
+      <div id="limit-gem" class="line" hidden><span class="opt-name">精英 I–IV 的至尊宝石选</span><div id="limit-gem-pick" class="seg" role="group" aria-label="至尊宝石选什么属性"></div></div><p id="limit-gem-note" class="quiet" hidden>还没选。没选之前不替您领，宝石先留着。</p></section>
+    <div id="limit-idle" class="pp-foot" hidden><p>已经排进战斗任务，列表还没开始。</p><button id="limit-start" type="button" class="primary">开始战斗任务</button></div>
+    <p class="quiet">这两项和「总览 → 战斗任务」是同一个开关，和那里点亮的别的任务一起排队。</p>
+  </div>
+</section>
 <section id="pad-module" class="module-content casino-module" hidden aria-labelledby="pp-title">
   <h2 id="pp-title" class="vh">垫球</h2>
   <div class="casino-scroll house-page pp">
     <p id="pp-error" class="quiet is-warn" role="status" hidden></p>
     <section class="set-group"><header><h3>大师球留给谁</h3><span id="pp-now" class="quiet"></span></header>
       <div id="pp-goals" class="pp-goals" role="group" aria-label="大师球留给谁，点哪个选哪个，可以选几类"></div>
+      <div class="pp-switches pp-only"><label class="pp-switch"><input id="pp-noroam" type="checkbox" class="filter-toggle" role="switch" checked><span>不显示只有游走会中的</span></label></div>
       <div id="pp-table" class="pp-table" role="group" aria-label="K 值表，点一行就垫到它的前一球"></div>
       <div class="pp-switches"><label class="pp-switch"><input id="pp-eat" type="checkbox" class="filter-toggle" role="switch" checked><span>自动吃果</span></label><label class="pp-switch"><input id="pp-ding" type="checkbox" class="filter-toggle" role="switch" checked><span>到了叮一声</span></label></div></section>
     <section class="set-group"><header><h3>用谁垫</h3><span id="pp-calc-note" class="quiet" role="status"></span><button id="pp-calc" type="button" class="primary">开始计算</button></header>
-      <div class="pp-switches is-top"><label class="pp-switch"><input id="pp-raid" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">优先用团闪垫 <span class="info-tip" aria-hidden="true" data-tip="今天还有没抓到的团闪，就先用它垫，锁着的神兽不解开。和一键日常的「团闪留着垫球」同步。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-swap" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">自动换成更快的 <span class="info-tip" aria-hidden="true" data-tip="算出更快的就改锁它，原来那只放开，在一键扫荡里勾选了就会去抓。">ⓘ</span></span></label></div>
+      <div class="pp-switches is-top"><label class="pp-switch"><input id="pp-raid" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">优先用团闪垫 <span class="info-tip" aria-hidden="true" data-tip="今天的团闪自动放在最上面，先用它垫，已经有异色的也行，锁着的神兽不解开。和一键日常的「团闪留着垫球」同步。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-lend" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">团闪借助战 <span class="info-tip" aria-hidden="true" data-tip="用团闪垫时借 4 只好友的精灵，先借点了绿心的，用时也按借好的队伍算。一轮只借一波，中途不会被别的任务换走；自己退出来，借来的就没了，退出之前会先提醒。没有好友可借时也会提醒。关掉就只用训练家。这里只管「垫球」页。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-arceus" type="checkbox" class="filter-toggle" role="switch"><span class="btn-has-tip">优先用阿尔宙斯垫 <span class="info-tip" aria-hidden="true" data-tip="到了能抓阿尔宙斯的那一两天才用得上。它打一球比锁着的快，就先用它垫；会抓到它的那一球换别的代垫。战斗任务里开着阿尔宙斯，或者错过就赶不上下一次时，那一球就让它抓到。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-swap" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">自动换成更快的 <span class="info-tip" aria-hidden="true" data-tip="算出更快的就改锁它，原来那只放开，在一键扫荡里勾选了就会去抓。">ⓘ</span></span></label></div>
+      <p id="pp-auto" class="quiet pp-auto" role="status" hidden></p>
       <div id="pp-pads" class="pp-pads"></div><p id="pp-lock" class="quiet" hidden></p></section>
     <div class="pp-foot"><p id="pp-say" role="status"></p><button id="pp-go" type="button" class="primary">开始垫步</button></div>
   </div>
@@ -1133,10 +1146,10 @@
     <p id="house-error" class="quiet" role="status" hidden></p>
     <div data-house-pane="eggs" class="house-pane">
       <section class="set-group house-hero"><div><b id="egg-hero-title" class="house-big">正在看培育屋…</b><p id="egg-hero-sub" class="quiet" role="status"></p></div></section>
-      <section class="set-group"><header><h3>百变怪和辅助位</h3><button id="egg-combo-go" type="button" class="ghost">换组合</button></header><div id="egg-aides" class="house-slots"></div></section>
+      <section class="set-group"><header><h3>百变怪和辅助位</h3></header><div id="egg-aides" class="house-slots"></div></section>
       <section class="set-group"><header><h3>接下来 40 颗</h3><span class="quiet">点一颗看怎么才会闪</span></header>
         <div id="egg-cells" class="egg-cells" role="group" aria-label="接下来 40 颗蛋"></div>
-        <div class="egg-legend"><span><i class="is-sure"></i>异色亲代就闪</span><span id="egg-lg-pal"><i class="is-pal"></i><span id="egg-lg-pal-text">放异色百变怪才闪</span></span><span><i class="is-berry"></i>再喂靛莓果才闪</span><span id="egg-lg-twin"><i class="is-twin"></i>和前一颗是双胞胎</span></div>
+        <div class="egg-legend"><span><i class="is-sure"></i>异色亲代就闪</span><span><i class="is-pal"></i>要几阶的异色百变怪（闪百），喂靛莓果也行</span><span><i class="is-berry"></i>要喂靛莓果，写着阶数的两样都要</span><span id="egg-lg-twin"><i class="is-twin"></i>和前一颗是双胞胎</span></div>
         <div id="egg-tell" class="egg-tell" role="status"></div>
         <p id="egg-pace" class="quiet"></p></section>
       <section class="set-group"><header><h3>正在孵</h3><span id="egg-nest-n" class="quiet"></span></header><div id="egg-nests" class="egg-nests"></div></section>
@@ -1149,20 +1162,25 @@
         <div class="line"><button id="wish-now" type="button" class="primary" hidden>现在许愿</button><span id="wish-said" class="quiet" role="status"></span></div></div></section>
       <div id="wish-body" class="house-pane">
         <section class="set-group"><header><h3>接下来 20 次</h3><span class="quiet">一天一次，哪天不许就往后推一天</span></header><div id="wish-rows"></div>
-          <div class="egg-legend"><span><i class="is-pal"></i>至尊晶洞、必闪蛋</span></div></section>
+          <div class="egg-legend"><span><i class="is-pal"></i>至尊晶洞、必闪蛋</span></div><p id="wish-eggs" class="quiet" hidden></p></section>
         <section class="set-group"><header><h3>每天自动许愿</h3><input id="wish-auto" type="checkbox" class="filter-toggle" role="switch" aria-label="每天自动许愿"></header><p class="quiet">手里有基拉祈就行，不用放进培育屋。每天北京时间早上 7 点（夏令时 6 点）重新算一天，游戏页开着时到点就许。</p><p id="wish-note" class="quiet wish-note-lines" role="status"></p></section>
+        <section class="set-group"><header><h3>全部升级的那次，先换上四只</h3><input id="wish-raise" type="checkbox" class="filter-toggle" role="switch" aria-label="全部升级的那次，先换上四只" checked></header><p class="quiet">挑等阶最高、等级最低的，寄放位开了几个就换几只，许完马上换回原来的。在队伍里的、在地下的不动。</p><p id="wish-raise-who" class="quiet" role="status"></p></section>
       </div>
     </div>
     <div data-house-pane="nurse" class="house-pane" hidden>
       <section class="set-group house-hero"><header><h3>孵蛋托管</h3><input id="egg-keep-on" type="checkbox" class="filter-toggle" role="switch" aria-label="孵蛋托管"></header><p id="egg-keep-note" class="quiet" role="status"></p></section>
-      <section class="set-group"><header><h3>辅助组合</h3><span class="quiet">百变怪有自己的位置，两个辅助位都能放别的</span></header><p id="egg-combo-note" class="quiet" role="status"></p><div id="egg-combos" class="combos"></div>
-        <div id="egg-own" class="egg-own" hidden></div>
-        <details id="egg-combos-rest" class="combos-rest" hidden><summary id="egg-combos-rest-n"></summary><div id="egg-combos-idle" class="combos"></div></details></section>
+      <section class="set-group"><header><h3>排班表</h3><span class="quiet">接下来的蛋由谁来下</span></header><div id="egg-plan"></div></section>
       <section class="set-group"><header><h3>喂树果</h3></header>
         <div class="egg-feed"><img data-item="belue-berry" alt=""><span>靛莓果，只喂给差一点就闪的蛋 <small id="egg-stock" class="quiet"></small></span><label class="road-number"><span>至少留</span><input id="egg-keep-left" type="number" min="0" max="999" inputmode="numeric"></label><input data-egg-set="feed" type="checkbox" class="filter-toggle" role="switch" aria-label="喂靛莓果"></div>
         <div class="egg-feed"><img data-item="../ui/berry-sitrus" alt=""><span>加速果，先用便宜的 <small id="egg-speed-stock" class="egg-speed-stock"></small></span><label class="road-number"><span>每种留</span><input id="egg-speed-left" type="number" min="0" max="9999" inputmode="numeric"></label><input data-egg-set="speed" type="checkbox" class="filter-toggle" role="switch" aria-label="喂加速果"></div></section>
+      <section class="set-group"><header><h3>自动上闪百和比克提尼</h3><input data-egg-set="boost" type="checkbox" class="filter-toggle" role="switch" aria-label="自动上闪百和比克提尼"></header>
+        <p class="quiet">愿望单要的那颗只差一点机会时，才临时换到辅助位上。游戏规定放上后 4 小时不能动，到时换回原来的两只；换着的时候没有双胞胎，孵化也不加快。</p>
+        <p id="egg-boost-note" class="quiet" role="status"></p><button id="egg-boost-skip" type="button" class="ghost" hidden>不等了，这颗照常下</button></section>
+      <section class="set-group"><header><h3>收蛋带上差不多娃娃</h3><input id="egg-nurse-on" type="checkbox" class="filter-toggle" role="switch" aria-label="收蛋带上差不多娃娃"></header>
+        <p class="quiet">蛋孵好时，先把普通和异色的差不多娃娃放进寄放位再打开，每颗算一次，各满 25 次得一颗它的进化石。开完马上换回，不碰辅助位。</p>
+        <p id="egg-nurse-note" class="quiet" role="status"></p></section>
       <section class="set-group"><header><h3>愿望单</h3><span class="quiet">排在前面的先孵</span></header>
-        <p class="quiet">会闪的蛋按这里的次序来下。愿望单要的亲代在队伍里时会临时借用，下完蛋就归还。愿望单空着时照常下蛋，遇到能闪的就停下留给您。</p>
+        <p class="quiet">会闪的蛋按这里的次序来下：每个愿望先各孵一颗，都有了再从头轮，直到那一家放满。都放满了才由轮到的亲代下。愿望单要的亲代在队伍里时会临时借用，下完蛋就归还。愿望单空着时，遇到能闪的就停下留给您。</p>
         <div id="egg-wish" class="wish"></div>
         <div class="chips egg-sets"><label class="chip-check" title="不闪的那些蛋，优先补您还缺的普通精灵。只安排孵蛋，不自动进化"><input type="checkbox" data-egg-set="fill"><span>不闪的蛋用来补齐家族</span></label></div></section>
       <section class="set-group"><header><h3>市场热门</h3><span id="egg-market-time" class="quiet"></span></header><div id="egg-market-hot" class="opt-grid"></div><p class="quiet">今天异色交换里最抢手的，点一下加入愿望单。</p></section>
@@ -1231,8 +1249,8 @@
       <div id="compat-list"></div>
       <p id="compat-note" class="quiet" role="status">换了手机或浏览器后，点一下看看哪些功能能用。</p>
     </section>
-    <section class="set-group"><header><h3>导出日志</h3></header>
-      <p class="quiet">哪个功能出了问题，就点哪个，把导出的文件发给作者。日志包含该功能的设置、运行记录和相关存档数据，<strong>不含昵称和好友名字</strong>，也不会自动上传。</p>
+    <section class="set-group"><header><h3>导出日志</h3><button id="log-export-all" type="button" class="primary">导出全部功能</button></header>
+      <p class="quiet">哪个功能出了问题就点哪个；说不清是哪个，或者几个一起出问题，就点「导出全部功能」，全装进一个文件。按钮上的数字是记了几条。日志有这个功能的设置、运行记录、那一页当时的内容和相关存档，<strong>不含昵称和好友名字</strong>，也不会自动上传。</p>
       <div id="log-export-list" class="log-export-list"></div>
       <button id="log-export-copy" type="button" hidden>复制日志</button>
       <p id="log-export-status" class="loop-status" role="status"></p>
@@ -1253,10 +1271,9 @@
     </section>
     <section class="set-group"><header><h3>一键日常</h3><button id="daily-go" type="button" class="primary" disabled>现在就打</button></header>
       <div id="daily-parts" class="chips"></div>
-      <div id="daily-pad" class="daily-pad"><span id="daily-pad-pic"></span><div><b>团闪留着垫球</b><small id="daily-pad-note">日常不打今天的团闪，「垫球」页和「一键扫荡」优先用它垫。离换下一只不到 1 小时还没抓到，就直接打。</small></div><input id="daily-pad-on" type="checkbox" class="filter-toggle" role="switch" aria-label="团闪留着垫球"></div>
+      <div id="daily-pad" class="daily-pad"><span id="daily-pad-pic"></span><b class="btn-has-tip">团闪留着垫球 <span class="info-tip" aria-hidden="true" data-tip="日常不打今天的团闪，「垫球」页和「一键扫荡」优先用它垫。离换下一只不到 1 小时还没抓到，就直接打。">ⓘ</span></b><input id="daily-pad-on" type="checkbox" class="filter-toggle" role="switch" aria-label="团闪留着垫球"></div>
       <div id="daily-borrow" class="daily-borrow" hidden>
-        <div class="line"><span>团闪借好友</span><div id="daily-borrow-pick" class="seg" role="group" aria-label="团闪借谁的"></div></div>
-        <p id="daily-borrow-note" class="quiet"></p>
+        <div class="line"><span class="btn-has-tip">团闪借好友 <span class="info-tip" aria-hidden="true" data-tip="只管一键日常，「垫球」页和一键扫荡各有各的开关。先借绿心：先借点了绿心的好友，不够再借别的好友里最强的。借最强的：直接借所有好友里最强的，不管绿心。不借：只用您自己的两只，其余由游戏的训练家补上，不用好友的借用次数。">ⓘ</span></span><div id="daily-borrow-pick" class="seg" role="group" aria-label="团闪借谁的"></div></div>
         <p id="daily-borrow-warn" class="daily-borrow-warn" role="status" hidden></p>
       </div>
       <div id="daily-mine" class="daily-borrow" hidden>
@@ -1273,7 +1290,9 @@
         <h4>树果保持的效果</h4>
         <div id="berry-keep-list" class="chips"></div>
         <div class="line berry-keep-line">
-          <label>每种至少留 <input id="berry-keep-stock" type="number" min="0" step="1" value="5"> 个</label>
+          <label>每种保持 <input id="berry-keep-hours" type="number" min="1" max="8" step="1" value="1" inputmode="numeric" aria-label="树果效果保持几小时"> 小时</label>
+          <label>至少留 <input id="berry-keep-stock" type="number" min="0" step="1" value="5" inputmode="numeric"> 个</label>
+          <span id="berry-keep-when" class="quiet"></span>
         </div>
         <p id="berry-keep-note" class="quiet" role="status"></p>
       </div>
@@ -1320,7 +1339,7 @@
           <li><strong>黑鲁加进化石</strong> 夜晚时，城都的地下室、广播塔等室内地点也会掉落，自动选路已包含这些地点。</li>
           <li><strong>限时事件自动优化与原路返回</strong> 默认开启「限时战配队 ⓘ」补齐 6 人团战队伍；限时 Mega 触发时自动中断当前任务（含传说神兽捕捉）先打限时事件，打完自动原路返回；刷取途中遇五人群战或 NPC 训练家不再原地死等。</li>
           <li><strong>按预测走</strong> 后面每一场会遇到谁都能提前算出。刷野外的石头时，这条路上有目标就一直打过去；没有目标，才比较「继续走」和「重开」，选更快遇到目标的那个。同一颗石头有几章能刷时，也会自动换到更快的那章。预测和实际连续 2 次不符时，野外的石头先暂停，在「设置 → 预测校验」点「重新启用」后接着刷；定点、限时战和晶洞照常。</li>
-          <li><strong>限时 Mega 团体战</strong> 几场同时开着时，先打快关的那场。打开「吃雾莲果多留 1 小时」后，离关门不到 9 分钟还没打完就吃一个。游戏规定同一场雨只能续一次，续完要隔 1 小时才会再开。</li>
+          <li><strong>限时 Mega 团体战</strong> 在「刷取 → Mega 石」里选中就会自动去打，几场同时开着时先打快关的那场。离关门不到 9 分钟还没打完，会吃一个雾莲果多留 1 小时，在「设置 → 吃树果」里可以关掉或改保留数量。游戏规定同一场雨只能续一次，续完要隔 1 小时才会再开。</li>
           <li><strong>吃树果</strong> 在「设置」里打开「自动挑最划算的」后，按目标的真实出现率挑果子，差别很小时用便宜的或不吃。可以设剩几分钟补吃、每种至少留几个。</li>
           <li><strong>换回原来的队伍</strong> 刷定点石头要换队员时，会先记下原来的队伍，刷完或停下后换回去；中途自己换过队伍的话就不动。</li>
           <li><strong>确认获得弹窗</strong> 自动点掉获得 Mega 石和获得精灵的弹窗：抓到、孵出、换到、领到、兑换到的都算，停在哪一页都点，连着弹几张就点几张。离线结算、新手提示这类窗口，开着一分钟、您也没在操作时才关。要您选择或花钱的窗口不碰。</li>
@@ -1350,11 +1369,12 @@
           <li><strong>显示归来时间</strong> 在「派遣与预测」的标题右侧开启。游戏里地下通道每一栏的右上角会多一根金条，写明几点归来，颜色随时间填满；队伍回来后变成绿色的「可以领取了」。</li>
           <li><strong>计算核心</strong> 在「栏位排班计划」标题右侧选择 25%、50%、75% 或 100%，默认 50%，选过的会一直记着。多核设备预留一个逻辑核心给游戏，单核设备用一个线程。计算遇到超时会减少并发。用于限制空闲排班、十次排班和手动排班占用的计算核心，并记住选择；正在进行的计算不会被打断，下一轮生效。</li>
           <li><strong>透视上限层数</strong> 「空闲排班」「十次排班」和「手动排班」都有各自的「上限层数」按钮。点亮后可在右侧数字框填写正整数（如 350、500），该页签的透视与收益只计算到所填层数（含）：例如填 350，则 351 层及以上的至尊、传说等掉落不参与候选起点、优先级和最终收益。0、负数、小数或空值不生效；超过游戏总层数时按总层数计。手动排班开启后，起始层对比、掉落明细和模拟搜队都按上限计算，「自选层数」也不能超过上限。三个页签的开关和层数分别独立保存，互不跨页影响；顶部的「设置观看层数」也不受影响。关闭时恢复默认 430 层透视，实际模拟按队伍真实到达层数结算。</li>
+          <li><strong>应用以后的起始层</strong> 点「一键应用」会放好队伍，再选起始层。起始层要在游戏的「地下通道」画面上才能选：画面没打开时先记着，刷新网页也还在，画面一打开就选好，点「出发」的那一下再核对一次。您自己在画面上改过的，以您改的为准。派出以后，「探险结果」会写从第几层出发，和方案不同会标出来。</li>
           <li><strong>借助战</strong> 「空闲排班」「十次排班」和「手动排班」都有各自的「借助战」按钮，默认关闭。点亮后，每次计算前会读取好友名单，把当前能借的助战精灵加入候选。每队最多一只，每只每天限借一次，每位好友每天最多三只。点「一键应用」时会再核对一次，好友撤下或属性有变化时会说明原因。借用次数和每日团闪、精英的「借助战」是同一份。「十次排班」会尽量为借用助战的趟次准备只用自己精灵的备用队，需要时点「改用备用队」切换。</li>
           <li><strong>想要的奖励</strong> 平时至尊、传说优先。想要别的，就在这一排点选晶洞、糖果、进化道具、化石、碎片或钱，最多三样，先点的最要紧；算完会写明比平常多了多少、少了几颗至尊和传说。「全自动」也照这里选的派队。</li>
           <li><strong>起始层和节奏</strong> 从第 150 层出发，单趟用时只有从第 1 层出发的四分之一左右，奖励还多三成。「150 层起」让每支队伍都从 150 层出发，打不过的才降到打得过的最高一层。节奏有三种：「收益优先」取至尊、传说最多的排法，收益相同时选早跑完的；「省时间」在至尊和趟数不减、传说最多少一成的排法里，选最早跑完的；「限时」只排在您填的小时数内能回来的队伍。后两种会把远古、幽暗的栏位也用上，选了「始终排除」除外。菜单里每个方案都写明全程多久、几点跑完；有早一小时以上的方案时会单独提示。</li>
           <li><strong>自动禁招</strong> 默认打开。催眠粉、奇异之光这类变化招式不造成伤害，有时会让队伍少走几层，有时又帮得上忙，所以不是一律禁掉：每趟派出前把禁和不禁各算一遍，禁了更好的那一趟才禁。派出前自动禁掉，领取回来自动还原，没派出去或换了队伍也会还原；您原来禁的招式不变。</li>
-          <li><strong>全自动</strong> 默认关闭。打开后照上面的设置领取、派出、重排，每天接着跑；关掉面板、刷新页面都会继续，也不打断战斗。不派冒险队伍里的、伙伴和已保留的精灵，没点亮「借助战」就不借，不买栏位。连续两次没成功、换了账号时会停下并写明原因；同一份存档在另一个页面打开时，由那个页面继续。</li>
+          <li><strong>全自动</strong> 默认关闭。打开后照上面的设置领取、派出、重排，每天接着跑；关掉面板、刷新页面都会继续，也不打断战斗。「冒险队伍也派」打开时，冒险队伍和正在打首领、联盟的队员也照常派：派走时从仓库挑最强的补到同一个位置，回来后换回原位。不派伙伴和已保留的精灵，没点亮「借助战」就不借，不买栏位。游戏连着两次不让派、换了账号时会停下并写明原因，没算出来的隔一会儿再试，不会关；同一份存档在另一个页面打开时，由那个页面继续。</li>
           <li><strong>提前排班</strong> 位于「十次排班」中。今天的次数用完后可以点击，会用现在的仓库提前计算下一个游戏日的 10 趟，按巴黎时间零点开始出发计算。结果会保存，新的游戏日开始后即可一键应用。</li>
           <li><strong>导出 / 导入排班方案</strong> 「空闲排班」与「十次排班」的「清空」按钮右侧新增「导出」「导入」：点「导出」一键复制当前算好的排班文本（方便跨设备同步或备份），点「导入」粘贴即可立即恢复并一键应用。</li>
         </ul>
@@ -1366,7 +1386,7 @@
         <ul>
           <li><strong>一键吃满</strong> 在「页面 → 战斗页面」开启「口味窗口加「吃满」按钮」后，游戏的口味弹窗里，5 种彩色方块下方各有一个「吃满」；点一下就用已有方块吃到不能再吃为止，再点一次停止。</li>
           <li><strong>彩虹方块预测</strong> 「跟随详情页」会跟随游戏里打开的精灵详情。无法确认形态或个体时，请在列表里手动选择。也可扫描全盒。</li>
-          <li><strong>预测 / 扫描全盒</strong> 横向紧凑表单，单行以绿加红减徽章直出后续彩虹方块口味命中位置；下方「全部预测」折叠面板在刷新时自动保持展开状态。</li>
+          <li><strong>预测 / 扫描全盒</strong> 横向紧凑表单，单行以绿加红减徽章直出后续彩虹方块口味命中位置。</li>
         </ul>
       </div>
     </details>
@@ -1385,15 +1405,19 @@
           <li><strong>自动禁技能 ⓘ</strong> 在传说精英、精英联盟、一键扫荡中开启后，一键应用或扫荡出发时自动按推荐方案禁用变化技；击败、中途退出、切换其他战斗或刷新页面后自动原样复原初始技能状态。</li>
           <li><strong>借助战 ⓘ</strong> 用于传说精英、精英联盟、传说团体战和一键扫荡，默认「不借」。可以选择胜率低于 30%、50%、70% 或 100% 时借：先只用自己的宝可梦模拟，胜率低于所选数值才把好友助战加进来再算一次，胜率更高才借；达到所选数值就不借。扫荡时想靠助战达到胜率要求，请选不低于扫荡胜率的数值。一支队伍最多带一只，借来的不能禁招；打赢后归还，当天不能再借同一只。每位好友每天最多借 3 只，与地下通道、每日团闪共用次数。</li>
           <li><strong>一键扫荡与后台运行</strong> 传说神兽按 6 大地区分类多选（严格按精确形态独立判定，含合众<strong>盖诺赛克特 4 个卡带关卡</strong>），「胜率至少」自己填 1～100，低于它的先跳过；点亮「不看胜率，直接打」就多低都去打，输够「连输就跳过」的场数再换下一个。支持失败无限自动重打且无时间上限、<strong>「捕捉普通传说」</strong>（默认开启。先捉未捉的普通神兽，关闭后没捉过的神兽会跳过；游走队伍写入 5 号位，游走果不足 1 小时自动补吃。扫荡配队会排除正在挖矿和当前无法上阵的宝可梦，配队失败时跳过捕捉）、<strong>「捕捉异色」</strong>与<strong>「跳过宝石选择」</strong>；临时没能打成的目标会在打完别的之后再试，最多 3 次；跳过了哪些目标、为什么跳过，会列在开始按钮附近。所有选项自动记忆，收起悬浮窗后后台持续扫荡。</li>
-          <li><strong>垫球：看 K 值</strong> 在「战斗 → 垫球」。神兽、团闪、Mega 团、精英异色、阿尔宙斯共用一个抛球编号 K，每抛一球走一格，哪一格会中早就定好。表里写着后面每个会中的 K，和那一球哪几类能中。「大师球留给谁」点哪个选哪个，可以选几类，哪一类先会中就停在哪一球前面；想停在别的球，点表里那一行。</li>
+          <li><strong>垫球：看 K 值</strong> 在「战斗 → 垫球」。神兽、团闪、Mega 团、精英异色、阿尔宙斯共用一个抛球编号 K，每抛一球走一格，哪一格会中早就定好。表里写着后面每个会中的 K，和那一球哪几类能中。「大师球留给谁」点哪个选哪个，可以选几类，哪一类先会中就停在哪一球前面；想停在别的球，点表里那一行。某一类后面写着名字的（比如「普通神兽：闪电鸟」），是只有那一只抛得多了才会中，打同类别的不会中。写着「保底」的，是拿今天的团闪一直垫，垫到那一球它必中。「不显示只有游走会中的」默认打开，把只有游走神兽会中的行收起来；目标里选了「游走神兽」时照列。</li>
           <li><strong>垫球：要吃果</strong> 写着「要吃果」的球，只有吃着蔓莓果（机会 ×1.25）或金蔓莓果（×1.5）去打才会中。果子只对每日团闪、普通神兽、游走神兽有用。开着「自动吃果」时，这些球也会被选上，等您进去打那一球，插件先替您吃一颗够用的；关掉就只在您正吃着果时才列出来，也不会自动选。</li>
           <li><strong>垫球：用谁垫</strong> 点「开始计算」，插件用您现在的宝可梦给每只配一支打得最快的队伍，在副本里真打几轮，算出多久抛一球，快的排上面。选一只来垫；打过几球以后，时间会按您这台的实际速度重新换算。选中的那只会锁住：一键扫荡、限时首领、一键日常都不去打它，您自己去打也会先停住战斗弹窗问一声。再点一下就解锁。</li>
-          <li><strong>垫球：开始垫步</strong> 只用选的那只一直打，到选好的 K 的前一球停下来，退回原来的地图，叮一声（可以关掉），页面上方写明下一球留给谁，由您自己去抓。垫之前在做的任务会接着做，但不会去碰那一球。途中有一球会抓到垫的那只时，换另一只代垫那一球；谁抛都会中的那一球，会先停在它前面。停下以后，路上碰到没抓过的卡比兽、洛托姆这类定点，打赢也会用掉那一球，所以会先把战斗停住。</li>
+          <li><strong>垫球：开始垫步</strong> 只用选的那只一直打，到选好的 K 的前一球停下来，退回原来的地图，叮一声（可以关掉），页面上方写明下一球留给谁，由您自己去抓。垫之前在做的任务会接着做，但不会去碰那一球。途中有一球会抓到垫的那只时，换另一只代垫那一球；谁抛都会中的那一球，会先停在它前面。停下以后，路上碰到游走神兽，或者没抓过的卡比兽、洛托姆这类定点，打赢也会用掉那一球，所以会先把战斗停住，弹窗让您选「先打它」还是「继续停着」。这时换一只来垫、开关自动吃果，停着的那一球都不变。</li>
+          <li><strong>垫球：边垫边模拟</strong> 垫球、一键扫荡时，「配队模拟」里别的模式照常能翻、能算，「算最低养成」也行；先点了模拟再开始垫也可以。垫球只有换首领、配队时才要算，两边同时要算就排队，一个一个来。垫球时可以把算好的阵容应用到别的首领，正在用来垫的那只不行，招式也先不自动禁；一键扫荡自己一直在换队伍，要停下来才能应用，算好的阵容会留着。</li>
           <li><strong>垫球抓</strong> 在「战斗 → 一键扫荡」的「抓捕方式」里选。先把勾选的精英 1–5 阶、第 6 阶闪光挑战和联盟打一圈，这些不抛球；再把勾选里要抓的放在一起排：每个会中的球给谁、前面用谁垫，各种次序都算一遍，取总用时最短的。比如只有游走能中的那一球先抓游走的，什么都能中的留给别的。抓到一只、解开了新的挑战，就先去打完，再回来接着抓。</li>
           <li><strong>垫球抓：用谁垫</strong> 点「开始计算」，给每只配一支打得最快的队伍，在副本里真打几轮，算出多久抛一球；不点也行，开始扫荡时会先算。没勾选的只拿来垫，不会去抓。每一行右边写着排在第几个 K 抓，下面写着先后和大概要多久。</li>
           <li><strong>垫球抓：锁住一只一直垫</strong> 打开「锁住最快的来垫」，算完时间就锁住最快的那只：只拿来垫，不会抓它，直到您自己解锁。和「垫球」页是同一把锁。「自动换成更快的」默认打开（两页都有，是同一个开关），后面算出更快的就改锁它，关掉就一直锁着原来那只；换锁时原来那只放开，在扫荡里勾选了就会去抓；快不到 5% 的不换，正在垫步时不换，新解锁的要先算过时间。自己在「垫球」页选了一只不是最快的，这个开关会关掉，以您选的为准。垫的时候仍是哪只最快就用哪只。每日团闪和 Mega 团会换，抛了很多球、每球机会涨过 5% 的留不久，这几种都不锁。会抓到它的那一球，自动换别的代垫。普通神兽对同一只抛满 250 球后，每多抛一球机会涨 0.1%，会越来越常换；精英异色一直是 1%。</li>
-          <li><strong>垫球：优先用团闪垫</strong> 默认打开。「垫球」页、「一键扫荡」和一键日常的「团闪留着垫球」同步，改一处都变。只要今天还有没抓到的团闪，就先用它垫，不管它是不是最快；锁着的神兽不会因此解开，会抓到团闪的那一球换锁着的来垫。没打算抓团闪时，对它抛满 150 球保底的那一下照抛，白得一只，再用下一个地区的接着垫。一键日常：您锁了一只来垫以后才把团闪留着，没锁就照常每天去打；自己动过开关的按您选的。离换下一只不到 1 小时还没抓到，日常照旧直接去打。</li>
-          <li><strong>垫球抓：要注意的</strong> 切走页面或最小化时会先退出那场，免得游戏回来一口气补打、把会中的球抛过头；一直挂着请打开「最小化保持在线」。游戏的「自动捕捉」要开着。想对着一只一直打到抓到为止，把「抓捕方式」换成「反复打」。</li>
+          <li><strong>垫球：优先用团闪垫</strong> 默认打开。今天的团闪会自动放在最上面，写着「🔒 自动」，不用选、不用先算，直接就能开始。异色您已经有了的那只也能拿来垫，抓到只换成经验；一键日常不打它。没有能用的时候会写明为什么。「垫球」页、「一键扫荡」和一键日常的「团闪留着垫球」同步，改一处都变。只要今天还有没抓到的团闪，就先用它垫，不管它是不是最快；锁着的神兽不会因此解开，会抓到团闪的那一球换锁着的来垫。没打算抓团闪时，对它抛满 150 球保底的那一下照抛，白得一只，再用下一个地区的接着垫。一键日常：您锁了一只来垫，或者第一次用团闪垫步以后，才把团闪留着，不然照常每天去打；自己动过开关的按您选的。离换下一只不到 1 小时还没抓到，日常照旧直接去打。</li>
+          <li><strong>垫球：团闪借助战</strong> 用团闪垫时借不借好友的精灵，「垫球」页和「一键扫荡」各有一个开关，默认都开；总览里的「团闪借好友」只管一键日常。点「开始计算」时会先照真的去借、配好队，再算打一球要多久。从开始垫到要停的那一球算一轮，一轮只借一波：输了重打、刷新网页都不用再借，路闪和别的任务也等这一轮垫完再换。途中有一球会抓到团闪时例外：会先退出来，让别的代垫这一球，再回去重新借。一键日常借着好友打团闪时也一样，别的任务等它打完，只有刚等到时段的异色能先去。中途自己退出来，借来的就没了；点离开、直接去开糖果工厂或对战塔之前，都会先问一声，您自己进去打的也问。离开页面太久，游戏回来会一口气补打，可能抛过头，这时会先退出来再重新借。半路反复进出的，连着借 3 次以后先用训练家补位，每半小时多 1 次。没有好友可借、或者借不满时会提醒您。</li>
+          <li><strong>垫球：刷新过网页</strong> 「抛到第几球停」会存起来。网页中途刷新、崩溃过，垫球没有接上，只要您还在打那一只或者又进去打，到了那一球照样先退出来，叮一声。存 6 小时，重新开始垫步就换成新的。</li>
+          <li><strong>垫球：优先用阿尔宙斯垫</strong> 默认关着，「垫球」页和「一键扫荡」是同一个开关。阿尔宙斯每期只有护盾破了以后的一两天能抓，那时每打赢一次也抛一球，和别的首领共用 K。打开后会自动放在最上面；它打一球比锁着的快就先用它垫，会抓到它的那一球换别的代垫。「战斗任务」里开着阿尔宙斯，或者错过这一次就赶不上下一次时，那一球就让它抓到。关着时扫荡不拿它垫；您在「垫球」页自己点它，照样用它。</li>
+          <li><strong>垫球抓：要注意的</strong> 切走页面或最小化时会先退出那场，免得游戏回来一口气补打、把会中的球抛过头；打开「最小化保持在线」就不用退，最小化了照样垫。游戏的「自动捕捉」要开着。想对着一只一直打到抓到为止，把「抓捕方式」换成「反复打」。</li>
           <li><strong>盖诺赛克特卡带</strong> 在「传说精英」的合众列表选水流、闪电、火焰或冰冻卡带，可单独模拟普通捕捉和异色捕捉。</li>
           <li><strong>状态卡和连输就跳过</strong> 扫荡时最上面显示正在打谁、胜率、连输几场、每个球抓到的机会。同一个目标连输您设的场数、一个球都没扔出，就换下一个，原因列在下面。</li>
           <li><strong>最低养成</strong> 打不过时，算出每只要练到几级几阶、要多少糖果和宝石。算出来的是够用的练法，不一定是最省的。</li>
@@ -1418,7 +1442,7 @@
       <summary>培养：宝石　背包：卖道具 <span class="help-arrow" aria-hidden="true"></span></summary>
       <div class="help-copy">
         <ul>
-          <li><strong>批量合成</strong> 把常见的合成少见、少见的合成稀有，也可以自己选一种和次数。确认前会列出明细。</li>
+          <li><strong>批量合成</strong> 把常见的合成少见、少见的合成稀有，也可以自己选一种和次数。确认前会列出明细。切到别的标签页时先等着，回来接着合。</li>
           <li><strong>升阶还差多少宝石</strong> 选好目标阶数，每只精灵会写明够不够、还差几颗。点「合成」，先列出用掉什么、合出什么、还剩多少，确认后才动手；合好的宝石会替它留着，别的合成不会用到，点「不留了」取消。满级而且宝石够时可以直接点「升阶」。</li>
           <li><strong>在游戏里升阶</strong> 精灵详情页缺宝石、但能用低一档的合出来时，会多一个「合成宝石并提升等阶」按钮。</li>
           <li><strong>卖道具</strong> 读取背包可售道具，支持多选、自定义数量或点「数量拉满」自动逐项卖出。打开「保留 10%」后，每种留下现在数量的 10%（不满 1 个算 1 个），其余才卖；当天再卖一次，之前留的数量不会变少，第二天重新算。卖的时候不用停在商店页。</li>
@@ -1454,8 +1478,8 @@
           <li><strong>亲友优化</strong> 异色团体战的队伍窗口里，「一键优化」旁边多一个带绿心的「亲友优化」。先借点了绿心的好友，空位由别的好友里最强的补满，都借不到才用训练家；没点过绿心就直接借所有好友里最强的。算好后先用游戏程序模拟几十场，给出胜率和多久打赢一场。一队最多一只 Mega，撞上时会放弃其中一只，并写明放弃了谁、为什么。点「放进队伍」才会换队伍，开始团体战时才用掉今天的借用机会。</li>
           <li><strong>交换界面筛选</strong> 在交换页的「异色」和「想要的异色」里，「初始形态」只保留进化链的第一阶段和无进化链的精灵；「未收集」只在「想要的异色」里提供。两者可和地区、稀有度及搜索一起用。到「页面 → 交换界面」可分别显示或隐藏这两个按钮。</li>
           <li><strong>主动交换判定</strong> 「预告能否换成」默认开启。在「我的交换」中，每笔挂单的「撤回交换」右侧显示「判定通过 · 待结算」「判定未通过」或「暂无判定」。实际成交以游戏结算为准。「写明存几限几」也默认开启：选自己的异色去交换时，每一格写着这个家族手里存几只、游戏最多让留几只；只剩一只的标黄，换走会少了进化用的标红。</li>
-          <li><strong>自动重挂</strong> 在游戏「交换 → 我的交换」里。预计到期退回的挂单，替您撤回再挂一次。先填「最多可损失手续费」，到了上限就改为等免费退回。「到期退回的直接重挂」默认关闭，打开后不管稀有度、机会高低和还剩多久，都马上撤回再挂；提前撤回不退手续费，每次都计入上限。您在游戏的哪一页都行：它在后台一直看着挂单，有要重挂的才借交换页用十几秒，做完马上送回您原来那页；没有要做的就不切页。您正在点、打字或开着窗口，别的自动任务正用着页面，或战斗里有选择要处理时，它会先等；它做到一半时，别的任务也会等它。网页在后台标签页或最小化时不操作，除非打开了保活。</li>
-          <li><strong>自动交换清单</strong> 在「自动重挂」下面。选好拿出去的精灵和想换来的种类，填上「最多花费手续费」，有空的交换位就自动配一对挂上，挂之前先写出机会、用时和手续费。换到的打勾，用完就停。也可以按条件选（地区、属性、是否收集过、市场热门等），符合的以后自动更新；用条件选出来的，不会动在队伍里、留作别用、只有一只或最强的那只。填好上限就自动开始。「有更高形态的」只挑您已有更高形态的低段，例如有雷丘时的皮卡丘，只剩一只也会拿出去；普通和异色分开算，升过阶的仍然留着。想换来的先挑以后还能多次进化的，一样的先挑容易换到的。点「排除未知图腾」「排除多丽米亚」「排除彩粉蝶」就不换它们。3D 龙那三只（多边兽、多边兽２型、多边兽乙型）按条件选和一键加都不会碰，要拿出去请自己在格子里点。</li>
+          <li><strong>自动重挂</strong> 在游戏「交换 → 我的交换」里。预计到期退回的挂单，替您撤回再挂一次。先填「每日最多损失」，到了上限就改为等免费退回。「到期退回的直接重挂」默认关闭，打开后不管稀有度、机会高低和还剩多久，都马上撤回再挂，也不限次数；提前撤回不退手续费，每次都计入上限。没打开它时，同一对一天最多重挂 3～8 次，早 7 点重新计，点「清零」也会重新计。您在游戏的哪一页都行：它在后台一直看着挂单，有要重挂的才借交换页用十几秒，做完马上送回您原来那页；没有要做的就不切页。您正在点、打字或开着窗口，别的自动任务正用着页面，或战斗里有选择要处理时，它会先等；它做到一半时，别的任务也会等它。网页在后台标签页或最小化时不操作，除非打开了保活。</li>
+          <li><strong>自动交换清单</strong> 在「自动重挂」下面。选好拿出去的精灵和想换来的种类，填上「每日最多花费」，有空的交换位就自动配一对挂上，挂之前先写出机会、用时和手续费。换到的打勾，用完就停。也可以按条件选（地区、属性、是否收集过、市场热门等），符合的以后自动更新；用条件选出来的，不会动在队伍里、留作别用、只有一只或最强的那只；刷石临时换下的、「只练这几只」里的、替它留了宝石的、标着「留着进化」的异色，也都不动。「跳过」只跳过这一对，别的精灵照样会试。填好上限就自动开始。「有更高形态的」只挑您已有更高形态的低段，例如有雷丘时的皮卡丘，只剩一只也会拿出去；「有更低形态的」反过来，只挑您还有更低形态的高段，例如有皮卡丘时的雷丘。普通和异色分开算，升过阶的仍然留着；两个一起用时，同一家的低段和高段不会都拿走。想换来的先挑以后还能多次进化的，一样的先挑容易换到的。点「排除未知图腾」「排除多丽米亚」「排除彩粉蝶」就不换它们。3D 龙那三只（多边兽、多边兽２型、多边兽乙型）按条件选和一键加都不会碰，要拿出去请自己在格子里点。</li>
           <li><strong>挂单前预估</strong> 在游戏的挂单确认窗口里写出换成的机会、大约多久，以及今天几点挂最好。</li>
           <li><strong>寄养中满级时间与跳过喂果动画</strong> 在「页面 → 培育屋页面」设置。满级时间默认开启，每次进入培育屋计算一次、停留时只更新倒计时；新增「跳过喂果动画」开关（默认关闭），开启后在培育屋喂树果直接跳过吃果动画、瞬间结算进度。</li>
           <li><strong>跳过治疗、开晶洞、升阶动画</strong> 「页面」里有三个开关：「跳过治疗动画」「跳过开晶洞动画」「跳过升阶动画」，默认都关。打开后替您点游戏自己的「跳过」，开出的宝石、升到的阶数照常停在屏幕上，等您自己关。</li>
@@ -1486,12 +1510,15 @@
           <li><strong>闪光图鉴</strong> 在「异色 → 闪光图鉴」。每个进化家族一行：绿框是图鉴已点亮，黄框是手里有前一阶的异色、进化就能补，虚线灰色是没有。每只都按您手里现在实际有几只来算，一只只能走一条进化路。进化要什么写在下面，点「看这只」直接打开它。要再抓的会写去哪拿：野外哪几条路、占多少、挑不挑时间天气；手里有没有能当亲代的；今天的每日团闪、本周对战塔的蛋是不是它；神兽去哪打。上面可以按地区、按怎么拿来挑，也能一键加进路闪愿望单。神兽和任务精灵不算进游戏的图鉴数量，单独一类。</li>
           <li><strong>寻找洛托姆</strong> 在路闪的精灵列表里搜 479，可查看本体和五个家电形态的地点、时段、天气和定点解锁条件。只想要本体时，在愿望单选「只要这一种」。已获得某种家电形态的异色不代表已获得普通形态。选地区时按图鉴归属筛选：选卡洛斯只看卡洛斯图鉴里的，会去最合适的地方抓。</li>
           <li><strong>路闪树果</strong> 路闪会按每个地区的闪光率选择星桃果，比较稀有度果子与谜芝果的组合。只自动使用在「怎么抓」里点亮且超过保留数量的树果。当前路线的特殊现象和城镇问号格可能随换图消失。列表展示接下来最多 32 个闪点，没有排到不等于全天都没有机会。</li>
+          <li><strong>路闪：等时段</strong> 您选的，和愿望单里指名的那只，要到某个时段才遇得到时，点亮「怎么抓」里的「等时段」。快到它时先去联盟等，联盟里不会用掉场次；会早走三场，换图慢一点也赶得上。等的时候，扫荡、日常这些不打野怪的任务照样做，快到点再换回来；刷石、任务道具、洛托姆、定点循环会用掉场次，要等抓完。愿望单里的最多等 12 小时，等的工夫里后面还有一场能碰到同一家族就不等；按条件加的整类不等。时段真的开始了才离开，多出来的几场先在别的图打掉。</li>
+          <li><strong>路闪：离开页面</strong> 切走、最小化或关掉网页再回来，游戏会在原来的图上一口气补打，可能一下打过您要抓的那一场。有手选的、或者愿望单里指名的在前面时，回来会先去联盟里补打，场次不动，补完接着去抓，并写明离开了多久。按条件加的整类、顺便抓的不护着。要一直挂着请打开「最小化保持在线」。</li>
           <li><strong>路闪：快到时提醒</strong> 打开「路闪预测」后，离下一只异色还差 20 场时会响一声，并写明准备抓谁。场数和要不要响在「怎么抓」最下面的「提前提醒」里改，改了就一直记着，填 0 是不提醒。这时先别切走或最小化：页面一停，游戏回来后会在原来的地图上把落下的场次一口气补打完，来不及去目标那里。一定要切走的话，先在「设置」里打开「最小化保持在线」「静音保活」「刷新网页后接着做」。</li>
-          <li><strong>路闪：全自动和愿望单</strong> 打开「全自动」后，每只异色先抓您为那一场选定的，没选就按愿望单从上往下找。愿望单可以按家族、未收集、市场热门加入。同一个家族的异色放满以后，再抓会被游戏换成经验，所以这样的会自动跳过，改抓下一个；您选定的那只遇到这种情况也会写明。不会改动您的队伍，吃果子要另外点亮。第一次打开会先说明封号风险。选择「去最快的图刷场次」后，先试灰色徽章前三场野怪就重开的跑法，再和整图路线比较。每种至少测 12 场，按含重开在内的每 K 用时自动择快。靠近闪点时优先抓目标。下面的「愿望单外的也抓，稀有的先轮着来」默认打开：愿望单里碰不到的那一场，也换图去抓，不留给灰色徽章的波波和拉达；先挑几乎必抓的，每个家族轮一次，先轮稀有的，再少见，再常见，放满了会换成经验的自动跳过。选了「抓没收集的」时，先抓没收集的，没有了才轮。除了您点亮的蔓莓果，不为它们吃别的果子（选「什么都抓」时按您点亮的吃）；也不打断列表里别的任务。当前路线已经生成的特殊现象会优先保留。「有图鉴但没留的家族」指图鉴里有过异色、现在整个家族一只异色都没留的；愿望单能加，选人时也能排在前面。全自动会记住上次开没开，重新打开网页后照样接着。</li>
-          <li><strong>蛋屋：蛋</strong> 在「异色 → 蛋屋」。第几颗蛋会不会闪早就定好了，这里一格一颗列出后面 40 颗：绿的由异色亲代来下就闪；黄的还要在辅助位放上异色百变怪（放在百变怪自己的位置不算）；紫的还要在下蛋之前喂靛莓果。点一格，会写明这颗抽到多少、差在哪、现在轮到谁来下。放着吉利蛋这类时会有双胞胎，第二颗跟着第一颗，左边是虚线。时间跟着设置走：打开「加速果」时按喂果子算，库存喂完改回每颗约 4 小时；加速果不缩短孵化。</li>
-          <li><strong>蛋屋：许愿</strong> 有基拉祈就能每天许一次，不用放进培育屋，每天北京时间早上 7 点（夏令时 6 点）重新算一天。第几次得什么早就定好，等着不会跳过，哪天不许就往后推一天。这里列出后面 20 次各得什么、最早是哪天，至尊晶洞和必闪蛋标成黄的。奖励按等阶最高的那只基拉祈算。打开「每天自动许愿」，游戏页开着时到点就许。必闪蛋是谁按您现在的收藏算，没有异色的家族优先。</li>
-          <li><strong>蛋屋：托管</strong> 打开后自动放百变怪和亲代、打开孵好的蛋，会闪的蛋按愿望单来下。百变怪有自己的位置，不占辅助位，放普通的就能下蛋；异色百变怪放到辅助位才加异色机会。两个辅助位按组合来放：每种组合写的是主要那只，另一只自动配出异色最多的。影响蛋的几种（异色百变怪、吉利蛋这类、孵出来等级高的、比克提尼、蒂安希）放上以后 4 小时内动不了，其余随时能取，但正在找的东西从头算。「自动挑」按您的精灵和加速果库存，挑一天出异色最多的组合，比现在的好一成以上才换。组合右上角的「禁」点亮后，自动就不会选它，您自己点它照样能用；放了也没好处的会收到「现在用不上的」里。</li>
-          <li><strong>蛋屋：愿望单和亲代</strong> 「全部未收集」把进化后才有的也算进去，比如有伊布、没有水伊布，也会孵伊布。同种亲代优先用空闲的，需要时会临时借用队员，可能影响正在进行的战斗，下完那颗蛋马上归还，换下来的亲代也会换回去。愿望单空着时照常下蛋，遇到能闪的就停下留给您：先把百变怪从它的位置拿下来；异色百变怪在辅助位上时，就把会下蛋的先请出来。有异色却用不上时，愿望单会写明原因，比如在地下通道里、在交换里，或者是赌场奖品不能下蛋。</li>
+          <li><strong>路闪：全自动和愿望单</strong> 打开「全自动」后，每只异色先抓您为那一场选定的，没选就按愿望单从上往下找。愿望单可以按家族、未收集、市场热门加入。同一个家族的异色放满以后，再抓会被游戏换成经验，所以这样的会自动跳过，改抓下一个；您选定的那只遇到这种情况也会写明。不会改动您的队伍，吃果子要另外点亮。第一次打开会先说明封号风险。选择「去最快的图刷场次」后，先试灰色徽章前三场野怪就重开的跑法，再和整图路线比较。每种至少测 12 场，按含重开在内的每 K 用时自动择快。靠近闪点时优先抓目标。下面的「愿望单外的也抓，稀有的先轮着来」默认打开：愿望单里碰不到的那一场，也换图去抓，不留给灰色徽章的波波和拉达；先挑几乎必抓的，每个家族轮一次，先轮稀有的，再少见，再常见，放满了会换成经验的自动跳过。选了「抓没收集的」时，先抓没收集的，没有了才轮。除了您点亮的蔓莓果，不为它们吃别的果子（选「什么都抓」时按您点亮的吃）；也不打断列表里别的任务。当前路线已经生成的特殊现象会优先保留。「盒子里没有的闪」是让每种都能有一只，缺几只抓几只，图鉴里有没有过都算。手里一只异色顶一种，它自己，或者它能进化成的：只有一只走路草时会再抓三只，留着进化成臭臭花、霸王花、美丽花，一共四只；只有霸王花时会去抓走路草、臭臭花。互相变不了的形态各算各的，比如洛托姆和五种家电、花蓓蓓的颜色、南瓜精的尺寸。彩粉蝶的花纹、高傲雉鸡和火炎狮的雌雄也各算一种，进化成哪种由游戏定，同一种有两只以后才会换别的，所以可能要多抓几只；花纹只算您所在时区能进化出的那几种。Mega 样子不算一种。培育屋、地下通道里的和挂着交换的算有，家族放满了的跳过；愿望单能加，选人时也能排在前面。以前加过「有图鉴但没留的家族」的，路闪这边自动换成它。全自动会记住上次开没开，重新打开网页后照样接着。</li>
+          <li><strong>蛋屋：蛋</strong> 在「异色 → 蛋屋」。第几颗蛋会不会闪早就定好了，这里一格一颗列出后面 40 颗：绿的由异色亲代来下就闪；黄的要在辅助位放够阶的异色百变怪（「Ⅲ闪百」就是至少 Ⅲ 阶，放在百变怪自己的位置不算），或者喂靛莓果；紫的要在下蛋之前喂靛莓果，写着「Ⅲ+莓」的两样都要；「Ⅴ+比」是 Ⅴ 阶闪百再加比克提尼，「Ⅴ比莓」是还要喂果。辅助位放着比克提尼时，低一阶的闪百也够。点一格，会写明这颗抽到多少、差在哪、现在轮到谁来下。放着吉利蛋这类时会有双胞胎，第二颗跟着第一颗，左边是虚线；第二颗也用掉一个编号，所以放上、取下它，后面每一颗都会往前或往后挪，这里按现在放着的算。时间跟着设置走：打开「加速果」时按喂果子算，库存喂完改回每颗约 4 小时；加速果不缩短孵化。</li>
+          <li><strong>蛋屋：许愿</strong> 有基拉祈就能每天许一次，不用放进培育屋，每天北京时间早上 7 点（夏令时 6 点）重新算一天。第几次得什么早就定好，等着不会跳过，哪天不许就往后推一天。这里列出后面 20 次各得什么、最早是哪天，至尊晶洞和必闪蛋标成黄的。奖励按等阶最高的那只基拉祈算。打开「每天自动许愿」，游戏页开着时到点就许。抽到「寄放的各升几级」那一次，会先换上等阶最高、等级最低的几只（最多四只），许完马上换回，页面会提前写出是哪天、换上谁；在游戏里自己点许愿不会换。必闪蛋直接画出是哪只异色；它按您现在的收藏算，没有异色的家族优先，所以收了新的异色以后可能换成别的。</li>
+          <li><strong>蛋屋：托管</strong> 打开后自动放百变怪和亲代、打开孵好的蛋，会闪的蛋按愿望单来下。百变怪有自己的位置，不占辅助位，放普通的就能下蛋；异色百变怪放到辅助位才加异色机会，放在百变怪自己的位置不加。辅助位放谁由您自己定，托管不动；只有打开「自动上闪百和比克提尼」，才会为愿望单要的、差一点机会才闪的那颗临时换上，过 4 小时换回原来的两只。「排班表」一行一次下蛋：再过几颗、大概多久、闪不闪、由谁来下、要换谁或喂果；要几阶的异色百变怪才闪的也写出来。近的 6 次都列，后面只列能闪的。</li>
+          <li><strong>蛋屋：收蛋带上差不多娃娃</strong> 在「蛋屋 → 托管」最下面打开，不开托管也能用。点开蛋的那一刻差不多娃娃在培育屋里，它的进化石进度就加 1，普通和异色各满 25 次各得一颗，要先通关卡洛斯。蛋孵好时，插件把它们放进寄放位、打开蛋、马上换回原来的几只。有空位就用空位；没空位时先保证下一颗还是原来那只来下，再临时换走别的。辅助位一律不碰。打开它就会自动打开孵好的蛋，两颗都拿到后自动关掉。</li>
+          <li><strong>蛋屋：愿望单和亲代</strong> 「全部未收集」把进化后才有的也算进去，比如有伊布、没有水伊布，也会孵伊布。「有图鉴但没留的家族」找图鉴里有过异色、现在一只都没留的；它们没有异色亲代，只有谁来下都闪、或者喂靛莓果就闪的那几颗能孵到。同种亲代优先用空闲的，需要时会临时借用队员，可能影响正在进行的战斗，下完那颗蛋马上归还，换下来的亲代也会换回去。愿望单空着时照常下蛋，遇到能闪的就停下留给您：先把百变怪从它的位置拿下来；异色百变怪在辅助位上时，就把会下蛋的先请出来。有异色却用不上时，愿望单会写明原因，比如在地下通道里、在交换里，或者是赌场奖品不能下蛋。</li>
         <li><strong>自动练级：自选名单</strong> 在「培养 → 自动练级」。队伍和培育屋共用一份「只练这几只」，点一下加入，用箭头排先后。只认您选中的那一只，同家族的其他成员不会进来。名单练满后默认停下，也可以改成「练别的」。名单空着时按默认的次序：有等阶的异色、其他异色、有等阶的普通、其余的，同一档里阶数高、等级高的在前。</li>
           <li><strong>自动练级：队伍</strong> 野外打赢一场，队里每只都拿一整份经验。选好同时练几只，插件就把队里练满的、最弱的几只换成要练的，练满一只换下一只，其余的当打手不动。名单里的在排队时，会顶掉队里没满级、又不在名单里的。这是游戏的规则：路上换的队员，到下个宝可梦中心或重开这一章时才上场，在那之前换下来的照常打。「伙伴也跟着换」打开时，伙伴练满了就换成队里最该练的那只。十分钟里打输两次会自动少带一只。关掉时，原来的队伍、预设和伙伴都放回去；您自己换过队伍，就按您换的来。打神兽、联盟、活动和爬塔时不给经验，它也不动队伍。</li>
           <li><strong>自动练级：培育屋</strong> 练级只用寄放位，辅助位上的精灵完全不动。有空位就放进去，没有空位时换下练满的、或者不在名单里的。选中的那只在出战、预设队伍、伙伴、地下通道或辅助位时，会写明它在哪，腾出来马上放。放不进去就隔十分钟再试。阿尔宙斯、酋雷姆、洛托姆、盖诺赛克特、代欧奇希斯这类一次只能放一个形态，练满一个再换下一个。名单空着时，糖果由同地区同家族没满级的平分，家里有异色就挂异色。下一颗蛋会闪时，等它下来再换。</li>
@@ -1518,16 +1545,17 @@
           <li><strong>悬浮窗</strong> 屏幕边上的闪光电电虫可以拖到四边；点它打开或收起面板，收起后任务继续在后台运行。面板右上角三个按钮依次是：锁定（没锁时点外面会自动收起）、按住拖动、收起。左下角和右下角可以拉伸大小，双击拖动按钮恢复默认位置和大小。</li>
           <li><strong>设置：外观</strong> 背景有游戏同款、磨砂玻璃、全透明、石墨黑、纸白五种，第一次打开是全透明；磨砂和全透明可以调底色深浅。导航可以放左侧或顶部。</li>
           <li><strong>设置：显示哪些功能</strong> 点掉不用的功能，导航里就不再显示；按住导航图标拖动可以换位置。</li>
-          <li><strong>总览</strong> 最上面是每小时收益，按最近一小时算，卖道具的钱和买来的糖果不算。「今日待办」列出今天和本周还没做的，点「去」打开游戏里对应的页面。「树果保持」在后台任务里开，按效果选，再填至少留几个，效果快到时自动补一个，开着就一直保持；不够时等着，有了再吃。</li>
+          <li><strong>总览</strong> 最上面是每小时收益，按最近一小时算，卖道具的钱和买来的糖果不算。「今日待办」列出今天和本周还没做的，点「去」打开游戏里对应的页面。「树果保持」在后台任务里开，按效果选，再填保持几小时（1～8）、至少留几个，开着就一直保持：填 1 是快到时补一颗，填 2 以上是剩到少一小时就补满，比如填 8 就一直在 7～8 小时之间，一颗也不白费；不够时等着，有了再吃。</li>
           <li><strong>总览：战斗任务</strong> 要占用战斗的都在这里：拖动排好优先级，点亮要参加的，再点「开始」；开着时按钮变成红色的「停止」，旁边写着正在做哪一项。上面的能做时，打完当前这一场就换过去，做完再回来。打开以后只有您能关：您手动做别的、换了存档时它先等着，之后接着排；停在哪一步、为什么，日志里都有。把正在做的那一项点灭，打完手上这一场就换下一项。没开列表、只是单独点开始时，几样也能一起开：后点的先做，先开的打完手上这一场就让开，等它做完或在干等时自动接着做；路闪到点了随时插进来，抓完再接着。糖果工厂中途离开会作废，所以会等它打完。</li>
-          <li><strong>传说超级团体战</strong> 每周二开放（巴黎时间），一周有两三只，在「刷取 → Mega 石 → 限时首领」里分开写进度。点「先打它」换先后，点立绘是不打它。从抓普通的开始，接着精英 I 到 V，最后抓异色。每打一档之前都先模拟出最合适的队伍放进去，面板没打开也会在后台算；现在的队伍已经够好就不换。连输 5 场会停两小时。</li>
-          <li><strong>阿尔宙斯</strong> 每期从周五开始，打开开关后从头到尾自己打：第一面护盾每天出手 3 次；护盾破了去抓普通的，每球约 1%；自己抓到以后打第二面护盾，每天 3 次，每次换没出过手的，按正在打的那一条属性挑相克的；第二面也破了，打精英 I 到 V，最后抓异色。精英 I 到 IV 的至尊宝石按您选的属性领，没选就拿第一种。打护盾不占用战斗。</li>
+          <li><strong>传说超级团体战</strong> 每周二开放（巴黎时间），一周有两三只，在「战斗 → 限时首领」里分开写进度。先把一只从头打到尾，再打下一只；哪只连输 5 场或者模拟一场都赢不了，就歇两小时，先打别的。点「先打它」换先后，点立绘是不打它。从抓普通的开始，接着精英 I 到 V，最后抓异色。每打一档之前都先模拟出最合适的队伍放进去，面板没打开也会在后台算；现在的队伍已经够好就不换。连输 5 场会停两小时。</li>
+          <li><strong>阿尔宙斯</strong> 每期从周五开始，打开开关后从头到尾自己打：第一面护盾每天出手 3 次，刚打出去就刷新网页、断网的，会先和服务器对一遍，漏记的补上再接着打；护盾破了去抓普通的，每球约 1%；自己抓到以后打第二面护盾，每天 3 次，每次换没出过手的，按正在打的那一条属性挑相克的；第二面也破了，打精英 I 到 V，最后抓异色。精英 I 到 IV 的至尊宝石按您选的属性领，没选就拿第一种。打护盾不占用战斗。</li>
           <li><strong>总览：一键日常</strong> 点亮哪几项就打哪几项：方块首领、糖果工厂、每日团闪。打每一项之前都会用「配队模拟」按当时在电脑里的精灵重新算一支队伍放进去，不用您先选；方块首领会打开游戏的团体战页，照原本的动画打完两场，每场约两分半，打完点掉结算、回到您原来那页。先开糖果工厂，它自己打的时候就把方块首领两场打完，不用一样一样等。每日团闪约 1% 一球，150 球内必中，一直打到抓住为止，可能要几个小时；它排在最后，随时能停，球数接着算。开打前自动配队，「团闪借好友」有三种选法：「先借绿心」不够再借别的好友；「借最强的」不管绿心；「不借」只用自己的两只，其余由训练家补上。好友的借用次数和地下通道、精英、扫荡的「借助战」共用，两边都开时会提醒您可能不够分。您当天自己在队伍窗口里用「亲友优化」放好的，照用您的。打着的时候地下通道照样自动派出，自己的精灵被派走了会换别的补上。今天的异色您已经有了，就不打（抓到只会换成经验）。游戏每天可以重抽一次地区，还能重抽时，这里和游戏「活动」页的卡片上会写明重抽会换成谁；要重抽请在开打之前。地下通道自动派出开着时，可以选「等糖果和方块打完」：每天重置后先把点亮的这两项打完，再排班派队，免得强的先被派走、少拿糖果。打开「团闪留着垫球」后，日常不打今天的团闪，留给「一键扫荡」的垫球抓；离换下一只不到 1 小时还没抓到，就不留了，直接打。</li>
           <li><strong>总览：后台任务</strong> 不占用战斗，可以和战斗任务同时开：不看战斗打得快、地下通道自动派出、孵蛋托管、自动重挂、自动交换清单、树果保持。点名字打开它的设置。「不看战斗打得快」会关掉战斗动画，先用一两分钟让游戏记住没有动画的速度，再停在进度页接着打，大约快五成。别的页面随便点；回到战斗页停手几秒会自动切走。关掉后动画照原样还回去。</li>
           <li><strong>设置：保活与接续</strong> 「刷新网页后接着做」也在这里。「最小化保持在线」要和「静音保活」「刷新网页后接着做」一起开，打开后先点一下游戏页面。最小化后游戏会自动切到「进度」页，窗口回来再切回去；刚好停在某个特效里时会自动刷新一次接着打；遇到没打过的馆主、剧情礼物或选择，游戏会停下来等您回来。</li>
-          <li><strong>设置：导出和导入</strong> 「导出设置」把所有页面的选项存成一个文件：页面开关、交换、战斗和扫荡、刷取、地下通道、孵蛋和路闪愿望单、喂糖、总览任务、外观等。换手机、换浏览器或重装插件后，点「导入设置」选这个文件，可以点灭不想要的几类。文件存不下来时用「复制成文字」和「粘贴」。会自己跑的任务和自动交换导入后都是关着的，要您自己再打开；保留的精灵、置顶好友、交换清单只在同一个账号里导入。导入前会留一份现在的设置，点「退回导入前的设置」就能换回来。</li>
-          <li><strong>设置：存档备份</strong> 每 15 分钟和每天各存一份，只存在这台电脑的浏览器里。读到的存档比上一份少了东西时会停下来等您确认，不会覆盖旧的。只能导出，不能恢复。</li>
-          <li><strong>设置：导出日志</strong> 哪个功能出了问题，就点哪个，把导出的文件发给作者。日志不含昵称和好友名字，也不会自动上传。</li>
+          <li><strong>设置：导出和导入</strong> 「导出设置」把所有页面的选项存成一个文件：页面开关、交换、战斗和扫荡、刷取、地下通道、孵蛋和路闪愿望单、喂糖、总览任务、外观等。换手机、换浏览器或重装插件后，点「导入设置」选这个文件，可以点灭不想要的几类。文件存不下来时用「复制成文字」和「粘贴」。导入时正在跑的任务会先停下，换好以后自动刷新游戏页，新设置从头生效；只导入外观时不停任务，也不刷新；会自己跑的任务、自动许愿和自动交换导入后都是关着的，要您自己再打开；保留的精灵、置顶好友、交换清单只在同一个账号里导入；锁着垫球的那只和目标 K 不带，导入后还是您现在的。导入前会留一份现在的设置，点「退回导入前的设置」就能换回来。</li>
+          <li><strong>设置：存档备份</strong> 每 15 分钟和每天各存一份，只存在这台电脑的浏览器里。读到的存档比上一份少了东西时会停下来等您确认，不会覆盖旧的。有几个账号时只列现在这个，点列表最下面可以看另一个账号的。只能导出，不能恢复。</li>
+          <li><strong>设置：导出日志</strong> 按功能分成 41 项，每一页、每种任务各一项。哪个功能出了问题就点哪个，把导出的文件发给作者；说不清是哪个时点「导出全部功能」，全装进一个文件。每份里有这个功能的设置和改动、运行记录（最近 300 条）、那一页当时的内容、相关存档，还有当时在跑哪些任务。日志不含昵称和好友名字，也不会自动上传。</li>
+          <li><strong>在线人数</strong> 面板最下面显示现在有多少人在用，以及其中和您同一个版本的人数。开着游戏页时，插件每 4 分钟向统计服务器报一次，只有一个随机编号和插件版本号，没有账号、昵称和存档，服务器也不保存网络地址。10 分钟没报就算离线，同一个浏览器只算一个。点一下人数，可以看各版本有多少人、最近 24 小时到 30 天的变化，所有人看到的都一样。服务器连不上时不显示人数，不影响别的功能。</li>
           <li><strong>自动适配与云端更新</strong> 后台静默校验游戏静态规则，变动了会在 Mega 石、游戏城、战斗各自那一页的最上面写红字；每 3 小时自动检测新版，有更新时定时弹窗提醒，电脑端支持一键覆盖安装，手机端自动加速下载 ZIP。更新都带作者的签名，下载站点改过的包装不上。只提供正式版更新，可回退到最近 8 个旧正式版，最早到重构版 1.0。</li>
         </ul>
       </div>
@@ -1564,7 +1592,19 @@
 </section>
   </div>
 </div>
-<footer class="panel-foot"><span id="foot-version"></span><span>完全免费，请勿花钱购买</span></footer>
+<footer class="panel-foot"><span id="foot-version"></span><button id="foot-online" type="button" title="点开看各版本人数和人数变化" hidden></button><strong>完全免费，请勿花钱购买</strong></footer>
+<dialog id="online-view" aria-labelledby="online-title">
+  <header><h2 id="online-title">在线人数</h2><button id="online-close" type="button" aria-label="关闭">✕</button></header>
+  <p id="online-note" role="status"></p>
+  <div id="online-body" hidden>
+    <p class="ov-now"><b id="online-all"></b> 人在线<span id="online-peak"></span></p>
+    <h3>各版本人数</h3>
+    <ul id="online-versions"></ul>
+    <div class="ov-head"><h3 id="online-trend">人数变化</h3><div id="online-ranges" role="group" aria-label="看多长时间"><button type="button" data-range="day">24 小时</button><button type="button" data-range="week">7 天</button><button type="button" data-range="month">30 天</button></div></div>
+    <div class="ov-plot"><div id="online-plot" role="img" tabindex="0"></div><div id="online-tip" hidden></div><p id="online-empty" hidden>记录还不够，过一阵再来看。</p></div>
+    <p class="ov-foot">10 分钟内开着游戏页的算在线，同一个浏览器只算一个，仅供参考。</p>
+  </div>
+</dialog>
 <dialog id="craft-confirm" aria-labelledby="craft-confirm-title">
   <h2 id="craft-confirm-title">确认合成宝石</h2>
   <p id="craft-confirm-summary"></p>
@@ -1610,18 +1650,15 @@
   </div>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">1.0.17 更新公告</h2>
+  <h2 id="release-notes-title">1.1.6 更新公告</h2>
   <ol>
-    <li>地下通道适配游戏 v0.6.401：守卫层的至尊、传说晶洞重新算准，新的招式威力规则也算进去了。游戏更新后变慢的计算恢复到原来的速度。</li>
-    <li>地下通道的阿尔宙斯：游戏现在每场会自动换成克制对手的形态，排班已经照这样算；同色的各个形态一天只派一次，保留其中一只就都不派。</li>
-    <li>地下已经不再出树果，「想要的奖励」里去掉了树果。</li>
-    <li>获得精灵的弹窗：停在哪一页都会自动点，写着「太棒了！」的也点，连着弹几张就点几张。</li>
-    <li>一键日常：游戏里有窗口挡着时，方块首领会写明在等什么；弹窗点掉后接着打剩下的次数。</li>
-    <li>每日团闪：「重新抽取」旁边写明会换成谁，已有异色的会注明，对应的立绘上标「下一个」。</li>
+    <li>修复 1.1.5 时不时卡一下：开着孵蛋托管时隔一阵就顿住，打开蛋屋也会，仓库里精灵越多卡得越久。现在和以前一样快，算出来的结果不变。</li>
+    <li>修复阿尔宙斯护盾没打满 3 次：刚打出去就刷新网页、断网时，服务器已经记了一次，游戏没记上，再打就提示「今天已经攻击过了」，停住不打。现在出手前先和服务器对一遍，漏记的补上，接着派没出过手的打满。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
 </dialog>
 <script src="compat.js"></script><script src="compat-panel.js"></script>
-<script src="elite-site.js"></script><script src="elite-raise.js"></script><script src="elite-story.js"></script><script src="tower-pen-panel.js"></script><script src="limit-panel.js"></script><script src="pad-plan.js"></script><script src="pad-panel.js"></script><script src="pad-page.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="home-panel.js"></script><script src="settings-panel.js"></script><script src="predict-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="gem-plan.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-plan.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="wishlist.js"></script><script src="egg-combos.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="dex-panel.js"></script><script src="train-panel.js"></script><script src="settings-file.js"></script><script src="task-panel.js"></script><script src="panel.js"></script><script src="shell.js"></script>
+<script src="elite-site.js"></script><script src="elite-raise.js"></script><script src="elite-story.js"></script><script src="tower-pen-panel.js"></script><script src="limit-panel.js"></script><script src="pad-plan.js"></script><script src="pad-panel.js"></script><script src="pad-page.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-panel.js"></script><script src="home-panel.js"></script><script src="log-map.js"></script><script src="settings-panel.js"></script><script src="predict-panel.js"></script><script src="coyote-model.js"></script><script src="coyote-qrcode.js"></script><script src="coyote-ws.js"></script><script src="coyote-control.js"></script><script src="gem-plan.js"></script><script src="craft-panel.js"></script><script src="sell-panel.js"></script><script src="loop-panel.js"></script><script src="candy-plan.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="wishlist.js"></script><script src="egg-panel.js"></script><script src="road-shiny/panel.js"></script><script src="road-shiny/embedded.js"></script><script src="update-mirrors.js"></script><script src="update-panel.js"></script><script src="panel-notices.js"></script><script src="dex-panel.js"></script><script src="train-panel.js"></script><script src="settings-file.js"></script><script src="task-panel.js"></script><script src="panel.js"></script><script src="shell.js"></script>
+<script src="online-view.js"></script>
 </body></html>

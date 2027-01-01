@@ -90,10 +90,10 @@
     return { where: other ? 'away' : 'gone', mon: other };
   }
 
-  // 要留意的理由：team 在队伍里，kept 留作别的队伍（含存好的预设队伍），only 只有这一只，best 同种里没有等级和阶数都不比它低的
-  function flagger(game) {
-    const save = game.S, team = new Set(save.team), presets = [save.teamSets, save.link?.stash?.teamSets].flatMap(sets => Array.isArray(sets?.list) ? sets.list.flat() : []);
-    const kept = new Set([...window.SpiderTrainHeld || [], ...Object.values(save.eventTeams || {}).flat(), ...Object.values(save.teamAway || {}).flat().map(row => row?.[0]), ...presets, save.buddy?.uid, ...window.SpiderMineReservedUids?.() || []]);
+  // 要留意的理由：team 在队伍里，kept 留作别的队伍（含存好的预设队伍），gem 宝石页替它留着宝石，grow 图鉴里还有没点亮的要靠它进化，only 只有这一只，best 同种里没有等级和阶数都不比它低的
+  function flagger(ns) {
+    const game = ns.Game, save = game.S, grows = window.SpiderTradeKeep?.grower?.(ns) || (() => false), holds = window.SpiderGemPlan?.readHolds?.(save.trainer.id + ':' + save.trainer.since) || {}, team = new Set(save.team), presets = [save.teamSets, save.link?.stash?.teamSets].flatMap(sets => Array.isArray(sets?.list) ? sets.list.flat() : []);
+    const kept = new Set([...window.SpiderTrainHeld || [], ...window.SpiderEggHeld || [], ...window.SpiderRoamTeam?.() || [], ...Object.values(save.eventTeams || {}).flat(), ...Object.values(save.teamAway || {}).flat().map(row => row?.[0]), ...presets, save.buddy?.uid, ...window.SpiderMineReservedUids?.() || []]);
     const kin = {}, kinOf = mon => kin[mon.id + (mon.shiny ? 's' : '')] ||= [];
     for (const mon of game.ownedMons()) if (mon) kinOf(mon).push(mon);
     return mon => {
@@ -101,6 +101,8 @@
       const flags = [];
       if (team.has(mon.uid)) flags.push('team');
       if (kept.has(mon.uid)) flags.push('kept');
+      if (holds[mon.uid]?.target > (mon.rank || 0)) flags.push('gem');
+      if (grows(mon)) flags.push('grow');
       if (!others.length) flags.push('only');
       else if (!others.some(other => other.level >= mon.level && (other.rank || 0) >= (mon.rank || 0))) flags.push('best');
       return flags;
@@ -121,14 +123,17 @@
     return parents[id] || parents[ns.FORMS?.baseOf?.(id)] || [];
   }
 
-  // 手里已有更高形态的：有异色雷丘才算异色皮卡丘，普通和异色各算各的。挂着的那几只要换出去了，不算有
-  function outgrown(ns) {
-    const found = new Set();
-    const climb = (id, tail) => {
-      for (const from of parentsOf(ns, id)) if (!found.has(from + tail)) { found.add(from + tail); climb(from, tail); }
-    };
-    for (const kind of new Set(ns.Game.ownedMons().filter(Boolean).map(mon => mon.id + (mon.shiny ? 's' : '')))) climb(parseInt(kind, 10), kind.endsWith('s') ? 's' : '');
-    return mon => found.has(mon.id + (mon.shiny ? 's' : ''));
+  // 同一条进化链上，手里更高的（above）和更低的（below）是哪几只：有异色雷丘才算异色皮卡丘，普通和异色各算各的。挂着的那几只要换出去了，不算有
+  function kinOf(ns) {
+    const groups = new Map(), above = new Map(), below = new Map(), push = (map, key, uids) => map.set(key, [...map.get(key) || [], ...uids]);
+    for (const mon of ns.Game.ownedMons()) if (mon) push(groups, mon.id + (mon.shiny ? 's' : ''), [mon.uid]);
+    for (const [kind, uids] of groups) {
+      const tail = kind.endsWith('s') ? 's' : '', found = new Set();
+      const climb = id => { for (const from of parentsOf(ns, id)) if (!found.has(from + tail)) { found.add(from + tail); climb(from); } };
+      climb(parseInt(kind, 10));
+      for (const low of found) { push(above, low, uids); if (groups.has(low)) push(below, kind, groups.get(low)); }
+    }
+    return mon => { const key = mon.id + (mon.shiny ? 's' : ''), up = above.get(key) || [], down = below.get(key) || []; return { higher: up.length > 0, lower: down.length > 0, above: up, below: down, same: groups.get(key)?.filter(uid => uid !== mon.uid) || [] }; };
   }
 
   // 以后还能进化几次：呱呱泡蛙 2，冰伊布 0
@@ -147,8 +152,8 @@
 
   // 能拿出去换的全部精灵
   function readBox(ns) {
-    const game = ns.Game, last = game.roadLastUid(), flagsOf = flagger(game), hasHigher = outgrown(ns);
-    return game.S.mons.filter(mon => !game.tradeBlock(mon, { last }) && game.tierIndex(mon.id) < 3).map(mon => ({ ...card(ns, mon), flags: flagsOf(mon), higher: hasHigher(mon) }));
+    const game = ns.Game, last = game.roadLastUid(), flagsOf = flagger(ns), kin = kinOf(ns);
+    return game.S.mons.filter(mon => !game.tradeBlock(mon, { last }) && game.tierIndex(mon.id) < 3).map(mon => ({ ...card(ns, mon), flags: flagsOf(mon), ...kin(mon) }));
   }
 
   // 能要的全部种类；uids 是选好要拿出去的，用其中最抢手的一只估算换到的机会
@@ -171,7 +176,7 @@
 
   // 清单里选好的精灵和种类现在的情况，以及两两相配的结果
   function readDesk(ns, uids, wants) {
-    const game = ns.Game, market = ns.WorldTrade, save = game.S, rule = ns.CONFIG.WORLD_TRADE, orders = allOrders(save), flagsOf = flagger(game);
+    const game = ns.Game, market = ns.WorldTrade, save = game.S, rule = ns.CONFIG.WORLD_TRADE, orders = allOrders(save), flagsOf = flagger(ns);
     const last = game.roadLastUid(), pairs = {};
     const gives = uids.map(uid => {
       const { where, mon, twins } = whereIs(game, uid);

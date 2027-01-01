@@ -14,10 +14,13 @@
   const opens = at => at ? when.format(at) + ' 开放' : '还没有公布时间';
   const TIERS = ['', '精英 I', '精英 II', '精英 III', '精英 IV', '精英 V', '抓异色'];
   const keyOf = (kind, s) => kind + '|' + (s.reg || s.id || '') + '|' + (s.tier ?? '');
-  const resting = (kind, s) => { const item = rest.get(kind); return item && item.key === keyOf(kind, s) && item.until > Date.now() ? item.text : ''; };
-  const giveUp = (kind, s, text) => { rest.set(kind, { key: keyOf(kind, s), until: Date.now() + 2 * HOUR, text }); globalThis.SpiderLog?.note('home', '战斗任务：' + text); };
+  // 传说超级团体战一周有几只，各歇各的：一只打不过不耽误打别的
+  const slotOf = (kind, s) => kind === 'titan' ? 'titan:' + (s?.id || 0) : kind;
+  const tired = () => [...rest].flatMap(([slot, item]) => slot.startsWith('titan:') && item.until > Date.now() ? [[Number(slot.slice(6)), item.tier]] : []);
+  const resting = (kind, s) => { const item = rest.get(slotOf(kind, s)); return item && item.key === keyOf(kind, s) && item.until > Date.now() ? item.text : ''; };
+  const giveUp = (kind, s, text) => { rest.set(slotOf(kind, s), { key: keyOf(kind, s), tier: s.tier || 0, until: Date.now() + 2 * HOUR, text }); globalThis.SpiderLog?.note(kind === 'raid' ? 'raid' : 'boss', text); };
 
-  const read = () => reading ||= main('boss-state').then(data => { if (data && !data.error) { now = data; readAt = Date.now(); } }, () => {}).finally(() => { reading = null; });
+  const read = () => reading ||= main('boss-state', { tired: tired() }).then(data => { if (data && !data.error) { now = data; readAt = Date.now(); } }, () => {}).finally(() => { reading = null; });
   const state = kind => now && Date.now() - readAt < 60000 ? now[kind] : null;
 
   async function leave(kind, force) {
@@ -31,14 +34,14 @@
     await read();
   }
   async function go(kind, options) {
-    rest.delete(kind);
-    const reply = await main('boss-go', { kind, ...options });
+    rest.delete(slotOf(kind, state(kind)));
+    const reply = await main('boss-go', { kind, tired: tired(), ...options });
     await read();
     if (!reply?.ok) return { error: reply?.error || '游戏没有回应' };
     return {};
   }
   // 在打的时候盯着连输。连着输就离开，免得一直白打
-  const sweepOwns = (kind,s) => kind === 'titan' && !!globalThis.SpiderSweepOwnsZone?.(s?.id);
+  const ARCEUS = 493, sweepOwns = (kind,s) => ['titan','arceus'].includes(kind) && !!globalThis.SpiderSweepOwnsZone?.(kind === 'arceus' ? ARCEUS : s?.id);
   async function guard() {
     if (!globalThis.SpiderSave?.read()?.adv) return;
     await read();
@@ -49,20 +52,32 @@
       const s = state(kind);
       if (sweepOwns(kind,s) || !s?.running || s.lost < LOSE || !ours.has(kind)) continue;
       ours.delete(kind);
-      giveUp(kind, s, '连输 ' + s.lost + ' 场，先停下。换支更强的队伍再试');
+      giveUp(kind, s, (kind === 'titan' ? s.name : '') + '连输 ' + s.lost + ' 场，先停下。换支更强的队伍再试');
       await leave(kind);
     }
   }
   // 限时首领那一块要看的
   globalThis.SpiderBosses = { get now() { return now; }, refresh: read, main };
   // 阿尔宙斯精英档的宝石：战斗任务里打开了阿尔宙斯，就按玩家选的属性领
-  const gems = async () => { if (now?.arceus?.picks?.length && globalThis.SpiderTasks?.uses?.('arceus')) { const reply = await main('boss-gems', {}); if (reply?.got?.length) globalThis.SpiderLog?.note('home', '阿尔宙斯：领了 ' + reply.got.length + ' 颗至尊宝石'); } };
+  const gems = async () => { if (now?.arceus?.picks?.length && now.arceus.gem && globalThis.SpiderTasks?.on && globalThis.SpiderTasks.uses('arceus')) { const reply = await main('boss-gems', {}); if (reply?.got?.length) globalThis.SpiderLog?.note('boss', '阿尔宙斯：领了 ' + reply.got.length + ' 颗至尊宝石'); } };
   // 只管自己开打的；玩家自己进去打的不插手
-  const ours = new Set();
-  const enter = (kind, options) => go(kind, options).then(reply => { if (!reply.error) ours.add(kind); return reply; });
+  // 哪几场是自己开的。存在标签页里：刷新后接着打的也照样盯着连输
+  const OURS = 'spiderBossOurs', kept = (() => { try { return JSON.parse(sessionStorage.getItem(OURS)) || []; } catch { return []; } })();
+  const ours = new class extends Set {
+    keep() { try { sessionStorage.setItem(OURS, JSON.stringify([...this])); } catch {} }
+    add(kind) { super.add(kind); this.keep?.(); return this; }
+    delete(kind) { const had = super.delete(kind); this.keep(); return had; }
+  }(kept);
+  // 配队要十几秒。真要进去前再问一次：玩家这时可能已经停了、点灭了
+  const halted = (kind, own) => !own && !!globalThis.SpiderTasks?.wants && !globalThis.SpiderTasks.wants(kind === 'raid' ? 'daily' : kind);
+  const enter = (kind, options) => { if (halted(kind, options?.own)) { globalThis.SpiderLog?.note(kind === 'raid' ? 'raid' : 'boss', '配队时停了，不进去打'); return Promise.resolve({ stopped: true }); } return go(kind, options).then(reply => { if (!reply.error) ours.add(kind); return reply; }); };
 
   /* ---------- 每日团闪：归在一键日常里 ---------- */
   let preparing = '';
+  // 一轮垫球借一波，打到目标的前一球为止。好好垫完的不计；半路退出来又进去的，连着能借 3 次，以后每半小时多 1 次，只拦一会儿一进出
+  const LENDS = 'spiderRaidLends', TIMES = 3, MORE = 1800000;
+  const lends = s => { let old = null; try { old = JSON.parse(localStorage.getItem(LENDS)); } catch {} const key = s.reg + '|' + s.id + '|' + (s.end || 0), now = Date.now(); return old?.key === key && old.at <= now ? { key, left: Math.min(TIMES, old.left + (now - old.at) / MORE), at: now } : { key, left: TIMES, at: now }; };
+  const lendWait = s => Math.max(0, 1 - lends(s).left) * MORE, lendUse = (s, n = 1) => { const now = lends(s); try { localStorage.setItem(LENDS, JSON.stringify({ ...now, left: Math.min(TIMES, now.left - n) })); } catch {} };
   // 一键扫荡也会打团闪：是它开的，一键日常就先不管，免得两边抢
   const BY = 'spiderRaidBySweep';
   // 扫荡一直在来问状态；两分钟没来问，就当它不管了
@@ -84,24 +99,51 @@
       return { pending:!!s.wait, running: !!s.running, ready: !s.running && !s.why && !s.done && !stop, done: !!s.done, reg: s.reg, foe: s.id, name: s.name, note: s.running ? ball : stop || (s.done || s.why ? s.why : s.tried ? ball : s.name + '，约 1% 一球' + (s.next ? '。重抽会换成 ' + s.next : '')) };
     },
     // 开打前先配队：自己最强的，加上借好友的。玩家今天自己在窗口里定过的就照用
-    async start({ borrow = 'hearts' } = {}) {
-      const s = state('raid');
+    // own：拿来垫球的，已经有这只异色也打
+    async start({ borrow = 'hearts', own = false } = {}) {
+      const s = state(own ? 'raidPad' : 'raid');
+      // 借来的四只离开这一场就没了，所以每次进场都重新借。一会儿一进出的先不借，免得把好友的次数用光
+      const wait = borrow !== 'none' && s?.reg && !s.running ? lendWait(s) : 0, tell = text => { globalThis.SpiderLog?.note('raid', text); if (own) globalThis.SpiderPad?.remind(text); };
+      if (wait) { borrow = 'none'; tell('刚才进出' + s.name + '太勤，这次先用训练家补位，免得把好友的次数借光。' + Math.ceil(wait / 60000) + ' 分钟后再进会接着借'); }
+      let lentNow = 0;
       if (s?.reg && !s.running && (!s.byHand || borrow === 'none')) {
         preparing = '正在给每日团闪配队';
         try {
           const got = await globalThis.SpiderFriendRaid.auto({ reg: s.reg, borrow });
-          globalThis.SpiderLog?.note('home', '每日团闪配队：' + (got.ok ? (borrow === 'none' ? '不借好友，' : '') + (got.hearts ? '绿心好友 ' + got.hearts + ' 只，' : '') + '好友 ' + got.friends + ' 只' + (got.fill ? '，训练家补 ' + got.fill + ' 只' : '') + (got.rate == null ? '' : '，模拟胜率 ' + Math.round(got.rate * 100) + '%') : '没借到好友的：' + got.error));
-        } catch (error) { globalThis.SpiderLog?.note('home', '每日团闪配队没成功：' + error.message); }
+          if (got.ok && borrow !== 'none') { const lent = lentNow = got.hearts + got.friends; if (lent) { lendUse(s); if (own && !got.fill) globalThis.SpiderPad?.remind('借到 ' + lent + ' 只好友，这一轮垫完之前一直用它们。中途退出这一场，借来的就没了'); } if (got.fill) tell((lent ? '好友的精灵只借到 ' + lent + ' 只，其余由训练家补位，会慢一些' : '没有好友的精灵可借了，由训练家补位，会慢很多') + (got.note ? '。' + got.note : '')); }
+          globalThis.SpiderLog?.note('raid', '每日团闪配队：' + (got.ok ? (borrow === 'none' ? '不借好友，' : '') + (got.hearts ? '绿心好友 ' + got.hearts + ' 只，' : '') + '好友 ' + got.friends + ' 只' + (got.fill ? '，训练家补 ' + got.fill + ' 只' : '') + (got.rate == null ? '' : '，模拟胜率 ' + Math.round(got.rate * 100) + '%') : '没借到好友的：' + got.error));
+        } catch (error) { globalThis.SpiderLog?.note('raid', '每日团闪配队没成功：' + error.message); }
         finally { preparing = ''; }
       }
-      return enter('raid', { borrow: borrow !== 'none' });
+      const reply = await enter('raid', { borrow: borrow !== 'none', own });
+      // 没进去成：这一波没用上，不算
+      if ((reply.stopped || reply.error) && lentNow) lendUse(s, -1);
+      return reply;
+    },
+    // 垫球算打一球要多久：先照真的去借、配好队，再拿那支去打。正在打的就用场上那几只
+    async pace({ reg, foe, lend, ms }) {
+      const save = globalThis.SpiderSave?.read(), event = save?.adv?.event, target = { raid: reg, foe };
+      let friends = 0, note = '';
+      if (event?.raid && !event.fete) { target.own = (save.eventTeams?.['raid:' + event.reg] || []).filter(uid => save.mons.some(mon => mon.uid === uid)); target.allies = save.raids?.allies || []; friends = target.allies.filter(mon => String(mon?.uid).startsWith('rl-f-')).length; }
+      else {
+        const got = await globalThis.SpiderFriendRaid.pick({ reg, borrow: lend ? 'hearts' : 'none' });
+        if (got.error) return { error: got.error, lent: !!lend };
+        target.own = got.team.own.map(mon => mon.uid); target.allies = got.team.allies; friends = got.count.hearts + got.count.friends; note = got.count.note;
+      }
+      return { ...await globalThis.SpiderTrueRate.handle({ options: { target, ms, pace: true } }), friends, lent: !!lend, note };
     },
     leave: () => { ours.delete('raid'); return leave('raid'); },
     // 一键扫荡用：先占住，一键日常就不会来抢；打完或不打了再放开
-    async handle({ op }) {
+    async handle({ op, solo }) {
+      // 垫球时不问状态，靠这一句一直占着，不然过两分钟就被当成一键日常在打
+      if (op === 'keep') { bySweep(true); return {}; }
+      // 这一轮垫完了：刚才借的那一波不算进「进出太勤」里
+      if (op === 'round') { await read(); const s = state('raidPad'); if (s?.reg && !s.running) lendUse(s, -1); return {}; }
       if (op === 'start') {
         bySweep(true);
-        const reply = await this.start({ borrow: globalThis.SpiderTasks?.borrow });
+        // 「垫球」页和一键扫荡各有各的开关；总览里那个只管一键日常
+        const { lend, sweepLend } = globalThis.SpiderPad?.prefs || {};
+        const reply = await this.start({ borrow: (solo ? lend : sweepLend) === false ? 'none' : 'hearts', own: true });
         if (reply.error) bySweep(false);
         return { ...reply, ...this.state('sweep') };
       }
@@ -121,6 +163,8 @@
       if (!s) return { note: '正在读取' };
       const stop = !s.running && resting('arceus', s), end = s.end ? '，还剩 ' + span(s.end - now.now) : '';
       const more = { foe: s.foe, detail: s };
+      // 是垫球、扫荡在打它，不是这一项自己在做：报成「正在做」会把那边打断
+      if (s.running && sweepOwns('arceus', s)) return { ...more, reserved: true, note: '一键扫荡、垫球正在打它' + end };
       if (s.running) return { ...more, running: true, note: (s.tier ? TIERS[s.tier] || '' : '第 ' + ((s.tries || 0) + 1) + ' 球') + end };
       if (hitting && s.quick !== undefined) return { ...more, note: hitting };
       const held = s.phase === 'capture' && !s.done && s.at !== 3 && globalThis.SpiderPad?.holds('arceus', { zone: 493, tier: s.tier });
@@ -135,20 +179,20 @@
     async quick() {
       if (hitting) return;
       try {
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 6 && !halted('arceus'); i++) {
           hitting = '正在打护盾' + (i ? '，第 ' + (i + 1) + ' 次' : '');
           const reply = await main('boss-hit', {});
           if (reply?.error) { if (i === 0 || !/没有能出手/.test(reply.error)) giveUp('arceus', state('arceus') || {}, '打护盾没成功：' + reply.error); break; }
-          globalThis.SpiderLog?.note('home', '阿尔宙斯' + (reply.two ? '第二面' : '') + '护盾：打了 ' + reply.dmg);
+          globalThis.SpiderLog?.note('boss', '阿尔宙斯' + (reply.two ? '第二面' : '') + '护盾：打了 ' + reply.dmg);
           if (!reply.left) break;
           // 等这一次的动画时间过去再打下一次；护盾提前破了就不等了
-          for (const until = Date.now() + Math.max(5000, reply.wait || 0); Date.now() < until && state('arceus')?.quick !== undefined;) await sleep(1000);
+          for (const until = Date.now() + Math.max(5000, reply.wait || 0); Date.now() < until && state('arceus')?.quick !== undefined && !halted('arceus');) await sleep(1000);
         }
       } finally { hitting = ''; await read(); }
     },
     // 精英档和异色用游戏「一键优化」的打法挑人，抓普通的先模拟
     async start() { const s = state('arceus'); if (s && !s.running && !s.tier) await simulate({ mode: 'world_boss' }); return enter('arceus'); },
-    pause: () => { ours.delete('arceus'); return leave('arceus'); },
+    pause: () => { ours.delete('arceus'); if (!sweepOwns('arceus',state('arceus'))) return leave('arceus'); },
   };
 
   /* ---------- 传说超级团体战 ---------- */
@@ -173,7 +217,7 @@
       setTimeout(() => { if (prep === mine && !mine.taken) mine.resolve({ error: '模拟页正忙' }); }, 30000);
     });
     prep = null;
-    globalThis.SpiderLog?.note('home', '战斗任务：给' + (LABELS[target.mode] || target.mode) + '配队' + (reply.applied ? '，换上了算好的' + (reply.count ? ' ' + reply.count + ' 只' : '') : reply.kept ? '，现在的已经够好' : '没成功：' + (reply.error || '没有回应')));
+    globalThis.SpiderLog?.note(['candy', 'bloc'].includes(target.mode) ? 'daily' : 'boss', '给' + (LABELS[target.mode] || target.mode) + '配队' + (reply.applied ? '，换上了算好的' + (reply.count ? ' ' + reply.count + ' 只' : '') : reply.kept ? '，现在的已经够好' : '没成功：' + (reply.error || '没有回应')));
     return reply;
   }
   const LABELS = { mega_raid: '传说超级团体战', world_boss: '阿尔宙斯', candy: '糖果工厂', bloc: '方块首领' };
@@ -200,7 +244,7 @@
       if (prep) return { error: '正在算队伍' };
       if (s?.id && !s.running) {
         const { win } = await simulate({ mode: 'mega_raid', zoneId: s.id, foe: s.foe, tier: s.tier === 7 ? 0 : s.tier });
-        if (win === 0) { giveUp('titan', s, '模拟一场都赢不了，先练级或升阶'); return { error: '模拟一场都赢不了，先练级或升阶' }; }
+        if (win === 0) { giveUp('titan', s, s.name + '模拟一场都赢不了，先练级或升阶'); await read(); return { error: '模拟一场都赢不了，先练级或升阶' }; }
       }
       return enter('titan');
     },

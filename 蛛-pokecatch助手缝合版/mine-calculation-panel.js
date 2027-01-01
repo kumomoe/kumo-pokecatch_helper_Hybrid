@@ -98,7 +98,10 @@
       const card=row('栏位 '+(entry.bay+1)+' · '+entry.theme,
         (entry.back?'归来可领':'已到')+' '+entry.current+'／'+entry.depth+' 层');
       card.append(entry.team?.length?teamLine(entry.team):create('p','队伍未显示'));
-      if(entry.plan){
+      if(entry.from)card.append(create('p','从 F'+entry.from+' 出发','mine-plan-summary'));
+      if(entry.plan?.start&&entry.plan.start!==entry.from){
+        card.append(create('p','计划从 F'+entry.plan.start+' 起，实际从 F'+entry.from+' 起。起始层不同，每层抽到的东西就不同，奖励以这里的为准。','mine-plan-summary is-off'));
+      }else if(entry.plan){
         const {depth,floors,moved,server}=entry.plan;
         card.append(create('p',depth===floors?'和计划一样，到 F'+floors+'。':'计划到 F'+depth+'，实际到 F'+floors+'。'+(server?'结果由游戏服务器决定，和计划不同是正常的。'
           :moved?'派的先后和计划不同，每一趟的对手和奖励都按先后定。':'可能是算完以后队员升过级、升过阶，或喂过方块。'),depth===floors?'mine-plan-summary':'mine-plan-summary is-off'));
@@ -632,8 +635,9 @@
         }
         const actions=create('span',null,'mine-xray-loot mine-schedule-actions');
         // 已经派出的：实际到几层和计划不一样时，写在这一行里
-        const real=used&&(data.active||[]).find(entry=>entry.plan?.runN===action.runN)?.plan;
-        if(real&&real.floors!==real.depth)heading.append(create('span','计划到 F'+real.depth+'，实际 F'+real.floors,'mine-schedule-when'));
+        const sent=used&&(data.active||[]).find(entry=>entry.plan?.runN===action.runN),real=sent?.plan;
+        if(real?.start&&real.start!==sent.from)heading.append(create('span','计划 F'+real.start+' 起，实际 F'+sent.from+' 起，奖励看「探险结果」','mine-schedule-when'));
+        else if(real&&real.floors!==real.depth)heading.append(create('span','计划到 F'+real.depth+'，实际 F'+real.floors,'mine-schedule-when'));
         if(send){
           for(const [i,want] of wants.entries())if(result.want?.[i])actions.append(create('span',wantText(want,result.want[i]),'mine-xray-tag mine-want-tag'));
           if(result.rewards[0]>0)actions.append(create('span',count(result.rewards[0])+'至尊','mine-xray-tag mine-tier-supreme'));
@@ -883,7 +887,7 @@
     const paceHelp=ten=>ten?[
       ['收益优先（默认）','至尊、传说拿得最多。十趟平均约 12 小时跑完。'],
       ['省时间','至尊和趟数一个不少，传说平均少 1 颗，最多少一成。平均约 7 小时跑完。'],
-      ['限时','只派您填的时间内能回来的队伍，再挑收益最高的。填 6 小时，平均少 2 到 3 颗传说，有时少 1 颗至尊。'],
+      ['限时','只派您填的时间内能回来的队伍，再挑收益最高的。填 6 小时，平均少 2 到 3 颗传说，有时少 1 颗至尊。开着全自动时按一天的总时间算：从当天第一次排班算起，重排、刷新都不重新计时。'],
       ['','以上是多份存档试算的平均。队伍越强跑得越深，用时也越长。'],
     ]:[
       ['收益优先（默认）','至尊、传说拿得最多。'],
@@ -1000,10 +1004,18 @@
       note.setAttribute('role','status');
       rowEl.append(label,note,helpTip('全自动说明',[
         ['会做什么','照上面的设置跑完每天的次数：队伍归来就领取，再派出下一趟。抽到的主题和预估不同时自动重排，过了零点（巴黎时间）接着排新的一天。关掉面板、刷新页面都会继续，不影响正在进行的战斗。'],
-        ['不会做什么','不派冒险队伍里的、伙伴和已保留的精灵，不买栏位；没点亮「借助战」就不借。'],
-        ['什么时候停','连续两次没成功，或者换了账号，会停下并写明原因。断网不算，连上后接着派。'],
+        ['冒险队伍也派','打开后，冒险队伍和正在打首领、联盟的队员也照常派。派走时从仓库挑最强的补到同一个位置，回来后换回原位。您自己又改过队伍的，就按您的。'],
+        ['不会做什么','不派伙伴和已保留的精灵，不买栏位；没点亮「借助战」就不借。'],
+        ['什么时候停','游戏连着两次不让派，或者换了账号，会停下并写明原因。没算出来的隔 30 秒、2 分钟、10 分钟再试，断网的连上后接着派，都不会关。'],
       ]));
-      return rowEl;
+      const teamRow=create('div',null,'mine-plan-row mine-auto-row'), teamLabel=create('label',null,'mine-order-lock'), team=document.createElement('input');
+      Object.assign(team,{type:'checkbox',className:'filter-toggle filter-toggle-sm',id:'mine-team-toggle',checked:prefs[keys.useTeam]!==false});
+      team.onchange=()=>setPref(keys.useTeam,team.checked);
+      teamLabel.append(create('b','冒险队伍也派'),team);
+      teamRow.append(teamLabel,create('span',team.checked?'派走时自动补人，回来换回原位':'只派不在队伍里的','mine-auto-note'));
+      const both=document.createDocumentFragment();
+      both.append(rowEl,teamRow);
+      return both;
     }
     const lentText=lent=>'借助战：'+lent.name+'（来自 '+lent.friend+'）'+
       (lent.state==='gone'?' · 已不能用：'+lent.reason:lent.state==='changed'?' · 有变化：'+lent.reason+'，应用时会重算本趟':'');

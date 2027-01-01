@@ -57,7 +57,7 @@
     }
 
     /* ---------- 树果保持 ---------- */
-    const keep = byId('berry-keep-stock'), chips = byId('berry-keep-list'), note = byId('berry-keep-note');
+    const keep = byId('berry-keep-stock'), hours = byId('berry-keep-hours'), chips = byId('berry-keep-list'), note = byId('berry-keep-note');
     let berry = null, saving = false;
     // 只写效果，不写树果名字。倍数取游戏现在的设定
     const EFFECT = { capture: '捕获率', dex: '未抓', shiny: '异色', roam: '游走', horde: '群战' }, TIER = { common: '常见', uncommon: '少见', rare: '稀有' };
@@ -67,9 +67,11 @@
     function drawBerry() {
       const { set, list } = berry || {};
       const off = !list;
-      keep.disabled = off || saving;
+      keep.disabled = hours.disabled = off || saving;
       if (off) { chips.replaceChildren(); note.textContent = berry?.error || '打开游戏后可以设置。'; return; }
       if (document.activeElement !== keep) keep.value = set.keep;
+      if (document.activeElement !== hours) hours.value = set.hours || 1;
+      byId('berry-keep-when').textContent = set.hours > 1 ? '剩到 ' + (set.hours - 1) + ' 小时就补，一直在 ' + (set.hours - 1) + '～' + set.hours + ' 小时之间' : '快到时补一颗';
       chips.replaceChildren(...list.filter(item => item.have || set.keys.includes(item.key)).map(item => {
         const chip = el('button', '', effectOf(item)), on = set.keys.includes(item.key);
         chip.type = 'button';
@@ -89,7 +91,7 @@
         : set.note ? '已停止：' + set.note : '';
     }
     async function saveBerry(patch) {
-      const { set } = berry, next = { on: set.on, keys: set.keys, keep: set.keep, ...patch };
+      const { set } = berry, next = { on: set.on, keys: set.keys, keep: set.keep, hours: set.hours, ...patch };
       if (next.on && !next.keys.length) {
         next.on = false;
       }
@@ -103,6 +105,7 @@
     }
     const whole = (input, low, high) => Math.max(low, Math.min(high, Math.floor(Number(input.value) || low)));
     keep.onchange = () => void saveBerry({ keep: whole(keep, 0, 9999) });
+    hours.onchange = () => void saveBerry({ hours: whole(hours, 1, 8) });
 
     let turn = 0, busy = false;
     async function refresh(all) {

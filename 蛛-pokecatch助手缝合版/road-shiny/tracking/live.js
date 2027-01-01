@@ -25,6 +25,8 @@
 
   const LIMIT = 32, HOUR = 3600000, SLICE = HOUR / 2, DAY = 24 * HOUR;
   let now = null, revision = 0, routeRevision = 0;
+  // 电脑的时间可能不准，游戏自己校正过。时段、天气都按游戏的时间算
+  let skew = 0;
   let pace = 12000;      // 平均几毫秒打一场野怪，用来估计到时的天气和昼夜
   let mark = null, places = {}, grindBook = {scope:'',stats:{}}, shortLap = false;
   let list = null, listPace = 0, listAt = 0;
@@ -34,6 +36,8 @@
     Number.isSafeInteger(record.n) && record.n > 0 && Number.isFinite(record.at) && at >= record.at && at-record.at < DAY;
   function measurePace(state) {
     const at = Date.now();
+    // 在联盟里等时段时场次不动，这段时间不能算成打得慢
+    if (state.league) { mark = null; return; }
     if (mark?.account === state.account && state.wildN === mark.wildN) return;
     const fought = state.wildN - mark?.wildN, each = (at - mark?.at) / fought;
     // 一次跳很多场是离线补算，隔很久是停着没打，都不算
@@ -50,6 +54,7 @@
 
   async function refresh() {
     const state = await call('live');
+    if (Number.isFinite(state.now)) skew = state.now - Date.now();
     // 测速只是估算，不能让坏缓存中断读状态、自动调度或手动选定。
     try { measurePace(state); }
     catch (error) {
@@ -76,10 +81,11 @@
 
   const revisionOf = () => revision + ':' + routeRevision;
   const timeKey = at => Math.floor(at/SLICE);
-  async function info({k, at, forecast}, {keep = 0, full = false, settings = globalThis.PCTPlan?.settings || {}} = {}) {
+  async function info({k, at, forecast}, {keep = 0, full = false, atNow = false, settings = globalThis.PCTPlan?.settings || {}} = {}) {
     const allow={starf:!!settings.starf, rare:!!settings.rare, enigma:!!settings.enigma, catch:!!settings.catch};
     const left=k-now.wildN, near=left<=60;
-    const eta = near ? now.now + Math.max(0,left)*pace : Math.max(now.now,at);
+    // atNow：按现在这一刻看，不按估出来的到达时间看
+    const eta = atNow ? now.now : near ? now.now + Math.max(0,left)*pace : Math.max(now.now,at);
     const effects=forecast?.buffs || {};
     const buffs=Object.fromEntries(Object.entries(effects).map(([family,b])=>[family,[b.key,b.until>eta+pace, full ? timeKey(b.until):0]]));
     const key=JSON.stringify([revision,near||full?routeRevision:null,k,timeKey(eta),keep,full,allow,buffs,forecast?.spent,Math.min(60,left)]);
@@ -95,6 +101,7 @@
   globalThis.PCTLive = {
     call, refresh, points, info, timeKey, get revision() { return revisionOf(); },
     get now() { return now; },
+    time:() => Date.now() + skew,
     get pace() { return pace; },
     set pace(value) { if (Number.isFinite(value) && value > 0 && value < 180000) pace = value; },
     get grindBook() { return grindBook; },

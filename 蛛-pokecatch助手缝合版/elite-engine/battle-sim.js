@@ -115,7 +115,9 @@
       if (target.raid) {
         // 今天是谁由服务器定，副本里问不到，照外面读到的那只拼一场
         const state = Raids.state, date = Raids.dateKey(), team = Game.eventTeam(Raids.teamKey(target.raid));
-        Object.assign(state, { pity: {}, tried: {}, done: {}, allies: state.allies || [], allyFrom: [] });
+        // allies：打算借来的那几只，照开打时的样子给过来
+        Object.assign(state, { pity: {}, tried: {}, done: {}, allies: (target.allies || state.allies || []).map(mon => ({ ...mon })), allyFrom: [] });
+        if (uids.length) team.splice(0, team.length, ...uids);
         if (!team.some(uid => Game.getMon(uid))) team.splice(0, team.length, ...S.team.slice(0, 2));
         adv.event = { raid: true, reg: target.raid, date, id: target.foe, seq: `R:${target.raid}:${date}`, level: ns.CONFIG.RAID.LEVEL, back: adv.chapter, loops: 0, loopMs: 0, loopSteps: 0, loopAway: 0, runMs: 0 };
         Object.assign(adv, { nodes: Raids.buildRun(adv.event), node: 0 });

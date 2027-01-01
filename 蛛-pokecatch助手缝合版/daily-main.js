@@ -50,6 +50,7 @@
       ready: TabLock?.mine?.() !== false && !Cloud?.checking && !['busy','held','pending','launching'].some(blocked) && !document.querySelector('.ti-go,.title-fx'),
       // 正在联盟、区域、团体战里时不能开工厂
       free: !(adv.league || adv.zone || adv.tower || adv.event),
+      place: inFactory ? '' : adv.league ? '精英联盟' : adv.tower ? '对战塔' : adv.zone ? '神兽' : adv.event && !adv.event.raid ? '活动' : '',
       candy: { why: inFactory ? 'running' : candyWhy, text: WHY[candyWhy] || '', type: CandyRun.today()?.type || '', runs: CandyRun.runsToday(), perDay: CandyRun.perDay(), team: team(CandyRun.picked()), floor: run?.floor || 0, best: CandyRun.best() },
       bloc: { playing: !!ns().Screens.bloc?.playing?.(), why: blocWhy, text: WHY[blocWhy] || '', boss: BlocBoss.today()?.boss || 0, taste: BlocBoss.today()?.taste || '', runs: BlocBoss.runsToday(), perDay: BlocBoss.perDay(), team: team(BlocBoss.picked()) },
     };

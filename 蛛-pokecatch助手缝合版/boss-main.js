@@ -55,7 +55,9 @@
   // 玩家自己放的不动；空着的、上次替别的首领放的，换成最合适的。put 返回错误，没有错误返回空
   function fill(ns, team, slot, tag, want) {
     const old = [...team], memo = pickedAt()[slot], ours = memo && JSON.stringify(memo.uids) === JSON.stringify(old);
-    if (old.length && !(ours && memo.tag !== tag) && !(want.loose && worth(ns, old, want.foe, want.level) < worth(ns, choose(ns, want), want.foe, want.level) * .85)) return '';
+    // 上次替玩家配的那支，有人被派去挖矿了：重新配满
+    const short = memo && memo.tag === tag && old.length && old.length < memo.uids.length && old.every(uid => memo.uids.includes(uid));
+    if (old.length && !short && !(ours && memo.tag !== tag) && !(want.loose && worth(ns, old, want.foe, want.level) < worth(ns, choose(ns, want), want.foe, want.level) * .85)) return '';
     const uids = choose(ns, want);
     if (!uids.length) return old.length ? '' : '没有能上场的宝可梦';
     team.splice(0, team.length, ...uids);
@@ -88,7 +90,8 @@
     Game.save();
     return { ok: true, added: uids.length };
   }
-  function raidState(ns) {
+  // own：拿来垫球的，已经有这只异色也算能打
+  function raidState(ns, _tired, own = false) {
     const { Raids, Game, CONFIG } = ns, now = current(ns);
     if (!Raids?.regions) return { why: '当前游戏版本没有每日团体战' };
     if (now?.kind === 'raid') {
@@ -99,17 +102,17 @@
     if (!Raids.unlocked()) return { why: '还没解锁' };
     if (!Raids.ready()) { void Raids.sync(); return { why: '今天的首领还没读到', wait: true }; }
     // 已经有这只异色的地区不打：抓到只换成经验，不值得占几个小时
-    const list = Raids.regions(), left = list.filter(({ key }) => Raids.bossOn(key) && !Raids.done(key)), open = left.find(({ key }) => !Game.isDup?.({ id: Raids.bossOn(key), shiny: true }, key));
+    const list = Raids.regions(), left = list.filter(({ key }) => Raids.bossOn(key) && !Raids.done(key)), open = left.find(({ key }) => !Game.isDup?.({ id: Raids.bossOn(key), shiny: true }, key)) || own && left[0];
     if (!list.length) return { why: '还没有能打的地区' };
-    if (!open) return { done: true, why: left.length ? '今天是' + left.map(({ key }) => Game.DEX[Raids.bossOn(key)]?.name || '').join('、') + '，异色您已经有了，不打' : '今天的抓到了' };
+    if (!open) return { done: true, why: left.length ? '今天是' + left.map(({ key }) => Game.DEX[Raids.bossOn(key)]?.name || '').join('、') + '，异色您已经有了，不打。可以拿来垫球' : '今天的抓到了' };
     const reg = open.key, id = Raids.formOf?.(Raids.bossOn(reg), reg) || Raids.bossOn(reg), block = Raids.block(reg);
     return { reg, id, end, now: clock, byHand: byHand(ns, reg), name: Game.DEX[id]?.name || '', tried: Raids.tried(reg), pity: Math.max(0, CONFIG.RAID.PITY - Raids.pity(reg)), rate: CONFIG.RAID.CATCH, next: window.SpiderRaidReroll?.(ns)?.name || '',
       // 队伍空着不算，开打前会自动放
       why: block && Raids.mine(reg).length ? block : '' };
   }
   // borrow 为假：不借好友，以前借在队伍里的也拿掉，免得开打时用掉次数
-  function goRaid(ns, borrow = true) {
-    const { Raids, Game, CONFIG } = ns, now = raidState(ns);
+  function goRaid(ns, borrow = true, had = false) {
+    const { Raids, Game, CONFIG } = ns, now = raidState(ns, [], had);
     if (now.running) return { ok: true };
     if (now.why || !now.reg) return { error: now.why || '没有能打的' };
     const slot = Raids.teamKey(now.reg), team = Game.eventTeam(slot);
@@ -150,25 +153,58 @@
   function takeGems({ type }, ns) {
     if (type !== undefined) { try { localStorage.setItem(GEM, JSON.stringify(type)); } catch {} }
     const got = [];
-    for (const { ed, t, of } of ns?.LegendZones?.wbPicks?.()?.slice() || []) { const want = stored(GEM, ''), one = of.includes(want) ? want : of[0]; if (ns.LegendZones.wbPick(ed, t, one)) got.push(one); }
+    for (const { ed, t, of } of ns?.LegendZones?.wbPicks?.()?.slice() || []) { const want = stored(GEM, ''), one = of.includes(want) ? want : of.length === 1 ? of[0] : ''; if (one && ns.LegendZones.wbPick(ed, t, one)) got.push(one); }
     if (got.length) try { ns.App?.refresh?.(); } catch {}
     return { ok: true, got };
   }
+  // 打出去的那一下服务器记了，回复却没收到（刚好刷新了网页、断了一下网），游戏就少记一次：
+  // 还写着能打几次，再派同一批又被拒绝。问服务器今天到底打过哪几次，照它的补上。第二面护盾服务器不给名单，不管
+  async function recount(ns) {
+    const { WorldBoss, Cloud, Game } = ns;
+    let data = null;
+    try { data = (await Cloud?.wb?.state?.())?.data; } catch { /* 没连上，按游戏记的来 */ }
+    const now = WorldBoss.state();
+    if (now.phase !== 'shield' || !Array.isArray(data?.mine) || data.ed?.n && data.ed.n !== now.n) return null;
+    const mine = WorldBoss.mine(now), rows = data.mine.filter(row => row?.day === now.day && Array.isArray(row.uids)), missed = rows.flatMap(row => row.uids).filter(uid => !mine.used?.[uid]);
+    if (rows.length > (mine.n || 0) || missed.length) {
+      for (const uid of missed) (mine.used ||= {})[uid] = 1;
+      mine.n = Math.max(mine.n || 0, rows.length);
+      mine.dmg = Math.max(mine.dmg || 0, data.mine.reduce((sum, row) => sum + (Number(row.dmg) || 0), 0));
+      Game.save();
+    }
+    return rows;
+  }
   // 打护盾：一次派没出手过的最强 6 只，伤害由游戏算、交给服务器
+  let counted = '';
   async function hit(_, ns) {
     const stop = blocked(ns);
     if (stop) return { error: stop };
-    // 第二面护盾要自己抓到过才能打，属性相克的伤害 ×1.5，游戏的自动配队已经算进去了
-    const { WorldBoss } = ns, first = WorldBoss.state(), two = first.phase === 'capture', now = two ? WorldBoss.second?.() || first : first, team = now.phase === 'shield' && WorldBoss.left(now) > 0 && !WorldBoss.barred?.(now) ? WorldBoss.autoTeam(now) : [];
-    if (!team.length) return { error: '今天没有能出手的了' };
-    const reply = await WorldBoss.attack(team, two);
-    if (!reply || reply.error) return { error: reply?.error || '服务器没有回应' };
-    try { ns.App?.refresh?.(); } catch {}
-    return { ok: true, dmg: reply.plan.dmg, wait: Math.round(reply.plan.dur * 1000), two, left: WorldBoss.left(two ? WorldBoss.second?.() || first : WorldBoss.state()) };
+    const { WorldBoss } = ns, open = WorldBoss.state(), day = open.n + ':' + open.day, RESTED = ns._t?.("A déjà attaqué aujourd'hui.");
+    // 每次打开网页后，当天第一次出手前先和服务器对一遍
+    if (open.phase === 'shield' && counted !== day && await recount(ns)) counted = day;
+    let error = '今天没有能出手的了';
+    for (let tries = 0; tries < 4; tries++) {
+      // 第二面护盾要自己抓到过才能打，属性相克的伤害 ×1.5，游戏的自动配队已经算进去了
+      const first = WorldBoss.state(), two = first.phase === 'capture', shield = () => two ? WorldBoss.second?.() || first : WorldBoss.state(), now = shield(), team = now.phase === 'shield' && WorldBoss.left(now) > 0 && !WorldBoss.barred?.(now) ? WorldBoss.autoTeam(now) : [];
+      if (!team.length) break;
+      const done = (dmg, wait) => { try { ns.App?.refresh?.(); } catch {} return { ok: true, dmg, wait, two, left: WorldBoss.left(shield()) }; };
+      const reply = await WorldBoss.attack(team, two);
+      if (reply && !reply.error) return done(reply.plan.dmg, Math.round(reply.plan.dur * 1000));
+      error = reply?.error || '服务器没有回应';
+      const uids = team.map(mon => mon.uid), rows = two ? null : await recount(ns), mine = rows?.find(row => uids.every(uid => row.uids.includes(uid)));
+      // 没收到回复，其实打出去了
+      if (mine && error !== RESTED) return done(Number(mine.dmg) || 0, Math.round((WorldBoss.duration?.(team) || 60) * 1000));
+      if (!RESTED || error !== RESTED) break;
+      // 里面有今天出过手的。对过名单还不知道是哪只，这一批今天都不再派，换下一批
+      const used = WorldBoss.mine(shield()).used ||= {};
+      if (!uids.some(uid => used[uid])) for (const uid of uids) used[uid] = 1;
+    }
+    return { error };
   }
 
   /* ---------- 传说超级团体战 ---------- */
-  function titanState(ns) {
+  // tired：刚连输过、先歇着的，[编号, 第几档]。有别的能打就先打别的
+  function titanState(ns, tired = []) {
     const { MegaRaid, LegendZones, Game } = ns, now = current(ns);
     if (!MegaRaid?.nextStep || !MegaRaid.on()) return { why: '当前游戏版本没有传说超级团体战' };
     const next = MegaRaid.weekEnds(), soon = MegaRaid.next?.();
@@ -183,15 +219,15 @@
       return { id, foe, name: Game.DEX[foe]?.name || '', best: Number(LegendZones.eliteBest(id)) || 0, caught: !!MegaRaid.capDone?.(id), shiny: Number(LegendZones.chromaStage(id)) >= 3, tier: why ? 0 : Number(MegaRaid.nextStep(id)) || 0,
         done: why === 'done', off: order.includes(-id), why: why && why !== 'done' ? why === 'base' ? '要先有「' + (Game.DEX[zone?.base]?.name || '它的普通形态') + '」' : '现在不能打' : '' };
     });
-    for (const x of list) x.locked = lockedStep(x.id, x.tier);
+    for (const x of list) { x.locked = lockedStep(x.id, x.tier); x.tired = tired.some(([id, tier]) => id === x.id && tier === x.tier); }
     // 点灭的不打；玩家排的在前。锁住的先跳过，别的都没得打时才写它，由外面说明原因
-    const one = list.find(x => x.tier && !x.off && !x.locked) || list.find(x => x.tier && !x.off), shown = one || list[0];
+    const one = list.find(x => x.tier && !x.off && !x.locked && !x.tired) || list.find(x => x.tier && !x.off && !x.locked) || list.find(x => x.tier && !x.off), shown = one || list[0];
     if (list.every(x => x.done)) return { done: true, id: shown.id, foe: shown.foe, name: list.map(x => x.name).join('、'), list };
     if (!one) return { id: shown.id, foe: shown.foe, name: shown.name, list, ...list.some(x => x.tier) ? { done: true } : { why: shown.why || '现在不能打' } };
     return { id: one.id, foe: one.foe, name: one.name, tier: one.tier, end: next, list };
   }
-  function goZone(ns, kind) {
-    const { Game, CONFIG } = ns, now = kind === 'arceus' ? arceusState(ns) : titanState(ns);
+  function goZone(ns, kind, tired) {
+    const { Game, CONFIG } = ns, now = kind === 'arceus' ? arceusState(ns) : titanState(ns, tired);
     if (now.running) return { ok: true };
     const id = kind === 'arceus' ? ARCEUS : now.id, tier = now.tier || 0, foe = kind === 'arceus' ? tier ? Number(ns.LegendZones.eliteFoe(ns.LegendZones.get(ARCEUS))) || ARCEUS : ARCEUS : now.foe;
     if (now.why || !id || kind === 'arceus' && !now.go || kind === 'titan' && !tier) return { error: now.why || '现在没有能打的' };
@@ -204,14 +240,14 @@
   }
 
   /* ---------- 对外 ---------- */
-  const STATES = { raid: raidState, arceus: arceusState, titan: titanState };
-  const safe = (read, ns) => { try { return read(ns); } catch (error) { return { why: '暂时读不到：' + (error?.message || error) }; } };
+  const STATES = { raid: raidState, raidPad: ns => raidState(ns, [], true), arceus: arceusState, titan: titanState };
+  const safe = (read, ns, tired) => { try { return read(ns, tired); } catch (error) { return { why: '暂时读不到：' + (error?.message || error) }; } };
   add({
-    'boss-state': (_, ns) => ns ? { now: ns.Game.time(), ...Object.fromEntries(Object.entries(STATES).map(([kind, read]) => [kind, safe(read, ns)])) } : null,
-    'boss-go'({ kind, borrow }, ns) {
+    'boss-state': ({ tired } = {}, ns) => ns ? { now: ns.Game.time(), ...Object.fromEntries(Object.entries(STATES).map(([kind, read]) => [kind, safe(read, ns, tired)])) } : null,
+    'boss-go'({ kind, borrow, tired, own }, ns) {
       if (ns?.CandyRun?.run?.() || ns?.Screens?.bloc?.playing?.()) return {error:'等待日常战斗结算'};
       const stop = blocked(ns);
-      return stop ? { error: stop } : kind === 'raid' ? goRaid(ns, borrow) : goZone(ns, kind);
+      return stop ? { error: stop } : kind === 'raid' ? goRaid(ns, borrow, own) : goZone(ns, kind, tired);
     },
     'boss-hit': hit,
     'boss-gems': takeGems,
@@ -222,8 +258,7 @@
       const stop = blocked(ns);
       if (stop) return { error: stop };
       if (ns.Game.itemCount('rowap-berry') <= keep) return { error: '雾莲果不够' };
-      const got = ns.Game.useBuffBerry('rowap-berry');
-      if (!got) return { error: '雾莲果没吃成' };
+      if (!ns.Game.useBuffBerry('rowap-berry')) return { error: '雾莲果没吃成' };
       ns.Game.save();
       try { ns.App?.refresh?.(); } catch {}
       return { ok: true, left: ns.Game.itemCount('rowap-berry') };

@@ -52,6 +52,8 @@ select option{background:#1c2030;color:#eef1f8}:host([data-skin=light]) select o
 :host(:not([data-skin=light])) .mine-tier-supreme{background-image:linear-gradient(90deg,#f5c518,#ff9a3c 30%,#ff8fd8 55%,#7fd8ff 78%,#b79bff)!important}
 .root .mine-tier-supreme,.root .mine-tier-legend{font-size:13px;font-weight:700}
 .root .mine-guess-tag{background:none;border:1px solid var(--m-line);color:var(--m-ink2);font-weight:500}
+/* 选了想要的奖励时，收获和按钮放到下一行，不然「一键应用」会被切掉 */
+@media(max-width:480px){.root .mine-schedule-head:has(.mine-want-tag){grid-template-columns:minmax(0,1fr) auto}.root .mine-schedule-actions:has(.mine-want-tag){grid-column:1/-1;grid-row:2;flex-wrap:wrap}}
 @media(max-width:420px){.root .mine-team img{width:38px;height:31px;margin:-8px -8px -5px}.root .mine-schedule-head{gap:2px 7px}}
 .root .mine-schedule-ready{color:var(--m-ink);border-color:var(--m-gold);background:var(--m-gold-soft)}
 .root .mine-schedule-picker select{appearance:auto}

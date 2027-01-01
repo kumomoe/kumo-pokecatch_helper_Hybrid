@@ -73,6 +73,14 @@
     return left >= 0 ? { ...view, main: left ? `再 ${left} 场遇到它` : '下一场就是它', part: share('road' + target.k, left) } : { ...view, main: auto.note };
   }
 
+  // 正在垫球：垫到第几球、借了几只好友
+  function fromPad() {
+    const now = globalThis.SpiderPad?.now?.();
+    if (!now) return null;
+    const left = Math.max(0, now.goal - 1 - now.n);
+    return { id: 'pad' + now.key + now.goal, name: '用' + now.name + '垫球', mon: spriteOf(now.foe, now.shiny), note: 'K ' + now.n + '，垫到 ' + (now.goal - 1), battles: now.n, main: '还差 ' + left + ' 球' + (now.friends ? '。借了 ' + now.friends + ' 只好友，退出就没了' : ''), part: share('pad' + now.key + now.goal, left) };
+  }
+
   /* ---------- 画 ---------- */
   const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text) node.textContent = text; return node; };
   const picture = (src, cls) => { const img = el('img', cls); img.src = src; img.alt = ''; return img; };
@@ -98,7 +106,7 @@
     }
     const put = (selector, text) => { const node = strip.querySelector(selector); if (node && node.textContent !== text) node.textContent = text; };
     put('strong', view.name || '');
-    put('small', `已打 ${view.fought} 场`);
+    put('small', view.note || `已打 ${view.fought} 场`);
     put('b', view.main);
     const bar = strip.querySelector('.meter > i');
     if (bar) bar.style.width = Math.round(Math.max(0, Math.min(1, view.part)) * 100) + '%';
@@ -109,7 +117,7 @@
     let view = null;
     try {
       const farm = globalThis.SpiderFarmNow?.();
-      view = farm && fromFarm(farm) || fromRoad();
+      view = fromPad() || farm && fromFarm(farm) || fromRoad();
       if (view) view.fought = count(view.id, view.battles);
       else if (!farm?.kind) { last = null; had = null; }
     } catch { /* 等游戏准备好 */ }

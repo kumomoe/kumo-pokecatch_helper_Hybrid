@@ -628,7 +628,7 @@ function wishParentWorld(){
   ns.FORMS.baseOf=id=>id===70062?6:id;g.PREVO={6:{from:5},5:{from:4}};
   ns.STORY.REGIONS[0].dex=[1,721];
   storage.spiderEggWishV1=[{t:'fam',fam:4,id:4,name:'小火龙'}];storage.spiderEggKeepV1={on:true,back:false};
-  const start=async()=>{c.SpiderEggRequest=null;load('egg-combos.js');load('egg-keeper.js');await new Promise(r=>setImmediate(r));return c.SpiderEggKeeper;};
+  const start=async()=>{c.SpiderEggRequest=null;load('egg-keeper.js');await new Promise(r=>setImmediate(r));return c.SpiderEggKeeper;};
   return {s,c,g,ns,ask,pen,storage,heroes,start};
 }
 test('愿望单从队伍暂借异色亲代，重载后按蛋序还原本队、预设、冒险队与专属队伍',async()=>{
