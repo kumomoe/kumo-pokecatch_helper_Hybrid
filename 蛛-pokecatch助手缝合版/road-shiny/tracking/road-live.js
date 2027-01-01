@@ -1463,16 +1463,52 @@
       const {key, n: many, t} = gifts.find(x => (left -= x.w) < 0) || gifts[0], id = key === 'egg' && eggs.length ? eggs[Math.floor(g.fixedRoll('wish', n, 1) * eggs.length)] : 0;
       return {key, n: many, ...t != null && {t}, ...id && {id, name: roadName(c, id)}};
     };
-    return {account: c.account, star: {uid: one.uid, id: one.id, name: zh(c, g.DEX[one.id].name), shiny: !!one.shiny, rank: tier}, left: g.wishLeft(), made, rows: Array.from({length: count}, (_, i) => ({n: made + 1 + i, own: pick(made + 1 + i)}))};
+    const rows = Array.from({length: count}, (_, i) => ({n: made + 1 + i, own: pick(made + 1 + i)}));
+    return {account: c.account, star: {uid: one.uid, id: one.id, name: zh(c, g.DEX[one.id].name), shiny: !!one.shiny, rank: tier}, left: g.wishLeft(), made, rows, ...rows.some(x => x.own?.key === 'levels') && {lift: wishLift(c).want.map(mon => liftCard(c, mon))}};
   }
-  function wishMake(c, {account, made}) {
+  // 抽到「寄放的各升几级」那一次：挑等阶最高、等级最低的，许愿那一下才放进寄放位。出战的、地下要用的不动
+  const liftCard = (c, mon) => ({name: zh(c, c.g.DEX[mon.id].name), shiny: !!mon.shiny, rank: c.g.rankOf(mon), level: mon.level});
+  function wishLift(c) {
+    const {g, s, ns} = c, pen = g.pension(), guests = guestsOf(pen).map(x => x.mon), locks = trainLocks(c), used = new Set(window.SpiderMineReservedUids?.() || []), only = mon => ns.FORMS.single?.(mon.id) || '';
+    const taken = new Set(aidesOf(pen).map(x => only(x.mon)).filter(Boolean)), want = [];
+    const free = mon => !mon.lent && g.onSide(mon) && !used.has(mon.uid) && !['出战队伍', '伙伴位置', '正在打的队伍'].includes(locks.get(mon.uid));
+    for (const mon of [...guests, ...s.mons.filter(free)].filter(mon => mon.id !== g.DITTO && !g.capped(mon)).sort((a, b) => g.rankOf(b) - g.rankOf(a) || a.level - b.level)) {
+      if (want.length >= g.penOpen('slots')) break;
+      // 洛托姆、阿尔宙斯这类，屋里一次只能有一个形态
+      if (only(mon) && taken.has(only(mon))) continue;
+      if (only(mon)) taken.add(only(mon));
+      want.push(mon);
+    }
+    return {guests, want, only};
+  }
+  // 换上 → 做事 → 原样换回，一口气做完，中间不会下蛋
+  function withLift(c, act) {
+    const {g} = c, {guests, want, only} = wishLift(c), before = guests.map(mon => mon.uid), moves = [], stay = new Set(want.map(mon => mon.uid));
+    const spare = guests.filter(mon => !stay.has(mon.uid));
+    for (const mon of want) {
+      if (before.includes(mon.uid)) continue;
+      const same = only(mon) ? spare.findIndex(other => only(other) === only(mon)) : -1, room = guestsOf(g.pension()).length < g.penOpen('slots');
+      const out = same >= 0 ? spare.splice(same, 1)[0] : room ? null : spare.pop();
+      if (!out && !room) break;
+      const result = out ? g.swapPension(mon.uid, out.uid) : g.toPension(mon.uid);
+      if (result?.error) { if (out) spare.push(out); continue; }
+      moves.push([mon, out]);
+    }
+    const level = new Map(want.map(mon => [mon.uid, mon.level])), got = act();
+    let error = '';
+    for (const [mon, out] of moves.reverse()) { const result = out ? g.swapPension(out.uid, mon.uid) : g.fromPension(mon.uid); if (result?.error) error = result.error; }
+    const now = () => guestsOf(g.pension()).map(x => x.mon.uid);
+    if (!error && now().length === before.length && now().some((uid, i) => uid !== before[i])) before.forEach((uid, at) => g.reorderPension(uid, at));
+    return {got, error, lifted: want.filter(mon => mon.level > level.get(mon.uid)).map(mon => ({...liftCard(c, mon), from: level.get(mon.uid)}))};
+  }
+  function wishMake(c, {account, made, raise = false}) {
     fresh(c.g);
     const {g, s, ns} = c;
     if (account !== c.account || wishesMade(s) !== made || busyReason(c) === 'tab' || busyReason(c) === 'catchup') return {ok: false, text: '许愿次数有变化，重新看过再做'};
     if (g.wishLeft() !== 0) return {ok: false, text: '今天已经许过了'};
-    const gift = g.makeWish();
+    const levels = raise && wishState(c, {count: 1}).rows[0]?.own?.key === 'levels', {got: gift, error, lifted} = levels ? withLift(c, () => g.makeWish()) : {got: g.makeWish()};
     try { ns.App?.refresh?.(); } catch {}
-    return gift ? {ok: true, gift: {key: gift.key, n: gift.n, t: gift.t ?? null, name: gift.egg ? roadName(c, gift.egg.mon?.id ?? gift.egg.id) : ''}} : {ok: false, text: '没许成'};
+    return gift ? {ok: true, ...lifted && {lifted}, ...error && {error}, gift: {key: gift.key, n: gift.n, t: gift.t ?? null, name: gift.egg ? roadName(c, gift.egg.mon?.id ?? gift.egg.id) : ''}} : {ok: false, text: '没许成'};
   }
   // 愿望单临时借用。先把受影响的席位交给扩展保存，拿到回执后再核对并操作。
   const sameSeats=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((x,i)=>x===b[i]);

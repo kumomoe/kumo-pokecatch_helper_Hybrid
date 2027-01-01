@@ -136,3 +136,7 @@ test('手里还留着的异色：自成一家的形态和本体都记，不会�
   const kept = ids => [...c.keptFams({g: {famRoot: id => id === 26 ? 25 : id, ownedMons: () => ids.map(id => ({id, shiny: true}))}, ns: {FORMS: {baseOf: id => id > 10000 ? Math.floor(id / 100) : null}}})].sort((x, y) => x - y);
   assert.deepEqual(kept([47905]), [479, 47905]); assert.deepEqual(kept([26]), [25]);
 });
+test('抽到全部升级那次先换上四只：默认开，关掉就照现在寄放的升；日志写明升了谁', async () => {
+  const run = async raise => { let sent; const {k} = await keeper(world(), {on: false, wish: true, ...raise !== undefined && {raise}}, q => q.cmd === 'wish-state' ? {account: 'A', star: {id: 385}, left: 0, made: 3, rows: []} : q.cmd === 'wish-make' ? (sent = q.raise, {ok: true, gift: {key: 'levels', n: 100}, ...q.raise && {lifted: [{name: '甲', shiny: true, from: 20, level: 100}]}}) : undefined); await k.tick(); return [sent, k.log.find(x => /许愿得到/.test(x.text)).text]; };
+  const [on, text] = await run(); assert.equal(on, true); assert.match(text, /先换上异色甲 20→100 级，已经换回原来的/); const [off, plain] = await run(false); assert.equal(off, false); assert.doesNotMatch(plain, /换上/);
+});

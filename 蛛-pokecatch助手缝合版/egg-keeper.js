@@ -4,7 +4,7 @@
   if (globalThis.SpiderEggRequest) return;
   const SETTINGS = 'spiderEggKeepV1', RUN = 'spiderEggKeepRunV1', TRAIN = 'spiderPenTrainV1', TRAINED = 'spiderPenTrainRunV1', PICKS = 'spiderTrainPicksV1', STAY = 'spiderEggStayV1', WISH = SpiderWish.KEYS.egg, HOUR = 3600000;
   // wish：每天自动许愿。辅助位放谁由玩家自己定，这里不动；只有打开 boost，才为愿望单要的那颗临时换上闪百和比克提尼，到点换回
-  const DEFAULTS = {on:false, account:null, fill:false, feed:false, keep:5, speed:false, speedKeep:20, wish:false, boost:false};
+  const DEFAULTS = {on:false, account:null, fill:false, feed:false, keep:5, speed:false, speedKeep:20, wish:false, raise:true, boost:false};
   // stay：为了留住会闪的蛋，先请出来的那几只，留完了放回去
   const LOANS='spiderEggParentLoansV1', BOOST='spiderEggBoostRunV1', NURSE='spiderEggNurseV1', NURSED='spiderEggNurseRunV1';
   // boosts：按存档记着辅助位上原来是谁，换回来以前一直留着。skip：玩家说不等了的那一颗
@@ -41,7 +41,7 @@
   function apply(value) {
     const next = {...DEFAULTS, ...value}, was = settings.on;
     settings = {on:next.on === true, account:next.account || null, fill:next.fill===true, feed:next.feed === true, speed:next.speed === true,
-      speedKeep:Math.min(9999, Math.max(0, Math.floor(Number(next.speedKeep)) || 0)), keep:Math.min(999, Math.max(0, Math.floor(Number(next.keep)) || 0)), wish:next.wish === true, boost:next.boost === true};
+      speedKeep:Math.min(9999, Math.max(0, Math.floor(Number(next.speedKeep)) || 0)), keep:Math.min(999, Math.max(0, Math.floor(Number(next.keep)) || 0)), wish:next.wish === true, raise:next.raise !== false, boost:next.boost === true};
     if (!settings.on) note = '';
     if (!settings.on || !settings.boost) boostWait = null;
     boostRest = 0;
@@ -282,6 +282,7 @@
     return !state.ditto && !!pal && acting(state)({act:'lay', uid:pal.uid}, (pal.shiny ? '异色' : '') + '百变怪放到它的位置');
   }
   const GIFTS = {'berry-sitrus':'文柚果', 'golden-razz-berry':'金色蔓莓果', 'exp-candy-big':'经验糖果', money:'金钱', 'rare-candy':'神奇糖果', geode:'晶洞', hatch:'全部孵好', 'belue-berry':'靛莓果', 'starf-berry':'星桃果', levels:'升级', egg:'必闪蛋'};
+  const liftText = reply => reply.lifted?.length ? '。先换上' + reply.lifted.map(x => (x.shiny ? '异色' : '') + x.name + ' ' + x.from + '→' + x.level + ' 级').join('、') + (reply.error ? '；没能全部换回：' + reply.error : '，已经换回原来的') : '';
   // 有基拉祈就一天许一次，不用放进培育屋
   function wishStep() {
     if (!settings.wish) return false;
@@ -289,11 +290,11 @@
     wishNote = info.star ? '' : '手里没有基拉祈';
     wishRest = Date.now() + Math.min(600000, Math.max(60000, info.left || 0));
     if (info.left !== 0) return false;
-    const reply = call('wish-make', {account:info.account, made:info.made});
+    const reply = call('wish-make', {account:info.account, made:info.made, raise:settings.raise});
     if (!reply.ok) { wishNote = reply.text; return false; }
     const {key, n, name} = reply.gift;
     wished = [{at:Date.now(), key, n, name}, ...wished].slice(0, 10);
-    log('许愿得到' + (GIFTS[key] || key) + (name ? '：异色' + name : n > 1 ? ' ×' + n : ''));
+    log('许愿得到' + (GIFTS[key] || key) + (name ? '：异色' + name : n > 1 ? ' ×' + n : '') + liftText(reply));
     return true;
   }
   /* 会闪的蛋要先留着：百变怪从它的位置拿下来就停了。放在辅助位上的异色百变怪也能让大家下蛋，又动不了，就把会下蛋的请出来 */
@@ -772,7 +773,7 @@
     if (request.type === 'mega-egg-nurse-action') return saveNurse({on:request.patch?.on === true, account:null}).then(() => tick()).then(() => ({ok:true}));
     // 不等辅助位解锁了，这一颗照常下
     if (request.type === 'mega-egg-skip') { const {state} = look(1); skip = state.account + '|' + state.first; boostWait = null; restUntil = 0; log('不等了，这一颗照常下'); return tick().then(() => ({ok:true})); }
-    if (request.type === 'mega-egg-wish-now') { const {state} = look(1), info = call('wish-state', {count:1}); return Promise.resolve(call('wish-make', {account:state.account, made:info.made})).then(reply => { if (reply.ok) wished = [{at:Date.now(), ...reply.gift}, ...wished].slice(0, 10); return reply; }); }
+    if (request.type === 'mega-egg-wish-now') { const {state} = look(1), info = call('wish-state', {count:1}); return Promise.resolve(call('wish-make', {account:state.account, made:info.made, raise:settings.raise})).then(reply => { if (reply.ok) { wished = [{at:Date.now(), ...reply.gift}, ...wished].slice(0, 10); reply.said = liftText(reply); if (reply.said) log('许愿' + reply.said.slice(1)); } return reply; }); }
     if (request.type === 'mega-egg-train-action') {
       const {on, wide, more} = request.patch || {};
       return saveTrain({...typeof wide === 'boolean' ? {wide} : {}, ...typeof more === 'boolean' ? {more} : {}, ...typeof on === 'boolean' ? {on, account:null} : {}}).then(() => tick()).then(() => ({ok:true}));

@@ -214,7 +214,7 @@
   const goalKey = goal => (goal.shiny ? 's' : 'n') + goal.id;
 
   // ---------- 按条件选 ----------
-  // 条件：shiny 普通还是异色，tiers 稀有度，reg 地区，type 属性；拿出去的另有等级 low～high、higher 同一条进化链上已有更高形态的，想换来的另有 need 只要没有的、hot 市场热门。
+  // 条件：shiny 普通还是异色，tiers 稀有度，reg 地区，type 属性；拿出去的另有等级 low～high、higher 同一条进化链上已有更高形态的、lower 还有更低形态的，想换来的另有 need 只要没有的、hot 市场热门。
   // 名单每次都按现在的仓库和图鉴重新算，所以新抓到的、刚换到的会自动跟着变
   // 「排除」的几种，开关存在名单里。花样的编号是本体编号后面加两位。图腾两边都不碰；多丽米亚、彩粉蝶只是不想再要，手里多的照样能拿出去
   const looksOf = base => id => id === base || id > base * 100 && id < (base + 1) * 100;
@@ -227,10 +227,15 @@
   const sameKind = (rule, item) => item.shiny === !!rule.shiny && (!rule.tiers?.length || rule.tiers.includes(item.tier)) &&
     (!rule.reg || item.reg === rule.reg) && (!rule.type || !!item.types?.includes(rule.type));
   // 拿出去的：带提醒的（在队伍里、留作别的队伍、只有这一只、同种里最好的）不拿。
-  // 选了「有更高形态的」时，低段只剩一只也拿：进化后的已经有了。升过阶的花过材料，仍然留着
+  // 选了「有更高形态的」时，低段只剩一只也拿：进化后的已经有了。「有更低形态的」反过来，高段只剩一只也拿：低段的还在，能再进化。升过阶的花过材料，仍然留着
   const SPARE = ['only', 'best'];
-  const spare = item => !!item.higher && !item.rank && item.flags.every(flag => SPARE.includes(flag));
-  const giveHit = (rule, item) => sameKind(rule, item) && (!item.flags.length || !!rule.higher && spare(item)) && item.level >= (rule.low ?? 0) && item.level <= (rule.high ?? 100) && (!rule.higher || !!item.higher);
+  const spare = (item, rule = { higher: true }) => (!!rule.higher && !!item.higher || !!rule.lower && !!item.lower) && !item.rank && item.flags.every(flag => SPARE.includes(flag));
+  // 两种一起用时，别把一家都换掉：只剩一只的要拿出去，另一段得有一只不拿的；有重复的也得在同种或另一段里留一只。一只一只看过去，picked 是已经要拿出去的
+  function leaveOne(items, picked) {
+    const going = new Set(picked), stays = uids => !uids || uids.some(uid => !going.has(uid));
+    return items.filter(item => { const near = !!item.higher && stays(item.above) || !!item.lower && stays(item.below), ok = near || !item.flags.length && stays(item.same); if (ok) going.add(item.uid); return ok; });
+  }
+  const giveHit = (rule, item) => sameKind(rule, item) && (!item.flags.length || spare(item, rule)) && item.level >= (rule.low ?? 0) && item.level <= (rule.high ?? 100) && (!rule.higher || !!item.higher) && (!rule.lower || !!item.lower);
   // 想换来的先后：机会够得上前面那一档的先来，同一档里以后还能进化次数多的先来（换到一只，后面几段都能自己进化），一样多的先挑容易换到的
   const byStages = (...lines) => {
     const rung = item => lines.filter(line => (item.odds ?? -1) >= line).length;
@@ -263,7 +268,7 @@
     // 前 WANT_MAX 种之外，每一档稀有度也各带上最前面几种：免得排在前面的全是换不起的那一档
     const seats = {}, near = wants.filter((item, index) => (seats[item.shiny + '|' + item.tier] = (seats[item.shiny + '|' + item.tier] || 0) + 1) <= WANT_EACH || index < WANT_MAX);
     return {
-      give: [...list.give, ...[...lowest.values()].sort((a, b) => a.level - b.level).slice(0, GIVE_MAX).map(item => ({ uid: item.uid, ok: giveRules.some(rule => rule.higher && giveHit(rule, item)) ? SPARE : [], rule: true }))],
+      give: [...list.give, ...leaveOne([...lowest.values()].sort((a, b) => a.level - b.level), mine).slice(0, GIVE_MAX).map(item => ({ uid: item.uid, ok: giveRules.some(rule => (rule.higher || rule.lower) && giveHit(rule, item)) ? SPARE : [], rule: true }))],
       want: [...list.want, ...near.map(({ id, shiny }) => ({ id, shiny, rule: true }))],
       pool: new Set(gives.map(item => item.uid)), found: { give: gives.length, want: wants.length },
     };
@@ -388,6 +393,6 @@
 
   globalThis.SpiderTradeAutoModel = {
     verdict, outlook, bestHour, maxRelists, decide, ruleProblems, titleOf, pairOf, openDay, charge, pendingState, settle, LOW_ODDS, NO_ODDS, DEMANDS, TIERS,
-    FLAGS, flagText, goalKey, SKIPS, skipped, byStages, wantFirst, handOnly, RULES_MAX, giveHit, spare, expand, choosePair, bookOf, heldOf, roomOf, samePost, settleBook,
+    FLAGS, flagText, goalKey, SKIPS, skipped, byStages, wantFirst, handOnly, RULES_MAX, giveHit, spare, leaveOne, expand, choosePair, bookOf, heldOf, roomOf, samePost, settleBook,
   };
 })();

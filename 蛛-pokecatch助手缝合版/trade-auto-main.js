@@ -121,14 +121,17 @@
     return parents[id] || parents[ns.FORMS?.baseOf?.(id)] || [];
   }
 
-  // 手里已有更高形态的：有异色雷丘才算异色皮卡丘，普通和异色各算各的。挂着的那几只要换出去了，不算有
-  function outgrown(ns) {
-    const found = new Set();
-    const climb = (id, tail) => {
-      for (const from of parentsOf(ns, id)) if (!found.has(from + tail)) { found.add(from + tail); climb(from, tail); }
-    };
-    for (const kind of new Set(ns.Game.ownedMons().filter(Boolean).map(mon => mon.id + (mon.shiny ? 's' : '')))) climb(parseInt(kind, 10), kind.endsWith('s') ? 's' : '');
-    return mon => found.has(mon.id + (mon.shiny ? 's' : ''));
+  // 同一条进化链上，手里更高的（above）和更低的（below）是哪几只：有异色雷丘才算异色皮卡丘，普通和异色各算各的。挂着的那几只要换出去了，不算有
+  function kinOf(ns) {
+    const groups = new Map(), above = new Map(), below = new Map(), push = (map, key, uids) => map.set(key, [...map.get(key) || [], ...uids]);
+    for (const mon of ns.Game.ownedMons()) if (mon) push(groups, mon.id + (mon.shiny ? 's' : ''), [mon.uid]);
+    for (const [kind, uids] of groups) {
+      const tail = kind.endsWith('s') ? 's' : '', found = new Set();
+      const climb = id => { for (const from of parentsOf(ns, id)) if (!found.has(from + tail)) { found.add(from + tail); climb(from); } };
+      climb(parseInt(kind, 10));
+      for (const low of found) { push(above, low, uids); if (groups.has(low)) push(below, kind, groups.get(low)); }
+    }
+    return mon => { const key = mon.id + (mon.shiny ? 's' : ''), up = above.get(key) || [], down = below.get(key) || []; return { higher: up.length > 0, lower: down.length > 0, above: up, below: down, same: groups.get(key)?.filter(uid => uid !== mon.uid) || [] }; };
   }
 
   // 以后还能进化几次：呱呱泡蛙 2，冰伊布 0
@@ -147,8 +150,8 @@
 
   // 能拿出去换的全部精灵
   function readBox(ns) {
-    const game = ns.Game, last = game.roadLastUid(), flagsOf = flagger(game), hasHigher = outgrown(ns);
-    return game.S.mons.filter(mon => !game.tradeBlock(mon, { last }) && game.tierIndex(mon.id) < 3).map(mon => ({ ...card(ns, mon), flags: flagsOf(mon), higher: hasHigher(mon) }));
+    const game = ns.Game, last = game.roadLastUid(), flagsOf = flagger(game), kin = kinOf(ns);
+    return game.S.mons.filter(mon => !game.tradeBlock(mon, { last }) && game.tierIndex(mon.id) < 3).map(mon => ({ ...card(ns, mon), flags: flagsOf(mon), ...kin(mon) }));
   }
 
   // 能要的全部种类；uids 是选好要拿出去的，用其中最抢手的一只估算换到的机会

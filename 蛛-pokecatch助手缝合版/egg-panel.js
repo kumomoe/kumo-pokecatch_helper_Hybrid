@@ -201,7 +201,8 @@
     /* ---------- 许愿 ---------- */
     const autoWish = $('wish-auto');
     autoWish.onchange = () => void change({wish:autoWish.checked});
-    $('wish-now').onclick = async () => { $('wish-now').disabled = true; const reply = await send('mega-egg-wish-now'); $('wish-now').disabled = false; text('wish-said', reply?.ok ? '许愿得到' + giftLong(reply.gift) + (reply.gift.name ? '：异色' + reply.gift.name : '') : reply?.text || reply?.error || '没许成'); await refresh(); };
+    $('wish-raise').onchange = () => void change({raise:$('wish-raise').checked});
+    $('wish-now').onclick = async () => { $('wish-now').disabled = true; const reply = await send('mega-egg-wish-now'); $('wish-now').disabled = false; text('wish-said', reply?.ok ? '许愿得到' + giftLong(reply.gift) + (reply.gift.name ? '：异色' + reply.gift.name : '') + (reply.said || '') : reply?.text || reply?.error || '没许成'); await refresh(); };
     const narrow = matchMedia('(max-width:480px)');
     narrow.addEventListener?.('change', () => { drawn.wish = ''; if (keeper) drawWish(); });
     function drawWish() {
@@ -238,6 +239,10 @@
         $('wish-eggs').hidden = !eggs.length; text('wish-eggs', '必闪蛋孵出：' + eggs.join('，') + '。按您现在的收藏算，收了新的异色会变');
       }
       autoWish.checked = settings.wish;
+      // 全部升级的那一次是哪天、到时换上谁，先写出来
+      $('wish-raise').checked = settings.raise !== false;
+      const up = rows.findIndex(x => x.own?.key === 'levels'), many = rows[up]?.own?.n, who = (info.lift || []).map(x => (x.rank ? ROMAN[x.rank] + ' 阶' : '') + (x.shiny ? '异色' : '') + x.name + '（' + x.level + ' 级）').join('、');
+      text('wish-raise-who', up < 0 ? '后面 20 次没有全部升级。' : (up || left ? dayOf(up) : '这次') + '是寄放的各升 ' + many + ' 级。' + (settings.raise === false ? '没开上面的开关，升现在寄放着的。' : who ? '按现在算会换上：' + who + '。要用这里的「现在许愿」或者每天自动许愿，在游戏里自己点许愿不会换。' : '没有能升级的精灵。'));
       text('wish-note', [keeper.hopes, ...(keeper.wished || []).slice(0, 5).map(x => new Date(x.at).toLocaleString('zh-CN', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}) + ' 得到' + giftLong(x))].filter(Boolean).join('\n'));
     }
 
