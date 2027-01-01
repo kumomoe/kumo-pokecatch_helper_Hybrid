@@ -157,17 +157,49 @@
     if (got.length) try { ns.App?.refresh?.(); } catch {}
     return { ok: true, got };
   }
+  // 打出去的那一下服务器记了，回复却没收到（刚好刷新了网页、断了一下网），游戏就少记一次：
+  // 还写着能打几次，再派同一批又被拒绝。问服务器今天到底打过哪几次，照它的补上。第二面护盾服务器不给名单，不管
+  async function recount(ns) {
+    const { WorldBoss, Cloud, Game } = ns;
+    let data = null;
+    try { data = (await Cloud?.wb?.state?.())?.data; } catch { /* 没连上，按游戏记的来 */ }
+    const now = WorldBoss.state();
+    if (now.phase !== 'shield' || !Array.isArray(data?.mine) || data.ed?.n && data.ed.n !== now.n) return null;
+    const mine = WorldBoss.mine(now), rows = data.mine.filter(row => row?.day === now.day && Array.isArray(row.uids)), missed = rows.flatMap(row => row.uids).filter(uid => !mine.used?.[uid]);
+    if (rows.length > (mine.n || 0) || missed.length) {
+      for (const uid of missed) (mine.used ||= {})[uid] = 1;
+      mine.n = Math.max(mine.n || 0, rows.length);
+      mine.dmg = Math.max(mine.dmg || 0, data.mine.reduce((sum, row) => sum + (Number(row.dmg) || 0), 0));
+      Game.save();
+    }
+    return rows;
+  }
   // 打护盾：一次派没出手过的最强 6 只，伤害由游戏算、交给服务器
+  let counted = '';
   async function hit(_, ns) {
     const stop = blocked(ns);
     if (stop) return { error: stop };
-    // 第二面护盾要自己抓到过才能打，属性相克的伤害 ×1.5，游戏的自动配队已经算进去了
-    const { WorldBoss } = ns, first = WorldBoss.state(), two = first.phase === 'capture', now = two ? WorldBoss.second?.() || first : first, team = now.phase === 'shield' && WorldBoss.left(now) > 0 && !WorldBoss.barred?.(now) ? WorldBoss.autoTeam(now) : [];
-    if (!team.length) return { error: '今天没有能出手的了' };
-    const reply = await WorldBoss.attack(team, two);
-    if (!reply || reply.error) return { error: reply?.error || '服务器没有回应' };
-    try { ns.App?.refresh?.(); } catch {}
-    return { ok: true, dmg: reply.plan.dmg, wait: Math.round(reply.plan.dur * 1000), two, left: WorldBoss.left(two ? WorldBoss.second?.() || first : WorldBoss.state()) };
+    const { WorldBoss } = ns, open = WorldBoss.state(), day = open.n + ':' + open.day, RESTED = ns._t?.("A déjà attaqué aujourd'hui.");
+    // 每次打开网页后，当天第一次出手前先和服务器对一遍
+    if (open.phase === 'shield' && counted !== day && await recount(ns)) counted = day;
+    let error = '今天没有能出手的了';
+    for (let tries = 0; tries < 4; tries++) {
+      // 第二面护盾要自己抓到过才能打，属性相克的伤害 ×1.5，游戏的自动配队已经算进去了
+      const first = WorldBoss.state(), two = first.phase === 'capture', shield = () => two ? WorldBoss.second?.() || first : WorldBoss.state(), now = shield(), team = now.phase === 'shield' && WorldBoss.left(now) > 0 && !WorldBoss.barred?.(now) ? WorldBoss.autoTeam(now) : [];
+      if (!team.length) break;
+      const done = (dmg, wait) => { try { ns.App?.refresh?.(); } catch {} return { ok: true, dmg, wait, two, left: WorldBoss.left(shield()) }; };
+      const reply = await WorldBoss.attack(team, two);
+      if (reply && !reply.error) return done(reply.plan.dmg, Math.round(reply.plan.dur * 1000));
+      error = reply?.error || '服务器没有回应';
+      const uids = team.map(mon => mon.uid), rows = two ? null : await recount(ns), mine = rows?.find(row => uids.every(uid => row.uids.includes(uid)));
+      // 没收到回复，其实打出去了
+      if (mine && error !== RESTED) return done(Number(mine.dmg) || 0, Math.round((WorldBoss.duration?.(team) || 60) * 1000));
+      if (!RESTED || error !== RESTED) break;
+      // 里面有今天出过手的。对过名单还不知道是哪只，这一批今天都不再派，换下一批
+      const used = WorldBoss.mine(shield()).used ||= {};
+      if (!uids.some(uid => used[uid])) for (const uid of uids) used[uid] = 1;
+    }
+    return { error };
   }
 
   /* ---------- 传说超级团体战 ---------- */

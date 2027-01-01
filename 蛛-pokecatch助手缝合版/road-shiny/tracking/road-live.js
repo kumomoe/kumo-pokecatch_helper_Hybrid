@@ -1325,14 +1325,26 @@
   const eggShinies = c => c.g.ownedMons().filter(mon => mon.shiny && mon.egg && !mon.lent && c.g.DEX[mon.id])
     .map(mon => ({uid: mon.uid, id: mon.id, name: roadName(c, mon.id), from: roadName(c, eggOf(c, mon.id)), at: Number(mon.caughtAt) || 0, place: mon.where && mon.where !== 'Pension' ? zh(c, mon.where) : ''}))
     .sort((a, b) => b.at - a.at).slice(0, 80);
-  // 这一家还收几只异色：游戏给每家留的位置是各个形态加一只，超出的才换成经验
-  const shinyRoom = (c, egg, reg) => {
+  // 这一家还收几只异色：游戏给每家留的位置是各个形态加一只，超出的才换成经验。
+  // owned：手里的异色按家族分好的名单，整张亲代表只分一次。每个亲代都翻一遍仓库的话，一千多只时要卡一秒
+  const shinyRoom = (c, egg, reg, owned) => {
     const {g} = c;
     if (isDup(c, egg, reg)) return 0;
     // 游戏版本里没有这几样时，照旧一家只孵一颗
     if (!g.famFree || !g.collection || !g.groupOf) return 1;
     const group = g.groupOf(reg);
-    return g.famFree(egg, [...g.collection(reg), ...g.tradingMons().filter(mon => g.groupOf(mon.reg) === group)].filter((mon, at, all) => mon.shiny && all.findIndex(x => x.uid === mon.uid) === at));
+    let fams = owned.get(group);
+    if (!fams) {
+      const seen = new Set();
+      owned.set(group, fams = new Map());
+      for (const mon of [...g.collection(reg), ...g.tradingMons().filter(mon => g.groupOf(mon.reg) === group)]) {
+        if (!mon.shiny || seen.has(mon.uid)) continue;
+        seen.add(mon.uid);
+        const fam = famOf(c, mon.id);
+        if (fams.has(fam)) fams.get(fam).push(mon); else fams.set(fam, [mon]);
+      }
+    }
+    return g.famFree(egg, fams.get(famOf(c, egg)) || []);
   };
   function parentsOf(c) {
     // 辅助位上的占着位置不能当亲代，不算进来
@@ -1363,10 +1375,10 @@
     }
     for (const mon of under) if(!stored.has(mon.uid)) miss(mon,'under');
     for (const mon of trading) if(!stored.has(mon.uid)) miss(mon,'trade');
-    const list = [...best.values()].map(({egg, mon}) => ({
+    const owned = new Map(), list = [...best.values()].map(({egg, mon}) => ({
       ...describe(c, egg), ...growthOf(c, egg), uid: mon.uid, mon: mon.id, monName: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, inPen: inPen.has(mon.uid),
       borrow:kept.has(mon.uid) && !inPen.has(mon.uid),
-      dup: isDup(c, egg, g.regOf(mon)), room: mon.shiny ? shinyRoom(c, egg, g.regOf(mon)) : 0
+      dup: isDup(c, egg, g.regOf(mon)), room: mon.shiny ? shinyRoom(c, egg, g.regOf(mon), owned) : 0
     }));
     for (const parent of list) if (parent.shiny) delete taken[parent.fam];
     parentCache = {key, list, taken};
