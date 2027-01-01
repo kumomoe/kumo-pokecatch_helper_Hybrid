@@ -1993,7 +1993,7 @@
             }
             await ask('guard',{key,until:now.until,kind:now.kind});
             for(let tries=0;tries<3&&!autoGoStop;tries++){
-              const reply=one.type==='raid'?entered.has(key)?await ask('go',{kind:'raid'}):await sweepSend('mega-daily-raid',{op:'start'})
+              const reply=one.type==='raid'?entered.has(key)?await ask('go',{kind:'raid'}):await sweepSend('mega-daily-raid',{op:'start',solo})
                 :one.type==='arceus'&&one.tier!==6?await ask('go',{kind:'arceus'})
                 :await sweepSend('mega-elite-start-battle',{options:one.type==='roam'?{mode:'roam_normal',zoneId:zid}:one.tier===6?{mode:'legend_elite',zoneId:zid,foeId:one.foe,tier:6,allowCatch:true}:{mode:'legend_normal',zoneId:zid}});
               if(reply?.caught)return 'done';
@@ -2003,7 +2003,12 @@
             }
             entered.add(key);
             const begun=Date.now();
+            // 今天的团闪垫过球，就一直占着它，中途换别的代垫也算。不然一键日常会当成是自己在打，把这里打断
+            const raiding=[...entered].some(x=>x.startsWith('raid:'));
+            let keptAt=0;
+            const keepRaid=async()=>{if(raiding&&Date.now()-keptAt>15000){keptAt=Date.now();await sweepSend('mega-daily-raid',{op:'keep'}).catch(()=>{});}};
             while(!autoGoStop){
+              await keepRaid();
               await new Promise(r=>setTimeout(r,700));
               if(pauseWanted){await ask('leave');autoGoStop=true;return 'stopped';}
               if(one.type==='roam'){
@@ -2022,7 +2027,7 @@
               if(at.error)continue;
               if(at.guard?.away){
                 setLive({step:'页面切走了，先退出来等您回来，免得把要中的球抛过头'});
-                while(document.hidden&&!autoGoStop&&!pauseWanted)await new Promise(r=>setTimeout(r,1000));
+                while(document.hidden&&!autoGoStop&&!pauseWanted){await keepRaid();await new Promise(r=>setTimeout(r,1000));}
                 return 'done';
               }
               if(at.guard?.hit||at.here!==key&&Date.now()-begun>2500)return 'done';

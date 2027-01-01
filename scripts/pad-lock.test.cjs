@@ -138,3 +138,7 @@ test('优先用阿尔宙斯垫：开着才用，比锁着的快才用；没算�
   const {'zone:493:0': none, ...rest} = times, fresh = await make({arceus: true}, rest); assert.equal(fresh.solo.leadNew, 'zone:493:0'); assert.equal(fresh.solo.leads.length, 0);
   const task = await make({arceus: true}, times, true); assert.equal(task.solo.leads[0].key, 'zone:493:0'); assert.equal(task.solo.pads.find(x => x.key === 'zone:493:0').take, true); assert.ok(!on.solo.pads.find(x => x.key === 'zone:493:0').take);
 });
+test('团闪借助战分成两个开关以后：以前在总览选了「不借」的人，这两处也先不借；别的人默认借；存过的不再动', async () => {
+  const start = async (pad, borrow) => { const w = world(); w.saved.spiderPadV1 = pad; w.saved.spiderTaskQueueV1 = {borrow}; await new Promise(resolve => setTimeout(resolve, 5)); const {lend, sweepLend} = (await w.ask('read')).prefs; return [lend, sweepLend]; };
+  assert.deepEqual(await start({v: 2}, 'none'), [false, false]); assert.deepEqual(await start({v: 2}, 'hearts'), [true, true]); assert.deepEqual(await start({v: 2, lend: true, sweepLend: false}, 'none'), [true, false]);
+});

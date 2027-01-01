@@ -41,7 +41,7 @@
     return {};
   }
   // 在打的时候盯着连输。连着输就离开，免得一直白打
-  const sweepOwns = (kind,s) => kind === 'titan' && !!globalThis.SpiderSweepOwnsZone?.(s?.id);
+  const ARCEUS = 493, sweepOwns = (kind,s) => ['titan','arceus'].includes(kind) && !!globalThis.SpiderSweepOwnsZone?.(kind === 'arceus' ? ARCEUS : s?.id);
   async function guard() {
     if (!globalThis.SpiderSave?.read()?.adv) return;
     await read();
@@ -89,6 +89,8 @@
     // 开打前先配队：自己最强的，加上借好友的。玩家今天自己在窗口里定过的就照用
     async start({ borrow = 'hearts' } = {}) {
       const s = state('raid');
+      // 借来的四只离开这一场就没了。同一只团闪一天只借一次：中途被打断、刷新过再进去，用训练家补位，不把好友的次数用光
+      if (s?.lent && borrow !== 'none') { borrow = 'none'; globalThis.SpiderLog?.note('raid', s.name + '今天已经借过好友，这次用训练家补位'); }
       if (s?.reg && !s.running && (!s.byHand || borrow === 'none')) {
         preparing = '正在给每日团闪配队';
         try {
@@ -101,10 +103,14 @@
     },
     leave: () => { ours.delete('raid'); return leave('raid'); },
     // 一键扫荡用：先占住，一键日常就不会来抢；打完或不打了再放开
-    async handle({ op }) {
+    async handle({ op, solo }) {
+      // 垫球时不问状态，靠这一句一直占着，不然过两分钟就被当成一键日常在打
+      if (op === 'keep') { bySweep(true); return {}; }
       if (op === 'start') {
         bySweep(true);
-        const reply = await this.start({ borrow: globalThis.SpiderTasks?.borrow });
+        // 「垫球」页和一键扫荡各有各的开关；总览里那个只管一键日常
+        const { lend, sweepLend } = globalThis.SpiderPad?.prefs || {};
+        const reply = await this.start({ borrow: (solo ? lend : sweepLend) === false ? 'none' : 'hearts' });
         if (reply.error) bySweep(false);
         return { ...reply, ...this.state('sweep') };
       }
@@ -124,6 +130,8 @@
       if (!s) return { note: '正在读取' };
       const stop = !s.running && resting('arceus', s), end = s.end ? '，还剩 ' + span(s.end - now.now) : '';
       const more = { foe: s.foe, detail: s };
+      // 是垫球、扫荡在打它，不是这一项自己在做：报成「正在做」会把那边打断
+      if (s.running && sweepOwns('arceus', s)) return { ...more, reserved: true, note: '一键扫荡、垫球正在打它' + end };
       if (s.running) return { ...more, running: true, note: (s.tier ? TIERS[s.tier] || '' : '第 ' + ((s.tries || 0) + 1) + ' 球') + end };
       if (hitting && s.quick !== undefined) return { ...more, note: hitting };
       const held = s.phase === 'capture' && !s.done && s.at !== 3 && globalThis.SpiderPad?.holds('arceus', { zone: 493, tier: s.tier });
@@ -151,7 +159,7 @@
     },
     // 精英档和异色用游戏「一键优化」的打法挑人，抓普通的先模拟
     async start() { const s = state('arceus'); if (s && !s.running && !s.tier) await simulate({ mode: 'world_boss' }); return enter('arceus'); },
-    pause: () => { ours.delete('arceus'); return leave('arceus'); },
+    pause: () => { ours.delete('arceus'); if (!sweepOwns('arceus',state('arceus'))) return leave('arceus'); },
   };
 
   /* ---------- 传说超级团体战 ---------- */

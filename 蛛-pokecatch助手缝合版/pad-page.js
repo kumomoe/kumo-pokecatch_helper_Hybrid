@@ -22,6 +22,7 @@
     $('pp-eat').onchange = event => void set({ eat: event.target.checked, k: 0, there: 0 });
     $('pp-ding').onchange = event => { void set({ ding: event.target.checked }); if (event.target.checked) void send('mega-pad', { op: 'ding' }); };
     $('pp-raid').onchange = event => void set({ raid: event.target.checked });
+    $('pp-lend').onchange = event => void set({ lend: event.target.checked });
     $('pp-arceus').onchange = event => void set({ arceus: event.target.checked });
     $('pp-swap').onchange = event => void set({ swap: event.target.checked });
     const count = counter({ button: $('pp-calc'), note: $('pp-calc-note'), send, measure: host.measure, view: () => view, draw, done: async text => { message = text; drawn = {}; await refresh(); } });
@@ -49,7 +50,7 @@
       if (before !== String(k)) { const row = list.querySelector('[aria-pressed=true]'); if (row) list.scrollTop = Math.max(0, row.offsetTop - list.offsetTop - 34); list.dataset.k = k; }
     }
     function drawPads() {
-      $('pp-raid').checked = raidFirst(view.prefs); $('pp-raid').disabled = $('pp-arceus').disabled = !!running(); $('pp-arceus').checked = view.prefs.arceus; $('pp-swap').checked = view.prefs.swap;
+      $('pp-raid').checked = raidFirst(view.prefs); $('pp-lend').checked = view.prefs.lend; $('pp-raid').disabled = $('pp-lend').disabled = $('pp-arceus').disabled = !!running(); $('pp-arceus').checked = view.prefs.arceus; $('pp-swap').checked = view.prefs.swap;
       const { prefs, pad, away, here } = view, pads = away ? [away, ...view.pads] : view.pads, busy = !!running();
       count.show(busy);
       if (!changed('pads', [pads.map(one => [one.key, one.secs, one.known, one.bad, Math.round(one.lost * 100)]), prefs.pick?.key, busy, count.busy, here, view.leads.map(one => one.key)])) return;
@@ -87,6 +88,8 @@
         say = say || who + '，停在 K ' + num(n + balls) + (way.time ? '，约 ' + span(way.time) : '') + '。' + (swaps.length ? '途中会抓到' + main.name + '的球：' + swaps.slice(0, 3).join('，') + (swaps.length > 3 ? ' 等 ' + swaps.length + ' 处' : '') + '。' : '')
           + (halt ? (ready ? '' : '现在垫不了：') + 'K ' + num(halt.k) + ' 谁抛都会中，只能垫到它前面。' : '');
       }
+      // 人在打能抛球的首领，可没有在垫：到了那一球不会停，先说清楚
+      if (!busy && view.here) { const foe = pads.find(one => one.key === view.here)?.name || '首领', left = view.left?.key === view.here ? view.left.until : 0; say = '您正在打' + foe + '，但现在没有在垫' + (left > n ? '。刷新前说好的 K ' + num(left) + ' 到了会先退出来。' : '，到了 K 也不会停。') + say; }
       text('pp-say', say); go.textContent = busy ? '停止' : '开始垫步'; go.className = busy ? 'danger' : 'primary'; go.disabled = !busy && (!ready || !!host.busy() || count.busy);
     }
     function draw() {

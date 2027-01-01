@@ -4,7 +4,7 @@
 
   const STORE = 'spiderActivityLogV1', LIMIT = 300, Features = globalThis.SpiderLogMap;
   // 玩家点出来的操作逐条记录；其余是面板定时查询，只在提示变化时记录
-  const ACTION = /-(start|stop|apply|feed|edit|cycle|resume|verify|action|open|clear-all|stun-spore|enter|bans|catch|battle|berry|plan|plan-ten|plan-next|recommend|preset|schedule|check|make|rank-up|release|go|save|picks|team|wish-now|reset)$/;
+  const ACTION = /-(start|stop|apply|apply-ten|apply-preset|feed|edit|cycle|resume|verify|action|open|clear-all|stun-spore|enter|bans|catch|battle|berry|plan|plan-ten|plan-next|recommend|preset|schedule|check|make|rank-up|release|go|save|picks|team|wish-now|reset)$/;
   const DOES = new Set(['set', 'order', 'gem', 'start', 'leave', 'free', 'arrive', 'solo-on', 'solo-off', 'eat', 'write', 'daily', 'back', 'fast', 'end', 'prep']);
 
   let log = {}, errors = [], dirty = false;

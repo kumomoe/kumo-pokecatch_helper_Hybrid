@@ -69,15 +69,46 @@
     document.dispatchEvent(new CustomEvent('spider-pad-parked', { detail: JSON.stringify({ name: g.DEX[foe.id]?.name || '', k: park }) }));
   }
 
-  /* ---------- 抛到指定那一号就离开 ---------- */
-  let guard = null, last = '';
+  /* ---------- 抛到指定那一号就离开 ----------
+   * 「对谁抛、到第几球走」存一份：网页中途刷新、崩溃过，垫球任务没了，人还在打或者又进去打时，照样到那一球就走。
+   * left：上一次打开网页时留下来的，没有任务在看着它 */
+  const GUARD = 'spiderPadGuard', KEEP = 6 * 3600000;
+  const whoOf = ({ S }) => [S.trainer.id, S.trainer.since].join(':');
+  let guard = null, last = '', looked = false;
+  const forget = () => { try { localStorage.removeItem(GUARD); } catch { /* 没存过 */ } };
+  const setGuard = (ns, value) => {
+    guard = value; looked = true;
+    if (!value) return forget();
+    try { localStorage.setItem(GUARD, JSON.stringify({ ...value, who: ns ? whoOf(ns.Game) : '', at: Date.now() })); } catch { /* 存不下就只管这一次打开 */ }
+  };
+  function findGuard(ns) {
+    looked = true;
+    let old = null;
+    try { old = JSON.parse(localStorage.getItem(GUARD)); } catch { /* 当作没有 */ }
+    if (!old?.key || !(old.until > 0)) return;
+    if (old.who !== whoOf(ns.Game) || !(Date.now() - old.at < KEEP) || Number(ns.Game.S.bossN) > old.until) return forget();
+    guard = { key: old.key, until: old.until, at: old.at, left: true };
+  }
+  const tell = detail => document.dispatchEvent(new CustomEvent('spider-pad-kept', { detail: JSON.stringify(detail) }));
+  // 留下来的那一份：到了就走；过期、换了存档就不管了。网页关了一阵的，游戏马上要把落下的场次一口气补打，等不到那一球，先退出来
+  function watchLeft(ns, n, key) {
+    if (Date.now() - guard.at > KEEP || n > guard.until) { guard = null; return forget(); }
+    if (key !== guard.key || ns.TabLock?.mine?.() === false) return;
+    const gap = (ns.Game.time?.() || Date.now()) - (Number(ns.Game.S.lastTick) || Date.now()), late = gap > 15000 && !ns.CatchUp?.busy;
+    if (n < guard.until && !late) return;
+    leave(ns);
+    tell({ name: ns.Game.DEX[Number(key.split(':')[1])]?.name || '', n, until: guard.until, late: n < guard.until });
+    if (n >= guard.until) { guard = null; forget(); }
+  }
   function tick() {
     const ns = ready();
     if (!ns) return;
     const n = Number(ns.Game.S.bossN) || 0, key = hereKey(ns);
     measure(ns, key, n);
     keepBall(ns, n, key);
-    if (guard && key === guard.key && n >= guard.until) { leave(ns); guard = { ...guard, hit: true }; }
+    if (!looked) findGuard(ns);
+    if (guard?.left) watchLeft(ns, n, key);
+    else if (guard && !guard.hit && key === guard.key && n >= guard.until) { leave(ns); guard = { ...guard, hit: true }; forget(); }
     // 不是垫球抓自己进的，告诉内容脚本一声：可能是玩家要去打最快的那只
     if (key !== last) {
       last = key;
@@ -88,7 +119,9 @@
   // 页面一切走，游戏回来时会把落下的场次一口气补完，球就抛过头了，所以先离开
   document.addEventListener('visibilitychange', () => {
     const ns = document.hidden && guard && !guard.hit && ready();
-    if (ns && hereKey(ns) === guard.key) { leave(ns); guard = { ...guard, away: true }; }
+    if (!ns || hereKey(ns) !== guard.key || ns.TabLock?.mine?.() === false) return;
+    leave(ns);
+    if (guard.left) tell({ name: ns.Game.DEX[Number(guard.key.split(':')[1])]?.name || '', n: Number(ns.Game.S.bossN) || 0, until: guard.until, hidden: true }); else guard = { ...guard, away: true };
   });
 
   /* ---------- 现在能打谁 ---------- */
@@ -163,7 +196,7 @@
   add({
     'pad-state': state,
     'pad-solo': soloState,
-    'pad-guard'({ key = '', until = 0 }) { guard = key ? { key, until } : null; return { ok: true }; },
+    'pad-guard'({ key = '', until = 0 }, ns) { setGuard(ns, key ? { key, until } : null); return { ok: true }; },
     'pad-here': (_, ns) => ns ? { n: Number(ns.Game.S.bossN) || 0, here: hereKey(ns), guard, busy: !!ns.Adventure.state.battle } : null,
     'pad-park'({ k = 0, eats: need = {} }) { park = k; eats = need; ate = ''; return { ok: true }; },
     'pad-eat': ({ mult = 1 }, ns) => ns ? eat(ns, mult) : { ok: false },

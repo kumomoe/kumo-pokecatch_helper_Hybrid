@@ -10,7 +10,10 @@
     // 限时首领是游戏侧在挑，留一份它读得到的
     try { if (prefs.pick) localStorage.setItem(LOCK, prefs.pick.key); else localStorage.removeItem(LOCK); } catch { /* 存不下就只在开打前拦 */ }
   };
-  const ready = chrome.storage.local.get([KEY, PACE]).then(saved => { use(saved[KEY]); pace = saved[PACE] || null; if (prefs.there) void main('pad-park', { k: prefs.there, eats: prefs.eats }); }).catch(() => {});
+  const ready = chrome.storage.local.get([KEY, PACE, 'spiderTaskQueueV1']).then(saved => {
+    use(saved[KEY]); pace = saved[PACE] || null;
+    // 以前团闪借不借好友只有总览那一个开关，三处共用。分开以后，在那里选了「不借」的人，这两处也先不借
+    if (saved[KEY]?.lend === undefined) void save(saved.spiderTaskQueueV1?.borrow === 'none' ? { lend: false, sweepLend: false } : {}); if (prefs.there) void main('pad-park', { k: prefs.there, eats: prefs.eats }); }).catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => { if (area !== 'local') return; if (changes[KEY]) use(changes[KEY].newValue); if (changes[PACE]) pace = changes[PACE].newValue || null; });
   const save = patch => { use({ ...prefs, ...patch }); return chrome.storage.local.set({ [KEY]: prefs }); };
 
@@ -35,7 +38,7 @@
     const fruit = prefs.eat ? Math.max(boost, ...fruits.map(one => one.mult)) : boost;
     // 锁着的那只打一球多久：现在没开放的，用上次算的
     const mine = prefs.pick && rows[prefs.pick.key], held = mine?.cost ? Math.round(mine.cost * unit) : 0;
-    return { ...data, held, all, pads: all.filter(one => one.pad !== false), fruit, at: Object.keys(rows).length ? pace.at : 0, base: { prefs, n: data.n, account: data.account, here: data.here, capture: data.capture, room: data.room, stop: data.stop } };
+    return { ...data, held, all, pads: all.filter(one => one.pad !== false), fruit, at: Object.keys(rows).length ? pace.at : 0, base: { prefs, n: data.n, account: data.account, here: data.here, left: data.guard?.left ? { key: data.guard.key, until: data.guard.until } : null, capture: data.capture, room: data.room, stop: data.stop } };
   }
   // 「优先用团闪垫」：和一键日常的「团闪留着垫球」是同一个开关。今天的团闪没抓到、打得过，就先用它垫；锁着的神兽不动
   const raidLead = (pads, skip = []) => Plan.raidFirst(prefs) && pads.find(one => one.type === 'raid' && !skip.includes(one.key) && !one.bad && !(one.lost > .5)) || null;
@@ -201,6 +204,22 @@
     });
   }
   document.addEventListener('spider-pad-parked', event => { try { const { name, k } = JSON.parse(event.detail); toast('路上碰到' + name + '，打赢它会用掉必中的 K ' + k + '，先把战斗停住了。去打' + Plan.names(kept()) + '就会接着动；想先打它，在冒险页点继续'); if (prefs.ding) ding(); } catch { /* 别人的消息 */ } });
+  // 网页刷新、崩溃过，垫球任务没接上，可人还在打或者又进去打：游戏侧到那一球替玩家退出来了
+  async function leftOver({ name, n, until, late, hidden }) {
+    await ready;
+    const next = n + 1, left = until - n;
+    if (late || hidden) {
+      const text = (hidden ? '页面切走了' : '网页关过一阵') + '，先替您从' + name + '退了出来，免得一口气补打，把要停的 K ' + (until + 1) + ' 抛过头。还差 ' + left + ' 球，想接着垫就到「战斗 → 垫球」点「开始垫步」';
+      toast(text); globalThis.SpiderLog?.note?.('pad', text);
+      return;
+    }
+    const data = await solo().catch(() => null), mine = data?.k === next && !prefs.there;
+    if (mine) { await save({ k: next, there: next, fit: data.fit.types, eats: prefs.eat ? data.fit.eats : {} }); void main('pad-park', { k: next, eats: prefs.eats }); }
+    const text = '网页刷新过，垫球没有接上。已经到 K ' + n + '，先替您从' + name + '退了出来' + (mine ? '：下一球 K ' + next + ' 必中，留给' + Plan.names(kept()) : '，下一球要给谁由您定');
+    toast(text); globalThis.SpiderLog?.note?.('pad', text);
+    if (prefs.ding) ding();
+  }
+  document.addEventListener('spider-pad-kept', event => { try { void leftOver(JSON.parse(event.detail)).catch(() => {}); } catch { /* 别人的消息 */ } });
   document.addEventListener('spider-pad-ate', event => { try { const { ok, ate, k } = JSON.parse(event.detail); toast(ok ? (ate ? '已经替您吃了果子' : '果子还够用') + '，K ' + k + ' 这一球会中' : '这一球要吃果才中，但果子没吃上，先别打。看看背包里还有没有蔓莓果'); } catch { /* 别人的消息 */ } });
   document.addEventListener('spider-pad-enter', event => { try { void entered(JSON.parse(event.detail).key).catch(() => { asking = false; }); } catch { /* 别人的消息 */ } });
 

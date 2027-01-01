@@ -98,7 +98,10 @@
       const card=row('栏位 '+(entry.bay+1)+' · '+entry.theme,
         (entry.back?'归来可领':'已到')+' '+entry.current+'／'+entry.depth+' 层');
       card.append(entry.team?.length?teamLine(entry.team):create('p','队伍未显示'));
-      if(entry.plan){
+      if(entry.from)card.append(create('p','从 F'+entry.from+' 出发','mine-plan-summary'));
+      if(entry.plan?.start&&entry.plan.start!==entry.from){
+        card.append(create('p','计划从 F'+entry.plan.start+' 起，实际从 F'+entry.from+' 起。起始层不同，每层抽到的东西就不同，奖励以这里的为准。','mine-plan-summary is-off'));
+      }else if(entry.plan){
         const {depth,floors,moved,server}=entry.plan;
         card.append(create('p',depth===floors?'和计划一样，到 F'+floors+'。':'计划到 F'+depth+'，实际到 F'+floors+'。'+(server?'结果由游戏服务器决定，和计划不同是正常的。'
           :moved?'派的先后和计划不同，每一趟的对手和奖励都按先后定。':'可能是算完以后队员升过级、升过阶，或喂过方块。'),depth===floors?'mine-plan-summary':'mine-plan-summary is-off'));
@@ -632,8 +635,9 @@
         }
         const actions=create('span',null,'mine-xray-loot mine-schedule-actions');
         // 已经派出的：实际到几层和计划不一样时，写在这一行里
-        const real=used&&(data.active||[]).find(entry=>entry.plan?.runN===action.runN)?.plan;
-        if(real&&real.floors!==real.depth)heading.append(create('span','计划到 F'+real.depth+'，实际 F'+real.floors,'mine-schedule-when'));
+        const sent=used&&(data.active||[]).find(entry=>entry.plan?.runN===action.runN),real=sent?.plan;
+        if(real?.start&&real.start!==sent.from)heading.append(create('span','计划 F'+real.start+' 起，实际 F'+sent.from+' 起，奖励看「探险结果」','mine-schedule-when'));
+        else if(real&&real.floors!==real.depth)heading.append(create('span','计划到 F'+real.depth+'，实际 F'+real.floors,'mine-schedule-when'));
         if(send){
           for(const [i,want] of wants.entries())if(result.want?.[i])actions.append(create('span',wantText(want,result.want[i]),'mine-xray-tag mine-want-tag'));
           if(result.rewards[0]>0)actions.append(create('span',count(result.rewards[0])+'至尊','mine-xray-tag mine-tier-supreme'));

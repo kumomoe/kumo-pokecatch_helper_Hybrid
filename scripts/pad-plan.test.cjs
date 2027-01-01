@@ -98,11 +98,14 @@ test('随机局面和把所有次序都试一遍的结果一样短', () => {
 });
 
 test('坏掉的设置读成默认的；早一版存的一类接得上；开关默认开', () => {
-  const base = {method: 'pad', v: 2, raid: null, goals: ['raid'], k: 0, pick: null, keep: false, swap: true, there: 0, fit: [], eats: {}, ding: true, eat: true, arceus: false};
+  const base = {method: 'pad', v: 2, raid: null, goals: ['raid'], k: 0, pick: null, keep: false, swap: true, there: 0, fit: [], eats: {}, ding: true, eat: true, arceus: false, lend: true, sweepLend: true};
   const sort = value => Object.fromEntries(Object.entries(plain(value)).sort()); assert.deepEqual(sort(clean()), sort(base)); assert.deepEqual(sort(clean({method: 'x', goals: '乱', eats: {乱: 2, raid: 9}, pick: {key: 5}})), sort(base));
   const value = clean({method: 'direct', goals: ['roam', 'raid', '乱'], k: 4956.7, pick: {key: 'zone:382:0', foe: 382, name: '盖欧卡'}, eats: {raid: 1.2}, ding: false, eat: false});
   assert.deepEqual(plain(value.goals), ['raid', 'roam']); assert.equal(value.k, 4956); assert.equal(value.pick.key, 'zone:382:0'); assert.equal(value.eats.raid, 1.2); assert.equal(value.ding, false); assert.equal(value.eat, false); assert.equal(value.method, 'direct');
   assert.deepEqual(plain(clean({goals: []}).goals), []); assert.deepEqual(plain(clean({goal: 'chroma'}).goals), ['chroma']); assert.equal(Object.keys(GOALS).length, 6);
+});
+test('团闪借助战：垫球页和一键扫荡各管各的', () => {
+  assert.deepEqual([clean({lend: false}).lend, clean({lend: false}).sweepLend], [false, true]); assert.deepEqual([clean({sweepLend: false}).lend, clean({sweepLend: false}).sweepLend], [true, false]);
 });
 test('团闪和自动换默认开；没动过时，锁了一只来垫，一键日常才把团闪留着', () => {
   const {raidFirst, raidKept} = c.SpiderPadPlan, pick = {key: 'zone:382:0', foe: 382, name: '盖欧卡'}, look = value => { const now = clean(value); return [raidFirst(now), raidKept(now), now.swap]; };

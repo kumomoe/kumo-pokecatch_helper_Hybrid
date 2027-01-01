@@ -2293,9 +2293,28 @@
     const team = ugTeamOf(x.bay);
     return !!x.mons && team.length === x.mons.length && x.mons.every((m, i) => team[i] === m.uid);
   }
-  // Start floors Apply could not pick yet, by bay (the Underground screen was not on the page): each is picked once, as
-  // the screen shows, so a floor picked there after stays
-  const ugFromWant = new Map();
+  // 还没选上的起始层，按栏位记。地下通道的画面没打开时选不了：先记着（刷新网页也还在），画面一出来就选；
+  // 点「出发」的那一下再核对一次，所以不会带着旧的起始层出去。玩家自己在画面上改过的，以玩家的为准
+  const UG_FROM_WANT = 'ugFromWant', ugFromWants = new Map();
+  let ugFromWantsOf = null;
+  function ugWants() {
+    const who = trainerKey();
+    if (!who || ugFromWantsOf === who) return ugFromWants;
+    ugFromWantsOf = who; ugFromWants.clear();
+    const saved = store.get(UG_FROM_WANT, null);
+    if (saved?.who === who && Array.isArray(saved.list)) for (const one of saved.list) {
+      if (Number.isInteger(one?.bay) && Number.isInteger(one.start) && Array.isArray(one.uids)) ugFromWants.set(one.bay, { start: one.start, theme: one.theme ?? null, uids: one.uids });
+    }
+    return ugFromWants;
+  }
+  const ugSaveWants = () => store.set(UG_FROM_WANT, { who: ugFromWantsOf, list: [...ugFromWants].map(([bay, one]) => ({ bay, ...one })) });
+  function ugDropWant(bay) { if (ugWants().delete(bay)) ugSaveWants(); }
+  // 放好队伍以后选起始层。回来了还没领的那一栏，领取后主题可能会换，就不拿主题来核对
+  function ugWantFrom(st, b, start, uids) {
+    ugWants().delete(b.bay);
+    if (!ugPickFrom(st, b.bay, start)) ugFromWants.set(b.bay, { start, theme: b.slot ? null : b.next, uids: uids.slice() });
+    ugSaveWants();
+  }
   // Picks a bay's start floor through the screen's own picker, which saves it and draws the screen again (a floor it
   // does not offer is left); false while the screen is not on the page
   function ugPickFrom(st, bay, start) {
@@ -2330,23 +2349,35 @@
     ugBanOn(x.bay, [x.runN, x.trip, st.U.n].find(Number.isInteger) || 0, uids, x.startOptions?.find((o) => o.start === targetStart)?.idle);
     if (best?.plan?.ten) ugSavePlan(owner,best);
     // Its start floor: now on the Underground screen, else once that is on the page
-    ugFromWant.delete(x.bay);
-    if (!ugPickFrom(st, x.bay, targetStart) && ugFromOf(st, x.bay) !== targetStart) ugFromWant.set(x.bay, targetStart);
+    ugWantFrom(st, b, targetStart, uids);
     try { NS.App.refresh(); } catch {}
     return true;
   }
-  // Each start floor Apply left to pick, as the Underground screen shows (on each look); dropped once its bay is out,
-  // holds another team or is planned from another floor
-  function ugFromSync() {
-    if (!ugFromWant.size) return;
-    const st = ugState(), live = st && ugLive(st), ten = st && ugLive(st,ugResults.ten);
-    for (const [bay, start] of [...ugFromWant]) {
-      const tenStep = ten?.by.get(bay);
-      const x = tenStep && ugHolds(tenStep) ? tenStep : live?.by.get(bay), b = x?.mons && ugBays(st).find((y) => y.bay === bay);
-      if (!b || (Number.isInteger(x.runN) ? b.slot || b.next !== x.th : b.slot && !b.prog?.done) ||
-          x.start !== start || !ugHolds(x) || ugPickFrom(st, bay, start)) ugFromWant.delete(bay);
+  // 把记着的起始层选上：派出去了、换了队伍或主题的就不管了
+  function ugFromSync(only = null) {
+    if (!ugWants().size) return;
+    const st = ugState();
+    if (!st) return;
+    const bays = ugBays(st);
+    for (const [bay, want] of [...ugFromWants]) {
+      if (only !== null && bay !== only) continue;
+      const b = bays.find((y) => y.bay === bay), team = ugTeamOf(bay);
+      if (!b || b.slot && !b.prog?.done || want.theme != null && !b.slot && b.next !== want.theme || team.length !== want.uids.length || want.uids.some((uid, i) => uid !== team[i])
+        || ugPickFrom(st, bay, want.start)) ugDropWant(bay);
     }
   }
+  setInterval(() => { try { if (nativeReady()) ugFromSync(); } catch {} }, 500);
+  // 抢在游戏前面：出发的那一下起始层还没选上，就先选好再走
+  document.addEventListener('click', (event) => {
+    const go = event.target?.closest?.('#ug-root [data-ug-go]');
+    if (go && !go.disabled) try { ugFromSync(Number(go.dataset.ugGo)); } catch {}
+  }, true);
+  document.addEventListener('change', (event) => {
+    const pick = event.isTrusted && event.target?.closest?.('#ug-root [data-ug-from]');
+    if (pick) try { ugDropWant(Number(pick.dataset.ugFrom)); } catch {}
+  }, true);
+  // 放好以后跟玩家说的话：起始层真选上了才说选好了
+  const ugApplied = (bay) => { const want = ugWants().get(bay); return want ? '队伍已放好。起始层要打开游戏的「地下通道」才能选，到时会自动选成 F' + want.start + '，点出发时再核对一次。' : '已应用队伍和起始层，出发仍由您确认。'; };
   // ---- Mining record: every expedition by the game day it left on, and each team's deepest ----
   // An expedition counts once it is over (back, or recalled), by its id, with the floors the game credits it as it is
   // collected (ugSettled). It is kept as a run under the game day it left on (Underground.dayKey: days turn at midnight
@@ -2457,6 +2488,8 @@
     if (ugPlanned?.who !== who) { const saved = store.get(UG_PLANNED, null); ugPlanned = saved?.who === who && saved.list && typeof saved.list === 'object' ? saved : { who, list: {} }; }
     const fresh = slots.filter((s) => ugSlotId(s) && !(ugSlotId(s) in ugPlanned.list) && Number.isFinite(s.res?.floors));
     if (!fresh.length) return;
+    // 刷新后还没打开过面板，存着的方案没读进来，先读，不然对不上
+    selectOwner();
     const n = Number(NS.Game.S.under.n) || 0, latest = [...slots].sort((a, b) => b.start - a.start);
     const planned = [ugResults.ten, ugResults.plan].flatMap((r) => [
       ...(r?.plan?.schedules?.scenarios || []).flatMap((s) => s.actions.filter((a) => a.kind === 'send').flatMap((a) => [a, a.backup && { ...a, ...a.backup }].filter(Boolean)).map((a) => ({ runN: a.runN, th: a.th, key: a.teamKey, start: a.result.start, depth: a.result.depth }))),
@@ -2464,8 +2497,10 @@
     ]);
     for (const s of fresh) {
       const runN = n - 1 - latest.indexOf(s), key = (s.team || s.mons.map((m) => m?.uid)).map(String).sort().join('|');
-      const same = planned.filter((p) => p.th === s.theme && p.key === key && p.start === (s.from || 1) && p.depth > 0), hit = same.find((p) => p.runN === runN) || same[0];
-      ugPlanned.list[ugSlotId(s)] = hit ? { runN, depth: hit.depth, moved: hit.runN !== runN } : null;
+      const same = planned.filter((p) => p.th === s.theme && p.key === key && p.start === (s.from || 1) && p.depth > 0), exact = same.find((p) => p.runN === runN);
+      // 同一趟、同一支队，只是起始层和方案不一样：抽到的东西就完全不同，要说清楚
+      const off = !exact && planned.find((p) => p.th === s.theme && p.key === key && p.runN === runN && p.depth > 0), hit = exact || !off && same[0];
+      ugPlanned.list[ugSlotId(s)] = hit ? { runN, depth: hit.depth, moved: hit.runN !== runN } : off ? { runN, depth: off.depth, moved: false, start: off.start } : null;
     }
     const alive = new Set(slots.map(ugSlotId));
     for (const id of Object.keys(ugPlanned.list)) if (!alive.has(id)) delete ugPlanned.list[id];
@@ -2650,7 +2685,7 @@
     const current=trainerKey();
     if(current===owner)return;
     if(ugJob){ugJob.stop=true;ugJob=null;rememberMine('mine',null);}
-    owner=current;ugResults.plan=ugResults.ten=ugCompleted=null;notice='';ugFromWant.clear();
+    owner=current;ugResults.plan=ugResults.ten=ugCompleted=null;notice='';
     ugCache={stamp:'',map:new Map()};
     ugLog=ugLogOf(store.get('ugLog',null));
     ugResults.plan=ugLoadSavedPlan(owner);
@@ -2660,7 +2695,6 @@
     if(!nativeReady())return;
     selectOwner();
     ugRecord();
-    if(calculationActive)ugFromSync();
   }
   let mineMonitoringActive = false;
   let calculationActive = false;
@@ -3814,7 +3848,7 @@
         }
       }
       const plan=ugPlanned?.list?.[ugSlotId(slot)];
-      return {bay,theme:labelTheme(slot.theme),team:safeTeam(slot.mons),current,depth,back:!!prog?.done,valuable,
+      return {bay,theme:labelTheme(slot.theme),team:safeTeam(slot.mons),from:slot.from||1,current,depth,back:!!prog?.done,valuable,
         ...plan&&slot.recalled==null?{plan:{...plan,floors:slot.res.floors,server:ugBlind()===true}}:{},
         loot:{geodes:sum.geodes,rareCandy:sum.items['rare-candy']||0,shinyFossils,money:sum.money}};
     });
@@ -3883,7 +3917,7 @@
         team:safeTeam(step.mons),samples:step.at,geodes:step.mons?expectedGeodes(step):[],
         startOptions:step.startOptions||[],
         lent:ugLentIn(step.mons)&&lentInfo(ugLentIn(step.mons)),
-        applied:held&&ugFromOf(st,step.bay)===step.start,floorPending:ugFromWant.has(step.bay)};
+        applied:held&&ugFromOf(st,step.bay)===step.start,floorPending:held&&ugWants().get(step.bay)?.start===step.start};
     });
     const lentStates={};
     if(planTen)for(const scenario of best.plan.schedules?.scenarios||[])for(const {lent,lentKey} of scenario.actions){
@@ -3906,7 +3940,6 @@
       otherPlanRunning,startedAt:job?.startedAt??null,workers:job?.workers??0,
       progress:job?ugProgress(job):null,leftMs:job?ugLeftMs(job):null,ordering:!!job?.order,routeDone:job?.order?.n,routeTotal:job?.order?Math.max(5,job.order.of):0,recovering:!!job?.reopening};
   }
-  const manualFromWant = new Map();
   let ugEtaEnabled = false;
   let ugEtaTimer = 0;
 
@@ -3933,21 +3966,13 @@
     if (bar.style.top !== top) bar.style.top = top;
   }
   function ugNativeReturnTimes() {
-    if (!ugEtaEnabled && !manualFromWant.size) return;
+    if (!ugEtaEnabled) return;
     const root = document.getElementById('ug-root');
     const st = root && ugState();
     if (!st) return;
-    const runN = Number.isInteger(st.U.n) ? st.U.n : 0, now = NS.Game.time(), shown = new Set();
-    for (const { bay, slot, prog, next } of ugBays(st)) {
-      const pending = manualFromWant.get(bay);
-      const currentIds = ugTeamOf(bay);
-      const sameTeam = entry => entry.uids.length === currentIds.length &&
-        entry.uids.every((uid, index) => uid === currentIds[index]);
-      if (pending) {
-        if (slot || !sameTeam(pending) || pending.trainer !== trainerKey() ||
-            pending.runN !== runN || next !== pending.theme || ugPickFrom(st, bay, pending.start)) manualFromWant.delete(bay);
-      }
-      if (!ugEtaEnabled || !Number.isFinite(slot?.end)) continue;
+    const now = NS.Game.time(), shown = new Set();
+    for (const { bay, slot, prog } of ugBays(st)) {
+      if (!Number.isFinite(slot?.end)) continue;
       // 放大查看时同一栏会多画一份
       for (const box of root.querySelectorAll(`.ug-bay[data-bay="${bay}"]`)) {
         ugReturnBar(box, slot, !!prog?.done, now);
@@ -3968,12 +3993,6 @@
       document.querySelectorAll('.spider-ug-return').forEach(bar => bar.remove());
     }
   }
-
-  setInterval(() => {
-    if (!ugEtaEnabled && manualFromWant.size) {
-      try { ugNativeReturnTimes(); } catch {}
-    }
-  }, 1500);
 
   const MINE_RESUME_PREFIX='spz-mine-resume:';
   function rememberMine(kind,plan){
@@ -5124,11 +5143,7 @@
     const team=G.eventTeam(ugTeamKey(bay));
     team.splice(0,team.length,...uids);
     G.save();
-    ugFromWant.delete(bay);
-    if(!ugPickFrom(st,bay,effStart)&&ugFromOf(st,bay)!==effStart) {
-      const runN = Number.isInteger(st.U.n) ? st.U.n : 0;
-      manualFromWant.set(bay,{trainer:trainerKey(),runN,theme:b.next,start:effStart,uids:uids.slice()});
-    }
+    ugWantFrom(st,b,effStart,uids);
     try{NS.App.refresh();}catch{}
     return true;
   }
@@ -5377,7 +5392,6 @@
     ugAutoSoon();
   }
   const ugLentTitle=mon=>`借来的「${monInfo(mon).name}」（好友 ${ugLentFriend(mon)}）`;
-  const UG_APPLIED='已应用，出发仍由您确认。';
   // 应用含助战的队伍：刷新名单后再核对。没变就应用；属性变了只重算这一趟；不能用了就说明原因，不自动换人
   async function ugApplyLentStep(bay,scope,customStart,expectedRunN){
     const pick=()=>{
@@ -5385,13 +5399,13 @@
       return {st,best,step:st&&ugLive(st,best).by.get(bay)};
     };
     const first=pick(), was=first.step&&ugLentIn(first.step.mons);
-    if(!was)return ugApply(bay,scope,customStart,expectedRunN)?UG_APPLIED:'';
+    if(!was)return ugApply(bay,scope,customStart,expectedRunN)?ugApplied(bay):'';
     const note=await ugLentRefresh(), {st,best,step}=pick();
     if(!step||step!==first.step)return '排班已有变化，请重新点击应用。';
     const check=ugLentCheck(st,was);
     if(check.state==='unknown')return note||check.reason+'，请稍后再试。';
     if(check.state==='gone')return ugLentTitle(was)+'不能用了：'+check.reason+'。请重新计算当前栏位。';
-    if(check.state==='ok')return ugApply(bay,scope,customStart,expectedRunN)?note+UG_APPLIED:'';
+    if(check.state==='ok')return ugApply(bay,scope,customStart,expectedRunN)?note+ugApplied(bay):'';
     const start=customStart||step.start, before=step.startOptions?.find(o=>o.start===start);
     const mons=step.mons.map(m=>m.lent?check.mon:m), runN=Math.max(st.U.n||0,step.trip||0);
     const {options}=await ugRerunTrip(mons,step.th,runN,scope,false);
@@ -5403,18 +5417,18 @@
     ugSavePlan(owner,best);
     const changed=ugLentTitle(was)+'有变化：'+check.reason+'。已重算这一栏，';
     if(!same)return changed+'收益比原来低，请看过新结果后再决定是否应用。';
-    return ugApply(bay,scope,start,expectedRunN)?changed+'收益没有降低，'+UG_APPLIED:'';
+    return ugApply(bay,scope,start,expectedRunN)?changed+'收益没有降低，'+ugApplied(bay):'';
   }
   async function ugApplyLentTen(bay,scope,selection){
     const first=ugTenChoice(bay,scope,selection);
     if(!first)return '';
     const was=first.action.lent;
-    if(!was)return ugApplyTenAction(bay,scope,selection)?UG_APPLIED:'';
+    if(!was)return ugApplyTenAction(bay,scope,selection)?ugApplied(bay):'';
     const note=await ugLentRefresh(), found=ugTenChoice(bay,scope,selection);
     if(found?.action!==first.action)return '排班已有变化，请重新点击应用。';
     const {st,result,action,uids}=found, check=ugLentCheck(st,was);
     if(check.state==='unknown')return note||check.reason+'，请稍后再试。';
-    if(check.state==='ok')return ugApplyTenAction(bay,scope,selection)?note+UG_APPLIED:'';
+    if(check.state==='ok')return ugApplyTenAction(bay,scope,selection)?note+ugApplied(bay):'';
     const stillSame=()=>ugTenChoice(bay,scope,selection)?.action===action;
     // 备用队：原来那支还能用就保留，否则现在重新找
     const backupOf=async job=>{
@@ -5453,7 +5467,7 @@
     const next={...action,result:ugTripDetail(again),end:action.at+again.duration,lent:check.mon,lentKey:ugLentKey(check.mon)};
     ugReplaceTrip(result,selection,next,mons);
     if(!better(again))return changed+'已重算本趟，收益比原来低，请看过新结果后再决定是否应用。';
-    return ugApplyTenAction(bay,scope,{...selection,start:again.start})?changed+'已重算本趟，收益没有降低，'+UG_APPLIED:'';
+    return ugApplyTenAction(bay,scope,{...selection,start:again.start})?changed+'已重算本趟，收益没有降低，'+ugApplied(bay):'';
   }
   // 手动排班的队伍在插件页面里算，这里只负责核对
   async function ugApplyLentPreset(bay,options){
@@ -5511,10 +5525,7 @@
     team.splice(0,team.length,...uids);
     G.save();
     ugBanOn(bay,expected.runN,uids,expected.idle);
-    const applied = { trainer: trainerKey(), runN: expected.runN, theme: expected.theme,
-      start: effStart, uids: uids.slice() };
-    manualFromWant.delete(bay);
-    if(!ugPickFrom(st,bay,effStart)&&ugFromOf(st,bay)!==effStart)manualFromWant.set(bay,applied);
+    ugWantFrom(st,b,effStart,uids);
     try{NS.App.refresh();}catch{}
     return true;
   }
@@ -5867,7 +5878,7 @@
             : op==='apply-ten'?ugApplyTenAction(bay,scope,options)
             : ugApplyCalculationPreset(bay,options?.uids,options?.start));
           ugNote('应用结果',{op,bay,ok,busy:!!ugJob||ugChecking});
-          notice=ok?(op==='apply-ten'?'已应用该趟队伍和起始层，出发仍由您确认。':'已应用队伍，出发仍由您确认。')
+          notice=ok?ugApplied(bay)
             :'无法应用，请刷新计划并检查栏位与精灵状态。';
         }
         // 正在算时面板问得勤，只回进度，省得每次都把整份排班重写一遍
@@ -5879,7 +5890,7 @@
       else if(op==='apply-preset'){
         const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;
         const ok=allowed&&ugApplyPreset(bay,options?.uids,options?.start,options);
-        data={ok,notice:ok?'已应用队伍与起始层，出发仍由您确认。':'无法应用。请检查趟次、主题、起始层、栏位和精灵状态。'};
+        data={ok,notice:ok?ugApplied(bay):'无法应用。请检查趟次、主题、起始层、栏位和精灵状态。'};
       }
     }catch{
       const error=op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':

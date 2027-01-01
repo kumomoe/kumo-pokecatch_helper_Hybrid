@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>蛛-重构版-v1.1.0</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="shiny-star.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>蛛-重构版-v1.1.1</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="shiny-star.css"></head>
 <body>
 <div class="panel-bar"><strong id="panel-name"></strong></div>
 <div class="module-workspace">
@@ -277,6 +277,7 @@
             <p id="pad-say" class="quiet" role="status"></p>
             <div class="pad-switches">
               <label class="pp-switch"><input id="pad-raid" type="checkbox" class="filter-toggle" role="switch" checked><span>优先用团闪垫</span></label>
+              <label class="pp-switch"><input id="pad-lend" type="checkbox" class="filter-toggle" role="switch" checked><span>团闪借助战</span></label>
               <label class="pp-switch"><input id="pad-arceus" type="checkbox" class="filter-toggle" role="switch"><span>优先用阿尔宙斯垫</span></label>
               <label class="pp-switch"><input id="pad-keep" type="checkbox" class="filter-toggle" role="switch"><span>锁住最快的来垫</span></label>
               <label class="pp-switch"><input id="pad-eat" type="checkbox" class="filter-toggle" role="switch" checked><span>自动吃果</span></label>
@@ -1129,7 +1130,7 @@
       <div id="pp-table" class="pp-table" role="group" aria-label="K 值表，点一行就垫到它的前一球"></div>
       <div class="pp-switches"><label class="pp-switch"><input id="pp-eat" type="checkbox" class="filter-toggle" role="switch" checked><span>自动吃果</span></label><label class="pp-switch"><input id="pp-ding" type="checkbox" class="filter-toggle" role="switch" checked><span>到了叮一声</span></label></div></section>
     <section class="set-group"><header><h3>用谁垫</h3><span id="pp-calc-note" class="quiet" role="status"></span><button id="pp-calc" type="button" class="primary">开始计算</button></header>
-      <div class="pp-switches is-top"><label class="pp-switch"><input id="pp-raid" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">优先用团闪垫 <span class="info-tip" aria-hidden="true" data-tip="今天还有没抓到的团闪，就先用它垫，锁着的神兽不解开。和一键日常的「团闪留着垫球」同步。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-arceus" type="checkbox" class="filter-toggle" role="switch"><span class="btn-has-tip">优先用阿尔宙斯垫 <span class="info-tip" aria-hidden="true" data-tip="到了能抓阿尔宙斯的那一两天才用得上。它打一球比锁着的快，就先用它垫；会抓到它的那一球换别的代垫。战斗任务里开着阿尔宙斯，或者错过就赶不上下一次时，那一球就让它抓到。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-swap" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">自动换成更快的 <span class="info-tip" aria-hidden="true" data-tip="算出更快的就改锁它，原来那只放开，在一键扫荡里勾选了就会去抓。">ⓘ</span></span></label></div>
+      <div class="pp-switches is-top"><label class="pp-switch"><input id="pp-raid" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">优先用团闪垫 <span class="info-tip" aria-hidden="true" data-tip="今天还有没抓到的团闪，就先用它垫，锁着的神兽不解开。和一键日常的「团闪留着垫球」同步。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-lend" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">团闪借助战 <span class="info-tip" aria-hidden="true" data-tip="用团闪垫时借 4 只好友的精灵，先借点了绿心的。借一次能一直用到停下，同一只团闪一天只借一次，中途退出来再进去由训练家补位。关掉就只用训练家。这里只管「垫球」页。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-arceus" type="checkbox" class="filter-toggle" role="switch"><span class="btn-has-tip">优先用阿尔宙斯垫 <span class="info-tip" aria-hidden="true" data-tip="到了能抓阿尔宙斯的那一两天才用得上。它打一球比锁着的快，就先用它垫；会抓到它的那一球换别的代垫。战斗任务里开着阿尔宙斯，或者错过就赶不上下一次时，那一球就让它抓到。">ⓘ</span></span></label><label class="pp-switch"><input id="pp-swap" type="checkbox" class="filter-toggle" role="switch" checked><span class="btn-has-tip">自动换成更快的 <span class="info-tip" aria-hidden="true" data-tip="算出更快的就改锁它，原来那只放开，在一键扫荡里勾选了就会去抓。">ⓘ</span></span></label></div>
       <div id="pp-pads" class="pp-pads"></div><p id="pp-lock" class="quiet" hidden></p></section>
     <div class="pp-foot"><p id="pp-say" role="status"></p><button id="pp-go" type="button" class="primary">开始垫步</button></div>
   </div>
@@ -1261,7 +1262,7 @@
       <div id="daily-parts" class="chips"></div>
       <div id="daily-pad" class="daily-pad"><span id="daily-pad-pic"></span><b class="btn-has-tip">团闪留着垫球 <span class="info-tip" aria-hidden="true" data-tip="日常不打今天的团闪，「垫球」页和「一键扫荡」优先用它垫。离换下一只不到 1 小时还没抓到，就直接打。">ⓘ</span></b><input id="daily-pad-on" type="checkbox" class="filter-toggle" role="switch" aria-label="团闪留着垫球"></div>
       <div id="daily-borrow" class="daily-borrow" hidden>
-        <div class="line"><span class="btn-has-tip">团闪借好友 <span class="info-tip" aria-hidden="true" data-tip="先借绿心：先借点了绿心的好友，不够再借别的好友里最强的。借最强的：直接借所有好友里最强的，不管绿心。不借：只用您自己的两只，其余由游戏的训练家补上，不用好友的借用次数。">ⓘ</span></span><div id="daily-borrow-pick" class="seg" role="group" aria-label="团闪借谁的"></div></div>
+        <div class="line"><span class="btn-has-tip">团闪借好友 <span class="info-tip" aria-hidden="true" data-tip="只管一键日常，「垫球」页和一键扫荡各有各的开关。同一只团闪一天只借一次。先借绿心：先借点了绿心的好友，不够再借别的好友里最强的。借最强的：直接借所有好友里最强的，不管绿心。不借：只用您自己的两只，其余由游戏的训练家补上，不用好友的借用次数。">ⓘ</span></span><div id="daily-borrow-pick" class="seg" role="group" aria-label="团闪借谁的"></div></div>
         <p id="daily-borrow-warn" class="daily-borrow-warn" role="status" hidden></p>
       </div>
       <div id="daily-mine" class="daily-borrow" hidden>
@@ -1355,6 +1356,7 @@
           <li><strong>显示归来时间</strong> 在「派遣与预测」的标题右侧开启。游戏里地下通道每一栏的右上角会多一根金条，写明几点归来，颜色随时间填满；队伍回来后变成绿色的「可以领取了」。</li>
           <li><strong>计算核心</strong> 在「栏位排班计划」标题右侧选择 25%、50%、75% 或 100%，默认 50%，选过的会一直记着。多核设备预留一个逻辑核心给游戏，单核设备用一个线程。计算遇到超时会减少并发。用于限制空闲排班、十次排班和手动排班占用的计算核心，并记住选择；正在进行的计算不会被打断，下一轮生效。</li>
           <li><strong>透视上限层数</strong> 「空闲排班」「十次排班」和「手动排班」都有各自的「上限层数」按钮。点亮后可在右侧数字框填写正整数（如 350、500），该页签的透视与收益只计算到所填层数（含）：例如填 350，则 351 层及以上的至尊、传说等掉落不参与候选起点、优先级和最终收益。0、负数、小数或空值不生效；超过游戏总层数时按总层数计。手动排班开启后，起始层对比、掉落明细和模拟搜队都按上限计算，「自选层数」也不能超过上限。三个页签的开关和层数分别独立保存，互不跨页影响；顶部的「设置观看层数」也不受影响。关闭时恢复默认 430 层透视，实际模拟按队伍真实到达层数结算。</li>
+          <li><strong>应用以后的起始层</strong> 点「一键应用」会放好队伍，再选起始层。起始层要在游戏的「地下通道」画面上才能选：画面没打开时先记着，刷新网页也还在，画面一打开就选好，点「出发」的那一下再核对一次。您自己在画面上改过的，以您改的为准。派出以后，「探险结果」会写从第几层出发，和方案不同会标出来。</li>
           <li><strong>借助战</strong> 「空闲排班」「十次排班」和「手动排班」都有各自的「借助战」按钮，默认关闭。点亮后，每次计算前会读取好友名单，把当前能借的助战精灵加入候选。每队最多一只，每只每天限借一次，每位好友每天最多三只。点「一键应用」时会再核对一次，好友撤下或属性有变化时会说明原因。借用次数和每日团闪、精英的「借助战」是同一份。「十次排班」会尽量为借用助战的趟次准备只用自己精灵的备用队，需要时点「改用备用队」切换。</li>
           <li><strong>想要的奖励</strong> 平时至尊、传说优先。想要别的，就在这一排点选晶洞、糖果、进化道具、化石、碎片或钱，最多三样，先点的最要紧；算完会写明比平常多了多少、少了几颗至尊和传说。「全自动」也照这里选的派队。</li>
           <li><strong>起始层和节奏</strong> 从第 150 层出发，单趟用时只有从第 1 层出发的四分之一左右，奖励还多三成。「150 层起」让每支队伍都从 150 层出发，打不过的才降到打得过的最高一层。节奏有三种：「收益优先」取至尊、传说最多的排法，收益相同时选早跑完的；「省时间」在至尊和趟数不减、传说最多少一成的排法里，选最早跑完的；「限时」只排在您填的小时数内能回来的队伍。后两种会把远古、幽暗的栏位也用上，选了「始终排除」除外。菜单里每个方案都写明全程多久、几点跑完；有早一小时以上的方案时会单独提示。</li>
@@ -1398,6 +1400,8 @@
           <li><strong>垫球抓：用谁垫</strong> 点「开始计算」，给每只配一支打得最快的队伍，在副本里真打几轮，算出多久抛一球；不点也行，开始扫荡时会先算。没勾选的只拿来垫，不会去抓。每一行右边写着排在第几个 K 抓，下面写着先后和大概要多久。</li>
           <li><strong>垫球抓：锁住一只一直垫</strong> 打开「锁住最快的来垫」，算完时间就锁住最快的那只：只拿来垫，不会抓它，直到您自己解锁。和「垫球」页是同一把锁。「自动换成更快的」默认打开（两页都有，是同一个开关），后面算出更快的就改锁它，关掉就一直锁着原来那只；换锁时原来那只放开，在扫荡里勾选了就会去抓；快不到 5% 的不换，正在垫步时不换，新解锁的要先算过时间。自己在「垫球」页选了一只不是最快的，这个开关会关掉，以您选的为准。垫的时候仍是哪只最快就用哪只。每日团闪和 Mega 团会换，抛了很多球、每球机会涨过 5% 的留不久，这几种都不锁。会抓到它的那一球，自动换别的代垫。普通神兽对同一只抛满 250 球后，每多抛一球机会涨 0.1%，会越来越常换；精英异色一直是 1%。</li>
           <li><strong>垫球：优先用团闪垫</strong> 默认打开。「垫球」页、「一键扫荡」和一键日常的「团闪留着垫球」同步，改一处都变。只要今天还有没抓到的团闪，就先用它垫，不管它是不是最快；锁着的神兽不会因此解开，会抓到团闪的那一球换锁着的来垫。没打算抓团闪时，对它抛满 150 球保底的那一下照抛，白得一只，再用下一个地区的接着垫。一键日常：您锁了一只来垫以后才把团闪留着，没锁就照常每天去打；自己动过开关的按您选的。离换下一只不到 1 小时还没抓到，日常照旧直接去打。</li>
+          <li><strong>垫球：团闪借助战</strong> 用团闪垫时借不借好友的精灵，「垫球」页和「一键扫荡」各有一个开关，默认都开；总览里的「团闪借好友」只管一键日常。借来的 4 只只要不离开那一场就一直在，输了重打也不用再借。同一只团闪一天只借一次：中途退出来、刷新过再进去，由游戏的训练家补位，不会把好友的次数用光。</li>
+          <li><strong>垫球：刷新过网页</strong> 「抛到第几球停」会存起来。网页中途刷新、崩溃过，垫球没有接上，只要您还在打那一只或者又进去打，到了那一球照样先退出来，叮一声。存 6 小时，重新开始垫步就换成新的。</li>
           <li><strong>垫球：优先用阿尔宙斯垫</strong> 默认关着，「垫球」页和「一键扫荡」是同一个开关。阿尔宙斯每期只有护盾破了以后的一两天能抓，那时每打赢一次也抛一球，和别的首领共用 K。打开后，它打一球比锁着的快就先用它垫，会抓到它的那一球换别的代垫。「战斗任务」里开着阿尔宙斯，或者错过这一次就赶不上下一次时，那一球就让它抓到。关着时扫荡不拿它垫；您在「垫球」页自己点它，照样用它。</li>
           <li><strong>垫球抓：要注意的</strong> 切走页面或最小化时会先退出那场，免得游戏回来一口气补打、把会中的球抛过头；一直挂着请打开「最小化保持在线」。游戏的「自动捕捉」要开着。想对着一只一直打到抓到为止，把「抓捕方式」换成「反复打」。</li>
           <li><strong>盖诺赛克特卡带</strong> 在「传说精英」的合众列表选水流、闪电、火焰或冰冻卡带，可单独模拟普通捕捉和异色捕捉。</li>
@@ -1617,22 +1621,14 @@
   </div>
 </dialog>
 <dialog id="release-notes" aria-labelledby="release-notes-title">
-  <h2 id="release-notes-title">1.1.0 更新公告</h2>
+  <h2 id="release-notes-title">1.1.1 更新公告</h2>
   <ol>
-    <li>适配游戏 v0.6.41：百变怪有了自己的位置、辅助位、每天许愿、首领强度，都按新规则算；配队模拟和孵蛋托管跟着更新。</li>
-    <li>新增「战斗 → 垫球」：写出后面每一球哪几类首领必中，算出用谁垫最快，垫到必中的前一球自动停下、叮一声，留给您自己抓。</li>
-    <li>「一键扫荡」多了「抓捕方式」，默认「垫球抓」：先算好每只在第几球会中，用打得快的垫过去再抓。想照以前那样对着一只打到抓到为止，选「反复打」。</li>
-    <li>新增「战斗 → 限时首领」：周二的传说超级团体战一只接一只打，打不过的歇两小时、先打下一只；阿尔宙斯从打护盾到抓异色都能自动打。</li>
-    <li>「蛋闪」改成「蛋屋」：列出后面 40 颗蛋哪颗会闪、要几阶的异色百变怪，后面 20 次许愿各得什么、必闪蛋是哪只，还有孵蛋排班表；可以每天自动许愿。辅助位放谁由您自己定，托管不动。</li>
-    <li>孵蛋和路闪的愿望单都可以加「有图鉴但没留的家族」。</li>
-    <li>自动练级只练您选中的那几只，不再带上同家族的，也不动辅助位。</li>
-    <li>路闪：要等时段的目标会提前几场出发，时段真的到了才离开联盟，不再差一两场错过。</li>
-    <li>限时 Mega 战快关门还没打完时，自动吃一个雾莲果多留 1 小时。默认打开，背包里留 3 个，在「Mega 石 → 设置 → 吃树果」改。</li>
-    <li>修复：自动功能都关了，培育屋里的精灵还会被换掉；导入设置后，开关和实际在跑的对不上。现在导入会先停下所有任务，再自动刷新游戏页，自动任务要您自己再打开。</li>
-    <li>修复：和某些插件装在一起时，悬浮图标会消失、操作会各做一遍。</li>
-    <li>「导出日志」细分成 41 项，另外可以「导出全部功能」，一个文件装下所有内容。</li>
-    <li>「游戏更新自动重新加载」改为默认打开，在「设置」里可以关。</li>
-    <li>游戏规则改了，「离线抓」和「收蛋时带差不多娃娃」已经不起作用，这一版去掉了。</li>
+    <li>修复：垫球到了 K 值不停、必中的那一球被用掉。「抛到第几球停」现在会存起来，网页刷新、崩溃过，照样在前一球退出来。</li>
+    <li>修复：开着路闪或别的任务时，用团闪、阿尔宙斯垫球会反复退出重来。</li>
+    <li>修复：好友助战被借光。同一只团闪一天只借一次，中途退出来再进去，由训练家补位。</li>
+    <li>「垫球」页和「一键扫荡」各加一个「团闪借助战」开关，关了就用训练家。总览里的「团闪借好友」只管一键日常。</li>
+    <li>「垫球」页：您在打首领、但没在垫时，会写明到了 K 不会停。</li>
+    <li>修复：地下通道「一键应用」以后，起始层可能没选上，从旧的起始层出发，掉落和方案对不上。现在点「出发」时会再核对一次；「探险结果」写明从第几层出发，和方案不同会标出来。</li>
   </ol>
   <p id="release-notes-error" role="alert" hidden>未能保存确认状态，请重试。</p>
   <button id="release-notes-confirm" type="button" autofocus>确定</button>
