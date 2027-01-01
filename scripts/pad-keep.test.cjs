@@ -1,5 +1,5 @@
 'use strict';
-// 垫球：到第几球停要存起来，刷新、崩溃过照样停；团闪一天只借一次好友，两处开关各管各的；地下的起始层没选上不能当成选上了
+// 垫球：到第几球停要存起来，刷新、崩溃过照样停；一轮垫球只借一波好友，中途不丢；两处开关各管各的；地下的起始层没选上不能当成选上了
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
@@ -16,7 +16,8 @@ function game({local = {}, n = 134, fight = true, gap = 0, hidden = false} = {})
   c.window = c; c.SpiderMainOps = {add: list => Object.assign(ops, list), ready: () => ns, blocked: () => ''}; vm.createContext(c);
   doc.addEventListener('spider-pad-kept', event => told.push(JSON.parse(event.detail)));
   vm.runInContext(read('pad-main.js'), c);
-  return {S, state, local, told, left, doc, tick: () => ticks.forEach(fn => fn()), guard: options => ops['pad-guard'](options, ns), here: () => ops['pad-here']({}, ns)};
+  return {S, ns, state, local, told, left, doc, tick: () => ticks.forEach(fn => fn()), guard: options => ops['pad-guard'](options, ns), here: () => ops['pad-here']({}, ns),
+    hide: on => { doc.hidden = on; doc.dispatchEvent(new Event('visibilitychange')); }, away: ms => { S.lastTick = Date.now() - ms; }};
 }
 test('到第几球停存一份：网页没了再打开，照样到那一球退出来，并说一声', () => {
   const a = game(); a.guard({key: 'raid:59', until: 137}); a.tick();
@@ -44,18 +45,33 @@ test('正在垫的时候还是老样子：到了就走，不另外提示；正�
 });
 
 // 内容脚本：团闪开打前向谁借
-function bosses({had = false, lent = false, prefs = {lend: true, sweepLend: true}} = {}) {
-  const asked = [], went = [], own = [], session = {};
-  const raid = {reg: 'kanto', id: 59, name: '风速狗', lent, pity: 100, tried: 0};
-  const c = {console, Date, Intl, setTimeout, clearTimeout, setInterval() {}, sessionStorage: {getItem: k => session[k] ?? null, setItem: (k, v) => { session[k] = v; }, removeItem: k => { delete session[k]; }},
-    chrome: {storage: {local: {get: async () => ({})}}}, SpiderPad: {prefs, holds: () => '', keepsRaid: () => false}, SpiderFriendRaid: {auto: async options => { asked.push(options.borrow); return {ok: true, friends: 4}; }},
+function bosses({had = false, room = 4, saved = null, clock = null, prefs = {lend: true, sweepLend: true}} = {}) {
+  const asked = [], went = [], own = [], paced = [], told = [], session = {}, local = {};
+  const raid = {reg: 'kanto', id: 59, name: '风速狗', end: 5, pity: 100, tried: 0};
+  const c = {console, Date: clock || Date, Intl, setTimeout, clearTimeout, setInterval() {}, sessionStorage: {getItem: k => session[k] ?? null, setItem: (k, v) => { session[k] = v; }, removeItem: k => { delete session[k]; }},
+    chrome: {storage: {local: {get: async () => ({})}}}, SpiderPad: {prefs, remind: text => told.push(text), holds: () => '', keepsRaid: () => false}, SpiderFriendRaid: {auto: async options => { asked.push(options.borrow); return options.borrow === 'none' ? {ok: true, hearts: 0, friends: 0, fill: 4} : {ok: true, hearts: 1, friends: room - 1, fill: 4 - room}; },
+      pick: async options => { asked.push('算' + options.borrow); return {team: {own: [{uid: 'a'}, {uid: 'b'}], allies: [{uid: 'rl-f-x-0'}]}, count: {hearts: 1, friends: 3, fill: 0, note: ''}}; }}, SpiderTrueRate: {handle: async ({options}) => { paced.push(options.target); return {balls: 3, steps: 90, lost: 0}; }},
+    SpiderSave: {read: () => saved}, localStorage: {getItem: k => local[k] ?? null, setItem: (k, v) => { local[k] = v; }},
     SpiderMain: async (op, options) => { if (op === 'boss-state') return {raid: had ? {done: true, why: '异色您已经有了'} : raid, raidPad: raid, now: Date.now()}; if (op === 'boss-go') { went.push(options.borrow); own.push(!!options.own); return {ok: true}; } return {left: true}; }};
   c.globalThis = c; vm.createContext(c); vm.runInContext(read('boss-tasks.js'), c);
-  return {raid, asked, went, own, session, ask: async request => { await c.SpiderDailyRaid.refresh(); return c.SpiderDailyRaid.handle(request); }, daily: async options => { await c.SpiderDailyRaid.refresh(); return c.SpiderDailyRaid.start(options); }, state: who => c.SpiderDailyRaid.state(who)};
+  return {raid, asked, went, own, paced, told, session, pace: options => c.SpiderDailyRaid.pace(options), ask: async request => { await c.SpiderDailyRaid.refresh(); return c.SpiderDailyRaid.handle(request); }, daily: async options => { await c.SpiderDailyRaid.refresh(); return c.SpiderDailyRaid.start(options); }, state: who => c.SpiderDailyRaid.state(who)};
 }
-test('同一只团闪一天只借一次：借过了再进去，日常、垫球、扫荡都用训练家补', async () => {
-  const fresh = bosses(); await fresh.ask({op: 'start', solo: true}); await fresh.ask({op: 'start'}); await fresh.daily({borrow: 'best'}); assert.deepEqual(fresh.asked, ['hearts', 'hearts', 'best']);
-  const used = bosses({lent: true}); await used.ask({op: 'start', solo: true}); await used.ask({op: 'start'}); await used.daily({borrow: 'best'}); assert.deepEqual(used.asked, ['none', 'none', 'none']); assert.deepEqual(used.went, [false, false, false]);
+test('每次进场都重新借；一会儿一进出的，连着借 3 次以后先不借，每半小时多 1 次', async () => {
+  let now = 1.8e12; class Clock extends Date { constructor(...a) { a.length ? super(...a) : super(now); } static now() { return now; } }
+  const b = bosses({clock: Clock}), go = async () => { await b.ask({op: 'start', solo: true}); return b.asked.at(-1); };
+  assert.deepEqual([await go(), await go(), await go(), await go()], ['hearts', 'hearts', 'hearts', 'none']); assert.match(b.told.at(-1), /进出风速狗太勤.*30 分钟后/);
+  now += 31 * 60000; assert.equal(await go(), 'hearts'); assert.equal(await go(), 'none'); now += 3 * 3600000; assert.deepEqual([await go(), await go(), await go(), await go()], ['hearts', 'hearts', 'hearts', 'none']);
+  // 换了一只重新算
+  b.raid.id = 60; assert.equal(await go(), 'hearts');
+});
+test('没人可借、借不满会提醒；一键日常只记日志不弹', async () => {
+  const some = bosses({room: 2}); await some.ask({op: 'start', solo: true}); assert.match(some.told[0], /只借到 2 只/); const full = bosses(); await full.ask({op: 'start', solo: true}); assert.equal(full.told.length, 1); assert.match(full.told[0], /借到 4 只好友.*中途退出/);
+  const none = bosses({room: 0}); none.asked.length = 0; await none.ask({op: 'start'}); assert.match(none.told[0] || '', /借/); const day = bosses({room: 2}); await day.daily({borrow: 'hearts'}); assert.equal(day.told.length, 0);
+});
+test('算打一球要多久：先照真的去借、配好队再算；开关关着就按不借算；正在打的用场上那几只', async () => {
+  const b = bosses({saved: {mons: [], adv: {}}}); const got = await b.pace({reg: 'kanto', foe: 59, lend: true, ms: 1}); assert.deepEqual(b.asked, ['算hearts']); assert.equal(got.friends, 4); assert.equal(got.lent, true); assert.equal(b.paced[0].own.join(), 'a,b'); assert.equal(b.paced[0].allies.length, 1);
+  await b.pace({reg: 'kanto', foe: 59, lend: false, ms: 1}); assert.equal(b.asked[1], '算none');
+  const on = bosses({saved: {mons: [{uid: 'a'}], adv: {event: {raid: true, reg: 'kanto'}}, eventTeams: {'raid:kanto': ['a', '没了']}, raids: {allies: [{uid: 'rl-f-x-0'}, {uid: 'bot-1'}]}}}); const live = await on.pace({reg: 'kanto', foe: 59, lend: true, ms: 1}); assert.equal(on.asked.length, 0); assert.equal(live.friends, 1); assert.equal(on.paced[0].own.join(), 'a');
 });
 test('团闪借助战的开关：垫球页、一键扫荡、一键日常各管各的', async () => {
   const page = bosses({prefs: {lend: false, sweepLend: true}}); await page.ask({op: 'start', solo: true}); await page.ask({op: 'start', solo: false}); await page.daily({borrow: 'hearts'}); assert.deepEqual(page.asked, ['none', 'hearts', 'hearts']);
@@ -123,4 +139,25 @@ test('团闪：已经有的也能拿来垫，还没有的优先；今天抓过�
   const only = pool({raids: [['kanto', 101]], dup: [101]}).targets[0]; assert.equal(only.key, 'raid:101'); assert.equal(only.own, true);
   const both = pool({raids: [['kanto', 101], ['johto', 102]], dup: [101]}).targets[0]; assert.equal(both.key, 'raid:102'); assert.equal(both.own, undefined);
   const gone = pool({raids: [['kanto', 101, true]]}); assert.equal(gone.targets.length, 0); assert.equal(gone.why.raid, '今天的已经抓到了'); assert.match(gone.why.arceus, /开放/);
+});
+
+test('团闪切走、刷新都留在里面，借来的好友不丢；只有回来会补打过头的才先退出来', () => {
+  // 一球 20 秒，还差 10 球：切走半分钟、回来，都不动
+  const a = game({n: 127}); a.guard({key: 'raid:59', until: 137, ms: 20000}); a.hide(true); assert.equal(a.left.length, 0); a.away(30000); a.hide(false); a.tick(); assert.equal(a.left.length, 0);
+  // 离开 5 分钟，回来会一口气补十几球：先退出来
+  a.hide(true); a.away(300000); a.hide(false); assert.deepEqual(a.left, [127]); assert.equal(a.here().guard.away, true);
+  // 刷新一下很快，接着打；关了网页很久的才退
+  const b = game({n: 127}); b.guard({key: 'raid:59', until: 137, ms: 20000}); const c = game({local: b.local, n: 127, gap: 6000}); c.tick(); assert.equal(c.left.length, 0);
+  assert.equal(a.told.at(-1).back, true);
+  // 知道打一球要几步：按游戏补打的节奏算。20 步一球是 22.4 秒，离开 150 秒最多 10 球，还差 11 球就留着，还差 10 球就退
+  const gone = (n, more) => { const g = game({n}); g.guard({key: 'raid:59', until: 137, ms: 9000, steps: 20, ...more}); g.hide(true); g.away(150000); g.hide(false); return g.left.length; };
+  assert.equal(gone(126), 0); assert.equal(gone(127), 1); assert.equal(gone(136, {stay: true}), 0);
+  // 神兽那些没有借来的好友，还是一切走就退
+  const d = game({n: 127, fight: false}); d.state.zone = {id: 150, chroma: true}; const key = d.here().here; d.guard({key, until: 137, ms: 20000}); let out = 0; d.ns.Adventure.leaveZone = () => { out++; }; d.hide(true); assert.equal(out, 1);
+});
+test('垫完一轮把那一次还回去：一轮接一轮的不会被当成进出太勤', async () => {
+  let now = 1.8e12; class Clock extends Date { constructor(...a) { a.length ? super(...a) : super(now); } static now() { return now; } }
+  const b = bosses({clock: Clock}), go = async done => { await b.ask({op: 'start', solo: true}); if (done) await b.ask({op: 'round'}); return b.asked.at(-1); };
+  for (let i = 0; i < 8; i++) { assert.equal(await go(true), 'hearts'); now += 600000; }
+  assert.deepEqual([await go(), await go(), await go(), await go()], ['hearts', 'hearts', 'hearts', 'none']);
 });

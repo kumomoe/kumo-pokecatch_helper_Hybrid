@@ -17,14 +17,14 @@ function env(saved={}) {
   c.window=c;
   return vm.createContext(c);
 }
-test('7 点只清已损失和已花费，保留挂单、预付和重挂次数',()=>{
+test('7 点清已损失、已花费和重挂次数，保留挂单和预付',()=>{
   const c=env();vm.runInContext(read('trade-auto-model.js'),c);
   const m=c.SpiderTradeAutoModel, seven=Date.parse('2026-12-29T07:00:00+08:00');
   const own=m.openDay({lost:10,list:{spent:20,orders:{active:{paid:3}},posting:{paid:4}}},seven-1);
   own.used.pair=2;
   assert.equal(own.lost,10);
   m.openDay(own,seven);
-  assert.equal(own.lost,0);assert.equal(own.list.spent,0);assert.equal(own.used.pair,2);
+  assert.equal(own.lost,0);assert.equal(own.list.spent,0);assert.equal(own.used.pair,undefined);
   assert.equal(m.roomOf(own.list,100),93);
   own.lost=8;m.openDay(own,seven+5000);assert.equal(own.lost,8);
   m.openDay(own,seven+86400000*4);assert.equal(own.lost,0);
@@ -283,7 +283,7 @@ test('不同算法档位不能沿用另一档的矿道模拟结果',()=>{
   memo(2).set('1|b',4);assert.equal(memo(2).get('1|b'),4);assert.equal(memo(0).size,0);
 });
 test('临时轮转时，日常先于远处垫步，临近闪点再交给路闪',()=>{
-  const c=env();Object.assign(c,{config:{on:false},together:['loop','road','daily'],rush:'',once:null,stateOf:()=>({urgent:false})});
+  const c=env();Object.assign(c,{config:{on:false},together:['loop','road','daily'],rush:'',once:null,padding:()=>false,stateOf:()=>({urgent:false})});
   vm.runInContext(section('task-queue.js','const active = () =>','// 单独开着的'),c);
   assert.deepEqual([...vm.runInContext('active()',c)],['daily','road','loop']);
   c.stateOf=()=>({urgent:true});c.rush='daily';

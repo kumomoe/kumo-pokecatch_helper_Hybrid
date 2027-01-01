@@ -29,7 +29,7 @@ globalThis.SpiderLogMap = (() => {
     ]],
     ['地下', [
       ['mine', '地下通道排班', { set: /^(mine(?!.*Day)|spiderMine(?!Day))/, debug: true }],
-      ['mineAuto', '地下自动派出', { set: /^spiderMineAuto$|^mine(Want|Pace|From|Lend)/, hooks: ['mine'], save: ['under'] }],
+      ['mineAuto', '地下自动派出', { set: /^spiderMine(Auto|UseTeam)$|^mine(Want|Pace|From|Lend)/, hooks: ['mine'], save: ['under'] }],
     ]],
     ['异色', [
       ['eggs', '蛋和许愿预测', { set: /^spider(EggPredict|HouseTab)/, ask: [ask('mega-egg-read')], pick: ['state', 'cells', 'plan', 'wish', 'pace', 'turns', 'error'], save: ['pension', 'wish'] }],

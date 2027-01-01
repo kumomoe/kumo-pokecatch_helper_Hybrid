@@ -19,8 +19,8 @@
       a:spiderEliteSweepLeagues a:spiderEliteSweepLegends o:spiderPadV1 p:spiderEliteSweepRate p:spiderEliteSweepAnyRate p:spiderEliteSweepStreak p:spiderStoryRate p:megaAutoOptimizeRaid`],
     ['刷取', 'a:megaBatchTargets o:spiderRaidBerryV1 *:megaQueueSort p:megaAutoConfirmReward p:megaAutoEatBerry *:megaBerryRules o:spiderLoopCustom a:spiderLoopQuests'],
     ['地下通道', `p:mineDeepMode p:mineTenDeepMode p:mineFromSlots p:mineFromTen p:mineLendSlotsEnabled p:mineLendTenEnabled a:mineManualExcludedUids *:mineManualReservedTeam p:minePaceHours p:minePaceSlots
-      p:minePaceTen p:mineTempBans a:mineWantSlots a:mineWantTen p:mineXrayCapSlots p:mineXrayCapSlotsEnabled p:mineXrayCapTen p:mineXrayCapTenEnabled o:spiderMineAuto p:spiderMineCorePctV2`],
-    ['异色和孵蛋', 'p:spiderEggPredictEnabled *:spiderEggPredictCols o:spiderEggKeepV1 o:spiderPenTrainV1 o:spiderTeamTrainV1 o:spiderTrainPicksV1 a:spiderEggWishV1 p:spiderRoadPredictEnabled o:spiderRoadPlanV1 a:spiderRoadWishV1 o:spiderRoadPickSort'],
+      p:minePaceTen p:mineTempBans a:mineWantSlots a:mineWantTen p:mineXrayCapSlots p:mineXrayCapSlotsEnabled p:mineXrayCapTen p:mineXrayCapTenEnabled o:spiderMineAuto p:spiderMineUseTeam p:spiderMineCorePctV2`],
+    ['异色和孵蛋', 'p:spiderEggPredictEnabled *:spiderEggPredictCols o:spiderEggKeepV1 o:spiderEggNurseV1 o:spiderPenTrainV1 o:spiderTeamTrainV1 o:spiderTrainPicksV1 a:spiderEggWishV1 p:spiderRoadPredictEnabled o:spiderRoadPlanV1 a:spiderRoadWishV1 o:spiderRoadPickSort'],
     ['培养和背包', `p:spiderPokeblockAutoSelect p:spiderPokeblockQuickMaxEnabled p:spiderSellKeep10 o:spiderCasino @:spiderGemHoldV1 #:spiderCandyMode #:spiderCandyPref #:spiderCandyRareXp
       #:spiderCandyRankedOnly #:spiderCandyShinyOnly #:spiderCandyLegendOnly #:spiderCandyTarget`],
     ['总览任务', 'o:spiderTaskQueueV1 o:spiderBerryKeepV1 o:spiderFastPage'],
@@ -37,6 +37,7 @@
     spiderTaskQueueV1: ['战斗任务', v => v.on, v => ({ ...v, on: false, account: '', doing: '' })],
     spiderMineAuto: ['地下通道自动派出', v => v.on, () => ({ on: false })],
     spiderEggKeepV1: ['孵蛋托管和每天自动许愿', v => v.on || v.wish, v => ({ ...v, on: false, wish: false, account: null })],
+    spiderEggNurseV1: ['收蛋带上差不多娃娃', v => v.on, () => ({ on: false, account: null })],
     spiderTeamTrainV1: ['队伍自动练级', v => v.on, v => ({ ...v, on: false, account: null })],
     spiderPenTrainV1: ['培育屋自动练级', v => v.on, v => ({ ...v, on: false, account: null })],
     spiderTradeAuto: ['自动重挂和自动交换清单', v => v.on || v.list, v => ({ ...v, on: false, list: false, account: '' })],

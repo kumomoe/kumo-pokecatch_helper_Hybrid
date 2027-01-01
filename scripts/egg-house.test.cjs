@@ -48,11 +48,12 @@ test('托管和练级都关着：以前版本留下的「原来在里面的几�
   for (let i = 0; i < 3; i++) { await k.tick(); await again.k.tick(); } assert.deepEqual([did, again.did], [[], []]);
 });
 test('哪颗要几阶的异色百变怪：够用的最低那一阶；喂靛莓果也行的，和两样都要的，分开写', async () => {
-  const {k} = await keeper(world()), sdRanks = kinds.eggs.v.slice(0, 6), base = {plain: 1 / 512, parent: 1 / 16}, rates = {...base, berry: 2};
+  const {k} = await keeper(world()), sdRanks = kinds.eggs.v, base = {plain: 1 / 512, parent: 1 / 16}, rates = {...base, berry: 2};
   const at = roll => { const [x] = k.cellsOf({base, rates, sdRanks, sdBest: 1.25, next: [{k: 1, roll, turn: 0}]}); return [x.kind, x.need]; };
   assert.deepEqual(at(.99 / 16), ['sure', -1]);
   sdRanks.forEach((mult, rank) => { assert.deepEqual(at((mult - .001) / 16), ['pal', rank]); assert.deepEqual(at((mult - .001) / 8), ['berry', rank]); });
-  assert.deepEqual(at(sdRanks[5] / 16), ['berry', -1]); assert.deepEqual(at(.99 / 8), ['berry', -1]); assert.deepEqual(at(sdRanks[5] / 8), ['', -1]);
+  // 第 7 档是五阶的再加比克提尼，以前漏了，写成「不闪」
+  assert.equal(sdRanks.length, 7); assert.deepEqual(at(sdRanks[6] / 16), ['berry', -1]); assert.deepEqual(at(.99 / 8), ['berry', -1]); assert.deepEqual(at(sdRanks[6] / 8), ['', -1]);
 });
 test('愿望单「有图鉴但没留的家族」：只认那些家族；没有异色亲代，所以只排谁来下都闪的那颗', async () => {
   const {k, c} = await keeper(world()), wish = c.SpiderWish.clean([{t: 'rule', need: 'gone'}]);
@@ -80,4 +81,58 @@ test('许愿：手里有基拉祈就每天许，不看辅助位、没开托管�
   const info = more => q => q.cmd === 'wish-state' ? {account: 'A', star: {id: 385}, left: 0, made: 3, rows: [], ...more} : q.cmd === 'wish-make' ? (assert.equal(q.made, 3), {ok: true, gift: {key: 'geode', t: 4, n: 1}}) : undefined;
   const said = async (settings, more) => { const {k} = await keeper(world(), {on: false, ...settings}, info(more)); await k.tick(); return k.log.some(x => /许愿得到/.test(x.text)); };
   assert.equal(await said({wish: true}), true); assert.equal(await said({wish: false}), false); assert.equal(await said({wish: true}, {left: 36e5}), false); assert.equal(await said({wish: true}, {star: null, left: null}), false);
+});
+// 自动上闪百和比克提尼：game 记着游戏那边收到了什么，辅助位跟着变
+const VIC = {uid: 'vic', id: 494, key: 'lift', rank: 0, name: '比克提尼'}, lucky = {uid: 'lucky', id: 113, key: 'hatch', kind: 'hatch', rank: 2, name: '吉利蛋', left: 0}, cat = {uid: 'cat', id: 52, key: 'money', kind: 'money', rank: 1, name: '喵喵', left: 0};
+const DAD = {uid: 'p', id: 7, fam: 7, name: '杰尼龟', monName: '杰尼龟', shiny: true, tier: 'rare', inPen: true}, WISHED = {spiderEggWishV1: [{t: 'fam', id: 7, fam: 7, name: '杰尼龟'}]};
+function lifts(more = {}) {
+  const game = [], state = world({layer: plainPal, sd: 1, rates: {plain: 1 / 512, parent: 1 / 16, berry: 2}, sdRanks: kinds.eggs.v, aides: [{...lucky}, {...cat}], pool: [pool[0], VIC], parents: [DAD], mons: [{uid: 'p', id: 7, egg: 7, name: '杰尼龟', shiny: true, lays: true, level: 5}], roll: 1.28 / 8, ...more});
+  const reply = q => {
+    if (q.cmd !== 'egg-aide' && q.cmd !== 'egg-hold') return q.cmd === 'hot' ? [] : undefined;
+    game.push(q); if (q.cmd === 'egg-hold') return {ok: true}; if (q.phase === 'check') return {ok: true, out: q.out};
+    if (q.phase === 'in') { q.put.forEach((uid, i) => { const mon = state.pool.find(x => x.uid === uid), row = {...mon, kind: mon.key, ditto: mon.key === 'eggs', left: 144e5}, at = state.aides.findIndex(x => x.uid === q.out[i]); if (at < 0) state.aides.push(row); else state.aides[at] = row; }); state.sd = 1.3; state.rates = {plain: 1.3 / 512, parent: 1.3 / 16, berry: 2}; return {ok: true}; }
+    state.aides = [{...lucky}, {...cat}]; state.sd = 1; return {ok: true, changed: false};
+  };
+  return {state, game, reply, start: (settings = {}, saved = {}) => keeper(state, {feed: true, boost: true, ...settings}, reply, {...WISHED, ...saved})};
+}
+const phases = list => list.filter(q => q.cmd === 'egg-aide').map(q => q.phase);
+test('自动上闪百：默认不动；打开以后只为愿望单要的那颗换，先存好原来的两只，锁满了换回', async () => {
+  const off = lifts(); await (await off.start({boost: undefined})).k.tick(); assert.deepEqual(phases(off.game), []);
+  const w = lifts(), {k, saved, did} = await w.start(); await k.tick();
+  const put = w.game.find(q => q.phase === 'in'); assert.deepEqual([...put.put].sort(), ['eggs5', 'vic']); assert.deepEqual([...put.out].sort(), ['cat', 'lucky']);
+  const run = saved.spiderEggBoostRunV1.A; assert.deepEqual([...run.out].sort(), ['cat', 'lucky']); assert.equal(run.sd, 1); assert.deepEqual([...w.game.filter(q => q.cmd === 'egg-hold').at(-1).uids], [...run.out]); assert.ok(did.some(x => x.act === 'feed'));
+  // 还锁着时一直不换回；能动了、后面也用不着了才换
+  w.state.roll = .9; await k.tick(); assert.ok(!phases(w.game).includes('back'));
+  for (const x of w.state.aides) x.left = 0;
+  const again = await keeper(w.state, {on: false, boost: true}, w.reply, {...WISHED, spiderEggBoostRunV1: saved.spiderEggBoostRunV1}); await again.k.tick();
+  assert.equal(phases(w.game).at(-1), 'back'); assert.equal(Object.keys(again.saved.spiderEggBoostRunV1).length, 0); assert.deepEqual(w.game.at(-1).uids, []);
+});
+test('自动上闪百：喂果就够、不合愿望单、没有异色百变怪的都不换；没开喂果又只差一档时只上闪百，留着吉利蛋', async () => {
+  const none = async (more, settings) => { const w = lifts(more); await (await w.start(settings)).k.tick(); return phases(w.game); };
+  assert.deepEqual(await none({roll: .99 / 8}), []); assert.deepEqual(await none({parents: [{...DAD, id: 1, fam: 1}], mons: [{uid: 'z', id: 1, egg: 1, name: 'z', shiny: true, lays: true, level: 5}]}), []); assert.deepEqual(await none({pool: [VIC]}), []); assert.deepEqual(await none({roll: 1.31 / 8}), []);
+  const one = lifts({roll: 1.24 / 16}); await (await one.start({feed: false})).k.tick(); const put = one.game.find(q => q.phase === 'in'); assert.deepEqual(put.put, ['eggs5']); assert.deepEqual(put.out, ['cat']);
+});
+test('自动上闪百：原来的还锁着就等，快下来时才停住；说了不等就照常下', async () => {
+  const locked = [{...lucky, left: 7e6}, {...cat}], far = lifts({aides: locked}), a = await far.start(); await a.k.tick(); assert.match(a.k.note, /等辅助位的吉利蛋能换/); assert.deepEqual(a.did, []); assert.deepEqual(phases(far.game), []);
+  const near = lifts({aides: locked, left: 1e5}), b = await near.start(); await b.k.tick(); assert.deepEqual(b.did.map(x => [x.act, x.uid]), [['take', 'pal']]);
+  const go = lifts({aides: locked}), d = await go.start(); await d.k.tick(); await d.c.SpiderEggRequest({type: 'mega-egg-skip'}); assert.doesNotMatch(d.k.note, /等辅助位/); assert.deepEqual(phases(go.game), []);
+});
+test('收蛋带上差不多娃娃：换上、打开、换回一口气做完；两颗都拿到自动关；带不了就照常打开', async () => {
+  const run = async ({settings = {on: false}, kinds: list, fail = false, saved = {}} = {}) => {
+    const eggs = [{uid: 'e1', ready: true, fam: 1}, {uid: 'e2', ready: true, fam: 2}], state = world({eggs, layer: plainPal}), said = [], rows = list || [{shiny: false, n: 3, need: 25, got: false, uid: 'a', inside: ''}, {shiny: true, n: 0, need: 25, got: false, uid: 'b', inside: ''}];
+    const reply = q => { if (!/^nurse|^hot|^egg-do/.test(q.cmd)) return undefined; if (q.cmd === 'hot') return []; if (q.cmd === 'egg-do') { if (q.act === 'hatch') { said.push('开' + q.uid); state.eggs = state.eggs.filter(x => x.uid !== q.uid); rows.forEach(x => x.n++); } return undefined; }
+      said.push(q.cmd); if (q.cmd === 'nurse-state') { said.pop(); return {account: 'A', busy: '', open: true, kinds: structuredClone(rows), order: ['g'], lay: 'pal', ripe: state.eggs.map(x => x.uid)}; } return q.cmd === 'nurse-in' ? {ok: !fail, text: '腾不出来'} : {ok: true, text: '', kinds: structuredClone(rows)}; };
+    const w = await keeper(state, settings, reply, {spiderEggNurseV1: {on: true}, ...saved}); await w.k.tick(); return {said, ...w};
+  };
+  const one = await run(); assert.deepEqual(one.said, ['nurse-in', '开e1', '开e2', 'nurse-back']); assert.equal(one.saved.spiderEggNurseRunV1, null); assert.match(one.k.log[0].text, /打开了 2 颗蛋，普通 \+2，异色 \+2/);
+  assert.deepEqual((await run({settings: {on: true}})).said.slice(0, 4), ['nurse-in', '开e1', '开e2', 'nurse-back']);
+  const got = [{shiny: false, n: 25, need: 25, got: true, uid: '', inside: ''}, {shiny: true, n: 25, need: 25, got: true, uid: '', inside: ''}], all = await run({kinds: got}); assert.deepEqual(all.said, []); assert.equal(all.saved.spiderEggNurseV1.on, false);
+  const full = await run({settings: {on: true}, fail: true}); assert.deepEqual(full.said.slice(0, 2), ['nurse-in', '开e1']);
+  // 收到一半网页没了：关着也先换回来
+  const back = await run({saved: {spiderEggNurseV1: {on: false}, spiderEggNurseRunV1: {account: 'A', before: ['g'], lay: 'pal', kinds: [{n: 0}, {n: 0}], at: 1}}}); assert.deepEqual(back.said, ['nurse-back']); assert.equal(back.saved.spiderEggNurseRunV1, null);
+});
+test('手里还留着的异色：自成一家的形态和本体都记，不会当成没留又去孵', () => {
+  const code = read('road-shiny/tracking/road-live.js').replace(/\r\n/g, '\n'), at = code.indexOf('  const keptFams = '), c = {}; vm.createContext(c); vm.runInContext("const famOf = (c, id) => c.g.famRoot(id);\n" + code.slice(at, code.indexOf(';\n', at) + 1) + '\nthis.keptFams = keptFams;', c);
+  const kept = ids => [...c.keptFams({g: {famRoot: id => id === 26 ? 25 : id, ownedMons: () => ids.map(id => ({id, shiny: true}))}, ns: {FORMS: {baseOf: id => id > 10000 ? Math.floor(id / 100) : null}}})].sort((x, y) => x - y);
+  assert.deepEqual(kept([47905]), [479, 47905]); assert.deepEqual(kept([26]), [25]);
 });

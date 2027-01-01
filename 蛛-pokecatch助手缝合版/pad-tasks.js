@@ -10,10 +10,10 @@
     // 限时首领是游戏侧在挑，留一份它读得到的
     try { if (prefs.pick) localStorage.setItem(LOCK, prefs.pick.key); else localStorage.removeItem(LOCK); } catch { /* 存不下就只在开打前拦 */ }
   };
-  const ready = chrome.storage.local.get([KEY, PACE, 'spiderTaskQueueV1']).then(saved => {
+  const ready = chrome.storage.local.get([KEY, PACE]).then(saved => {
     use(saved[KEY]); pace = saved[PACE] || null;
-    // 以前团闪借不借好友只有总览那一个开关，三处共用。分开以后，在那里选了「不借」的人，这两处也先不借
-    if (saved[KEY]?.lend === undefined) void save(saved.spiderTaskQueueV1?.borrow === 'none' ? { lend: false, sweepLend: false } : {}); if (prefs.there) void main('pad-park', { k: prefs.there, eats: prefs.eats }); }).catch(() => {});
+    // 垫球默认都借：不借的话打一球慢很多。1.1.2 以前按总览的「不借」关上的，打开一次，以后按玩家自己改的记
+    if (!prefs.lendSet) void save({ lend: true, sweepLend: true, lendSet: true }); if (prefs.there) void main('pad-park', { k: prefs.there, eats: prefs.eats }); }).catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => { if (area !== 'local') return; if (changes[KEY]) use(changes[KEY].newValue); if (changes[PACE]) pace = changes[PACE].newValue || null; });
   const save = patch => { use({ ...prefs, ...patch }); return chrome.storage.local.set({ [KEY]: prefs }); };
 
@@ -26,13 +26,16 @@
     return seen.length ? seen[seen.length >> 1] : STEP;
   }
   // 两页都要的：能打的每一只、多久抛一球、果子最多能乘多少
-  async function look() {
+  // who：「垫球」页还是一键扫荡，两处借不借好友各有开关
+  async function look(who) {
     await ready;
     const data = await main('pad-solo', { pick: prefs.pick?.key || '' });
     if (!data || data.error) return { error: data?.error || '请打开并刷新游戏页。' };
     const { targets, fruits, boost } = data, rows = pace?.account === data.account ? pace.rows || {} : {}, unit = stepMs(targets, rows);
     kinds = new Map(targets.map(one => [one.key, one.type]));
-    const all = targets.map(one => { const row = rows[one.key]?.foe === one.foe ? rows[one.key] : null; return { ...one, secs: row?.cost ? Math.round(row.cost * unit) : 0, cost: row?.cost || 0, lost: row?.lost || 0, team: row?.team || null, bad: row?.bad || '', known: !!row }; })
+    // 团闪：按借好友算的和按不借算的差很多，和现在的开关对不上就当没算过
+    const lend = prefs[who], fits = (one, row) => row?.foe === one.foe && (one.type !== 'raid' || row.lent === lend);
+    const all = targets.map(one => { const row = fits(one, rows[one.key]) ? rows[one.key] : null; return { ...one, secs: row?.cost ? Math.round(row.cost * unit) : 0, cost: row?.cost || 0, lost: row?.lost || 0, team: row?.team || null, bad: row?.bad || '', known: !!row, ...row?.lent !== undefined ? { lent: row.lent, friends: row.friends || 0 } : {} }; })
       .sort((x, y) => Number(y.cost > 0) - Number(x.cost > 0) || x.cost - y.cost);
     // 开着自动吃果：手上有的果子都算能吃到；关着就只看现在正吃着的
     const fruit = prefs.eat ? Math.max(boost, ...fruits.map(one => one.mult)) : boost;
@@ -60,10 +63,13 @@
     const why = (type, one) => one.bad || (one.lost > .5 ? '打不过' : '打一球比锁着的慢，先不用');
     if (Plan.raidFirst(prefs) && !auto.some(key => key.startsWith('raid:'))) { const one = has('raid'); says.push('团闪：' + (one ? one.name + why('raid', one) : data.why?.raid || '现在没有') + (!one && prefs.raid === null && /抓到/.test(data.why?.raid || '') ? '。一键日常会先打它，想留着垫球，就在总览打开「团闪留着垫球」' : '')); }
     if (prefs.arceus && !auto.some(key => key.startsWith('zone:493:'))) { const one = has('arceus'); says.push('阿尔宙斯：' + (one ? why('arceus', one) : data.why?.arceus || '现在没有')); }
+    // 没人可借了也要说一声
+    const raid = has('raid');
+    if (raid?.lent && raid.known && auto.includes(raid.key) && raid.friends < 4) says.unshift(raid.friends ? '团闪：好友的精灵只借得到 ' + raid.friends + ' 只，其余由训练家补位' : '团闪：没有好友的精灵可借了，只能用训练家补位，会慢很多');
     return { auto, says };
   }
   async function solo({ skip = [] } = {}) {
-    const data = await look();
+    const data = await look('lend');
     if (data.error) return { prefs, error: data.error };
     if (!data.stop) await swapLock(data);
     const { lows, kinds: odds, targets, n, fruit } = data, pads = data.pads.map(one => one.own || !prefs.goals.includes('raid') ? freeRaid(one) : one).map(freeGod(data)), base = { ...data.base, prefs };
@@ -105,7 +111,7 @@
   const lending = key => fight.kind === 'pad' && !!prefs.pick && fight.key === prefs.pick.key && (key === fight.key || key === 'raid:' && fight.key.startsWith(key)) && bossN() < fight.until;
   let memo = { key: '', value: null };
   async function plan({ wanted = [], skip = [], fruitOff = false }) {
-    const data = await look();
+    const data = await look('sweepLend');
     if (data.error) return { prefs, error: data.error };
     if (!data.stop) await keepFastest(data, skip);
     const { lows, n } = data, base = { ...data.base, prefs };
@@ -196,12 +202,12 @@
       globalThis.SpiderLog?.note?.('pad', '提醒过' + one.name + '是选来垫球的' + (go ? '，玩家选了照打' : '，退出来了'));
     } finally { asking = false; }
   }
-  function popup({ title, name, foe, shiny, text, risk, tip }) {
+  function popup({ title, name, foe, shiny, text, risk, tip, stayText = '先不打，退出来', goText = '' }) {
     return new Promise(resolve => {
       const host = document.createElement('div'), root = host.attachShadow({ mode: 'open' }), make = (tag, cls, value) => { const el = document.createElement(tag); if (cls) el.className = cls; if (value) el.textContent = value; return el; };
       const css = make('style', '', `dialog{box-sizing:border-box;width:min(430px,calc(100vw - 28px));padding:22px 20px 18px;border:3px solid #ff5a5f;border-radius:18px;background:#1b1418;color:#fff;font:400 15px/1.55 system-ui,"Microsoft YaHei UI","PingFang SC",sans-serif;text-align:center;box-shadow:0 0 0 6px #ff5a5f33,0 24px 80px #000c;animation:in .25s ease-out}dialog::backdrop{background:#000a;backdrop-filter:blur(3px)}
         img{height:104px;image-rendering:pixelated;filter:drop-shadow(0 0 14px #ff5a5f99)}h2{margin:8px 0 8px;font-size:21px;line-height:1.3;color:#ffd95a}p{margin:0 0 8px}.risk{color:#ff9b9e;font-weight:700}.row{display:flex;gap:10px;margin-top:14px}button{flex:1;min-height:46px;border:1px solid #ffffff3a;border-radius:11px;background:#ffffff14;color:#fff;font:600 14.5px/1.25 inherit;font-family:inherit;cursor:pointer}button.main{border-color:#e3ee4e;background:#e3ee4e;color:#1a1d08}button:focus-visible{outline:3px solid #fff;outline-offset:2px}small{display:block;margin-top:10px;color:#ffffffa8}@keyframes in{from{transform:scale(.9);opacity:0}}@media(prefers-reduced-motion:reduce){dialog{animation:none}}`);
-      const box = make('dialog'), pic = make('img'), row = make('div', 'row'), stay = make('button', 'main', '先不打，退出来'), go = make('button', '', '照样打' + name);
+      const box = make('dialog'), pic = make('img'), row = make('div', 'row'), stay = make('button', 'main', stayText), go = make('button', '', goText || '照样打' + name);
       pic.src = location.origin + '/assets/pokemon/' + (shiny ? 'shiny/' : '') + foe + '.png'; pic.alt = ''; pic.onerror = () => pic.remove();
       row.append(stay, go); box.setAttribute('aria-labelledby', 't');
       const head = make('h2', '', title); head.id = 't';
@@ -227,19 +233,23 @@
     toast(text); globalThis.SpiderLog?.note?.('pad', text);
     if (prefs.ding) ding();
   }
-  document.addEventListener('spider-pad-kept', event => { try { void leftOver(JSON.parse(event.detail)).catch(() => {}); } catch { /* 别人的消息 */ } });
+  document.addEventListener('spider-pad-kept', event => { try { const got = JSON.parse(event.detail); if (got.back) toast('您离开得有点久，游戏会一口气补打，可能把 K ' + (got.until + 1) + ' 那一球抛掉，所以先从' + got.name + '退了出来，马上重新借好友接着垫。下次垫球时尽量别离开这个页面太久'); else void leftOver(got).catch(() => {}); } catch { /* 别人的消息 */ } });
   document.addEventListener('spider-pad-ate', event => { try { const { ok, ate, k } = JSON.parse(event.detail); toast(ok ? (ate ? '已经替您吃了果子' : '果子还够用') + '，K ' + k + ' 这一球会中' : '这一球要吃果才中，但果子没吃上，先别打。看看背包里还有没有蔓莓果'); } catch { /* 别人的消息 */ } });
   document.addEventListener('spider-pad-enter', event => { try { void entered(JSON.parse(event.detail).key).catch(() => { asking = false; }); } catch { /* 别人的消息 */ } });
 
   async function handle(request) {
     const { op } = request;
     if (op === 'set') { await ready; await save(request.patch || {}); if (request.patch?.there === 0) void main('pad-park', { k: 0 }); return { ok: true }; }
-    if (op === 'guard') { fight = { key: request.key || '', until: request.until || 0, kind: request.kind || '' }; return main('pad-guard', { key: request.key, until: request.until }); }
+    if (op === 'guard') { fight = { key: request.key || '', until: request.until || 0, kind: request.kind || '', name: request.name || '', foe: request.foe || 0, shiny: !!request.shiny, goal: request.goal || 0 }; if (!fight.key) live = null; return main('pad-guard', { key: request.key, until: request.until, ms: request.ms || 0, steps: request.steps || 0, stay: request.kind === 'hit' && !request.own }); }
     if (op === 'leave') return main('pad-leave');
+    // 面板上点停止：借着好友的先问一声
+    if (op === 'sure') { const now = lentNow(); return { go: !now || await sure(now, '仍然停止') }; }
     if (op === 'here') { const data = await main('pad-here'); return data || { error: '请打开并刷新游戏页。' }; }
     // 团闪第二次以后进去、阿尔宙斯：用已经放好的队伍
     if (op === 'go') return main('boss-go', { kind: request.kind, borrow: true, own: true });
     if (op === 'solo') return solo(request);
+    // 团闪先照真的去借、配好队再算；别的用给过来的队伍算
+    if (op === 'pace' && request.target?.raid) { await ready; return globalThis.SpiderDailyRaid.pace({ reg: request.target.raid, foe: request.target.foe, lend: prefs[request.solo ? 'lend' : 'sweepLend'], ms: request.ms }); }
     if (op === 'pace') return globalThis.SpiderTrueRate.handle({ options: { rosterId: request.rosterId, target: request.target, teams: request.teams, ms: request.ms, pace: true } });
     if (op === 'pace-save') { await ready; pace = { account: request.account, at: Date.now(), rows: { ...pace?.account === request.account ? pace.rows : {}, ...request.rows } }; await chrome.storage.local.set({ [PACE]: pace }); return { ok: true }; }
     if (op === 'solo-on') {
@@ -259,8 +269,28 @@
     await ready;
     return { prefs };
   }
+  /* ---------- 正在垫：战斗页上写一行，退出之前先提醒 ---------- */
+  let live = null;
+  setInterval(() => { if (!fight.key || document.hidden) return; void main('pad-here').then(now => { live = now && fight.key && now.here === fight.key ? { n: now.n, friends: now.friends || 0, key: fight.key } : null; }).catch(() => {}); }, 1500);
+  const nowPad = () => live && fight.kind === 'pad' ? { ...fight, ...live } : null;
+  const lentNow = () => { const now = nowPad(); return now?.friends && now.key.startsWith('raid:') && !asking ? now : null; };
+  // 借着好友时要退出来，先问一声。返回真就是真的要走
+  function sure(now, goText) {
+    asking = true;
+    return popup({ title: '正在用它垫球', name: now.name, foe: now.foe, shiny: now.shiny, text: '现在退出，借来的 ' + now.friends + ' 只好友就没了，今天的借用次数也已经用掉。', risk: '这一轮要垫到 K ' + (now.goal - 1) + '，还差 ' + Math.max(0, now.goal - 1 - now.n) + ' 球。', tip: '战斗还在继续，不用急着选。', stayText: '留下来接着垫', goText }).finally(() => { asking = false; });
+  }
+  // 游戏里点「离开团体战」
+  document.addEventListener('click', event => {
+    const now = event.isTrusted && event.target?.closest?.('[data-raid-leave]') && lentNow();
+    if (!now) return;
+    event.stopImmediatePropagation(); event.preventDefault();
+    void sure(now, '仍然退出').then(go => { if (go) void main('pad-leave'); });
+  }, true);
+  // 借不到人、进出太勤，弹一句。同一句半小时里只弹一次
+  const said = new Map();
+  function remind(text) { const key = text.replace(/\d+/g, '#'); if (Date.now() - (said.get(key) || 0) < 1800000) return; said.set(key, Date.now()); toast(text); }
   globalThis.SpiderPad = {
-    handle, holds, denies, lending, pickedRaid: () => !!prefs.pick?.key.startsWith('raid:'), get prefs() { return prefs; },
+    handle, remind, now: nowPad, holds, denies, lending, pickedRaid: () => !!prefs.pick?.key.startsWith('raid:'), get prefs() { return prefs; },
     // 一键日常问：今天的团闪要不要留着垫球。离换下一只不到一小时还没抓到，就不留了，直接打
     keepsRaid: raid => Plan.raidKept(prefs) && !!raid?.end && raid.end - (raid.now || Date.now()) > HOUR,
   };

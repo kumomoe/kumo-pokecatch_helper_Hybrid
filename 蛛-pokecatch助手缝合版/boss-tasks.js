@@ -66,6 +66,10 @@
 
   /* ---------- 每日团闪：归在一键日常里 ---------- */
   let preparing = '';
+  // 一轮垫球借一波，打到目标的前一球为止。好好垫完的不计；半路退出来又进去的，连着能借 3 次，以后每半小时多 1 次，只拦一会儿一进出
+  const LENDS = 'spiderRaidLends', TIMES = 3, MORE = 1800000;
+  const lends = s => { let old = null; try { old = JSON.parse(localStorage.getItem(LENDS)); } catch {} const key = s.reg + '|' + s.id + '|' + (s.end || 0), now = Date.now(); return old?.key === key && old.at <= now ? { key, left: Math.min(TIMES, old.left + (now - old.at) / MORE), at: now } : { key, left: TIMES, at: now }; };
+  const lendWait = s => Math.max(0, 1 - lends(s).left) * MORE, lendUse = (s, n = 1) => { const now = lends(s); try { localStorage.setItem(LENDS, JSON.stringify({ ...now, left: Math.min(TIMES, now.left - n) })); } catch {} };
   // 一键扫荡也会打团闪：是它开的，一键日常就先不管，免得两边抢
   const BY = 'spiderRaidBySweep';
   // 扫荡一直在来问状态；两分钟没来问，就当它不管了
@@ -90,23 +94,39 @@
     // own：拿来垫球的，已经有这只异色也打
     async start({ borrow = 'hearts', own = false } = {}) {
       const s = state(own ? 'raidPad' : 'raid');
-      // 借来的四只离开这一场就没了。同一只团闪一天只借一次：中途被打断、刷新过再进去，用训练家补位，不把好友的次数用光
-      if (s?.lent && borrow !== 'none') { borrow = 'none'; globalThis.SpiderLog?.note('raid', s.name + '今天已经借过好友，这次用训练家补位'); }
+      // 借来的四只离开这一场就没了，所以每次进场都重新借。一会儿一进出的先不借，免得把好友的次数用光
+      const wait = borrow !== 'none' && s?.reg && !s.running ? lendWait(s) : 0, tell = text => { globalThis.SpiderLog?.note('raid', text); if (own) globalThis.SpiderPad?.remind(text); };
+      if (wait) { borrow = 'none'; tell('刚才进出' + s.name + '太勤，这次先用训练家补位，免得把好友的次数借光。' + Math.ceil(wait / 60000) + ' 分钟后再进会接着借'); }
       if (s?.reg && !s.running && (!s.byHand || borrow === 'none')) {
         preparing = '正在给每日团闪配队';
         try {
           const got = await globalThis.SpiderFriendRaid.auto({ reg: s.reg, borrow });
+          if (got.ok && borrow !== 'none') { const lent = got.hearts + got.friends; if (lent) { lendUse(s); if (own && !got.fill) globalThis.SpiderPad?.remind('借到 ' + lent + ' 只好友，这一轮垫完之前一直用它们。中途退出这一场，借来的就没了'); } if (got.fill) tell((lent ? '好友的精灵只借到 ' + lent + ' 只，其余由训练家补位，会慢一些' : '没有好友的精灵可借了，由训练家补位，会慢很多') + (got.note ? '。' + got.note : '')); }
           globalThis.SpiderLog?.note('raid', '每日团闪配队：' + (got.ok ? (borrow === 'none' ? '不借好友，' : '') + (got.hearts ? '绿心好友 ' + got.hearts + ' 只，' : '') + '好友 ' + got.friends + ' 只' + (got.fill ? '，训练家补 ' + got.fill + ' 只' : '') + (got.rate == null ? '' : '，模拟胜率 ' + Math.round(got.rate * 100) + '%') : '没借到好友的：' + got.error));
         } catch (error) { globalThis.SpiderLog?.note('raid', '每日团闪配队没成功：' + error.message); }
         finally { preparing = ''; }
       }
       return enter('raid', { borrow: borrow !== 'none', own });
     },
+    // 垫球算打一球要多久：先照真的去借、配好队，再拿那支去打。正在打的就用场上那几只
+    async pace({ reg, foe, lend, ms }) {
+      const save = globalThis.SpiderSave?.read(), event = save?.adv?.event, target = { raid: reg, foe };
+      let friends = 0, note = '';
+      if (event?.raid && !event.fete) { target.own = (save.eventTeams?.['raid:' + event.reg] || []).filter(uid => save.mons.some(mon => mon.uid === uid)); target.allies = save.raids?.allies || []; friends = target.allies.filter(mon => String(mon?.uid).startsWith('rl-f-')).length; }
+      else {
+        const got = await globalThis.SpiderFriendRaid.pick({ reg, borrow: lend ? 'hearts' : 'none' });
+        if (got.error) return { error: got.error, lent: !!lend };
+        target.own = got.team.own.map(mon => mon.uid); target.allies = got.team.allies; friends = got.count.hearts + got.count.friends; note = got.count.note;
+      }
+      return { ...await globalThis.SpiderTrueRate.handle({ options: { target, ms, pace: true } }), friends, lent: !!lend, note };
+    },
     leave: () => { ours.delete('raid'); return leave('raid'); },
     // 一键扫荡用：先占住，一键日常就不会来抢；打完或不打了再放开
     async handle({ op, solo }) {
       // 垫球时不问状态，靠这一句一直占着，不然过两分钟就被当成一键日常在打
       if (op === 'keep') { bySweep(true); return {}; }
+      // 这一轮垫完了：刚才借的那一波不算进「进出太勤」里
+      if (op === 'round') { await read(); const s = state('raidPad'); if (s?.reg && !s.running) lendUse(s, -1); return {}; }
       if (op === 'start') {
         bySweep(true);
         // 「垫球」页和一键扫荡各有各的开关；总览里那个只管一键日常

@@ -9,8 +9,8 @@
   // 辅助位上放着异色百变怪时，机会按它的等阶再乘一点
   const BASE_NORMAL = 1 / 512, BASE_SHINY = 1 / 16;
   let NORMAL_RATE = BASE_NORMAL, NORMAL_BERRY_RATE = BASE_NORMAL * 2, SHINY_RATE = BASE_SHINY, SHINY_BERRY_RATE = BASE_SHINY * 2, twinChance = 0;
-  // 0 到 5 阶的异色百变怪各乘多少；nowMult 是辅助位上现在放着的那只
-  let RANKS = [], nowMult = 1;
+  // 0 到 5 阶的异色百变怪各乘多少，最后一档是五阶的再加比克提尼；nowMult 是辅助位上现在放着的那只
+  let RANKS = [], nowMult = 1, lifter = false;
   const ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'];
 
   // 刺刺耳皮丘：皮卡丘、雷丘下的蛋有 1% 会是它；它自己不能当亲代
@@ -115,7 +115,7 @@
     document.dispatchEvent(new CustomEvent('spider-road-request', {detail: JSON.stringify({rid, cmd: 'egg-odds'})}));
     document.removeEventListener('spider-road-result', receive);
     if (!Array.isArray(odds?.layers)) return null;
-    NORMAL_RATE = BASE_NORMAL * odds.sd; NORMAL_BERRY_RATE = NORMAL_RATE * 2; SHINY_RATE = BASE_SHINY * odds.sd; SHINY_BERRY_RATE = SHINY_RATE * 2; twinChance = odds.twin; RANKS = odds.ranks || []; nowMult = odds.sd;
+    NORMAL_RATE = BASE_NORMAL * odds.sd; NORMAL_BERRY_RATE = NORMAL_RATE * 2; SHINY_RATE = BASE_SHINY * odds.sd; SHINY_BERRY_RATE = SHINY_RATE * 2; twinChance = odds.twin; RANKS = odds.ranks || []; nowMult = odds.sd; lifter = !!odds.lifter;
     return new Set(odds.layers);
   }
 
@@ -202,13 +202,15 @@
     if (value < base * 2) return { berry: true };
     return at(base * 2) >= 0 ? { pal: at(base * 2), berry: true } : null;
   }
-  const palName = pal => (pal ? ROMAN[pal] + '阶' : '') + '闪百';
+  const TOP = 6, palName = pal => pal >= TOP ? 'Ⅴ阶闪百＋比克提尼' : (pal ? ROMAN[pal] + '阶' : '') + '闪百';
+  // 低一阶的加比克提尼也够
+  const palLower = pal => pal >= TOP ? lifter ? '' : '。您还没有比克提尼' : pal ? '，或者' + (pal > 1 ? ROMAN[pal - 1] + ' 阶的' : '没有阶的') + '加比克提尼' : '';
   const lackText = lack => lack.pal === undefined ? '吃果闪' : palName(lack.pal) + (lack.either ? '/吃果' : '＋吃果');
   // 辅助位上现在放着的那只够不够
   const palReady = lack => lack.pal !== undefined && nowMult >= RANKS[lack.pal];
   function lackTag(lack, cls) {
     const tag = el('span', 'segg-tag ' + cls + (lack.pal === undefined ? '' : ' is-pal' + (palReady(lack) ? ' is-ready' : '')), lackText(lack));
-    if (lack.pal !== undefined) tag.title = '辅助位要放 ' + (ROMAN[lack.pal] ? ROMAN[lack.pal] + ' 阶以上的' : '') + '异色百变怪' + (lack.either ? '，或者提前吃靛莓果' : '，还要提前吃靛莓果，两样都要') + (palReady(lack) ? '。现在放着的够了' : '');
+    if (lack.pal !== undefined) tag.title = '辅助位要放 ' + (lack.pal >= TOP ? 'Ⅴ 阶异色百变怪和比克提尼' : (ROMAN[lack.pal] ? ROMAN[lack.pal] + ' 阶以上的' : '') + '异色百变怪' + palLower(lack.pal)) + (lack.either ? '。提前吃靛莓果也行' : '。还要提前吃靛莓果') + (palReady(lack) ? '。现在放着的够了' : lack.pal >= TOP ? palLower(lack.pal) : '');
     return tag;
   }
 
@@ -348,7 +350,7 @@
     const need = (lack, offset) => {
       if (!lack) return el('div', 'segg-card-line', '无需吃果');
       const fed = data.bx > offset, ok = lack.either ? fed || palReady(lack) : (!lack.berry || fed) && (lack.pal === undefined || palReady(lack));
-      return el('div', 'segg-card-line segg-hl-red', '提醒：' + (lack.pal === undefined ? '必须吃果' : lack.either ? '必须 ' + palName(lack.pal) + '，或吃果' : '必须 ' + palName(lack.pal) + '，还要吃果') + (ok ? '（已满足）' : ''));
+      return el('div', 'segg-card-line segg-hl-red', '提醒：' + (lack.pal === undefined ? '必须吃果' : lack.either ? '必须 ' + palName(lack.pal) + '，或吃果' : '必须 ' + palName(lack.pal) + '，还要吃果') + (ok ? '（已满足）' : lack.pal >= TOP && !lifter ? '（您还没有比克提尼）' : lack.pal > 0 && lack.pal < TOP && lifter ? '（低一阶＋比克提尼也行）' : ''));
     };
     // 闪光亲代总结卡
     if (nextShinyAny) {

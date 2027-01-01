@@ -20,7 +20,7 @@ function world({list = null, held = ''} = {}) {
   const sweep = {running: false, ready: true, done: false, pad: false, note: ''};
   const report = () => { const {cmd} = c.SpiderTasks.handle({op: 'sweep', state: {...sweep}}); if (cmd) calls.push('面板收到 ' + cmd); if (cmd === 'start') Object.assign(sweep, {running: true}); if (cmd === 'pause') sweep.running = false; };
   const run = async (seconds, each = () => {}) => { for (let i = 0; i < seconds; i++) { clock += 1000; report(); each(); await c.test.step(); await new Promise(resolve => setImmediate(resolve)); } };
-  return {c, calls, sweep, mega, run, join: pad => c.SpiderTasks.handle({op: 'join', key: 'sweep', pad}).wait};
+  return {c, calls, sweep, mega, run, report, join: pad => c.SpiderTasks.handle({op: 'join', key: 'sweep', pad}).wait};
 }
 async function padOnce(w) {
   await w.run(5);
@@ -47,4 +47,21 @@ test('扫荡本来就点亮着：停在必中的前一球时也不开，留的�
   assert.equal(w.sweep.running, false); assert.match(w.c.SpiderTaskHooks.sweep.state().note, /必中/);
   const free = world({list: {mega: false, sweep: true}}); free.mega.running = false; await free.run(60);
   assert.equal(free.c.test.now.on, true); assert.equal(free.sweep.running, true);
+});
+
+// 垫球一轮：从开始到必中的那一球，中途谁也不让
+function pads({road = false, list = null} = {}) {
+  const w = world({list}), log = {road: 0}; w.c.setInterval = fn => setInterval(() => { w.report(); fn(); }, 1); w.c.clearInterval = clearInterval; w.c.SpiderTaskHooks.road = {name: '路闪', state: () => ({on: true, running: log.running || false, waiting: !log.running, ready: true, urgent: road, note: ''}), start() { log.road++; log.running = true; w.calls.push('路闪开始'); }, pause: async () => { log.running = false; w.calls.push('路闪让开'); }};
+  return Object.assign(w, {log});
+}
+test('正在垫球：路闪临近异色、玩家点了别的，都等这一轮垫完', async () => {
+  const w = pads({road: true}); w.mega.running = false; w.sweep.pad = true; Object.assign(w.sweep, {running: true, lock: true}); await w.run(5); w.calls.length = 0;
+  const wait = w.c.SpiderTasks.handle({op: 'join', key: 'mega'}).wait; assert.match(wait, /正在垫球.*借来的好友就没了.*垫完就开始/);
+  await w.run(400); assert.equal(w.sweep.running, true); assert.equal(w.log.road, 0); assert.ok(!w.calls.includes('面板收到 pause'), w.calls.join());
+  // 这一轮完了，歇的那几秒里换过去
+  w.sweep.lock = false; await w.run(10); assert.ok(w.calls.includes('面板收到 pause'), w.calls.join()); assert.equal(w.log.road, 1);
+});
+test('战斗任务开着也一样：列表里排前面的不打断这一轮', async () => {
+  const w = pads({road: true, list: {mega: true, road: true, sweep: true}}); w.mega.running = false; w.sweep.pad = true; Object.assign(w.sweep, {running: true, lock: true}); await w.run(300);
+  assert.equal(w.sweep.running, true, w.calls.join()); assert.equal(w.log.road, 0); w.sweep.lock = false; await w.run(10); assert.equal(w.log.road, 1);
 });

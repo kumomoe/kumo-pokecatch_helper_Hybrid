@@ -14,12 +14,13 @@
     window.SpiderSprite?.(face, one.foe, one.shiny);
     who.append(make('b', '', label(one)), make('i', 'pp-tag is-' + one.type, GOALS[one.type]));
     if (one.own) who.append(make('small', 'pp-own', '已有，只拿来垫'));
+    if (one.type === 'raid' && one.lent && ok) who.append(make('small', one.friends ? 'pp-own' : '', one.friends ? '借 ' + one.friends + ' 只好友' : '没有好友可借'));
     if (one.lost >= .01) who.append(make('small', '', '会输 ' + Math.round(one.lost * 100) + '%'));
     el.append(face, who, make('span', 'pp-secs', ok ? secs(one.secs) : one.pad === false ? '不能垫' : one.bad || '还没算'), make('span', 'pp-pick', end));
     return el;
   }
   /* 「开始计算」：一只一只算，算出一只更新一只；算完存起来，两页共用。再点一次就停 */
-  function counter({ button, note, send, measure, view, draw, done }) {
+  function counter({ button, note, send, measure, view, draw, done, solo = false }) {
     let job = null;
     const show = locked => {
       const now = view(), at = now?.at;
@@ -33,9 +34,9 @@
       if (!now?.pads?.length) return;
       const list = [...now.pads], { account } = now;
       job = { at: 0, all: list.length, name: '' }; draw();
-      const reply = await measure(list, { stopped: () => job.stop, onRow(one, got, at) {
+      const reply = await measure(list, { solo, stopped: () => job.stop, onRow(one, got, at) {
         job.at = at; job.name = one.name;
-        if (got) { rows[one.key] = got; const mine = view()?.pads.find(x => x.key === one.key); if (mine) Object.assign(mine, { cost: got.cost || 0, secs: (got.cost || 0) * 1120, bad: got.bad || '', lost: got.lost || 0, known: true }); }
+        if (got) { rows[one.key] = got; const mine = view()?.pads.find(x => x.key === one.key); if (mine) Object.assign(mine, { cost: got.cost || 0, secs: (got.cost || 0) * 1120, bad: got.bad || '', lost: got.lost || 0, known: true, ...got.lent !== undefined ? { lent: got.lent, friends: got.friends } : {} }); }
         draw();
       } });
       job = null;

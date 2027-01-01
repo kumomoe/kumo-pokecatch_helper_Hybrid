@@ -3,7 +3,7 @@ globalThis.SpiderPadPlan = (() => {
   'use strict';
   // 「垫球」页：大师球留给谁，可以选几类，哪一类先会中就停在哪一球前面
   const GOALS = { raid: '每日团闪', mega: 'Mega 团', arceus: '阿尔宙斯', chroma: '精英异色', legend: '普通神兽', roam: '游走神兽' };
-  const DEFAULTS = { v: 2, method: 'pad', raid: null, goals: ['raid'], k: 0, pick: null, keep: false, swap: true, there: 0, fit: [], eats: {}, ding: true, eat: true, arceus: false, lend: true, sweepLend: true, noRoam: true };
+  const DEFAULTS = { v: 2, method: 'pad', raid: null, goals: ['raid'], k: 0, pick: null, keep: false, swap: true, there: 0, fit: [], eats: {}, ding: true, eat: true, arceus: false, lend: true, sweepLend: true, lendSet: false, noRoam: true };
   // LOW：游戏侧只报抽得比这低的号。SELF：没量过的打一球当作 4 分钟
   const LOW = .12, SELF = 240000;
   const pickTypes = (value, or) => Array.isArray(value) ? Object.keys(GOALS).filter(type => value.includes(type)) : or;
@@ -14,7 +14,7 @@ globalThis.SpiderPadPlan = (() => {
     return {
       v: 2, method: value?.method === 'direct' ? 'direct' : 'pad', raid: first, ding: value?.ding !== false, eat: value?.eat !== false, keep: value?.keep === true, arceus: value?.arceus === true, swap,
       // 用团闪垫时借不借好友：「垫球」页和一键扫荡各管各的，一键日常另有自己的
-      lend: value?.lend !== false, sweepLend: value?.sweepLend !== false,
+      lend: value?.lend !== false, sweepLend: value?.sweepLend !== false, lendSet: value?.lendSet === true,
       // K 值表里只有游走神兽会中的那些行收起来
       noRoam: value?.noRoam !== false,
       // 早一版只能选一类，存的是 goal

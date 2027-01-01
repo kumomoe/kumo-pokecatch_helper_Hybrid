@@ -55,7 +55,7 @@
       note = text;
       return;
     }
-    if (reply.busy) { note = { tab: '游戏已在别的页面打开，这里先停着', catchup: '游戏正在补算离开期间的进度', special: '正在打神兽、联盟或活动，那里不给经验，回到野外再接着练', roam: '正在打游走的神兽，打完再接着练' }[reply.busy]; return; }
+    if (reply.busy) { note = { tab: '游戏已在别的页面打开，这里先停着', catchup: '游戏正在补算离开期间的进度', special: '正在打神兽、联盟或活动，那里不给经验，回到野外再接着练', roam: '正在打游走的神兽，打完再接着练', mine: '原来的队员都去挖矿了，回来就换回去' }[reply.busy]; return; }
     if (stopping) { note = ''; return; }
     easeOff(reply);
     const { learners = [], left } = reply, soon = learners.filter(x => x.soon);

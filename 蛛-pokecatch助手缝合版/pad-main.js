@@ -87,14 +87,23 @@
     try { old = JSON.parse(localStorage.getItem(GUARD)); } catch { /* 当作没有 */ }
     if (!old?.key || !(old.until > 0)) return;
     if (old.who !== whoOf(ns.Game) || !(Date.now() - old.at < KEEP) || Number(ns.Game.S.bossN) > old.until) return forget();
-    guard = { key: old.key, until: old.until, at: old.at, left: true };
+    guard = { key: old.key, until: old.until, ms: old.ms || 0, steps: old.steps || 0, stay: !!old.stay, at: old.at, left: true };
+  }
+  const isRaid = key => key.startsWith('raid:');
+  // 离开了一阵，游戏回来会把落下的时间一口气补打：最多可能抛几球。
+  // 补打时一步多久是游戏定好的，乘上打一球要几步就是一球的时间，再多留两成半；没算过几步的按平时的一半时间算
+  // stay：就是要对它抛中的那一球，抓到了那一场自己会结束，不会抛过头
+  function mayThrow(ns, { key, ms, steps, stay }) {
+    const gap = (ns.Game.time?.() || Date.now()) - (Number(ns.Game.S.lastTick) || Date.now()), { ACTION_MS: act = 2800, OFFLINE_STEP_MS: off = 1120, SPEED_PACE: pace } = ns.CONFIG, speed = Number(ns.Adventure.state.speed) || 1;
+    if (gap < 3000 || stay) return 0;
+    return steps > 0 ? Math.ceil(gap / (steps * act / Math.max(pace?.[speed] ?? speed, act / off)) * 1.25 + 1) : Math.ceil(gap / Math.max(4000, (speeds[key]?.ms || ms || 20000) / 2));
   }
   const tell = detail => document.dispatchEvent(new CustomEvent('spider-pad-kept', { detail: JSON.stringify(detail) }));
-  // 留下来的那一份：到了就走；过期、换了存档就不管了。网页关了一阵的，游戏马上要把落下的场次一口气补打，等不到那一球，先退出来
+  // 留下来的那一份：到了就走；过期、换了存档就不管了。网页关了一阵的，游戏马上要把落下的场次一口气补打，会抛过头的先退出来
   function watchLeft(ns, n, key) {
     if (Date.now() - guard.at > KEEP || n > guard.until) { guard = null; return forget(); }
     if (key !== guard.key || ns.TabLock?.mine?.() === false) return;
-    const gap = (ns.Game.time?.() || Date.now()) - (Number(ns.Game.S.lastTick) || Date.now()), late = gap > 15000 && !ns.CatchUp?.busy;
+    const gap = (ns.Game.time?.() || Date.now()) - (Number(ns.Game.S.lastTick) || Date.now()), late = !ns.CatchUp?.busy && (isRaid(key) ? n + mayThrow(ns, guard) >= guard.until && gap > 3000 : gap > 15000);
     if (n < guard.until && !late) return;
     leave(ns);
     tell({ name: ns.Game.DEX[Number(key.split(':')[1])]?.name || '', n, until: guard.until, late: n < guard.until });
@@ -116,12 +125,15 @@
     }
   }
   setInterval(() => { try { tick(); } catch { /* 下一轮再看 */ } }, 150);
-  // 页面一切走，游戏回来时会把落下的场次一口气补完，球就抛过头了，所以先离开
+  // 页面一切走，游戏回来时会把落下的场次一口气补完，球会抛过头，所以先离开。
+  // 团闪一离开，借来的好友就没了：切走、刷新时先留在里面，回来的那一下再看，补打会抛过头才离开（这一句排在游戏补打之前）
   document.addEventListener('visibilitychange', () => {
-    const ns = document.hidden && guard && !guard.hit && ready();
+    const ns = guard && !guard.hit && ready();
     if (!ns || hereKey(ns) !== guard.key || ns.TabLock?.mine?.() === false) return;
+    if (document.hidden ? isRaid(guard.key) : !isRaid(guard.key) || (Number(ns.Game.S.bossN) || 0) + mayThrow(ns, guard) < guard.until) return;
     leave(ns);
-    if (guard.left) tell({ name: ns.Game.DEX[Number(guard.key.split(':')[1])]?.name || '', n: Number(ns.Game.S.bossN) || 0, until: guard.until, hidden: true }); else guard = { ...guard, away: true };
+    if (guard.left) tell({ name: ns.Game.DEX[Number(guard.key.split(':')[1])]?.name || '', n: Number(ns.Game.S.bossN) || 0, until: guard.until, hidden: true });
+    else { if (!document.hidden) tell({ name: ns.Game.DEX[Number(guard.key.split(':')[1])]?.name || '', n: Number(ns.Game.S.bossN) || 0, until: guard.until, back: true }); guard = { ...guard, away: true }; }
   });
 
   /* ---------- 现在能打谁 ---------- */
@@ -208,8 +220,8 @@
   add({
     'pad-state': state,
     'pad-solo': soloState,
-    'pad-guard'({ key = '', until = 0 }, ns) { setGuard(ns, key ? { key, until } : null); return { ok: true }; },
-    'pad-here': (_, ns) => ns ? { n: Number(ns.Game.S.bossN) || 0, here: hereKey(ns), guard, busy: !!ns.Adventure.state.battle } : null,
+    'pad-guard'({ key = '', until = 0, ms = 0, steps = 0, stay = false }, ns) { setGuard(ns, key ? { key, until, ms, steps, stay } : null); return { ok: true }; },
+    'pad-here': (_, ns) => ns ? { n: Number(ns.Game.S.bossN) || 0, here: hereKey(ns), guard, busy: !!ns.Adventure.state.battle, friends: (ns.Game.S.raids?.allies || []).filter(mon => String(mon?.uid).startsWith('rl-f-')).length } : null,
     'pad-park'({ k = 0, eats: need = {} }) { park = k; eats = need; ate = ''; return { ok: true }; },
     'pad-eat': ({ mult = 1 }, ns) => ns ? eat(ns, mult) : { ok: false },
     'pad-leave'(_, ns) { if (ns && hereKey(ns)) leave(ns); return { ok: true }; },

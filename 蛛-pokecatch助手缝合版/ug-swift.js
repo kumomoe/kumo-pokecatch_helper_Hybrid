@@ -305,8 +305,7 @@
             extra += U.FLOOR_EXTRA + (floors + 1 >= deepFrom ? deepWall : wall)[Math.min(3, standing)];
             last = Math.round(steps + extra);
           }
-          // 借来的精灵不在临时存档里，游戏总当它还站着
-          if (floors + 1 >= start) { standing = 0; for (const m of team) if (m.lent || Math.round(m.hp / m.max * 100) / 100 > 0) standing++; }
+          if (floors + 1 >= start) { standing = 0; for (const m of team) if (Math.round(m.hp / m.max * 100) / 100 > 0) standing++; }
           if (full) { at.push(floors + 1 < start ? 0 : last); for (const m of team) xp[m.mon.uid].push(floors + 1 < start ? 0 : m.gained); }
         }
       };

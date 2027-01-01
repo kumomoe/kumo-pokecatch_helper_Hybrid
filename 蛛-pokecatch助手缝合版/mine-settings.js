@@ -10,7 +10,7 @@
     pace:{slots:'minePaceSlots',ten:'minePaceTen'},
     want:{slots:'mineWantSlots',ten:'mineWantTen'},
     hours:'minePaceHours',core:'spiderMineCorePctV2',bans:'mineTempBans',
-    excluded:'mineManualExcludedUids',reserved:'mineManualReservedTeam',auto:'spiderMineAuto',
+    excluded:'mineManualExcludedUids',reserved:'mineManualReservedTeam',auto:'spiderMineAuto',useTeam:'spiderMineUseTeam',
   };
   const all=Object.values(keys).flatMap(key=>typeof key==='string'?[key]:Object.values(key));
   const defaultCap=430, defaultHours=8;
@@ -39,7 +39,7 @@
       hours:parseHours(data[keys.hours])??defaultHours,corePct:window.SpiderMineCores.value(data[keys.core]),
       scanDepth:capDepth?parseCap(data[keys.cap[mode]])??defaultCap:defaultCap,capDepth,lend:data[keys.lend[mode]]===true,
       bans:data[keys.bans]!==false,
-      want:wantsOf(data[keys.want[mode]]),excludedUids:keptUids(data),skipTeam:ten&&data[keys.auto]?.on===true,
+      want:wantsOf(data[keys.want[mode]]),excludedUids:keptUids(data),skipTeam:ten&&data[keys.auto]?.on===true&&data[keys.useTeam]===false,useTeam:ten&&data[keys.auto]?.on===true&&data[keys.useTeam]!==false,
     };
   }
   window.SpiderMineSettings={keys,all,scopeOf,parseCap,parseHours,reservedUids,wantsOf,wantMax,defaultCap,defaultHours};

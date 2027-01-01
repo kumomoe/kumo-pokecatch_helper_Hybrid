@@ -1004,10 +1004,18 @@
       note.setAttribute('role','status');
       rowEl.append(label,note,helpTip('全自动说明',[
         ['会做什么','照上面的设置跑完每天的次数：队伍归来就领取，再派出下一趟。抽到的主题和预估不同时自动重排，过了零点（巴黎时间）接着排新的一天。关掉面板、刷新页面都会继续，不影响正在进行的战斗。'],
-        ['不会做什么','不派冒险队伍里的、伙伴和已保留的精灵，不买栏位；没点亮「借助战」就不借。'],
+        ['冒险队伍也派','打开后，冒险队伍和正在打首领、联盟的队员也照常派。派走时从仓库挑最强的补到同一个位置，回来后换回原位。您自己又改过队伍的，就按您的。'],
+        ['不会做什么','不派伙伴和已保留的精灵，不买栏位；没点亮「借助战」就不借。'],
         ['什么时候停','连续两次没成功，或者换了账号，会停下并写明原因。断网不算，连上后接着派。'],
       ]));
-      return rowEl;
+      const teamRow=create('div',null,'mine-plan-row mine-auto-row'), teamLabel=create('label',null,'mine-order-lock'), team=document.createElement('input');
+      Object.assign(team,{type:'checkbox',className:'filter-toggle filter-toggle-sm',id:'mine-team-toggle',checked:prefs[keys.useTeam]!==false});
+      team.onchange=()=>setPref(keys.useTeam,team.checked);
+      teamLabel.append(create('b','冒险队伍也派'),team);
+      teamRow.append(teamLabel,create('span',team.checked?'派走时自动补人，回来换回原位':'只派不在队伍里的','mine-auto-note'));
+      const both=document.createDocumentFragment();
+      both.append(rowEl,teamRow);
+      return both;
     }
     const lentText=lent=>'借助战：'+lent.name+'（来自 '+lent.friend+'）'+
       (lent.state==='gone'?' · 已不能用：'+lent.reason:lent.state==='changed'?' · 有变化：'+lent.reason+'，应用时会重算本趟':'');

@@ -268,10 +268,13 @@
     idleAt = waitAt = 0;
     log('垫球停了，接着做原来的');
   }
+  // 正在垫球（一直到必中的那一球抛完）：一轮打到底，中途谁也不让。借来的好友离开那一场就没了；路闪的场次只有打野怪才走，等一等不会错过
+  const padding = () => { const s = sweepNow(); return !!(s?.running && s.lock); };
   const uses = key => key === 'sweep' && once ? true : config.on ? config.use[key] : !!together?.includes(key);
   // 单独启动多项时，临近闪点才抢占。远处的垫步可以让给日常或刚点的任务。
   const active = () => {
     const keys = lined();
+    if (padding()) return ['sweep', ...keys.filter(key => key !== 'sweep')];
     if (!once) return keys;
     const rest = keys.filter(key => key !== 'sweep');
     if (!once.first) return keys.includes('sweep') ? keys : [...rest, 'sweep'];
@@ -440,6 +443,8 @@
     }
     const manual = Object.keys(TASKS).find(key => key !== current && stateOf(key).running);
     // 有别的任务在跑：点亮的直接当成正在做；没点亮的是玩家自己开的，等它停了再接着排
+    // 垫球这一轮没打完：刚点开的先停一停，等垫完再轮到它
+    if (manual && current === 'sweep' && padding()) { if (hooks[manual]?.pause) { switching = true; paused.add(manual); note = '正在垫球，垫完这一轮再做「' + TASKS[manual] + '」'; log(note); try { await hooks[manual].pause(); } catch {} finally { switching = false; } } return; }
     if (manual && !uses(manual)) return hold('您在做「' + TASKS[manual] + '」，等它停了再接着排');
     if (manual) { current = manual; startedAt = Date.now(); idleAt = waitAt = 0; held = note = ''; log('接着做「' + TASKS[manual] + '」'); void save(); return; }
     held = '';
@@ -499,18 +504,18 @@
       const busy = alive().filter(item => item !== key && (item !== 'road' || stateOf(item).running));
       if (!busy.length && !(together && current && current !== key && current !== 'road')) return '';
       failed.delete(key); byHand.delete(key);
-      const [first] = busy, name = TASKS[first || current];
+      const [first] = busy, name = TASKS[first || current], after = !pad && key !== 'sweep' && padding() ? '正在垫球，中途换走的话借来的好友就没了。这一轮垫完就开始「' + TASKS[key] + '」。' : '';
       if (pad) once = { at: Date.now(), seen: false, had: config.on ? config.use.sweep === true : !!together?.includes('sweep'), first: true };
       if (config.on && pad) { rush = key; startedAt = 0; return '「' + name + '」打完这一场就换过来垫球，垫完再接着它。'; }
       if (config.on) {
         if (!config.use[key]) { config = { ...config, use: { ...config.use, [key]: true } }; void save(); }
-        return '战斗任务开着，已替您点亮「' + TASKS[key] + '」，按「总览」里的顺序轮到它就做。';
+        return after || '战斗任务开着，已替您点亮「' + TASKS[key] + '」，按「总览」里的顺序轮到它就做。';
       }
       together = [key, ...(together || [...alive(), ...dailyAuto ? ['daily'] : []]).filter(item => item !== key)];
       together = [...new Set(together)];
       dailyAuto = false;
       rush = key; startedAt = 0;
-      return first === 'road' && stateOf('road').urgent ? '离异色只差几场，先让路闪抓，抓完马上开始。' : '「' + name + '」打完这一场就换过来，这个做完再接着它。';
+      return after ? after : first === 'road' && stateOf('road').urgent ? '离异色只差几场，先让路闪抓，抓完马上开始。' : '「' + name + '」打完这一场就换过来，这个做完再接着它。';
     },
     // 只表示实际加入临时轮转的任务，路闪待命提示不等于其他任务在排队。
     queued(key) { return !config.on && !!together?.includes(key); },

@@ -109,7 +109,8 @@
     return order.shiny ? provenShiny(order, rule, posted) : provenNormal(order);
   }
 
-  // 同一对一天最多重挂几次：试到只剩约八分之一的可能还没成交为止，至少 3 次，机会很低的最多 8 次
+  // 同一对一天最多重挂几次：试到只剩约八分之一的可能还没成交为止，至少 3 次，机会很低的最多 8 次。
+  // 打开「到期退回的直接重挂」的不按次数停，只看「每日最多损失」
   const maxRelists = odds => Math.min(8, Math.max(3, Math.ceil(Math.log(0.13) / Math.log(1 - Math.min(odds, 0.99)))));
 
   // context: now、rule、speeds（各小时的市场速度）、issue（规则有问题时的说明）、limit（上限）、lost（已损失）、
@@ -139,11 +140,11 @@
     if (!(order.paid > 0) || !(order.fee > 0)) return wait('读不到手续费，先不动');
     // 每撤一次损失一笔手续费，平均要撤 1/机会 次
     const cost = order.paid / odds;
-    const price = DEMANDS[order.demand] + '，每次约 ' + Math.round(odds * 100) + '% 成交，平均要花约 ' + money(Math.round(cost / 1000) * 1000);
+    const price = DEMANDS[order.demand] + '，每次约 ' + Math.round(odds * 100) + '% 成交，平均要花约 ' + money(Math.round(cost / 1000) * 1000) + (context.limit > 0 && cost > context.limit ? '（比每日上限多）' : '');
     if (odds < LOW_ODDS && !context.low && !direct) return { ...wait(price + '，不划算，等退回'), poor: true };
     // 直接重挂时也留一分钟：撤到一半正好到期，白忙一趟
     if (result.at - context.now < (direct ? MINUTE : lifeOf(order, context.rule) * CLOSE_SHARE)) return wait('快要免费退回了，等退回');
-    if (context.used >= maxRelists(odds)) return wait('今天已重挂 ' + context.used + ' 次，等退回');
+    if (!direct && context.used >= maxRelists(odds)) return { ...wait('今天已重挂 ' + context.used + ' 次，等退回。想接着挂，打开「到期退回的直接重挂」，或者点「清零」'), full: true };
     if (order.blocked) return wait(order.blocked + '，等退回');
     if (!(order.money >= order.fee)) return wait('金钱不够再付一次手续费，等退回');
     if (!(context.limit > 0) || !(context.lost >= 0) || context.lost + order.paid > context.limit) {
@@ -158,12 +159,10 @@
   const pairOf = order => order.uid + '>' + order.want;
   const titleOf = order => (order.shiny ? '异色' : '') + order.name + ' Lv.' + order.level;
 
-  // 次数按北京时间的日期重新计
   function openDay(own, now) {
-    const day = new Date(now + 8 * HOUR).toISOString().slice(0, 10);
-    if (own.day !== day) Object.assign(own, { day, used: {} });
-    // 北京时间 07:00 划分手续费账期。首次升级保留已有金额，不释放挂单占用。
+    // 次数和手续费都从北京时间 07:00 重新计。首次升级保留已有金额，不释放挂单占用。
     const feeDay = new Date(now + HOUR).toISOString().slice(0, 10);
+    if (own.day !== feeDay) Object.assign(own, { day: feeDay, used: {} });
     if (own.feeDay && own.feeDay < feeDay) {
       own.lost = 0;
       if (own.list) own.list.spent = 0;

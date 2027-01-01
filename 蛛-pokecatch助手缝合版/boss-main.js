@@ -55,7 +55,9 @@
   // 玩家自己放的不动；空着的、上次替别的首领放的，换成最合适的。put 返回错误，没有错误返回空
   function fill(ns, team, slot, tag, want) {
     const old = [...team], memo = pickedAt()[slot], ours = memo && JSON.stringify(memo.uids) === JSON.stringify(old);
-    if (old.length && !(ours && memo.tag !== tag) && !(want.loose && worth(ns, old, want.foe, want.level) < worth(ns, choose(ns, want), want.foe, want.level) * .85)) return '';
+    // 上次替玩家配的那支，有人被派去挖矿了：重新配满
+    const short = memo && memo.tag === tag && old.length && old.length < memo.uids.length && old.every(uid => memo.uids.includes(uid));
+    if (old.length && !short && !(ours && memo.tag !== tag) && !(want.loose && worth(ns, old, want.foe, want.level) < worth(ns, choose(ns, want), want.foe, want.level) * .85)) return '';
     const uids = choose(ns, want);
     if (!uids.length) return old.length ? '' : '没有能上场的宝可梦';
     team.splice(0, team.length, ...uids);
@@ -88,15 +90,12 @@
     Game.save();
     return { ok: true, added: uids.length };
   }
-  // 今天这一只已经带着好友的精灵进去过：看正在打的那场里有没有好友的，有就记下来
-  const LENT = 'spiderRaidLent', lentKey = (ns, reg, id, date) => [ns.Game.S.trainer.id, ns.Game.S.trainer.since, date, reg, id].join('|');
   // own：拿来垫球的，已经有这只异色也算能打
   function raidState(ns, _tired, own = false) {
     const { Raids, Game, CONFIG } = ns, now = current(ns);
     if (!Raids?.regions) return { why: '当前游戏版本没有每日团体战' };
     if (now?.kind === 'raid') {
       const { reg, id, date } = Game.S.adv.event;
-      if ((Game.S.raids?.allies || []).some(mon => String(mon?.uid).startsWith('rl-f-'))) { const key = lentKey(ns, reg, id, date); if (stored(LENT, '') !== key) try { localStorage.setItem(LENT, JSON.stringify(key)); } catch { /* 存不下就当没借过 */ } }
       return { running: true, short: Raids.mine(reg).length < CONFIG.RAID.MINE, reg, id, name: Game.DEX[id]?.name || '', tried: Raids.tried(reg, date), pity: Math.max(0, CONFIG.RAID.PITY - Raids.pity(reg, date)), rate: CONFIG.RAID.CATCH, lost: watch?.lost || 0 };
     }
     const end = Raids.nextDay?.() || 0, clock = Game.time();
@@ -107,7 +106,7 @@
     if (!list.length) return { why: '还没有能打的地区' };
     if (!open) return { done: true, why: left.length ? '今天是' + left.map(({ key }) => Game.DEX[Raids.bossOn(key)]?.name || '').join('、') + '，异色您已经有了，不打。可以拿来垫球' : '今天的抓到了' };
     const reg = open.key, id = Raids.formOf?.(Raids.bossOn(reg), reg) || Raids.bossOn(reg), block = Raids.block(reg);
-    return { reg, id, end, now: clock, byHand: byHand(ns, reg), lent: stored(LENT, '') === lentKey(ns, reg, id, Raids.dateKey()), name: Game.DEX[id]?.name || '', tried: Raids.tried(reg), pity: Math.max(0, CONFIG.RAID.PITY - Raids.pity(reg)), rate: CONFIG.RAID.CATCH, next: window.SpiderRaidReroll?.(ns)?.name || '',
+    return { reg, id, end, now: clock, byHand: byHand(ns, reg), name: Game.DEX[id]?.name || '', tried: Raids.tried(reg), pity: Math.max(0, CONFIG.RAID.PITY - Raids.pity(reg)), rate: CONFIG.RAID.CATCH, next: window.SpiderRaidReroll?.(ns)?.name || '',
       // 队伍空着不算，开打前会自动放
       why: block && Raids.mine(reg).length ? block : '' };
   }

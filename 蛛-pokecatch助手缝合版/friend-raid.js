@@ -210,16 +210,22 @@
     plan.best = choose(plan.teams);
     draw(plan, plan.best);
   }
-  // 一键日常：不开窗口，算好直接放。borrow：hearts 先借绿心好友，best 直接借最强的，none 不借
-  async function auto({ reg, borrow }) {
+  // 一键日常、垫球：不开窗口，算好最合适的那支。borrow：hearts 先借绿心好友，best 直接借最强的，none 不借
+  async function pick({ reg, borrow }) {
     const plan = await SpiderMain('raid-team-plan', { pins: borrow === 'hearts' ? pins : [], reg, borrow: borrow !== 'none' }, 40000);
     if (!plan || plan.error) return { error: plan?.error || '游戏页没有回应' };
     const holder = {};
     try { await simulate(plan, () => {}, () => true, holder); }
     catch { for (const team of plan.teams) team.runs = team.win = 0; }
     holder.sim?.close();
-    const team = choose(plan.teams), reply = await SpiderMain('raid-team-apply', { reg: plan.reg, boss: plan.boss, own: team.own.map(mon => mon.uid), lent: team.lent.map(mon => mon.uid), auto: true });
-    return reply?.ok ? { ok: true, name: plan.name, hearts: team.count, friends: team.lent.length - team.count, fill: team.fill.length, rate: team.runs ? team.win / team.runs : null } : { error: reply?.error || '没有放好' };
+    const team = choose(plan.teams);
+    return { plan, team, count: { hearts: team.count, friends: team.lent.length - team.count, fill: team.fill.length, note: plan.note || '' } };
+  }
+  async function auto({ reg, borrow }) {
+    const { error, plan, team, count } = await pick({ reg, borrow });
+    if (error) return { error };
+    const reply = await SpiderMain('raid-team-apply', { reg: plan.reg, boss: plan.boss, own: team.own.map(mon => mon.uid), lent: team.lent.map(mon => mon.uid), auto: true });
+    return reply?.ok ? { ok: true, name: plan.name, ...count, rate: team.runs ? team.win / team.runs : null } : { error: reply?.error || '没有放好' };
   }
   // 只关自己的窗口，不让游戏把队伍窗口一起关掉
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && view) { event.stopImmediatePropagation(); event.preventDefault(); close(); } }, true);
@@ -242,5 +248,5 @@
     const observer = new MutationObserver(() => { if (watch()) observer.disconnect(); });
     observer.observe(document.body, { childList: true });
   }
-  globalThis.SpiderFriendRaid = { choose, close, auto };
+  globalThis.SpiderFriendRaid = { choose, close, auto, pick };
 })();

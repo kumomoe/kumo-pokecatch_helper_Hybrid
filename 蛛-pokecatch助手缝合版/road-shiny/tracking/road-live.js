@@ -592,7 +592,8 @@
     return known.get(fam);
   }
   // 手里（仓库、培育屋、地下通道、交换挂着的）还留着异色的家族
-  const keptFams = c => c.keptFams ??= new Set([...c.g.ownedMons?.() || c.s.mons, ...c.g.tradingMons?.() || []].filter(mon => mon?.shiny && !mon.lent).map(mon => famOf(c, c.ns.FORMS?.baseOf?.(mon.id) ?? mon.id)));
+  const keptFams = c => c.keptFams ??= new Set([...c.g.ownedMons?.() || c.s.mons, ...c.g.tradingMons?.() || []].filter(mon => mon?.shiny && !mon.lent).flatMap(mon => [famOf(c, mon.id), famOf(c, c.ns.FORMS?.baseOf?.(mon.id) ?? mon.id)]));
+  // 有些形态自成一家（家电洛托姆、四季鹿的颜色、南瓜精的尺寸），本体和形态两边都要记，只记一边会把留着的当成没留
   // 挑选和筛选要用到的精灵资料。famGone：图鉴里有过这家族的异色，现在一只都没留
   const describe = (c, id) => ({
     id, fam: famOf(c, id), name: roadName(c, id), reg: dexReg(c, id), tier: c.g.tierOf(id)?.key, types: c.g.DEX[id].types,
@@ -1186,7 +1187,7 @@
   // 蛋闪标记要的：谁会下蛋、异色百变怪把机会乘了多少、双胞胎的机会
   function eggOdds(c) {
     const pal = palOf(c);
-    return {layers: eggLayers() || [], sd: pal?.sd || 1, ranks: dittoRanks(c), twin: twinOf(c)};
+    return {layers: eggLayers() || [], sd: pal?.sd || 1, ranks: dittoRanks(c), lifter: c.g.ownedMons().some(mon => isLifter(c, mon)), twin: twinOf(c)};
   }
 
   /* 异色在交换市场的抢手程度写在游戏脚本里，读它不用联网。
@@ -1210,9 +1211,17 @@
   }
   let parentCache = {};
   // 常规练级、普通蛋和收蛋保留原有占用保护。仅愿望单选定的亲代可临时借用。
+  // 托管上闪百时从辅助位换下来的那几只，过几小时要放回去
+  const heldKey = 'spiderEggHeldV1';
+  try { root.SpiderEggHeld = new Set(JSON.parse(root.localStorage?.getItem(heldKey)) || []); } catch { root.SpiderEggHeld = new Set(); }
+  function eggHold(c, {uids = []}) {
+    root.SpiderEggHeld = new Set(uids);
+    try { if (uids.length) root.localStorage.setItem(heldKey, JSON.stringify(uids)); else root.localStorage.removeItem(heldKey); } catch { /* 存不下就只管这一次打开 */ }
+    return {ok: true};
+  }
   function keptOf({s}) {
     const sets = [s.teamSets, s.link?.stash?.teamSets].flatMap(x => x?.list || []).flat();
-    return new Set([...s.team, ...window.SpiderTrainHeld || [], ...sets, ...Object.values(s.eventTeams || {}).flat(), ...Object.values(s.teamAway || {}).flat().map(row => row?.[0]), ...(s.road || []), ...(s.link?.stash?.team || []), s.buddy?.uid, ...window.SpiderMineReservedUids?.() || []].filter(Boolean));
+    return new Set([...s.team, ...window.SpiderTrainHeld || [], ...window.SpiderEggHeld || [], ...sets, ...Object.values(s.eventTeams || {}).flat(), ...Object.values(s.teamAway || {}).flat().map(row => row?.[0]), ...(s.road || []), ...(s.link?.stash?.team || []), s.buddy?.uid, ...window.SpiderMineReservedUids?.() || []].filter(Boolean));
   }
   /* 神兽、联盟的专属队伍：精灵进了培育屋，游戏会记住它的位置，出来后自己放回去，所以里面的异色可以借来当亲代
    * （超级形态的闪光常常只在这种队伍里）。正在打的那一场除外 */
@@ -1220,7 +1229,7 @@
     const now = [s.adv?.zone && 'zone:' + s.adv.zone.id, s.adv?.league && 'league:' + s.adv.league.reg], fighting = s.adv?.league ? /^league:/ : null;
     const free = Object.entries(s.eventTeams || {}).filter(([key]) => /^(zone|league):/.test(key) && !now.includes(key) && !fighting?.test(key)).flatMap(([, team]) => team || []);
     const others = [...s.team, ...[s.teamSets, s.link?.stash?.teamSets].flatMap(x => x?.list || []).flat(), ...Object.entries(s.eventTeams || {}).filter(([key]) => !/^(zone|league):/.test(key) || now.includes(key) || fighting?.test(key)).flatMap(([, team]) => team || []),
-      ...(s.road || []), ...(s.link?.stash?.team || []), s.buddy?.uid, ...window.SpiderMineReservedUids?.() || []];
+      ...(s.road || []), ...(s.link?.stash?.team || []), s.buddy?.uid, ...window.SpiderEggHeld || [], ...window.SpiderMineReservedUids?.() || []];
     const held = new Set(others);
     return new Set(free.filter(uid => uid && !held.has(uid)));
   }
@@ -1358,9 +1367,9 @@
   const kinds = c => c.ns.CONFIG.PENSION.SUPPORTS || {};
   const fresh = g => { if (typeof g.toLay !== 'function' || typeof g.wishLeft !== 'function') throw Error('游戏更新过了，请刷新游戏页'); };
   const aideCard = (c, mon) => ({uid: mon.uid, id: mon.id, name: zh(c, c.g.DEX[mon.id].name), shiny: !!mon.shiny, rank: c.g.rankOf(mon), key: c.g.supportOf(mon) || ''});
-  // 异色百变怪按等阶把闪光机会乘上去
-  // 0 到 5 阶的异色百变怪各乘多少
-  const dittoRanks = c => kinds(c).eggs?.v?.slice(0, 6) || [];
+  // 异色百变怪按等阶把闪光机会乘上去。前 6 档是 0 到 5 阶，第 7 档只有 5 阶的再加比克提尼才到得了（它让另一只高一阶）
+  const dittoRanks = c => [...kinds(c).eggs?.v || []];
+  const isLifter = (c, mon) => c.g.supportKey(mon.id) === 'lift' && !mon.lent;
   const ditto2sd = (c, mon) => mon?.shiny ? kinds(c).eggs.v[Math.min(kinds(c).eggs.v.length - 1, mon.rank || 0)] : 1;
   function palOf(c) {
     const mon = c.g.pensionDitto?.();
@@ -1411,6 +1420,11 @@
       const egg=eggOf(c,id);
       if (egg!==id && g.DEX[egg]) wishEggs[id]={id:egg,fam:famOf(c,egg),name:roadName(c,egg)};
     }
+    // 指名要的、手里其实已经留着异色的。游戏让每家多留一只，所以照旧孵，只写明。form：这个形态自成一家
+    const wishKept={};
+    const keeping=parents && wishIds.length ? new Set([...exactShiny(c)].map(id=>famOf(c,id))) : null;
+    if (keeping) for (const id of wishIds) if (Number.isSafeInteger(id) && g.DEX[id] && keeping.has(famOf(c,eggOf(c,id))))
+      wishKept[id]=famOf(c,id)!==famOf(c,ns.FORMS.baseOf(id) ?? id) ? 'form' : 'mon';
     const pal = palOf(c), layer = layOf(pen), {list: pool, dittos} = parents ? aidePool(c) : {list: [], dittos: []}, star = pool.find(x => x.id === g.DITTO), sdBest = star ? ditto2sd(c, star) : 1;
     // 百变怪还没放上去时，按马上要放的那只算
     const sd = pal ? pal.sd : dittos.some(x => !x.shiny) ? 1 : sdBest;
@@ -1421,7 +1435,7 @@
       // 喂了马上缩短下蛋时间的几种树果
       speed: Object.entries(P.BERRIES || {}).map(([key, {minutes}]) => ({key, minutes, have: g.itemCount(key)})),
       ditto: g.pensionHasDitto(), pal, layer: layer && aideCard(c, layer), sd, sdBest, twin: twinOf(c), slots: g.penOpen('slots'),
-      aides: aidesOf(pen).map(x => ({...aideCard(c, x.mon), ditto: x.mon.id === g.DITTO, left: g.supportLeft(x.mon.uid)})), aideSlots: g.penOpen('support'),
+      aides: aidesOf(pen).map(x => ({...aideCard(c, x.mon), kind: g.supportKey(x.mon.id) || '', ditto: x.mon.id === g.DITTO, left: g.supportLeft(x.mon.uid)})), aideSlots: g.penOpen('support'),
       // 能放到百变怪那个位置的
       dittos,
       room: guests.length < g.penOpen('slots'), full: pen.eggs.length >= g.penOpen('eggs'), // 没有会下蛋的亲代时游戏给的是 0，按一整颗算，不然会当成马上要下蛋
@@ -1430,9 +1444,9 @@
       eggs,
       mons: guests.map(({mon}) => ({uid: mon.uid, id: mon.id, ditto: mon.id === g.DITTO, egg: eggOf(c, mon.id), name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, lays: lays.has(mon.uid), level: g.lvl?.(mon) ?? mon.level, top: !!g.capped?.(mon),
         dup: lays.has(mon.uid) && isDup(c, eggOf(c, mon.id), g.regOf(mon))})),
-      rates: {plain: P.SHINY_RATE * sd, parent: P.SHINY_PARENT_RATE * sd, berry: P.SHINY_BERRY_MULT}, base: {plain: P.SHINY_RATE, parent: P.SHINY_PARENT_RATE}, sdRanks: dittoRanks(c),
+      rates: {plain: P.SHINY_RATE * sd, parent: P.SHINY_PARENT_RATE * sd, berry: P.SHINY_BERRY_MULT}, base: {plain: P.SHINY_RATE, parent: P.SHINY_PARENT_RATE}, sdRanks: dittoRanks(c), lifter: g.ownedMons().some(mon => isLifter(c, mon)),
       next: laysAhead(c, first, count, fill),
-      ...parents && {parents:fill ? familyParents(c,options,eggs) : options, taken:parentCache.taken||{},wishEggs, pool}
+      ...parents && {parents:fill ? familyParents(c,options,eggs) : options, taken:parentCache.taken||{},wishEggs,wishKept, pool}
     };
   }
   /* ---------- 基拉祈许愿 ----------
@@ -1618,6 +1632,108 @@
     return result?.error ? {ok: false, text: result.error} : {ok: true, fed: result?.fed, laid: result?.laid, minutes: result?.minutes};
   }
 
+  /* 托管临时换辅助位，动手前后都由扩展先存好记录。
+   * check：看能不能换，顺便定好谁换谁（有的辅助和闪百不能同时在，就先换掉那只）
+   * in：put 里每一只换掉 out 里对应的那只，out 是空的就放进空位。一次做完，中间不会下蛋
+   * back：到点把原来的放回原位。put 里已经不在辅助位上的，是玩家自己换过了，那个位置不动。lay：闪百原来就在百变怪的位置上 */
+  function eggAide(c, {account, first, phase, put = [], out = [], lay = ''}) {
+    const {g, s, ns} = c, pen = g.pension(), busy = busyReason(c), aide = uid => aidesOf(pen).find(x => x.mon.uid === uid), home = uid => s.mons.some(mon => mon.uid === uid);
+    if (c.account !== account || busy === 'tab' || busy === 'catchup' || ns.TabLock?.mine?.() === false || phase !== 'back' && eggState(c, {count: 0}).first !== first) return {ok: false, text: '培育屋有变化，重新看过再做'};
+    const refresh = () => { try { ns.App?.refresh?.(); } catch {} };
+    if (phase === 'check') {
+      const monOf = uid => s.mons.find(mon => mon.uid === uid) || (layOf(pen)?.uid === uid ? layOf(pen) : null);
+      if (put.some(uid => !monOf(uid) || s.team.includes(uid))) return {ok: false, text: '要换上的已经不在仓库里'};
+      if (out.some(uid => uid && (!aide(uid) || g.supportLeft(uid)))) return {ok: false, text: '辅助位上的还不能换'};
+      for (const order of out.length > 1 ? [out, [...out].reverse()] : [out]) if (!g.supportBlock(monOf(put[0]), order[0] ? aide(order[0]) : null)) return {ok: true, out: order};
+      return {ok: false, text: '和辅助位上的那只不能同时放'};
+    }
+    if (phase === 'in') {
+      for (const [i, uid] of put.entries()) {
+        const result = out[i] ? g.swapPension(uid, out[i]) : g.toPension(uid, 1 / 0, true);
+        if (result?.error || !aide(uid)) { refresh(); return {ok: false, done: i, text: result?.error || '没放上辅助位'}; }
+      }
+      refresh();
+      return {ok: true, done: put.length};
+    }
+    const waits = put.filter(uid => aide(uid) && g.supportLeft(uid) > 0);
+    if (waits.length) return {ok: false, wait: Math.max(...waits.map(uid => g.supportLeft(uid))), text: '还锁着'};
+    let changed = false;
+    // 比克提尼先走：它在的时候，有的辅助放不进来。两只互相顶着换不了的，都拿下来再放
+    const stuck = [], rows = put.map((uid, i) => ({uid, from: out[i] || ''})).sort((x, y) => Number(mainKind(c, y.uid) === 'lift') - Number(mainKind(c, x.uid) === 'lift'));
+    for (const {uid, from} of rows) {
+      if (!aide(uid)) { changed = true; continue; }
+      const mine = from && home(from) && !s.team.includes(from);
+      if (mine && !g.swapPension(from, uid)?.error) continue;
+      if (mine) stuck.push(from); else if (from) changed = true;
+      g.fromPension(uid);
+    }
+    for (const from of stuck) if (g.toPension(from, 1 / 0, true)?.error) changed = true;
+    if (lay && !layOf(pen) && home(lay)) g.toLay(lay);
+    refresh();
+    return {ok: true, changed};
+  }
+  const mainKind = (c, uid) => { const mon = aidesOf(c.g.pension()).find(x => x.mon.uid === uid)?.mon; return mon ? c.g.supportKey(mon.id) || '' : ''; };
+
+  /* ---------- 收蛋时带上差不多娃娃 ----------
+   * 点开蛋的那一刻它在培育屋里，超级石的进度就加 1，普通和异色各算各的。只用寄放位，辅助位一律不碰；有空位就直接放。
+   * 收蛋会空出一格，下蛋进度满着的话游戏马上再下一颗，所以换走寄放的之前，要保证那颗还是由原来那只来下 */
+  const NURSE_OF = c => c.ns.Mega?.NURSE || 531, isNurse = (c, mon) => (c.ns.FORMS.baseOf(mon.id) ?? mon.id) === NURSE_OF(c);
+  function nurseState(c) {
+    const {g, s, ns} = c, M = ns.Mega, busy = busyReason(c), pen = g.pension(), kept = keptOf(c), loan = loanOf(c);
+    const open = !!M?.open?.() && !!g.regionDone('kalos') && typeof M.nurseCount === 'function';
+    const kinds = [false, true].map(shiny => {
+      const {n = 0, need = 25} = M?.nurseCount?.(shiny) || {}, got = !!M?.found?.('audinite', shiny), inside = pen.mons.find(x => isNurse(c, x.mon) && !!x.mon.shiny === shiny)?.mon;
+      const all = s.mons.filter(mon => isNurse(c, mon) && !!mon.shiny === shiny && !mon.lent && g.onSide(mon)), able = all.find(mon => !kept.has(mon.uid) || loan.has(mon.uid));
+      return {shiny, n, need, got, inside: inside?.uid || '', uid: able?.uid || '', held: !able && all.length > 0};
+    });
+    return {account: c.account, busy: busy === 'tab' || busy === 'catchup' ? busy : '', open, kinds, order: guestsOf(pen).map(x => x.mon.uid), lay: layOf(pen)?.uid || '', ripe: pen.eggs.filter(egg => g.eggReady(egg, c.now)).map(egg => egg.uid)};
+  }
+  // 下一颗轮到谁
+  function nextLayer(c) {
+    const layers = c.g.pensionLayers().map(x => x.mon), [row] = laysAhead(c, eggState(c, {count: 0}).first, 1);
+    return layers.length ? layers[Math.floor(row.turn * layers.length)]?.uid || '' : '';
+  }
+  function nurseIn(c, {account}) {
+    const {g} = c, state = nurseState(c), pen = g.pension(), now = () => guestsOf(pen).map(x => x.mon);
+    if (state.account !== account || state.busy || !state.ripe.length) return {ok: false, text: '培育屋有变化，重新看过再做'};
+    const {order: before, lay} = state, parent = nextLayer(c), egg = eggState(c, {count: 0}), want = state.kinds.filter(kind => !kind.got && !kind.inside && kind.uid).map(kind => kind.uid);
+    // soon：收蛋这一会儿会有蛋下来。stop：辅助位上没有百变怪，拿下它自己位置上的那只就能先停住
+    const soon = egg.ditto && egg.left < 60000, stop = soon && !aidesOf(pen).some(x => x.mon.id === g.DITTO);
+    const fail = text => { nurseBack(c, {account, before, lay}); return {ok: false, text}; };
+    let put = 0;
+    for (const uid of want) {
+      if (now().length < g.penOpen('slots')) { const result = g.toPension(uid); if (result?.error) return fail(result.error); put++; continue; }
+      let done = false;
+      for (const mon of now().filter(mon => !isNurse(c, mon)).reverse()) {
+        if (soon && !stop && mon.uid === parent) continue;
+        if (stop && layOf(pen)) { const result = g.fromPension(lay); if (result?.error) return fail(result.error); }
+        const result = g.swapPension(uid, mon.uid);
+        if (result?.error) return fail(result.error);
+        // 换走它以后，下一颗还是原来那只来下才行
+        if (!soon || stop || nextLayer(c) === parent) { done = true; put++; break; }
+        g.swapPension(mon.uid, uid);
+      }
+      if (!done) break;
+    }
+    if (soon && !stop && nextLayer(c) !== parent) return fail('下一颗蛋马上要下，现在换人会换掉它的亲代');
+    try { c.ns.App?.refresh?.(); } catch {}
+    return put || state.kinds.some(kind => !kind.got && kind.inside) ? {ok: true} : {ok: false, text: '寄放位腾不出来，这次照常收蛋'};
+  }
+  // 换回来：把放进去的差不多娃娃请出来，原来的几只按原来的次序放回去，百变怪最后放：它一回去，满着的进度马上就下蛋
+  function nurseBack(c, {account, before, lay}) {
+    const {g, s, ns} = c, pen = g.pension(), inside = uid => guestsOf(pen).some(x => x.mon.uid === uid), home = uid => s.mons.some(mon => mon.uid === uid);
+    if (c.account !== account) return {ok: false, text: '换了存档'};
+    if (['tab', 'catchup'].includes(busyReason(c))) return {ok: false, wait: true, text: '等游戏准备好'};
+    const extra = guestsOf(pen).map(x => x.mon).filter(mon => isNurse(c, mon) && !before.includes(mon.uid)), missing = before.filter(uid => !inside(uid) && home(uid) && !s.team.includes(uid));
+    let error = '';
+    for (const mon of extra) { const from = missing.shift(), result = from ? g.swapPension(from, mon.uid) : g.fromPension(mon.uid); if (result?.error) error = result.error; }
+    const order = before.filter(inside);
+    if (order.length === guestsOf(pen).length && guestsOf(pen).some((x, i) => x.mon.uid !== order[i])) order.forEach((uid, at) => g.reorderPension(uid, at));
+    if (lay && !layOf(pen) && home(lay)) { const result = g.toLay(lay); if (result?.error) error = result.error; }
+    try { ns.App?.refresh?.(); } catch {}
+    return {ok: !error, text: error, kinds: nurseState(c).kinds};
+  }
+
   const gradeOf = (c, mon) => (mon.shiny ? 0 : 2) + (c.g.rankOf(mon) > 0 ? 0 : 1);
   // 先练谁：自选的按玩家排的次序，然后有等阶的异色、其他异色、有等阶的普通、其余；同一档阶数高、等级高的在前
   // 自选只认选中的那一只，同家族的其他成员不会跟着排上来
@@ -1634,7 +1750,7 @@
   function trainLocks({s}) {
     const {adv = {}} = s, sets = [s.teamSets, s.link?.stash?.teamSets].flatMap(x => x?.list || []).flat(), locks = new Map();
     const lock = (list, why) => { for (const uid of list || []) if (uid && !locks.has(uid)) locks.set(uid, why); };
-    lock(s.team, '出战队伍'); lock(s.road, '出战队伍'); lock([s.buddy?.uid], '伙伴位置'); lock(window.SpiderTrainHeld, '练级时收起来的原队伍');
+    lock(s.team, '出战队伍'); lock(s.road, '出战队伍'); lock([s.buddy?.uid], '伙伴位置'); lock(window.SpiderTrainHeld, '练级时收起来的原队伍'); lock(window.SpiderEggHeld, '托管从辅助位换下来的，等着放回去');
     if (adv.zone) lock(s.eventTeams?.['zone:' + adv.zone.id], '正在打的队伍');
     if (adv.league) { lock(adv.league.team, '正在打的队伍'); lock(s.eventTeams?.['league:' + adv.league.reg], '正在打的队伍'); }
     if (adv.tower) lock(s.eventTeams?.candy, '正在打的队伍');
@@ -1760,10 +1876,12 @@
     const side = s.link?.side || 'all', same = (x, y) => x.length === y.length && x.every((uid, i) => uid === y[i]);
     if (account && account !== c.account) return {account: c.account, run};
     if (run && (run.account !== c.account || run.side !== side)) run = null;
-    const hold = () => { window.SpiderTrainHeld = new Set(run ? run.team.filter(uid => !s.team.includes(uid)) : []); };
+    const hold = () => { window.SpiderTrainHeld = new Set(run ? run.team.filter(uid => !s.team.includes(uid)) : []); window.SpiderTrainTeam = run ? [...run.team] : null; };
     hold();
     const state = {account: c.account, run, busy: busy === 'tab' || busy === 'catchup' || busy === 'special' ? busy : window.SpiderTeamBusy?.() ? 'roam' : '', deaths: Number(a.deaths?.[a.chapter]) || 0, chapter: a.chapter};
     if (state.busy) return state;
+    // 队员被派去挖矿、换了一只来补，不算玩家自己换过
+    if (run && !same(s.team, run.now) && window.SpiderMineFill?.moved(run.now, s.team)) { run = { ...run, now: [...s.team], mine: run.mine.filter(uid => s.team.includes(uid)) }; state.run = run; state.kept = true; }
     if (run && !same(s.team, run.now)) { run = null; state.run = null; state.moved = true; hold(); }
     const monOf = uid => s.mons.find(mon => mon.uid === uid), tell = mon => ({uid: mon.uid, name: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, rank: g.rankOf(mon), level: mon.level});
     const fits = (team, mon) => !!mon && !g.can?.(mon) && !g.holdsOne(team, mon) && !team.includes(mon.uid);
@@ -1780,6 +1898,8 @@
       const team = [];
       for (const uid of run.team) if (fits(team, monOf(uid))) team.push(uid);
       const lost = run.team.length - team.length;
+      // 都派去挖矿了：等有人回来再换回去
+      if (!team.length && (s.under?.slots || []).some(slot => (slot.mons || []).some(mon => run.team.includes(mon?.uid)))) return {...state, busy: 'mine'};
       if (!team.length) return {...state, error: '原来的队员现在都不在电脑里'};
       if (run.buddy !== undefined && s.buddy?.uid === run.gave && (run.buddy === null || monOf(run.buddy))) g.setBuddy(run.buddy);
       write(team, null);
@@ -1884,7 +2004,7 @@
       if (req.cmd === 'mega-farm-progress') return {ok:true,data:FARM_PROGRESS(ctx())};
       if (req.cmd === 'egg-layers') return {ok:true,data:eggLayers()};
       const run = {live, points, point, steer, park, grounds, grind, catalog, regions, eat: eatBerry, caught: caughtAt,
-        hot, market, 'egg-state': eggState, 'egg-got': c => ({account: c.account, list: eggShinies(c)}), 'egg-do': eggDo, 'egg-parent-loan': borrowParent, 'pen-train': penTrain, 'pen-sign': penSign, 'team-train': teamTrain, 'train-box': trainBox, 'egg-odds': eggOdds, 'aide-kinds': c => kinds(c), 'wish-state': wishState, 'wish-make': wishMake}[req.cmd] || root.PCTravMain.more?.[req.cmd];
+        hot, market, 'egg-state': eggState, 'egg-got': c => ({account: c.account, list: eggShinies(c)}), 'egg-do': eggDo, 'egg-aide': eggAide, 'egg-hold': eggHold, 'nurse-state': nurseState, 'nurse-in': nurseIn, 'nurse-back': nurseBack, 'egg-parent-loan': borrowParent, 'pen-train': penTrain, 'pen-sign': penSign, 'team-train': teamTrain, 'train-box': trainBox, 'egg-odds': eggOdds, 'aide-kinds': c => kinds(c), 'wish-state': wishState, 'wish-make': wishMake}[req.cmd] || root.PCTravMain.more?.[req.cmd];
       if (run) return {ok:true,data:run(ctx(),req)};
       throw Error('未知读取命令');
     } catch (e) {

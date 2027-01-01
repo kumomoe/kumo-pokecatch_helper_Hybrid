@@ -26,7 +26,7 @@
     $('pp-lend').onchange = event => void set({ lend: event.target.checked });
     $('pp-arceus').onchange = event => void set({ arceus: event.target.checked });
     $('pp-swap').onchange = event => void set({ swap: event.target.checked });
-    const count = counter({ button: $('pp-calc'), note: $('pp-calc-note'), send, measure: host.measure, view: () => view, draw, done: async text => { message = text; drawn = {}; await refresh(); } });
+    const count = counter({ solo: true, button: $('pp-calc'), note: $('pp-calc-note'), send, measure: host.measure, view: () => view, draw, done: async text => { message = text; drawn = {}; await refresh(); } });
 
     function drawTable() {
       const { rows, prefs, k, n } = view, busy = !!running();
