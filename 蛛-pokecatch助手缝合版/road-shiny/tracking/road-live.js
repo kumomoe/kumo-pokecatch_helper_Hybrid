@@ -591,13 +591,59 @@
     if (!known.has(fam)) known.set(fam, c.g.familyOf(fam).some(x => hasShiny(c, x)));
     return known.get(fam);
   }
-  // 手里（仓库、培育屋、地下通道、交换挂着的）还留着异色的家族
-  const keptFams = c => c.keptFams ??= new Set([...c.g.ownedMons?.() || c.s.mons, ...c.g.tradingMons?.() || []].filter(mon => mon?.shiny && !mon.lent).flatMap(mon => [famOf(c, mon.id), famOf(c, c.ns.FORMS?.baseOf?.(mon.id) ?? mon.id)]));
-  // 有些形态自成一家（家电洛托姆、四季鹿的颜色、南瓜精的尺寸），本体和形态两边都要记，只记一边会把留着的当成没留
-  // 挑选和筛选要用到的精灵资料。famGone：图鉴里有过这家族的异色，现在一只都没留
+  /* 「盒子里没有的闪」：一种都要能有一只，手里一只顶一种——它自己，或者它真能进化成的。
+   * 特殊形态照游戏的来：洛托姆和家电、花蓓蓓的颜色这些互相变不了，各算各的。
+   * 彩粉蝶的花纹、高傲雉鸡和火炎狮的雌雄，进化时由游戏定，同一种有两只以后才改给别的；花纹只有所在时区的那几种 */
+  const growInto = ({g, ns:{FORMS}}, id) => (g.familyKids?.(id) || []).flatMap(to => {
+    if (to === 666 && FORMS?.vivillonPool) return FORMS.vivillonPool();
+    const she = FORMS?.LIST?.find(x => x.female && x.base === to)?.id;
+    return she && !FORMS.LIST.some(x => x.female && (x.base === id || x.id === id)) ? [to, she] : [to];
+  });
+  const baseId = (c, id) => c.ns.FORMS?.baseOf?.(id) ?? id;
+  // 一只异色算在哪一伙里：花纹、雌雄要和进化成它们的算在一起
+  function crewOf(c, id) {
+    const crews = c.crews ??= new Map(), build = root => {
+      if (crews.has(root)) return crews.get(root);
+      const kinds = new Set([root]);
+      for (const at of kinds) for (const to of growInto(c, at)) kinds.add(to);
+      // 去不了的地区才有的进化不算
+      const open = new Set(c.g.famPlaces?.(root) || kinds);
+      for (const at of kinds) if (at !== root && !open.has(at) && !open.has(baseId(c, at))) kinds.delete(at);
+      const crew = {kinds, held: []};
+      crews.set(root, crew);
+      return crew;
+    };
+    const wide = build(famOf(c, baseId(c, id)));
+    return wide.kinds.has(id) ? wide : build(famOf(c, id));
+  }
+  // 手里留着的异色。变成 Mega 样子存着的，当成它的本体
+  function keptShiny(c) {
+    if (c.keptShiny) return c.keptShiny;
+    c.keptShiny = new Set();
+    for (const mon of [...c.g.ownedMons?.() || c.s.mons, ...c.g.tradingMons?.() || []]) {
+      if (!mon?.shiny || mon.lent || !c.g.DEX[mon.id]) continue;
+      const id = c.ns.FORMS?.isMega?.(mon.id) ? baseId(c, mon.id) : mon.id;
+      c.keptShiny.add(id);
+      crewOf(c, id).held.push(id);
+    }
+    return c.keptShiny;
+  }
+  // 再抓几只这个，还能多补上几种。都顶满了是 0。Mega 样子不算一种
+  function boxGain(c, id) {
+    const known = c.boxGain ??= new Map(), own = keptShiny(c);
+    if (!known.has(id)) {
+      const {kinds, held} = crewOf(c, id);
+      known.set(id, !kinds.has(id) ? Number(!own.has(id)) : openFamilySlots({famPlaces: () => [...kinds], familyKids: at => growInto(c, at)}, {isMega: () => false}, id, held));
+    }
+    return known.get(id);
+  }
+  // 蛋孵出来可能是哪几种：飘浮泡泡看孵化时的天气，轻飘飘分雌雄，别的就是它自己
+  const hatchesOf = ({ns:{FORMS}}, egg) => [egg, ...(FORMS?.LIST || []).filter(x => x.base === egg && (x.female || x.weather?.length)).map(x => x.id)];
+  const eggGain = (c, egg) => hatchesOf(c, Number(egg)).reduce((sum, id) => sum + boxGain(c, id), 0);
+  // 挑选和筛选要用到的精灵资料。boxGain：再抓几只还有用；inBox：手里就有这一只
   const describe = (c, id) => ({
     id, fam: famOf(c, id), name: roadName(c, id), reg: dexReg(c, id), tier: c.g.tierOf(id)?.key, types: c.g.DEX[id].types,
-    collected: hasShiny(c, id), entryCollected:entryCollected(c,id), famNew: !famShiny(c, id), famGone: famShiny(c, id) && !keptFams(c).has(famOf(c, id)), owned: c.s.dex?.[id]?.caught > 0, mega: megaIds(c).has(famOf(c, id))
+    collected: hasShiny(c, id), entryCollected:entryCollected(c,id), famNew: !famShiny(c, id), boxGain: boxGain(c, Number(id)), inBox: keptShiny(c).has(Number(id)), owned: c.s.dex?.[id]?.caught > 0, mega: megaIds(c).has(famOf(c, id))
   });
 
   /* 抓到这只异色，地区异色图鉴能多点亮几种：它自己和往上进化的，还没点亮的都算。一只只能走一条进化路，分支取最多的那条。
@@ -1376,7 +1422,7 @@
     for (const mon of under) if(!stored.has(mon.uid)) miss(mon,'under');
     for (const mon of trading) if(!stored.has(mon.uid)) miss(mon,'trade');
     const owned = new Map(), list = [...best.values()].map(({egg, mon}) => ({
-      ...describe(c, egg), ...growthOf(c, egg), uid: mon.uid, mon: mon.id, monName: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, inPen: inPen.has(mon.uid),
+      ...describe(c, egg), boxGain: eggGain(c, egg), ...growthOf(c, egg), uid: mon.uid, mon: mon.id, monName: zh(c, g.DEX[mon.id].name), shiny: !!mon.shiny, inPen: inPen.has(mon.uid),
       borrow:kept.has(mon.uid) && !inPen.has(mon.uid),
       dup: isDup(c, egg, g.regOf(mon)), room: mon.shiny ? shinyRoom(c, egg, g.regOf(mon), owned) : 0
     }));
@@ -1512,6 +1558,11 @@
     const keeping=parents && wishIds.length ? new Set([...exactShiny(c)].map(id=>famOf(c,id))) : null;
     if (keeping) for (const id of wishIds) if (Number.isSafeInteger(id) && g.DEX[id] && keeping.has(famOf(c,eggOf(c,id))))
       wishKept[id]=famOf(c,id)!==famOf(c,ns.FORMS.baseOf(id) ?? id) ? 'form' : 'mon';
+    // 换上闪百、比克提尼时能换掉哪几只（空位写成空的）。有的辅助不能和它们放在一起，比如梦幻和闪百。只是还锁着的也算能换
+    const sits = pool => Object.fromEntries(pool.filter(x => ['eggs', 'lift'].includes(x.key) && !aidesOf(pen).some(one => one.mon.uid === x.uid)).map(x => {
+      const mon = s.mons.find(one => one.uid === x.uid) || [layOf(pen)].find(one => one?.uid === x.uid), rows = aidesOf(pen), why = row => mon ? g.supportBlock(mon, row) : '没有';
+      return [x.uid, [...rows.length < g.penOpen('support') && !why(null) ? [''] : [], ...rows.filter(row => { const said = why(row); return !said || g.supportLeft(row.mon.uid) > 0 && said === g.supportHeld?.(row.mon.uid); }).map(row => row.mon.uid)]];
+    }));
     const pal = palOf(c), layer = layOf(pen), {list: pool, dittos} = parents ? aidePool(c) : {list: [], dittos: []}, star = pool.find(x => x.id === g.DITTO), sdBest = star ? ditto2sd(c, star) : 1;
     // 百变怪还没放上去时，按马上要放的那只算
     const sd = pal ? pal.sd : dittos.some(x => !x.shiny) ? 1 : sdBest;
@@ -1535,7 +1586,7 @@
         dup: lays.has(mon.uid) && isDup(c, eggOf(c, mon.id), g.regOf(mon))})),
       rates: {plain: P.SHINY_RATE * sd, parent: P.SHINY_PARENT_RATE * sd, berry: P.SHINY_BERRY_MULT}, base: {plain: P.SHINY_RATE, parent: P.SHINY_PARENT_RATE}, sdRanks: dittoRanks(c), lifter: g.ownedMons().some(mon => isLifter(c, mon)),
       next: laysAhead(c, first, count, fill),
-      ...parents && {parents:fill ? familyParents(c,options,eggs) : options, taken:parentCache.taken||{},wishEggs,wishKept, pool}
+      ...parents && {parents:fill ? familyParents(c,options,eggs) : options, taken:parentCache.taken||{},wishEggs,wishKept, pool, sits: sits(pool)}
     };
   }
   /* ---------- 基拉祈许愿 ----------

@@ -314,7 +314,17 @@
   });
 
   const version = (() => { try { return chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version; } catch { return ''; } })();
-  $('foot-version').textContent = '蛛 v' + version;
+  // 最下面那行：版本，和现在有多少人在用。超过 10 分钟没问到就不写人数
+  let online = null;
+  $('foot-version').textContent = '蛛重构版' + version;
+  const drawFoot = () => {
+    const live = online?.at > Date.now() - 600000 && online.all > 0;
+    $('foot-online').hidden = !live;
+    if (live) $('foot-online').textContent = '在线 ' + online.all + ' 人 · 本版本 ' + online.ver + ' 人';
+  };
+  drawFoot(); setInterval(drawFoot, 60000);
+  void chrome.storage.local.get('spiderOnlineNow').then(saved => { online = saved.spiderOnlineNow; drawFoot(); }).catch(() => {});
+  chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.spiderOnlineNow) { online = changes.spiderOnlineNow.newValue; drawFoot(); } });
 
   body.classList.add('ui');
   for (const name of ['skin', 'nav']) if (params.get(name)) skin[name] = params.get(name);

@@ -55,11 +55,15 @@ test('哪颗要几阶的异色百变怪：够用的最低那一阶；喂靛莓�
   // 第 7 档是五阶的再加比克提尼，以前漏了，写成「不闪」
   assert.equal(sdRanks.length, 7); assert.deepEqual(at(sdRanks[6] / 16), ['berry', -1]); assert.deepEqual(at(.99 / 8), ['berry', -1]); assert.deepEqual(at(sdRanks[6] / 8), ['', -1]);
 });
-test('愿望单「有图鉴但没留的家族」：只认那些家族；没有异色亲代，所以只排谁来下都闪的那颗', async () => {
+test('愿望单「盒子里没有的闪」：差几只孵几只，孵化器里等着的和前面排好的闪蛋也算有了；不差的不孵', async () => {
   const {k, c} = await keeper(world()), wish = c.SpiderWish.clean([{t: 'rule', need: 'gone'}]);
-  const p = (id, famGone, shiny) => ({uid: 'p' + id, id, fam: id, name: '第' + id, monName: '第' + id, shiny, tier: 'rare', inPen: false, collected: true, famGone});
-  const plan = roll => k.decide({bx: 0, berries: 0, left: 0, each: 1, eggs: [], mons: [], parents: [p(1, false, true), p(4, true, false)], room: true, rates: {plain: 1 / 512, parent: 1 / 16, berry: 2}, next: [{k: 5, roll, turn: 0}]}, wish, {feed: false, keep: 0}, [])[0];
-  assert.equal(plan(1 / 600).name, '第4'); assert.equal(plan(1 / 600).result, 'yes'); assert.equal(plan(1 / 40).name, '');
+  const p = (id, boxGain, more) => ({uid: 'p' + id, id, fam: id, name: '第' + id, monName: '第' + id, shiny: true, tier: 'rare', inPen: false, collected: true, boxGain, ...more});
+  const plan = (parents, roll = 1 / 40, eggs = [], n = 5) => Array.from(k.decide({bx: 0, berries: 0, left: 0, each: 1, eggs, mons: [], parents, room: true, rates: {plain: 1 / 512, parent: 1 / 16, berry: 2}, next: Array.from({length: n}, (_, i) => ({k: i, roll, turn: 0}))}, wish, {feed: false, keep: 0}, []), x => x.name);
+  assert.deepEqual(plan([p(1, 0), p(4, 3)]), ['第4', '第4', '第4', '', '']); assert.deepEqual(plan([p(4, 3)], 1 / 40, [{fam: 4, shiny: true}, {fam: 4, shiny: false}]), ['第4', '第4', '', '', '']);
+  // 两家都缺的轮着来；家族放满、会换成糖的不孵
+  assert.deepEqual(plan([p(1, 2), p(4, 2)]), ['第1', '第4', '第1', '第4', '']); assert.deepEqual(plan([p(4, 3, {dup: true})]), ['', '', '', '', '']);
+  // 没有异色亲代的，只有谁来下都闪的那颗才能孵到
+  assert.deepEqual(plan([p(4, 1, {shiny: false})], 1 / 600, [], 1), ['第4']); assert.deepEqual(plan([p(4, 1, {shiny: false})], 1 / 40, [], 1), ['']);
 });
 test('愿望单空着、下一颗能闪：普通百变怪直接拿下来；异色百变怪在辅助位上时，把会下蛋的请出来', async () => {
   const parent = {uid: 'g', id: 7, fam: 7, name: '杰尼龟', monName: '杰尼龟', shiny: true, inPen: true, tier: 'rare'}, next = q => q.cmd === 'hot' ? [] : undefined;
@@ -112,6 +116,19 @@ test('自动上闪百：喂果就够、不合愿望单、没有异色百变怪�
   assert.deepEqual(await none({roll: .99 / 8}), []); assert.deepEqual(await none({parents: [{...DAD, id: 1, fam: 1}], mons: [{uid: 'z', id: 1, egg: 1, name: 'z', shiny: true, lays: true, level: 5}]}), []); assert.deepEqual(await none({pool: [VIC]}), []); assert.deepEqual(await none({roll: 1.31 / 8}), []);
   const one = lifts({roll: 1.24 / 16}); await (await one.start({feed: false})).k.tick(); const put = one.game.find(q => q.phase === 'in'); assert.deepEqual(put.put, ['eggs5']); assert.deepEqual(put.out, ['cat']);
 });
+test('自动上闪百：梦幻不能和闪百放在一起，就换下梦幻；空位放不进去也一样。怎么换都放不下的不换', async () => {
+  const mew = {uid: 'mew', id: 151, key: 'copy', kind: 'copy', rank: 0, name: '梦幻', left: 0}, doll = {uid: 'doll', id: 531, key: 'xp', kind: 'xp', rank: 5, name: '差不多娃娃', left: 0};
+  const run = async more => { const w = lifts({roll: 1.24 / 8, aideSlots: 2, ...more}); await (await w.start()).k.tick(); const put = w.game.find(q => q.phase === 'in'); return put ? [Array.from(put.put), Array.from(put.out)] : null; };
+  assert.deepEqual(await run({aides: [doll, mew], sits: {eggs5: ['mew'], vic: []}}), [['eggs5'], ['mew']]);
+  assert.deepEqual(await run({aides: [mew], sits: {eggs5: ['mew'], vic: []}}), [['eggs5'], ['mew']]);
+  assert.deepEqual(await run({aides: [doll], sits: {eggs5: ['', 'doll'], vic: ['']}}), [['eggs5'], ['']]);
+  assert.equal(await run({aides: [doll, mew], sits: {eggs5: [], vic: []}, pool: [pool[0]]}), null);
+});
+test('排班表写明手里的闪百够不够：不用开关也算得出来，闪不了的不写', async () => {
+  const could = async (more, settings = {boost: false}) => { const {c} = await lifts(more).start({on: false, ...settings}), view = await c.SpiderEggRequest({type: 'mega-egg-read'}); return view.plan?.[0].could && {...view.plan[0].could}; };
+  assert.deepEqual(await could({roll: 1.24 / 8}), {name: '杰尼龟', by: 'Ⅴ 阶闪百'}); assert.deepEqual(await could({roll: 1.28 / 8}), {name: '杰尼龟', by: 'Ⅴ 阶闪百加比克提尼'});
+  assert.equal(await could({roll: 1.31 / 8}), undefined); assert.equal(await could({roll: .99 / 16}), undefined); assert.equal(await could({roll: 1.24 / 8, pool: [VIC]}), undefined);
+});
 test('自动上闪百：原来的还锁着就等，快下来时才停住；说了不等就照常下', async () => {
   const locked = [{...lucky, left: 7e6}, {...cat}], far = lifts({aides: locked}), a = await far.start(); await a.k.tick(); assert.match(a.k.note, /等辅助位的吉利蛋能换/); assert.deepEqual(a.did, []); assert.deepEqual(phases(far.game), []);
   const near = lifts({aides: locked, left: 1e5}), b = await near.start(); await b.k.tick(); assert.deepEqual(b.did.map(x => [x.act, x.uid]), [['take', 'pal']]);
@@ -130,11 +147,6 @@ test('收蛋带上差不多娃娃：换上、打开、换回一口气做完；�
   const full = await run({settings: {on: true}, fail: true}); assert.deepEqual(full.said.slice(0, 2), ['nurse-in', '开e1']);
   // 收到一半网页没了：关着也先换回来
   const back = await run({saved: {spiderEggNurseV1: {on: false}, spiderEggNurseRunV1: {account: 'A', before: ['g'], lay: 'pal', kinds: [{n: 0}, {n: 0}], at: 1}}}); assert.deepEqual(back.said, ['nurse-back']); assert.equal(back.saved.spiderEggNurseRunV1, null);
-});
-test('手里还留着的异色：自成一家的形态和本体都记，不会当成没留又去孵', () => {
-  const code = read('road-shiny/tracking/road-live.js').replace(/\r\n/g, '\n'), at = code.indexOf('  const keptFams = '), c = {}; vm.createContext(c); vm.runInContext("const famOf = (c, id) => c.g.famRoot(id);\n" + code.slice(at, code.indexOf(';\n', at) + 1) + '\nthis.keptFams = keptFams;', c);
-  const kept = ids => [...c.keptFams({g: {famRoot: id => id === 26 ? 25 : id, ownedMons: () => ids.map(id => ({id, shiny: true}))}, ns: {FORMS: {baseOf: id => id > 10000 ? Math.floor(id / 100) : null}}})].sort((x, y) => x - y);
-  assert.deepEqual(kept([47905]), [479, 47905]); assert.deepEqual(kept([26]), [25]);
 });
 test('抽到全部升级那次先换上四只：默认开，关掉就照现在寄放的升；日志写明升了谁', async () => {
   const run = async raise => { let sent; const {k} = await keeper(world(), {on: false, wish: true, ...raise !== undefined && {raise}}, q => q.cmd === 'wish-state' ? {account: 'A', star: {id: 385}, left: 0, made: 3, rows: []} : q.cmd === 'wish-make' ? (sent = q.raise, {ok: true, gift: {key: 'levels', n: 100}, ...q.raise && {lifted: [{name: '甲', shiny: true, from: 20, level: 100}]}}) : undefined); await k.tick(); return [sent, k.log.find(x => /许愿得到/.test(x.text)).text]; };

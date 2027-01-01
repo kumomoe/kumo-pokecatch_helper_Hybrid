@@ -69,7 +69,7 @@ const TARGETS = {
   },
 };
 function targetManifest(manifest, target) {
-  manifest.background = { scripts: ['update-mirrors.js', 'backup-store.js', manifest.background.service_worker], service_worker: manifest.background.service_worker };
+  manifest.background = { scripts: ['update-mirrors.js', 'backup-store.js', 'online-count.js', manifest.background.service_worker], service_worker: manifest.background.service_worker };
   target.change(manifest);
   return manifest;
 }

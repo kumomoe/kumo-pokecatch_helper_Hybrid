@@ -57,7 +57,7 @@
         <div id="road-pick-sort" class="chips">
           <label class="chip-check"><input type="checkbox" data-sort="sure"><span>几乎必抓在前</span></label>
           <label class="chip-check"><input type="checkbox" data-sort="fresh"><span>未收集在前</span></label>
-          <label class="chip-check" title="图鉴里有过异色，但整个家族现在一只异色都没留"><input type="checkbox" data-sort="gone"><span>有图鉴但没留的家族在前</span></label>
+          <label class="chip-check" title="盒子里没有它，或者还缺它进化后的，图鉴里有没有过都算。培育屋、地下通道里的和挂着交换的算有"><input type="checkbox" data-sort="gone"><span>盒子里没有的闪在前</span></label>
           <label class="chip-check"><input type="checkbox" data-sort="rare"><span>稀有在前</span></label>
           <label class="chip-check"><input type="checkbox" data-sort="here"><span>只看不用换图的</span></label>
         </div>
@@ -247,7 +247,7 @@
     const isSure = row => row.p >= 0.95 && !row.shaky && !row.wait && !!catches(row);
     function order(x, y) {
       return Number(!!catches(y)) - Number(!!catches(x)) || Number(!!x.wait) - Number(!!y.wait) || (sort.sure ? Number(isSure(y)) - Number(isSure(x)) : 0) ||
-        (sort.fresh ? Number(x.collected) - Number(y.collected) : 0) || (sort.gone ? Number(!!y.famGone) - Number(!!x.famGone) : 0) || (sort.rare ? (TIER_RANK[x.tier] ?? 3) - (TIER_RANK[y.tier] ?? 3) : 0) || y.p - x.p || x.id - y.id;
+        (sort.fresh ? Number(x.collected) - Number(y.collected) : 0) || (sort.gone ? Number(y.boxGain > 0) - Number(x.boxGain > 0) : 0) || (sort.rare ? (TIER_RANK[x.tier] ?? 3) - (TIER_RANK[y.tier] ?? 3) : 0) || y.p - x.p || x.id - y.id;
     }
     function verdict(row) {
       const {status, berry, short} = row.capture;
@@ -365,7 +365,7 @@
       const position = row.sourceNote || (row.actual ? '沿当前路线' : from && '重开后第 ' + from + (to > from ? '–' + to : '') + ' 场');
       const where = make('small', '', [REGIONS[row.placeReg], row.chapter, row.route + (row.places > 1 ? ' 等 ' + row.places + ' 处' : ''), position, [row.when, time].filter(Boolean).join(' ')].filter(Boolean).join(' · '));
       if (row.wait) where.classList.add('is-wait');
-      const own = make('span', 'road-own' + (row.collected ? row.famGone ? ' is-gone' : '' : ' is-new'), row.famGone ? row.collected ? '有图鉴，家族没留' : '没收集，家族也没留' : row.collected ? '已有异色' : row.owned ? '只有普通的' : '还没抓过');
+      const own = make('span', 'road-own' + (row.collected ? row.boxGain > 0 ? ' is-gone' : '' : ' is-new'), row.collected ? row.boxGain > 0 ? row.inBox ? '有了，还差 ' + row.boxGain + ' 只去进化' : '有图鉴，盒子里没有' : row.inBox ? '已有异色' : '手里的能进化成它' : row.owned ? '只有普通的' : '还没抓过');
       const picked = entry.pick?.id === row.id;
       const choose = previous?.querySelector('button') || button('', '');
       const pending = savingPick?.k===entry.k && savingPick.id===row.id;
@@ -397,7 +397,7 @@
         {text:'全部未收集', title:'所有还没有异色的，图鉴更新后自动跟着变', wish:{t:'rule', need:'dex'}},
         {text:'全部未收集（排除已开图鉴形态）',title:'同一条异色图鉴已点亮，就不再追其他花纹、字母或形态。仍可手选或单独许愿。',wish:{t:'rule',need:'entry'}},
         {text:'当前地区未收集', title:'您现在所在地区里还没有异色的', wish:() => ({t:'rule', need:'dex', reg:data?.reg})},
-        {text:'有图鉴但没留的家族', title:'图鉴里有过异色，但整个家族现在一只异色都没留的。抓回来一只留着，对战塔的奖励蛋就先出别的家族', wish:{t:'rule', need:'gone'}},
+        {text:'盒子里没有的闪', title:'让盒子里每种都能有一只，缺几只抓几只，进化能得到的也算。比如只有一只走路草，会再抓三只，留着进化成臭臭花、霸王花、美丽花。洛托姆这类互相变不了的形态各算各的。图鉴里有没有过都算；家族放满了、会换成经验的自动跳过', wish:{t:'rule', need:'box'}},
         {text:'市场热门', title:'今天异色交换里最抢手的 30 个家族，每天自动更新。放满了、会换成经验的自动跳过', wish:{t:'rule', hot:true}}
       ],
       note(item) {

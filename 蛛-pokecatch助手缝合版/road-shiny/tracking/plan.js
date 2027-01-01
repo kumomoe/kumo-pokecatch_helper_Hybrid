@@ -100,6 +100,8 @@
   const worth = (x, y) => likely(x, y) || tier(x) - tier(y) || easy(x, y);
   const wanted = (x, y) => likely(x, y) || hot.list.indexOf(x.fam) - hot.list.indexOf(y.fam) || easy(x, y);
   const family = (x, y) => y.pf - x.pf || easy(x, y);
+  // 只缺这一只时，看的是碰到它自己的机会，同家族别的不算
+  const lacking = (x, y) => Number(y.p >= 0.7) - Number(x.p >= 0.7) || tier(x) - tier(y) || easy(x, y);
 
   // 要的几种形态合起来的机会。同家族里不要的形态（比如已经有异色的）不算进去
   function chance(row, same, rows) {
@@ -123,7 +125,7 @@
       for (const wish of wishes) {
         const pool = wish.reg && !wish.home ? rows.map(x=>x.regionOptions?.[wish.reg] || (x.placeReg===wish.reg ? x : null))
           .filter(row=>row && catches(row)).map(row=>({...row,lockReg:wish.reg})) : rows;
-        const found = bestOf(pool, row => SpiderWish.match(wish, row, hot.list) && !(fresh && used.has(row.fam)), wish.hot ? wanted : wish.t === 'rule' ? worth : family);
+        const found = bestOf(pool, row => SpiderWish.match(wish, row, hot.list) && !(fresh && used.has(row.fam)), wish.hot ? wanted : wish.need === 'box' ? lacking : wish.t === 'rule' ? worth : family);
         if (found) return {...choice(found, 'wish', SpiderWish.label(wish)), named:wish.t!=='rule'};
       }
     }

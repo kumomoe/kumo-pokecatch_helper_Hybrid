@@ -1,7 +1,7 @@
 'use strict';
 
 // 火狐和部分手机浏览器把后台当普通页面跑，没有 importScripts，那时由清单先载入这个文件
-if (typeof importScripts === 'function') importScripts('update-mirrors.js', 'backup-store.js');
+if (typeof importScripts === 'function') importScripts('update-mirrors.js', 'backup-store.js', 'online-count.js');
 
 var UPD_ALARM = 'spider-update-check-2h';
 var UPD_PERIOD_MIN = 180;

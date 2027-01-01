@@ -67,7 +67,7 @@ globalThis.SpiderLogMap = (() => {
   ].map(([name, items]) => ({ name, items: items.map(([key, label, more]) => ({ key, name: label, ...more })) }));
   const ITEMS = GROUPS.flatMap(group => group.items), byKey = new Map(ITEMS.map(item => [item.key, item]));
   // 里面有好友、连接地址，或者是另存的大文件：什么时候都不导出
-  const PRIVATE = /^spider(ActivityLogV1|FriendPinnedUids|FriendGiftV1|FriendCleanV1|CoyoteScript|SettingsBefore|UpdaterDB|RoadTrial.*|MineDay.*|UgSaved.*|IncomeV1)$|^mine.*Day/;
+  const PRIVATE = /^spider(ActivityLogV1|FriendPinnedUids|FriendGiftV1|FriendCleanV1|CoyoteScript|SettingsBefore|UpdaterDB|RoadTrial.*|MineDay.*|Online.*|UgSaved.*|IncomeV1)$|^mine.*Day/;
   // 插件自己一直在写的，不算玩家改设置
   const BUSY = /(Log|Run|Pace|Stay|Loans|Got|Turn|Ledger|Last|Pending|Resume|Income|Kept|Check|Rect|View|Dock|Locked|Sheet|HouseTab|OpenModule|Reminder|Mirror|State|Team|Before|Build|Reloads|Update|Test|Picks|Confirmed_.*|Cols|At)(V?\d+)?$|^spider(TaskQueue|MineAuto|DockLast|UgSaved)/;
 

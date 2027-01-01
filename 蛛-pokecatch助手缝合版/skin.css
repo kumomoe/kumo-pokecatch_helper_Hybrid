@@ -50,8 +50,23 @@ body.ui[data-nav=top] .dock-main{flex:1}
 body.ui[data-nav=top] .dock-item{width:auto;min-width:36px;flex:1 1 36px;height:44px}
 body.ui[data-nav=top] .dock-end .dock-item{height:44px;min-width:36px}
 body.ui[data-nav=top] .dock-item[aria-current=true]::before{left:9px;right:9px;top:auto;bottom:-3px;width:auto;height:3px;border-radius:3px 3px 0 0}
-.panel-foot{flex:none;display:flex;justify-content:space-between;gap:8px;padding:0 26px 0 6px;font-size:11.5px;line-height:15px;color:var(--ink2)}
-.panel-foot span:last-child{color:var(--danger)}
+.panel-foot{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 10px;padding:0 26px 0 6px;font-size:11.5px;line-height:18px;color:var(--ink2)}
+.panel-foot>*{white-space:nowrap}body.ui #foot-online:not(.x){min-width:0;min-height:0;height:auto;margin:0;padding:0 2px;border:0;border-radius:4px;background:none;box-shadow:none;color:var(--ink);font-size:inherit;font-weight:500;line-height:18px;font-variant-numeric:tabular-nums;text-decoration:underline;text-decoration-color:var(--ink2);text-underline-offset:3px}body.ui #foot-online[hidden]{display:none!important}body.ui #foot-online:hover{text-decoration-color:currentColor}
+.panel-foot strong{padding:0 9px;border-radius:9px;background:#d3262c;color:#fff;font-size:12px;font-weight:700}
+/* 在线人数小窗：自己的版本用主题色，其余用灰的 */
+#online-view{box-sizing:border-box;width:min(460px,calc(100% - 24px));max-height:calc(100% - 24px);padding:16px 18px 14px;border-radius:16px!important;overflow:auto;--mark:var(--acc);--rest:color-mix(in srgb,var(--ink2) 62%,transparent)}
+#online-view::backdrop{background:#0008}
+#online-view header{display:flex;align-items:center;justify-content:space-between}#online-view h2{margin:0;font-size:16px}#online-view h3{margin:0;font-size:13px;font-weight:700}
+body.ui #online-close:not(.x){min-width:30px;min-height:30px;margin:-4px -6px -4px 0;padding:0;border:0;background:none;box-shadow:none;color:var(--ink2);font-size:15px}
+#online-view .ov-now{display:flex;align-items:baseline;gap:6px;margin:6px 0 14px;font-size:13px}#online-all{font-size:34px;font-weight:800;line-height:1.1}#online-peak{margin-left:auto;color:var(--ink2);font-size:12.5px}
+#online-versions{display:grid;grid-template-columns:max-content 1fr max-content;gap:7px 10px;margin:9px 0 18px;padding:0;list-style:none;font-size:13px}#online-versions li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center}
+.ov-name{white-space:nowrap}.ov-name small{display:inline;margin:0 0 0 6px;font-weight:500;color:var(--ink2);font-size:11px}.ov-track{display:block;height:12px}.ov-track i{display:block;min-width:3px;height:100%;border-radius:0 4px 4px 0;background:var(--rest)}#online-versions .is-mine :is(.ov-name,b){font-weight:700}.is-mine .ov-track i{background:var(--mark)}#online-versions li:hover i{filter:brightness(1.18)}#online-versions b{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.ov-head{display:flex;align-items:center;justify-content:space-between;gap:8px}#online-ranges{display:flex;gap:4px}body.ui #online-ranges button:not(.x){min-width:0;min-height:26px;margin:0;padding:0 9px;border:1px solid var(--line);border-radius:13px;background:none;box-shadow:none;color:var(--ink2);font-size:12px}body.ui #online-ranges button[aria-pressed=true]:not(.x){background:var(--ctl-h);color:var(--ink);font-weight:700}
+.ov-plot{position:relative;margin-top:8px}#online-plot{height:158px;touch-action:pan-y;outline-offset:2px}#online-plot svg{display:block}#online-plot text{fill:var(--ink2);font-size:11px;font-variant-numeric:tabular-nums}
+.ov-grid,.ov-base,.ov-cross{stroke:var(--line);stroke-width:1}.ov-base,.ov-cross{stroke:var(--ink2);stroke-opacity:.5}.ov-line{fill:none;stroke:var(--mark);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.ov-area{fill:var(--mark);fill-opacity:.1}.ov-dot{fill:var(--mark);stroke:var(--surf);stroke-width:2}
+#online-tip{position:absolute;top:-4px;display:grid;padding:4px 9px;border:1px solid var(--line);border-radius:8px;background:var(--well);color:var(--ink);font-size:12px;line-height:1.35;white-space:nowrap;pointer-events:none}#online-tip[hidden]{display:none}#online-tip span{color:var(--ink2);font-size:11px}body.ui:is([data-skin=clear],[data-skin=frost]) #online-tip{background:#0b0e16}
+#online-empty{position:absolute;inset:50px 0 auto;margin:0;text-align:center;font-size:13px}#online-empty[hidden]{display:none}#online-view .ov-foot{margin:6px 0 0;color:var(--ink2);font-size:11.5px}
+@media(max-width:440px){#foot-online:not([hidden])~strong{flex:1 0 100%;text-align:center}}
 /* ---- 内容区 ---- */
 body.ui .module-content{height:100%;min-height:0;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--gap);overflow:hidden}
 body.ui :is(.casino-scroll,.elite-scroll,.loop-scroll,.candy-scroll,.filter-scroll,.ban-scroll,.help-scroll,.coyote-scroll){flex:1;min-height:0;overflow:auto;margin:0;padding:0 2px 6px 0;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin}
@@ -461,6 +476,15 @@ body.ui .slot-option button span{color:inherit}
 body.ui .spiky-result{padding:7px 10px;font-size:13px;line-height:1.6}
 body.ui :is(.spiky-result,#tower-egg-result) :is(li,.spiky-row,.tower-egg-row,div){background:none;border-color:var(--line);color:var(--ink);box-shadow:none}
 body.ui dialog :is(h2,h3,h4,#spider-confirm-title){color:var(--ink)}
+/* 每次更新最先弹的那一段：开源免费、不要售卖 */
+#open-note{box-sizing:border-box;width:min(400px,calc(100% - 28px));max-height:calc(100% - 24px);padding:20px 22px 18px;border-radius:16px!important;overflow:auto;--note:var(--acc)}
+body.ui[data-skin=light] #open-note{--note:#b4540a}
+#open-note::backdrop{background:#0008}
+#open-note h2{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:18px;font-weight:800;letter-spacing:.02em}
+#open-note h2 img{display:block;width:34px;height:34px;image-rendering:auto}
+#open-note p{margin:0 0 10px;font-size:14.5px;line-height:1.8}
+body.ui #open-note em{white-space:nowrap;font-style:normal;font-weight:700;color:var(--note)}
+#open-note-confirm{display:block;margin:16px 0 0 auto;min-width:88px;min-height:34px}
 body.ui dialog button#release-notes-confirm{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:700}
 body.ui .elite-sweep-chip{padding:1px 10px 1px 6px}
 /* 勾选框固定在自己的选项里：不固定时点一下神兽，浏览器会滚去找它，整个面板跟着跑掉 */

@@ -57,7 +57,7 @@
       kind:'egg', catalog:async () => (await send('mega-egg-catalog'))?.list,
       empty:'还没有愿望。搜名字加入，或在下面的市场热门里点一只。',
       quick:[{text:'全部未收集', title:'所有还没有异色的，先孵稀有的。蛋里那只有了、进化后的还没有，也会孵', wish:{t:'rule', need:'dex'}},
-        {text:'有图鉴但没留的家族', title:'图鉴里有过异色，但整个家族现在一只异色都没留的。这些没有异色亲代，只有谁来下都闪、或者喂靛莓果就闪的那几颗能孵到', wish:{t:'rule', need:'gone'}}],
+        {text:'盒子里没有的闪', title:'让盒子里每种都能有一只，缺几只孵几只，进化能得到的也算。比如只有一只走路草，会再孵三只，留着进化成臭臭花、霸王花、美丽花。孵化器里等着的闪蛋也算有了。图鉴里有没有过都算；仓库、培育屋、地下通道里的和挂着交换的都算有', wish:{t:'rule', need:'box'}}],
       note(item) {
         if (!keeper?.plan) return null;
         // 指名要的手里已经有：游戏让每家多留一只，照旧孵，只写明
@@ -260,18 +260,20 @@
       const {move} = row, grow = row.grow && '孵出来进化能补 ' + row.grow.slice(0, 2).join('、') + (row.grow.length > 2 ? ' 等 ' + row.grow.length + ' 种' : '');
       return [grow, move && (move.inPen ? '把' + move.name + '排到这一颗' : move.borrow ? '暂借' + move.name + '，下蛋后归还' : '换上' + (move.shiny ? '异色' : '') + move.name), row.feed && '喂靛莓果'].filter(Boolean).join('，') || '现在的亲代正好';
     }
-    // 差几阶闪百的：低一阶加比克提尼也行；开了自动换的写明到时会换
+    // 差几阶闪百的：低一阶加比克提尼也行。手里的够（row.could）就写明会不会自动换上，没开开关的告诉玩家开哪个
     function lackSay(row, lack) {
       if (!lack) return '';
-      const {state, settings} = keeper, star = state.pool.find(x => x.id === 132), able = star && Math.min(5, star.rank || 0) + Number(state.pool.some(x => x.key === 'lift')) >= lack.need;
-      return [palMore(lack.need), settings.on && settings.boost && able && !row.name ? '合愿望单的，轮到时自动换上' : ''].filter(Boolean).join('，');
+      if (!row.could) return palMore(lack.need);
+      const {by, name} = row.could, {on, boost} = keeper.settings, what = row.index ? '孵愿望单里的异色' : '孵闪光' + name;
+      if (on && boost) return '您的 ' + by + '够，轮到时自动换到辅助位，' + what;
+      return '您的 ' + by + '够，但没放在辅助位，会孵出普通的。打开' + [!on && '孵蛋托管', !boost && '「自动上闪百和比克提尼」'].filter(Boolean).join('和') + '，就会换上，' + what;
     }
     // 现在的办法闪不了、放够阶的异色百变怪才闪的，也写出来。喂果就行的，不提最麻烦的那一档
     const lackOf = row => row.result === 'yes' ? null : keeper.cells.filter(x => x.lay === row.index && x.need >= 0 && !(row.result === 'berry' && x.need >= TOP)).sort((x, y) => Number(x.kind === 'berry') - Number(y.kind === 'berry') || x.need - y.need)[0] || null;
     function drawPlan() {
       // 近的 6 颗都列出来，后面的只列能闪的
       const {plan} = keeper, rows = [...plan.slice(0, 6), ...plan.slice(6).filter(row => row.result !== 'none' || lackOf(row)).slice(0, 8)];
-      if (!changed('plan', rows.map(row => [row.k, row.index, row.result, row.name, row.id, row.twin, todo(row), later(row.at), lackOf(row)?.need, lackOf(row)?.kind, lackSay(row, lackOf(row))]))) return;
+      if (!changed('plan', rows.map(row => [row.k, row.index, row.result, row.name, row.id, row.twin, todo(row), later(row.at), lackOf(row)?.need, lackOf(row)?.kind, !!row.could, lackSay(row, lackOf(row))]))) return;
       $('egg-plan').replaceChildren(...rows.map(row => {
         const el = make('div', 'row egg-row'), who = make('span', 'egg-who'), lack = lackOf(row), ahead = cellNo(row) - 1, need = lack && palText(lack.need);
         const [text, tone] = row.result === 'yes' ? ['会闪', 'is-sure'] : lack ? [lack.kind === 'berry' ? '必须 ' + need + '＋喂果' : need + '或喂果', 'is-berry'] : row.result === 'berry' ? ['喂果才闪', 'is-berry'] : ['不闪', ''];

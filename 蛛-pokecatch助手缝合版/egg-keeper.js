@@ -99,11 +99,11 @@
   }
   const tier = row => SpiderWish.TIER_RANK[row.tier] ?? 3;
   function decide(state, wishes, {feed, keep, fill}, hotList) {
-    // 孵化器里等着的异色蛋也算有了，不再给同一家族。例外是找「未收集」时，进化后还缺好几种的（伊布），缺几种就能同时等几颗
+    // 孵化器里等着的异色蛋也算有了，不再给同一家族。例外是找「未收集」「盒子里没有的闪」时，还缺好几种的（伊布），缺几种就能同时等几颗
     const laying = state.mons.filter(x => x.lays), parents = state.parents || [], coming = new Map();
     const expect = fam => coming.set(fam, (coming.get(fam) || 0) + 1);
     for (const egg of state.eggs) for (const one of [egg, egg.two]) if (one?.shiny) expect(egg.fam);
-    const open = (x, wish) => !x.dup && (!coming.has(x.fam) || wish?.need === 'dex' && coming.get(x.fam) < (x.more || 0));
+    const open = (x, wish) => !x.dup && (!coming.has(x.fam) || coming.get(x.fam) < ({dex:x.more, box:x.boxGain}[wish?.need] || 0));
     // 指名要的：每个愿望都有一颗会闪的在孵了，就从头再轮，直到这一家放满为止，不让给别的
     const again = (x, wish) => wish.t !== 'rule' && !x.dup && (coming.get(x.fam) || 0) < (x.room || 0);
     const grown = (wish, x) => wish.need === 'dex' ? SpiderWish.facesOf(wish, x).filter(face => face !== x) : [];
@@ -211,7 +211,7 @@
     if (state.parents.some(p=>!p.borrow) || state.mons.some(m=>m.lays)) return;
     const nest=nestOf(state);
     for (const wish of targets) {
-      const parent=state.parents.find(p=>p.borrow && !p.dup && (nest.get(p.fam)||0)<(p.room||1) && SpiderWish.match(wish,p,hotList()));
+      const parent=state.parents.find(p=>p.borrow && !p.dup && (nest.get(p.fam)||0)<(wish.need==='box' ? p.boxGain : p.room||1) && SpiderWish.match(wish,p,hotList()));
       if (!parent) continue;
       const out=state.room?null:state.mons.find(m=>!m.ditto);
       if (!state.room && !out) return;
@@ -450,12 +450,14 @@
     if (!star) return null;
     const sdOf = rank => state.sdRanks[Math.min(state.sdRanks.length - 1, rank)], [row] = state.next;
     for (const put of [[star], [star, lifter]].map(list => list.filter(Boolean)).filter((list, i) => i < 1 || list.length > 1)) {
-      const fresh = put.filter(mon => !on(mon));
+      const fresh = put.filter(mon => !on(mon)), sits = fresh.length === 1 ? state.sits?.[fresh[0].uid] : null;
       if (!fresh.length) continue;
       // 同是异色百变怪的不能放两只，低阶的那只得先让开；其余先换不锁的，能不动吉利蛋就不动
       const rest = state.aides.filter(x => !put.some(mon => mon.uid === x.uid)), rank = x => Number(!x.ditto) * 4 + Number(x.left > 0) * 2 + Number(x.kind === 'hatch'), list = [...rest].sort((x, y) => rank(x) - rank(y) || x.left - y.left);
       const spare = Math.max(0, state.aideSlots - state.aides.length), must = list.filter(x => x.ditto).length, out = [];
       for (let i = 0; i < fresh.length; i++) out.push(out.length < must ? list[out.length] : out.filter(x => !x).length < spare ? null : list.filter(x => !out.includes(x))[0]);
+      // 梦幻不能和闪百放在一起：只换一只时，挑换掉以后放得下的那只
+      if (sits && !sits.includes(out[0]?.uid || '')) out[0] = (must ? list.slice(0, must) : list).find(x => sits.includes(x.uid));
       if (out.includes(undefined)) continue;
       // 换走了吉利蛋这类，就没有双胞胎了
       const twin = rest.some(x => !out.includes(x) && x.kind === 'hatch'), lift = put.length > 1 || on(lifter);
@@ -465,6 +467,27 @@
       return {k:state.first, name:then.name, put:fresh, out:out.map(x => x?.uid || ''), outs:out.filter(Boolean).map(x => x.name), wait:slow?.left || 0, slow:slow?.name || ''};
     }
     return null;
+  }
+  // 现在这样下不出闪的那几颗，换上手里的闪百（不够再加比克提尼）能不能下出愿望单要的。给排班表写明，换不换看开关
+  let couldCache = {};
+  function couldLift(state, targets, plan) {
+    const star = (state.pool || []).filter(x => x.key === 'eggs').sort((x, y) => y.rank - x.rank)[0], lifter = (state.pool || []).find(x => x.key === 'lift');
+    // 点数再怎么加也够不着的不用算
+    const reach = state.base.parent * Math.max(...state.sdRanks || [1]) * state.rates.berry, near = plan.filter(row => !wished4(row) && !row.hold && Math.min(state.next[row.index].roll, state.next[row.index].twin?.roll ?? 1) < reach);
+    if (!star || !targets.length || !near.length || state.aides.some(x => x.uid === star.uid) && (!lifter || state.aides.some(x => x.uid === lifter.uid))) return;
+    const key = JSON.stringify([state.account, state.first, state.sd, state.berries, state.parents.length, state.aides.map(x => x.uid), star.uid, lifter?.uid, settings, targets, near.map(row => row.k)]);
+    if (couldCache.key !== key) {
+      const found = new Map(), lifted = state.aides.some(x => x.key === 'lift');
+      for (const extra of lifter && !lifted ? [0, 1] : [0]) {
+        const sd = state.sdRanks[Math.min(state.sdRanks.length - 1, Math.min(5, star.rank) + Number(extra || lifted))];
+        for (const row of near) if (!found.has(row.index)) {
+          const [then] = decide({...state, rates:boostRates(state, sd), next:[{...state.next[row.index], twin:undefined}]}, targets, settings, hotList());
+          if (wished4(then)) found.set(row.index, {name:then.name, by:palWord(star) + (extra ? '加比克提尼' : '')});
+        }
+      }
+      couldCache = {key, found};
+    }
+    for (const row of plan) if (couldCache.found.has(row.index)) row.could = couldCache.found.get(row.index);
   }
   async function saveBoost(account, value) {
     const next = {...boosts};
@@ -818,7 +841,8 @@
     let view = {};
     keepGot(3000);
     try {
-      const {state, plan, pace} = look(40);
+      const {state, plan, pace, targets} = look(40);
+      couldLift(state, targets, plan);
       if (nurse.on && !busy && Date.now() >= nurseRest) nurseLook();
       kinds ||= call('aide-kinds');
       const open=new Set(state.parents.filter(p=>!p.dup).map(p=>p.fam));

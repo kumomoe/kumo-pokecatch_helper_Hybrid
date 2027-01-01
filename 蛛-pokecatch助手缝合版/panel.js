@@ -5,8 +5,21 @@
   const releaseNotes=byId('release-notes');
   const releaseConfirm=byId('release-notes-confirm');
   const releaseNotesKey='megaReleaseNotesConfirmed_'+extVer;
+  // 每次更新后最先弹的那一段话，点了「确定」才轮到更新公告
+  const openNote=byId('open-note'), openNoteKey='megaReleaseNotesOpen_'+extVer;
+  const showReleaseNotes=()=>{
+    releaseNotes.showModal();
+    // 打开时会自动选中最下面的「确定」，公告要从第一条看起
+    releaseNotes.scrollTop=0;
+  };
   let releaseConfirmed=false;
   releaseNotes.addEventListener('cancel',event=>event.preventDefault());
+  openNote.addEventListener('cancel',event=>event.preventDefault());
+  byId('open-note-confirm').addEventListener('click',()=>{
+    void chrome.storage.local.set({[openNoteKey]:true}).catch(()=>{});
+    openNote.close();
+    if(!releaseConfirmed&&!releaseNotes.open)showReleaseNotes();
+  });
   releaseConfirm.addEventListener('click',async()=>{
     releaseConfirm.disabled=true;
     try{
@@ -859,6 +872,7 @@
     if(changes[releaseNotesKey]?.newValue===true){
       releaseConfirmed=true;
       if(releaseNotes.open)releaseNotes.close();
+      if(openNote.open)openNote.close();
     }
     if(changes[verifiedBuildKey]){
       verifiedBuild=changes[verifiedBuildKey].newValue;
@@ -879,13 +893,12 @@
     render();
   });
   async function init(){
-    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry',verifiedBuildKey,releaseNotesKey]);
+    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry',verifiedBuildKey,releaseNotesKey,openNoteKey]);
     // 四段编号的包没有公告
     releaseConfirmed=data[releaseNotesKey]===true||extVer.split('.').length>3;
     if(!releaseConfirmed){
-      releaseNotes.showModal();
-      // 打开时会自动选中最下面的「确定」，公告要从第一条看起
-      releaseNotes.scrollTop=0;
+      if(data[openNoteKey]===true)showReleaseNotes();
+      else openNote.showModal();
     }
     verifiedBuild=data[verifiedBuildKey]||null;
     rewardSwitch.checked=data.megaAutoConfirmReward!==false;

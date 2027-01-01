@@ -3,9 +3,9 @@
 > **本插件完全免费，源码公开，可自由使用和修改，但禁止商用，请勿花钱购买。**
 > 适用于 [PokeCatch Online](https://pokecatch-online.app/)，已适配游戏 v0.6.41。电脑用 Chrome 或 Edge，手机用支持 MV3 扩展的浏览器。
 
-**[下载最新正式版：重构版 v1.1.6](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v101.1.6/releases/kumo-pokecatch-v101.1.6.zip)**
+**[下载最新正式版：重构版 v1.1.7](https://github.com/kumomoe/kumo-pokecatch_helper_Hybrid/raw/refs/tags/v101.1.7/releases/kumo-pokecatch-v101.1.7.zip)**
 
-> 版本号从重构版 1.0 重新开始，安装包文件名里的 `v101.1.6` 就是 1.1.6。装着旧版 13.x 的直接更新即可，设置都会保留；更新后不能再退回旧缝合版。
+> 版本号从重构版 1.0 重新开始，安装包文件名里的 `v101.1.7` 就是 1.1.7。装着旧版 13.x 的直接更新即可，设置都会保留；更新后不能再退回旧缝合版。
 
 ---
 
@@ -43,6 +43,8 @@
 | **郊狼联动** | 支持 DG-Lab Coyote 3.0 蓝牙直连和官方 App 扫码，A、B 双通道 |
 
 每个功能怎么用，插件里的「指南」都有写。
+
+面板最下面会显示在线人数。为了统计，开着游戏页时插件每 4 分钟向统计服务器报一次随机编号和插件版本号，没有账号、昵称和存档，服务器也不保存网络地址；服务端源码在 [`server/`](server/)。
 
 ---
 
